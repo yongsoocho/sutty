@@ -1,4 +1,4 @@
-# Run in a disposable Windows user profile. Trust the actual publisher through the normal OS policy.
+﻿# Run in a disposable Windows user profile. Trust the actual publisher through the normal OS policy.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PreviousPackage,
@@ -46,33 +46,54 @@ function Assert-Installed([version]$Version) {
     return $installed[0]
 }
 
-function Test-HostShortcut($App) {
+function Test-VisibleSavedHost($App) {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
     $automation = [System.Windows.Automation.AutomationElement]
     $scope = [System.Windows.Automation.TreeScope]::Descendants
     $window = $automation::FromHandle($App.MainWindowHandle)
-    $search = [System.Windows.Automation.PropertyCondition]::new($automation::AutomationIdProperty, 'SearchBox')
-    $hostName = [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'MSIX retention fixture')
-    $shell = New-Object -ComObject WScript.Shell
-    try {
-        if (-not $shell.AppActivate($App.Id)) { throw 'Cannot focus the installed Sutty window.' }
-        $shell.SendKeys('%2')
-        $deadline = [DateTime]::UtcNow.AddSeconds(20)
-        do {
-            $box = $window.FindFirst($scope, $search)
-            $card = $window.FindFirst($scope, $hostName)
-            if ($box -and $card -and -not $box.Current.IsOffscreen -and -not $card.Current.IsOffscreen) {
-                Write-Host 'Alt+2 opened the installed Hosts pane and exposed the saved host to UI Automation.'
-                return
+    $names = [System.Windows.Automation.OrCondition]::new(
+        [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Hosts'),
+        [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '호스트'))
+    $buttons = [System.Windows.Automation.PropertyCondition]::new(
+        $automation::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    $opened = $false
+    $visibleButtons = 0
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    do {
+        # A native window can appear before workspace restoration and XAML navigation finish.
+        foreach ($item in $window.FindAll($scope, $names)) {
+            if ($item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
+            $pattern = $null
+            if ($item.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+                if (-not $pattern.Current.IsSelected) { $pattern.Select() }
+                $opened = $true
+                break
             }
-            Start-Sleep -Milliseconds 200
-        } while ([DateTime]::UtcNow -lt $deadline)
-        throw 'The installed Hosts pane did not expose the saved host after Alt+2.'
-    } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+            if (-not $opened -and $item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                $pattern.Invoke()
+                $opened = $true
+                break
+            }
+        }
+        if ($opened) {
+            $visibleButtons = 0
+            foreach ($button in $window.FindAll($scope, $buttons)) {
+                if ($button.Current.IsOffscreen -or -not $button.Current.IsEnabled) { continue }
+                $visibleButtons++
+                # HostCard labels its actions with both the profile alias and the endpoint.
+                if ($button.Current.Name.EndsWith(': MSIX retention fixture (retention.invalid)', [StringComparison]::Ordinal)) {
+                    Write-Host 'The installed Hosts pane exposed an action for the saved profile and its expected endpoint.'
+                    return
+                }
+            }
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "The installed Hosts pane did not expose the saved profile (navigation=$opened, visible buttons=$visibleButtons)."
 }
 
-function Test-Window($Package, [switch]$CheckHostShortcut) {
+function Test-Window($Package, [switch]$CheckSavedHost) {
     $exe = Join-Path $Package.InstallLocation 'sutty.UI.exe'
     $app = $null
     $ready = $false
@@ -97,7 +118,7 @@ function Test-Window($Package, [switch]$CheckHostShortcut) {
             }
         } while (-not $ready -and [DateTime]::UtcNow -lt $deadline)
         if (-not $ready) { throw 'Sutty did not show its installed native window.' }
-        if ($CheckHostShortcut) { Test-HostShortcut $app }
+        if ($CheckSavedHost) { Test-VisibleSavedHost $app }
         if (-not $app.CloseMainWindow()) { throw 'Windows rejected the close request for the Sutty window.' }
         if (-not $app.WaitForExit(15000)) { throw 'Sutty was still running 15 seconds after the close request.' }
         $exitCode = $app.get_ExitCode()
@@ -166,12 +187,12 @@ try {
     [IO.File]::WriteAllText($sentinel, $marker)
     Add-AppxPackage -Path $candidate.Path
     $updated = Assert-Installed $candidate.Version
-    if ($LaunchWindow) { Test-Window $updated -CheckHostShortcut:([bool]$ProfileProbeDirectory) }
     Test-SavedProfile $updated 'upgrade'
+    if ($LaunchWindow) { Test-Window $updated -CheckSavedHost:([bool]$ProfileProbeDirectory) }
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Upgrade lost local data.' }
     Add-AppxPackage -Path $previous.Path -ForceUpdateFromAnyVersion
     $rolledBack = Assert-Installed $previous.Version
-    if ($LaunchWindow) { Test-Window $rolledBack -CheckHostShortcut:([bool]$ProfileProbeDirectory) }
+    if ($LaunchWindow) { Test-Window $rolledBack -CheckSavedHost:([bool]$ProfileProbeDirectory) }
     Test-SavedProfile $rolledBack 'rollback'
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Rollback lost local data.' }
     Remove-AppxPackage -Package $rolledBack.PackageFullName

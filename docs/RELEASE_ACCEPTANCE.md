@@ -176,9 +176,9 @@ dotnet build .\tests\sutty.Command.SelfTest -c Release -p:Platform=x64 -o C:\Sut
 # -ProfileProbeDirectory C:\SuttyPilot\probe -LaunchWindow
 ```
 
-The probe creates a synthetic saved host and an encrypted random password under the installed package identity. After upgrade and rollback it reads back the host, decrypts its credential, and compares its digest. With an interactive desktop it also opens Hosts with `Alt+2` and checks that Windows UI Automation can read the saved host in the installed window. The hosted runner uses a short-lived test publisher. The team pilot still needs the approved publisher, the actual HTTPS update feed and observations on its Windows PCs.
+The probe creates a synthetic saved host and an encrypted random password under the installed package identity. After upgrade and rollback it reads back the host, decrypts its credential, and compares its digest. With an interactive desktop it also opens Hosts through Windows UI Automation and verifies a visible host action names the saved profile and its endpoint. The hosted runner uses a short-lived test publisher. The team pilot still needs the approved publisher, the actual HTTPS update feed and observations on its Windows PCs.
 
-승인된 두 설치본의 해시와 발행자를 확인하고 깨끗한 Windows 11 시험 계정에서 실행합니다. `-ProfileProbeDirectory`를 지정하면 이전 버전에 시험용 호스트와 임의 자격증명을 저장하고, 업데이트와 롤백 뒤 같은 호스트를 읽고 비밀번호를 복호화해 일치 여부를 확인합니다. `-LaunchWindow`를 함께 쓰면 실제 창에서 `Alt+2`로 연 호스트 목록을 접근성 API로 읽습니다. 실제 게시 URL에서의 업데이트, 팀 인증, 한글 IME·Narrator 사용 경험은 팀 PC에서 확인합니다.
+승인된 두 설치본의 해시와 발행자를 확인하고 깨끗한 Windows 11 시험 계정에서 실행합니다. `-ProfileProbeDirectory`를 지정하면 이전 버전에 시험용 호스트와 임의 자격증명을 저장하고, 업데이트와 롤백 뒤 같은 호스트를 읽고 비밀번호를 복호화해 일치 여부를 확인합니다. `-LaunchWindow`를 함께 쓰면 접근성 API로 설치된 앱의 호스트 목록을 열고 저장한 이름과 접속 대상이 표시되는지 확인합니다. 실제 게시 URL에서의 업데이트, 팀 인증, 한글 IME·Narrator 사용 경험은 팀 PC에서 확인합니다.
 
 ## Evidence record / 증거 기록
 
