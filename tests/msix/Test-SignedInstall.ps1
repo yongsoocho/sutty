@@ -55,42 +55,65 @@ function Test-VisibleSavedHost($App) {
     $names = [System.Windows.Automation.OrCondition]::new(
         [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Hosts'),
         [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '호스트'))
-    $buttons = [System.Windows.Automation.PropertyCondition]::new(
-        $automation::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    $all = [System.Windows.Automation.Condition]::TrueCondition
     $opened = $false
-    $visibleButtons = 0
+    $lastInvoke = [DateTime]::MinValue
+    $seen = @{}
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
-        # A native window can appear before workspace restoration and XAML navigation finish.
-        foreach ($item in $window.FindAll($scope, $names)) {
-            if ($item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
-            $pattern = $null
-            if ($item.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
-                if (-not $pattern.Current.IsSelected) { $pattern.Select() }
+        # Invoke the actual navigation command, including when workspace restore has
+        # selected the item but closed its supporting pane.
+        if (([DateTime]::UtcNow - $lastInvoke).TotalSeconds -ge 2) {
+            foreach ($item in $window.FindAll($scope, $names)) {
+                if ($item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
+                $pattern = $null
+                if ($item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                    $pattern.Invoke()
+                } elseif ($item.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+                    $pattern.Select()
+                } else { continue }
                 $opened = $true
-                break
-            }
-            if (-not $opened -and $item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
-                $pattern.Invoke()
-                $opened = $true
+                $lastInvoke = [DateTime]::UtcNow
                 break
             }
         }
         if ($opened) {
-            $visibleButtons = 0
-            foreach ($button in $window.FindAll($scope, $buttons)) {
-                if ($button.Current.IsOffscreen -or -not $button.Current.IsEnabled) { continue }
-                $visibleButtons++
-                # HostCard labels its actions with both the profile alias and the endpoint.
-                if ($button.Current.Name.EndsWith(': MSIX retention fixture (retention.invalid)', [StringComparison]::Ordinal)) {
-                    Write-Host 'The installed Hosts pane exposed an action for the saved profile and its expected endpoint.'
-                    return
+            $aliasVisible = $false
+            $endpointVisible = $false
+            foreach ($element in $window.FindAll($scope, $all)) {
+                $info = $element.Current
+                $name = [string]$info.Name
+                $hasAlias = $name.Contains('MSIX retention fixture')
+                $hasEndpoint = $name.Contains('retention.invalid')
+                if ($info.AutomationId -in @('SearchBox','SavedHeader','PrimaryActionButton','EmptyState','StoreErrorState')) {
+                    $seen[$info.AutomationId] = $true
                 }
+                if ($name -in @('보조 패널 닫기','Close side panel')) { $seen['supporting pane'] = $true }
+                if ($name -in @('저장 호스트','SAVED HOSTS')) { $seen['saved header'] = $true }
+                if ($name -in @('호스트 검색...','Search hosts...')) { $seen['host search'] = $true }
+                if ($name -in @('접속 기록이 없습니다','No hosts found')) { $seen['empty list'] = $true }
+                if ($name -in @('호스트 저장소를 열 수 없습니다','Host storage is unavailable')) { $seen['store error'] = $true }
+                if ($hasAlias -or $hasEndpoint) {
+                    $seen['fixture in tree'] = $true
+                    if ($info.IsOffscreen) {
+                        $scroll = $null
+                        if ($element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) {
+                            $scroll.ScrollIntoView()
+                        }
+                    } else {
+                        $aliasVisible = $aliasVisible -or $hasAlias
+                        $endpointVisible = $endpointVisible -or $hasEndpoint
+                    }
+                }
+            }
+            if ($aliasVisible -and $endpointVisible) {
+                Write-Host 'The installed Hosts pane exposed the saved profile name and its expected endpoint.'
+                return
             }
         }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "The installed Hosts pane did not expose the saved profile (navigation=$opened, visible buttons=$visibleButtons)."
+    throw "The installed Hosts pane did not expose the saved profile (navigation=$opened, controls=$($seen.Keys -join ', '))."
 }
 
 function Test-Window($Package, [switch]$CheckSavedHost) {
@@ -118,7 +141,13 @@ function Test-Window($Package, [switch]$CheckSavedHost) {
             }
         } while (-not $ready -and [DateTime]::UtcNow -lt $deadline)
         if (-not $ready) { throw 'Sutty did not show its installed native window.' }
-        if ($CheckSavedHost) { Test-VisibleSavedHost $app }
+        if ($CheckSavedHost) {
+            try { Test-VisibleSavedHost $app }
+            catch {
+                $uiFailures.Add("Sutty $($Package.Version): $($_.Exception.Message)")
+                Write-Warning $uiFailures[$uiFailures.Count - 1]
+            }
+        }
         if (-not $app.CloseMainWindow()) { throw 'Windows rejected the close request for the Sutty window.' }
         if (-not $app.WaitForExit(15000)) { throw 'Sutty was still running 15 seconds after the close request.' }
         $exitCode = $app.get_ExitCode()
@@ -132,6 +161,24 @@ function Test-Window($Package, [switch]$CheckSavedHost) {
     }
 }
 
+function Get-InstalledProfileDirectory($Package) {
+    # The desktop app may be redirected to per-package AppData. Use the database
+    # created by the installed window rather than letting the probe create a second one.
+    $familyData = Join-Path (Join-Path $env:LOCALAPPDATA 'Packages') $Package.PackageFamilyName
+    $virtual = @(Get-ChildItem -LiteralPath $familyData -Recurse -File -Filter 'sutty.db' -ErrorAction SilentlyContinue)
+    if ($virtual.Count -gt 1) { throw 'Multiple packaged Sutty databases were found in the disposable profile.' }
+    if ($virtual.Count -eq 1) {
+        Write-Host 'Using the database created by the installed app in package data.'
+        return $virtual[0].DirectoryName
+    }
+    if (Test-Path -LiteralPath (Join-Path $data 'sutty.db') -PathType Leaf) {
+        Write-Host 'Using the database created by the installed app in external local data.'
+        return $data
+    }
+    Write-Host 'No app database has been created yet; using the package default.'
+    return '-'
+}
+
 function Test-SavedProfile($Package, [string]$Phase) {
     if (-not $ProfileProbeDirectory) { return }
     # Run the installed version's store implementations inside its Windows package identity.
@@ -141,7 +188,7 @@ function Test-SavedProfile($Package, [string]$Phase) {
     $receipt = Join-Path $probeRoot 'receipt.json'
     $outcome = Join-Path $probeRoot "$Phase.json"
     $harness = Join-Path $probeRoot 'sutty.Command.SelfTest.dll'
-    $arguments = '"{0}" --msix-profile {1} "{2}" "{3}" "{4}"' -f $harness, $Phase, $Package.PackageFamilyName, $receipt, $outcome
+    $arguments = '"{0}" --msix-profile {1} "{2}" "{3}" "{4}" "{5}"' -f $harness, $Phase, $Package.PackageFamilyName, $receipt, $outcome, $profileDataDirectory
     Invoke-CommandInDesktopPackage -PackageFamilyName $Package.PackageFamilyName -AppId App `
         -Command (Get-Command dotnet.exe).Source -Args $arguments -PreventBreakaway
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
@@ -169,6 +216,8 @@ if ((Get-AppxPackage -Name $packageName) -or (Test-Path -LiteralPath $data)) {
 $sentinel = Join-Path $data ("canary-" + [Guid]::NewGuid().ToString('N') + '.txt')
 $marker = [Guid]::NewGuid().ToString('N')
 $probeRoot = $null
+$profileDataDirectory = '-'
+$uiFailures = New-Object 'System.Collections.Generic.List[string]'
 
 try {
     if ($ProfileProbeDirectory) {
@@ -182,6 +231,7 @@ try {
     Add-AppxPackage -Path $previous.Path
     $initial = Assert-Installed $previous.Version
     if ($LaunchWindow) { Test-Window $initial }
+    if ($ProfileProbeDirectory -and $LaunchWindow) { $profileDataDirectory = Get-InstalledProfileDirectory $initial }
     Test-SavedProfile $initial 'seed'
     [void][IO.Directory]::CreateDirectory($data)
     [IO.File]::WriteAllText($sentinel, $marker)
@@ -198,6 +248,7 @@ try {
     Remove-AppxPackage -Package $rolledBack.PackageFullName
     if (Get-AppxPackage -Name $packageName) { throw 'Uninstall left a registered package.' }
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Uninstall unexpectedly removed the external data marker.' }
+    if ($uiFailures.Count) { throw ($uiFailures -join [Environment]::NewLine) }
     [pscustomobject]@{
         PreviousVersion = $previous.Version.ToString(); CandidateVersion = $candidate.Version.ToString()
         PreviousSha256 = $previous.Hash; CandidateSha256 = $candidate.Hash

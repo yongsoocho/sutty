@@ -12,7 +12,7 @@ internal static class InstalledProfileProbe
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int GetCurrentPackageFamilyName(ref uint length, StringBuilder family);
 
-    internal static void Run(string phase, string expectedFamily, string receiptPath, string outcomePath)
+    internal static void Run(string phase, string expectedFamily, string receiptPath, string outcomePath, string dataDirectory)
     {
         var status = "pass";
         try
@@ -23,7 +23,13 @@ internal static class InstalledProfileProbe
                 family.ToString() != expectedFamily)
                 throw new InvalidOperationException("Missing test package identity.");
 
-            using var vault = new LocalCredentialVault();
+            if (dataDirectory != "-")
+            {
+                var database = Path.Combine(dataDirectory, "sutty.db");
+                if (!File.Exists(database)) throw new FileNotFoundException("Installed profile database disappeared.");
+                Db.PathOverride = database;
+            }
+            using var vault = new LocalCredentialVault(dataDirectory == "-" ? null : dataDirectory);
             if (phase == "seed")
             {
                 if (File.Exists(receiptPath) || HostProfileStore.GetAll().Count != 0 || vault.GetMetadata().Count != 0)
