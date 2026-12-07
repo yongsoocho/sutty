@@ -1,5 +1,11 @@
 using sutty.Command;
 
+if (args is ["--msix-profile", var phase, var family, var receipt, var outcome, var dataDirectory])
+{
+    InstalledProfileProbe.Run(phase, family, receipt, outcome, dataDirectory);
+    return;
+}
+
 var scratch = Path.Combine(Path.GetTempPath(), $"sutty-command-self-test-{Guid.NewGuid():N}");
 Directory.CreateDirectory(scratch);
 Db.PathOverride = Path.Combine(scratch, "sutty.db");
