@@ -4,10 +4,10 @@ internal static class MultiSessionSelectionSelfTests
 {
     public static void Run()
     {
-        PagesRetainEveryTarget();
+        AllSixteenTabsAreAccessibleWithPageLocalSelection();
         RefreshRetainsRunningSlotsWithoutRetargeting();
         EmptyAndDuplicateSessionsAreSafe();
-        HiddenPaginationLimitsMixedSelectionToVisibleRunningTargets();
+        MixedSelectionRejectsHiddenAndUnavailableTargets();
         SelectionTracksScopeAndConnectionChanges();
         ReentryClearsTargetsWithoutLosingResults();
         FixedGridKeepsThreeColumnsAtFractionalWidths();
@@ -22,45 +22,44 @@ internal static class MultiSessionSelectionSelfTests
         (slot, selected) => slot.IsSelected = selected,
         slot => slot.IsEligible);
 
-    private static void PagesRetainEveryTarget()
+    private static void AllSixteenTabsAreAccessibleWithPageLocalSelection()
     {
         var state = CreateState();
-        var sessions = Enumerable.Range(0, 21).Select(_ => new object()).ToArray();
+        var sessions = Enumerable.Range(0, 16).Select(_ => new object()).ToArray();
         state.SetSessions(sessions);
-        Assert(state.PageCount == 3 && state.AllSlots.Count == 21,
-            "all sessions remain accessible beyond nine and the former sixteen-slot limit");
+        Assert(state.PageCount == 2 && state.AllSlots.Count == 16,
+            "all sixteen supported tabs are available on two pages");
         Assert(state.GetSelectedSlots().Count == 0,
             "new sessions remain unchecked even if a slot factory defaults to selected");
 
         var firstPage = state.GetPageSlots();
         Assert(firstPage.Count == 9 && firstPage.All(slot => slot is not null),
             "the first page has exactly nine session cards");
-        firstPage[0]!.IsSelected = true;
-        state.MovePage(1);
-        state.GetPageSlots()[5]!.IsSelected = true;
+        state.SelectEligibleOnPage();
+        var firstPageTargets = state.GetSelectedSlots();
+        Assert(firstPageTargets.Select(slot => slot.Session).SequenceEqual(sessions.Take(9)),
+            "Select page on page one captures only its nine tabs");
+
         state.MovePage(1);
         var lastPage = state.GetPageSlots();
-        Assert(lastPage.Count == 9 && lastPage.Count(slot => slot is not null) == 3,
-            "the final page includes six non-selectable placeholders");
-        lastPage[2]!.IsSelected = true;
-        Assert(state.GetSelectedSlots().Select(slot => slot.Session)
-            .SequenceEqual(new[] { sessions[0], sessions[14], sessions[20] }),
-            "broadcast targets include checked sessions from every page and no unchecked sessions");
+        Assert(lastPage.Take(7).Select(slot => slot?.Session).SequenceEqual(sessions.Skip(9)) &&
+               lastPage.Skip(7).Count() == 2 && lastPage.Skip(7).All(slot => slot is null),
+            "the second page shows tabs ten to sixteen and two empty cards");
+        Assert(state.GetSelectedSlots().Count == 0 && state.AllSlots.All(slot => !slot.IsSelected),
+            "switching pages clears every checked target");
 
-        var broadcastSnapshot = state.GetSelectedSlots();
-        state.SetAllSelected(true);
-        Assert(state.GetSelectedSlots().Count == 21,
-            "select all includes sessions on pages that are not currently visible");
-        state.SetAllSelected(false);
-        Assert(state.GetSelectedSlots().Count == 0,
-            "clear all deselects every page");
-        Assert(broadcastSnapshot.Count == 3,
-            "later checkbox changes do not change an already captured broadcast target list");
+        state.SelectEligibleOnPage();
+        Assert(state.GetSelectedSlots().Select(slot => slot.Session).SequenceEqual(sessions.Skip(9)),
+            "Select page on page two targets only tabs ten to sixteen");
+        state.MovePage(1);
+        Assert(state.PageIndex == 1 && state.GetSelectedSlots().Count == 7,
+            "an out-of-bounds page request leaves the current selection intact");
 
-        state.MovePage(100);
-        Assert(state.PageIndex == 2, "next-page navigation stays on the final page");
-        state.MovePage(-100);
-        Assert(state.PageIndex == 0, "previous-page navigation stays on the first page");
+        state.MovePage(-1);
+        Assert(state.PageIndex == 0 && state.GetSelectedSlots().Count == 0,
+            "returning to the first page cannot restore its old selection");
+        Assert(firstPageTargets.Select(slot => slot.Session).SequenceEqual(sessions.Take(9)),
+            "changing pages after capturing targets cannot change the approved target identities");
     }
 
     private static void RefreshRetainsRunningSlotsWithoutRetargeting()
@@ -68,16 +67,20 @@ internal static class MultiSessionSelectionSelfTests
         var state = CreateState();
         var sessions = Enumerable.Range(0, 12).Select(_ => new object()).ToArray();
         state.SetSessions(sessions);
-        var runningSlot = state.AllSlots[10];
-        runningSlot.IsSelected = true;
-        runningSlot.Output = "running";
         state.MovePage(1);
+        var runningSlot = state.AllSlots[10];
+        state.SetSelected(runningSlot, true);
+        runningSlot.Output = "running";
+
+        state.SetSessions(sessions.Append(new object()).ToArray());
+        Assert(state.PageIndex == 1 && state.GetSelectedSlots().SequenceEqual(new[] { runningSlot }),
+            "adding a tab to the active page preserves only the explicitly selected session");
 
         var addedSession = new object();
         var reordered = new[] { sessions[10], addedSession, sessions[0], sessions[11] };
         state.SetSessions(reordered);
-        Assert(ReferenceEquals(state.AllSlots[0], runningSlot) && runningSlot.IsSelected,
-            "reordering and refreshing preserves the actual checked slot instance");
+        Assert(ReferenceEquals(state.AllSlots[0], runningSlot) && state.GetSelectedSlots().Count == 0,
+            "losing the final page retains slot identity and clears the old page's selection");
         Assert(!state.AllSlots[1].IsSelected,
             "a newly opened session does not inherit a closed or selected slot's checkbox");
         Assert(state.PageIndex == 0 && state.PageCount == 1,
@@ -101,19 +104,19 @@ internal static class MultiSessionSelectionSelfTests
     {
         var state = CreateState();
         state.SetSessions(Array.Empty<object>());
-        state.SetAllSelected(true);
+        state.SelectEligibleOnPage();
         Assert(state.PageCount == 1 && state.GetPageSlots().Count == 9 &&
                state.GetPageSlots().All(slot => slot is null) && state.GetSelectedSlots().Count == 0,
             "an empty workspace keeps nine placeholders and cannot select a broadcast target");
 
         var session = new object();
         state.SetSessions(new[] { session, session });
-        state.SetAllSelected(true);
+        state.SelectEligibleOnPage();
         Assert(state.AllSlots.Count == 1 && state.GetSelectedSlots().Count == 1,
             "a duplicate session reference cannot receive the same broadcast twice");
     }
 
-    private static void HiddenPaginationLimitsMixedSelectionToVisibleRunningTargets()
+    private static void MixedSelectionRejectsHiddenAndUnavailableTargets()
     {
         var state = CreateState();
         var sessions = Enumerable.Range(0, 16).Select(_ => new object()).ToArray();
@@ -123,22 +126,10 @@ internal static class MultiSessionSelectionSelfTests
         state.AllSlots[1].IsEligible = false;
         state.AllSlots[4].IsEligible = false;
         state.AllSlots[8].IsEligible = false;
-        state.SetAllSelected(true);
-        state.MovePage(1);
-        Assert(state.GetSelectedSlots().Count == 13,
-            "future paging mode can still select available targets across every page");
-
-        state.SetPaginationEnabled(false);
-        Assert(state.PageIndex == 0 && state.PageCount == 2 && state.HiddenSessionCount == 7,
-            "hiding pagination resets the visible page without discarding future paging state");
-        Assert(state.EligibleCount == 6 && state.GetSelectedSlots().Count == 6 &&
-               state.AllSlots.Skip(9).All(slot => !slot.IsSelected),
-            "hiding pagination clears old off-page selections and counts only visible available targets");
-        state.SetAllSelected(false);
-        state.SetAllSelected(true);
-        Assert(state.GetSelectedSlots().Select(slot => slot.Session).SequenceEqual(
+        state.SelectEligibleOnPage();
+        Assert(state.EligibleCount == 6 && state.GetSelectedSlots().Select(slot => slot.Session).SequenceEqual(
                 new[] { sessions[0], sessions[2], sessions[3], sessions[5], sessions[6], sessions[7] }),
-            "Select all with mixed tabs selects every running visible target and no stopped or hidden tab");
+            "bulk selection counts and selects only eligible tabs on the visible page");
         state.SetSelected(state.AllSlots[1], true);
         state.SetSelected(state.AllSlots[12], true);
         Assert(!state.AllSlots[1].IsSelected && !state.AllSlots[12].IsSelected,
@@ -146,26 +137,22 @@ internal static class MultiSessionSelectionSelfTests
         state.AllSlots[12].IsSelected = true;
         Assert(state.GetSelectedSlots().Count == 6,
             "the execution target snapshot excludes a stale hidden checkbox even before cleanup");
-        state.SetAllSelected(false);
+        state.ResetSelection();
         Assert(state.AllSlots.All(slot => !slot.IsSelected),
             "Clear all resets raw flags on eligible, ineligible and invisible slots");
-        state.MovePage(1);
-        Assert(state.PageIndex == 0 && ReferenceEquals(state.GetPageSlots()[0]!.Session, sessions[0]),
-            "hidden navigation cannot switch the execution scope away from the first nine cards");
     }
 
     private static void SelectionTracksScopeAndConnectionChanges()
     {
         var state = CreateState();
-        state.SetPaginationEnabled(false);
         var sessions = Enumerable.Range(0, 16).Select(_ => new object()).ToArray();
         state.SetSessions(sessions);
-        state.SetAllSelected(true);
+        state.SelectEligibleOnPage();
         var disconnected = state.AllSlots[2];
         disconnected.IsEligible = false;
         Assert(state.GetSelectedSlots().Count == 8,
             "a disconnect excludes the target immediately without requiring a checkbox refresh");
-        state.SetAllSelected(false);
+        state.ResetSelection();
         Assert(!disconnected.IsSelected && state.AllSlots.All(slot => !slot.IsSelected),
             "Clear all removes a selected flag after the slot becomes ineligible");
         disconnected.IsEligible = true;
@@ -211,17 +198,18 @@ internal static class MultiSessionSelectionSelfTests
         var state = CreateState();
         var sessions = Enumerable.Range(0, 12).Select(_ => new object()).ToArray();
         state.SetSessions(sessions);
-        state.SetAllSelected(true);
-        var resultSlot = state.AllSlots[0];
+        state.MovePage(1);
+        state.SelectEligibleOnPage();
+        var resultSlot = state.AllSlots[9];
         resultSlot.Output = "previous result";
-        state.AllSlots[2].IsEligible = false;
+        state.AllSlots[10].IsEligible = false;
         state.ResetSelection();
         Assert(state.GetSelectedSlots().Count == 0 && state.AllSlots.All(slot => !slot.IsSelected),
             "a new Multi visit clears connected, unavailable and off-page targets");
-        Assert(ReferenceEquals(state.AllSlots[0], resultSlot) && resultSlot.Output == "previous result",
+        Assert(ReferenceEquals(state.GetPageSlots()[0], resultSlot) && resultSlot.Output == "previous result",
             "resetting targets retains slot identity and previous command results");
         state.SetSessions(sessions);
-        Assert(state.GetSelectedSlots().Count == 0 && ReferenceEquals(state.AllSlots[0], resultSlot),
+        Assert(state.GetSelectedSlots().Count == 0 && ReferenceEquals(state.GetPageSlots()[0], resultSlot),
             "refreshing after reentry cannot revive target selection");
     }
 
