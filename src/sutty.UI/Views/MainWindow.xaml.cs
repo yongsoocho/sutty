@@ -1862,17 +1862,12 @@ namespace sutty.UI.Views
                 slot.HostText, slot.Title, slot.IsProduction)).ToArray();
             var terminalInputCount = targets.Count(target => target.Mode == BroadcastCommandMode.TerminalInput);
             var sshExecCount = targets.Length - terminalInputCount;
-            var offPage = MultiGrid.GetOffPageTargetCount(selected);
             var review = new StackPanel { Spacing = 10 };
             review.Children.Add(new TextBlock
             {
                 Text = Helpers.Loc.T(
-                    MultiGrid.IsPaginationEnabled
-                        ? $"전체 선택 {targets.Length}개 · 다른 페이지 {offPage}개\nSSH exec {sshExecCount}개 · 터미널 입력 {terminalInputCount}개"
-                        : $"화면에서 선택한 대상 {targets.Length}개 · 숨겨진 탭 0\nSSH exec {sshExecCount}개 · 터미널 입력 {terminalInputCount}개",
-                    MultiGrid.IsPaginationEnabled
-                        ? $"{targets.Length} selected in total · {offPage} on other pages\nSSH exec {sshExecCount} · terminal input {terminalInputCount}"
-                        : $"{targets.Length} visible targets selected · hidden tabs 0\nSSH exec {sshExecCount} · terminal input {terminalInputCount}"),
+                    $"현재 페이지에서 선택한 대상 {targets.Length}개\nSSH exec {sshExecCount}개 · 터미널 입력 {terminalInputCount}개",
+                    $"{targets.Length} targets selected on this page\nSSH exec {sshExecCount} · terminal input {terminalInputCount}"),
                 TextWrapping = TextWrapping.Wrap,
             });
             review.Children.Add(new TextBlock

@@ -66,13 +66,13 @@ are not evidence about the previously published Alpha 3 ZIP.
 - Complete safe two-way file workflows, drag-and-drop target clarity, and a global bounded transfer manager.
 - Prove retry, resume, checkpoint, safe promotion, and size/SHA-256 verification under disconnect, cancellation, restart, and disk-full faults.
 - Validate the implemented external-editor round trip, content conflict checks, retained copies, and recovery actions.
-- Keep the 3×3 Multi grid; preview all approved targets across pages, restrict commands to integrated SSH exec, preserve drafts on cancellation, and bound result waits without claiming remote termination.
+- Verify the 3×3 Multi grid on both pages, exact previews for current-page targets, separate approval for local/external input, draft retention on cancellation, and bounded waits with explicit remote outcomes.
 - Begin representative acceptance with 1 GiB, 1,000 small files, and ten SSH sessions for one hour; separately verify 16 tabs and two-page selection. Larger-scale claims require corresponding evidence.
 
 - 안전한 양방향 파일 작업, drag-and-drop 대상 명확성, 제한된 전역 Transfer Manager를 완성합니다.
 - 네트워크 단절, 취소, 재실행, 디스크 부족에서 retry, resume, checkpoint, safe promotion, size/SHA-256 검증을 증명합니다.
 - 구현된 외부 편집기의 내용 충돌 확인, 편집본 보존과 복구 동선을 검증합니다.
-- 3×3 Multi를 유지하며 전체 페이지 승인 대상 확인, 통합 SSH exec 제한, 취소 시 초안 보존, 유한 대기를 적용합니다. 대기 종료를 원격 작업 종료로 표현하지 않습니다.
+- 3×3 Multi 그리드의 두 페이지, 현재 페이지의 정확한 대상 미리보기, 로컬·외부 입력의 별도 승인, 취소 시 초안 보존, 유한 대기와 원격 결과 표시를 검증합니다.
 - 대표 인수는 1 GiB·작은 파일 1,000개·SSH 10세션 1시간으로 시작하고 16탭·2페이지 선택을 별도로 검증합니다. 더 큰 규모의 지원 주장은 해당 증거가 필요합니다.
 
 ## Now — Existing tunnels and sharing acceptance / 기존 터널·공유 인수

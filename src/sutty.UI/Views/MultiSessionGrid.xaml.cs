@@ -12,11 +12,10 @@ using System.Linq;
 
 namespace sutty.UI.Views
 {
-    /// <summary>Fixed nine-card display; pagination remains available for a future enabled mode.</summary>
+    /// <summary>Fixed nine-card display with selection scoped to the current page.</summary>
     public sealed partial class MultiSessionGrid : UserControl
     {
-        public const int SlotCount = 9;
-        private IReadOnlyList<FrameworkElement> _views = [];
+        private const int SlotCount = MultiSessionSelectionState<FrameworkElement, MultiSlotVm>.PageSize;
         private bool _watchSessionStates;
         private readonly MultiSessionSelectionState<FrameworkElement, MultiSlotVm> _selection = new(
             view => new MultiSlotVm
@@ -29,15 +28,12 @@ namespace sutty.UI.Views
             (slot, selected) => slot.IsSelected = selected,
             slot => slot.CanBroadcast);
 
-        public bool IsPaginationEnabled => _selection.IsPaginationEnabled;
-
         /// <summary>The current nine cards, including non-selectable placeholders.</summary>
         public ObservableCollection<MultiSlotVm> Slots { get; } = [];
 
         public MultiSessionGrid()
         {
             InitializeComponent();
-            _selection.SetPaginationEnabled(false);
             Loaded += Grid_Loaded;
             Unloaded += Grid_Unloaded;
             CellsScrollViewer.LayoutUpdated += Cells_LayoutUpdated;
@@ -72,14 +68,13 @@ namespace sutty.UI.Views
         /// <summary>Refresh cards while retaining the slot objects held by running broadcasts.</summary>
         public void SetSessions(IReadOnlyList<FrameworkElement> views)
         {
-            _views = views.Where(view => view is SessionView or LocalTerminalView).ToArray();
             foreach (var slot in _selection.AllSlots)
             {
                 slot.PropertyChanged -= Slot_PropertyChanged;
                 UnwatchSessionState(slot);
             }
 
-            _selection.SetSessions(_views);
+            _selection.SetSessions(views.Where(view => view is SessionView or LocalTerminalView).ToArray());
 
             foreach (var slot in _selection.AllSlots)
             {
@@ -159,29 +154,26 @@ namespace sutty.UI.Views
             var total = _selection.AllSlots.Count;
             var selected = _selection.GetSelectedSlots().Count;
             var available = _selection.EligibleCount;
-            var offPage = _selection.GetSelectedSlots().Count(slot => !Slots.Contains(slot));
             CountText.Text = Helpers.Loc.T(
-                $"{selected} / {available}개 선택 · 열린 탭 {total}개",
-                $"{selected} / {available} selected · {total} open tabs");
+                $"현재 페이지 {selected} / {available}개 선택 · 열린 탭 {total}개",
+                $"{selected} / {available} selected on this page · {total} open tabs");
             var localCount = Slots.Count(slot => slot.LocalView is not null && slot.CanBroadcast);
             var sshCount = Slots.Count(slot => slot.View is not null && slot.CanBroadcast);
             var disconnectedCount = Slots.Count(slot => slot.HasSession && !slot.CanBroadcast);
             SelectionNoticeText.Text = Helpers.Loc.T(
                 $"선택 가능: Sutty SSH {sshCount}개 · 로컬/외부 터미널 {localCount}개. 터미널 입력은 실행 전 별도 승인이 필요합니다. 미연결 {disconnectedCount}개는 제외됩니다.",
                 $"Available: {sshCount} Sutty SSH · {localCount} local/external terminals. Terminal input needs separate approval before execution. Excludes {disconnectedCount} disconnected tabs.");
-            if (_selection.HiddenSessionCount > 0)
+            if (_selection.PageCount > 1)
                 SelectionNoticeText.Text += "\n" + Helpers.Loc.T(
-                    $"처음 9개 탭만 표시합니다. 나머지 {_selection.HiddenSessionCount}개는 전체 선택과 실행 대상에서 제외됩니다.",
-                    $"Only the first 9 tabs are shown. The remaining {_selection.HiddenSessionCount} are excluded from Select all and execution.");
-            else if (IsPaginationEnabled && offPage > 0)
-                SelectionNoticeText.Text += "\n" + Helpers.Loc.T($"다른 페이지에서 {offPage}개 선택됨.", $"{offPage} selected on other pages.");
+                    "페이지를 바꾸면 대상 선택이 해제됩니다.",
+                    "Changing pages clears the target selection.");
             PageText.Text = Helpers.Loc.T(
                 $"{_selection.PageIndex + 1} / {_selection.PageCount} 페이지",
                 $"Page {_selection.PageIndex + 1} / {_selection.PageCount}");
             PreviousPageButton.IsEnabled = _selection.PageIndex > 0;
             NextPageButton.IsEnabled = _selection.PageIndex + 1 < _selection.PageCount;
-            PaginationControls.Visibility = IsPaginationEnabled ? Visibility.Visible : Visibility.Collapsed;
-            SelectAllButton.IsEnabled = selected < available;
+            PaginationControls.Visibility = _selection.PageCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+            SelectPageButton.IsEnabled = selected < available;
             ClearSelectionButton.IsEnabled = _selection.AllSlots.Any(slot => slot.IsSelected);
         }
 
@@ -191,10 +183,10 @@ namespace sutty.UI.Views
                 UpdateSummary();
         }
 
-        private void SelectAll_Click(object sender, RoutedEventArgs e)
+        private void SelectPage_Click(object sender, RoutedEventArgs e)
         {
             foreach (var slot in _selection.AllSlots) slot.RefreshSessionDetails();
-            _selection.SetAllSelected(true);
+            _selection.SelectEligibleOnPage();
             UpdateSummary();
         }
 
@@ -208,11 +200,7 @@ namespace sutty.UI.Views
             UpdateSummary();
         }
 
-        private void ClearSelection_Click(object sender, RoutedEventArgs e)
-        {
-            _selection.SetAllSelected(false);
-            UpdateSummary();
-        }
+        private void ClearSelection_Click(object sender, RoutedEventArgs e) => ResetSelection();
 
         private void PreviousPage_Click(object sender, RoutedEventArgs e)
         {
@@ -228,10 +216,7 @@ namespace sutty.UI.Views
             CellsScrollViewer.ChangeView(0, 0, null, true);
         }
 
-        /// <summary>Checked eligible targets in the active display scope, never placeholders or hidden cards.</summary>
+        /// <summary>Snapshot checked, eligible targets from the current page.</summary>
         public List<MultiSlotVm> GetTargetSlots() => _selection.GetSelectedSlots();
-
-        public int GetOffPageTargetCount(IReadOnlyCollection<MultiSlotVm> targets) =>
-            targets.Count(slot => !Slots.Contains(slot));
     }
 }

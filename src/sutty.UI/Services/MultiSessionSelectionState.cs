@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace sutty.UI.Services;
 
-/// <summary>Retains slot identity and limits selection to eligible sessions in the active display scope.</summary>
+/// <summary>Retains slot identity and limits selection to eligible sessions on the current page.</summary>
 internal sealed class MultiSessionSelectionState<TSession, TSlot>(
     Func<TSession, TSlot> createSlot,
     Func<TSlot, TSession?> getSession,
@@ -20,16 +20,7 @@ internal sealed class MultiSessionSelectionState<TSession, TSlot>(
     public IReadOnlyList<TSlot> AllSlots => _slots;
     public int PageIndex { get; private set; }
     public int PageCount => Math.Max(1, (_slots.Count + PageSize - 1) / PageSize);
-    public bool IsPaginationEnabled { get; private set; } = true;
-    public int HiddenSessionCount => IsPaginationEnabled ? 0 : Math.Max(0, _slots.Count - PageSize);
-    public int EligibleCount => InScopeSlots().Count(CanSelect);
-
-    public void SetPaginationEnabled(bool enabled)
-    {
-        IsPaginationEnabled = enabled;
-        if (!enabled) PageIndex = 0;
-        ClearUnavailableSelections();
-    }
+    public int EligibleCount => CurrentPageSlots().Count(CanSelect);
 
     public void SetSessions(IReadOnlyList<TSession> sessions)
     {
@@ -55,7 +46,12 @@ internal sealed class MultiSessionSelectionState<TSession, TSlot>(
 
         // Retain actual slot instances: running commands still write to those objects.
         _slots = next;
-        PageIndex = IsPaginationEnabled ? Math.Min(PageIndex, PageCount - 1) : 0;
+        if (PageIndex >= PageCount)
+        {
+            PageIndex = PageCount - 1;
+            ResetSelection();
+            return;
+        }
         ClearUnavailableSelections();
     }
 
@@ -68,33 +64,43 @@ internal sealed class MultiSessionSelectionState<TSession, TSlot>(
         return result;
     }
 
-    public void MovePage(int offset) =>
-        PageIndex = IsPaginationEnabled ? Math.Clamp(PageIndex + offset, 0, PageCount - 1) : 0;
+    public void MovePage(int offset)
+    {
+        var nextPage = Math.Clamp(PageIndex + offset, 0, PageCount - 1);
+        if (nextPage == PageIndex) return;
+
+        PageIndex = nextPage;
+        ResetSelection();
+    }
 
     public void SetSelected(TSlot slot, bool selected)
     {
         if (!_slots.Contains(slot)) return;
-        setSelected(slot, selected && InScopeSlots().Contains(slot) && CanSelect(slot));
+        setSelected(slot, selected && CurrentPageSlots().Contains(slot) && CanSelect(slot));
     }
 
-    public void SetAllSelected(bool selected)
+    public void SelectEligibleOnPage()
     {
-        var scope = InScopeSlots().ToHashSet();
+        var visible = CurrentPageSlots().ToHashSet();
         foreach (var slot in _slots)
-            setSelected(slot, selected && scope.Contains(slot) && CanSelect(slot));
+            setSelected(slot, visible.Contains(slot) && CanSelect(slot));
     }
 
-    public void ResetSelection() => SetAllSelected(false);
+    public void ResetSelection()
+    {
+        foreach (var slot in _slots)
+            setSelected(slot, false);
+    }
 
-    public List<TSlot> GetSelectedSlots() => InScopeSlots().Where(slot => CanSelect(slot) && isSelected(slot)).ToList();
+    public List<TSlot> GetSelectedSlots() => CurrentPageSlots().Where(slot => CanSelect(slot) && isSelected(slot)).ToList();
 
-    private IEnumerable<TSlot> InScopeSlots() => IsPaginationEnabled ? _slots : _slots.Take(PageSize);
+    private IEnumerable<TSlot> CurrentPageSlots() => _slots.Skip(PageIndex * PageSize).Take(PageSize);
     private bool CanSelect(TSlot slot) => isEligible?.Invoke(slot) ?? true;
 
     private void ClearUnavailableSelections()
     {
-        var scope = InScopeSlots().ToHashSet();
+        var visible = CurrentPageSlots().ToHashSet();
         foreach (var slot in _slots)
-            if (!scope.Contains(slot) || !CanSelect(slot)) setSelected(slot, false);
+            if (!visible.Contains(slot) || !CanSelect(slot)) setSelected(slot, false);
     }
 }

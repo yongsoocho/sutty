@@ -2,6 +2,18 @@
 
 This document maps the current repository to Sutty's local-first Windows SSH/SFTP product scope. It is intentionally evidence-based: **Implemented** means code and focused verification exist; it does not imply a GA release.
 
+## Multi Command pagination
+
+Previous and Next expose tabs 10–16 in the fixed 3×3 grid. New commands and transfers use checked,
+eligible sessions on the current page. Changing pages clears selection while retaining per-session
+results and the targets already captured for a run. Focused tests cover both pages and tab changes.
+Interactive WinUI keyboard, DPI, and 16-session server acceptance are pending.
+
+이전·다음 버튼으로 고정 3×3 그리드에서 10~16번째 탭을 볼 수 있습니다. 새 명령과 전송은 현재 페이지의
+선택 가능한 대상 중 체크한 세션을 사용합니다. 페이지 전환 시 선택을 해제하고 세션별 결과와 이미 확정한
+실행 대상을 유지합니다. 두 페이지와 탭 변경을 자동 테스트로 확인합니다. WinUI 키보드·배율과 실제 서버
+16세션 검증은 대기 중입니다.
+
 ## Shell usability follow-up — 2026-09-27
 
 Changes after `8ad2f2ceabb3b4ddab8633bfe81d7f20e186934f`:
@@ -140,7 +152,7 @@ changes. This is Alpha 4 development work, not an exact published or signed cand
 
 Saved/favorite and recent-host cards have an upper-right X with contextual confirmation. Recent deletion removes one connection_log id and preserves all saved profiles and other attempts. The Hosts/History sharing shortcut was removed; underlying sharing code and Settings host imports remain. Successful one-line Open clears its submitted draft without clearing newer input. Files names its real SFTP endpoint and explains using a destination connection through SSH Jump for another server.
 
-Multi uses explicit three-column placement rather than adaptive maximum-column wrapping. Previous/next/page controls are hidden but internal paging remains. The current screen exposes the first nine tabs; bulk and individual selection include visible running local/external and connected Sutty SSH, with disconnected/hidden counts and separate default-off approval for advanced terminal input. Hidden selections cannot enter a broadcast and Clear all removes stale selections. Advanced terminal input never infers a nested SSH target and reports missing exit status and cancellation uncertainty explicitly.
+At this validation baseline, Multi used fixed three-column placement and showed the first nine tabs. Bulk and individual selection included visible running local/external and connected Sutty SSH, with disconnected/hidden counts and separate default-off approval for advanced terminal input. Clear all removed stale selections. Advanced terminal input reported missing exit status and cancellation uncertainty explicitly.
 
 Validation: x64 Debug/Release and ARM64 Debug UI builds passed with zero warnings/errors in
 isolated `artifacts/usability-*` outputs. Command and Setting self-tests passed, including exact
