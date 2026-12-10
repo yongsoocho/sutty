@@ -38,6 +38,8 @@ public sealed record KeyboardInteractiveChallenge(
 /// <summary>Connect 시 세션에 전달되는 연결 정보. UI와 Core가 공유하는 계약.</summary>
 public sealed class SshConnectionInfo
 {
+    internal string? RecoveryHostKey { get; set; }
+    internal string? RecoveryJumpKey { get; set; }
     public string Host { get; set; } = "";
     public int Port { get; set; } = 22;
     public string DisplayName { get; set; } = "";

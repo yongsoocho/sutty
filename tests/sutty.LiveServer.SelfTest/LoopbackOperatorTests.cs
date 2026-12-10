@@ -11,6 +11,7 @@ internal static class LoopbackOperatorTests
     internal static async Task RunAsync(bool jump, string scratch)
     {
         var route = jump ? "jump" : "direct";
+        await CheckRecoveryAsync(jump, scratch);
         var session = LoopbackTransferTests.CreateSession(jump, jump ? "otp-user" : "key-user",
             jump ? SshAuthMethod.KeyboardInteractive : SshAuthMethod.PublicKey);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -82,6 +83,42 @@ internal static class LoopbackOperatorTests
         var remoteEntry = new DirectoryEntryMetadata(name, DirectoryEntryKind.File, stamp!.Size, stamp.Modified);
         Check(DirectoryComparison.Compare([localEntry], [remoteEntry]).Single().Match == DirectoryMatch.SameMetadata,
             "The transferred file must compare equal at server precision.");
+    }
+
+    private static async Task CheckRecoveryAsync(bool jump, string scratch)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var ct = timeout.Token;
+        var known = new sutty.Core.Security.KnownHostsStore(Path.Combine(scratch, $"recovery-{jump}.json"));
+        foreach (var persist in new[] { false, true })
+        {
+            var first = LoopbackTransferTests.CreateSession(jump, store: known, persistTrust: persist);
+            try
+            {
+                await first.ConnectAsync(ct);
+                var draft = first.PrepareRecovery();
+                try
+                {
+                    // The fixture closes only this client's loopback SSH transport.
+                    try { await first.ExecuteCommandAsync("sutty-test-disconnect", ct); }
+                    catch (Exception) when (!ct.IsCancellationRequested) { }
+                    while (first.State != SessionState.Failed) await Task.Delay(25, ct);
+                    var fresh = new SshNetSession(draft, known);
+                    try
+                    {
+                        await fresh.ConnectAsync(ct);
+                        Check(fresh.Id != first.Id && fresh.State == (persist ? SessionState.Connected : SessionState.Failed),
+                            "A recovery attempt must require persistent trust and a new transport.");
+                        if (persist)
+                            Check(fresh.TerminalState == sutty.Core.Terminal.TerminalState.Closed &&
+                                fresh.SftpState == SftpConnectionState.Ready, "A recovered transport starts with a fresh shell.");
+                    }
+                    finally { await fresh.DisconnectAsync(); }
+                }
+                finally { draft.ClearTransientSecrets(); }
+            }
+            finally { await first.DisconnectAsync(); }
+        }
     }
 
     private static async Task CheckMetadataFailureAsync(ISftpService sftp, string local, string route, CancellationToken ct)

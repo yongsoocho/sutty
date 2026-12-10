@@ -87,7 +87,9 @@ async def echo_line(reader, writer):
 
 
 def destination_command(process):
-    if process.command == "sutty-test-endpoint":
+    if process.command == "sutty-test-disconnect":
+        process.channel.get_connection().abort()
+    elif process.command == "sutty-test-endpoint":
         process.stdout.write("destination\n")
         process.exit(0)
     else:

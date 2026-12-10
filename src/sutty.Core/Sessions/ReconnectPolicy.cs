@@ -1,5 +1,6 @@
 using sutty.Core.Models;
 using sutty.Core.Routing;
+using sutty.Core.Diagnostics;
 
 namespace sutty.Core.Sessions;
 
@@ -17,6 +18,12 @@ public enum ReconnectDisposition
 /// </summary>
 public static class ReconnectPolicy
 {
+    public static bool IsTransientRecoveryFailure(string? code) => code is
+        ConnectionDiagnosticErrorCodes.DnsLookupFailed or ConnectionDiagnosticErrorCodes.TcpConnectionRefused or
+        ConnectionDiagnosticErrorCodes.TcpTimedOut or ConnectionDiagnosticErrorCodes.TcpUnreachable or
+        ConnectionDiagnosticErrorCodes.TcpFailed or ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut or
+        ConnectionDiagnosticErrorCodes.RouteTimedOut or ConnectionDiagnosticErrorCodes.RouteJumpRefused;
+
     public static ReconnectDisposition GetDisposition(
         SessionState state,
         SshConnectionInfo info)

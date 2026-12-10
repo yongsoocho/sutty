@@ -39,6 +39,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <Grid x:Name="SessionIdentity" HorizontalAlignment="Stretch" VerticalAlignment="Center" ColumnSpacing="10">
@@ -197,6 +198,10 @@
                     Click="ReconnectButton_Click"
                     Content="{x:Bind h:Loc.T('재연결', 'Reconnect')}"
                     Visibility="Collapsed" />
+                <CheckBox x:Name="AutomaticReconnect" Grid.Column="4" MinWidth="0" Padding="4,0"
+                    Content="{x:Bind h:Loc.T('자동 재접속', 'Auto reconnect')}"
+                    ToolTipService.ToolTip="{x:Bind h:Loc.T('단절 시 이 탭에서 최대 3회 새 셸 연결. 해제하면 취소합니다.', 'Reconnect a new shell up to three times after loss. Uncheck to cancel.')}"
+                    Checked="AutomaticReconnect_Checked" Unchecked="AutomaticReconnect_Unchecked" />
 
             </Grid>
         </Border>

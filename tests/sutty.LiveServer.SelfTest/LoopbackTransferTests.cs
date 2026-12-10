@@ -91,7 +91,7 @@ internal static class LoopbackTransferTests
     }
 
     internal static SshNetSession CreateSession(bool viaJump, string username = "target",
-        SshAuthMethod authentication = SshAuthMethod.Password)
+        SshAuthMethod authentication = SshAuthMethod.Password, IKnownHostsStore? store = null, bool persistTrust = false)
     {
         var targetPort = int.Parse(Setting("TARGET_PORT"), CultureInfo.InvariantCulture);
         var gatewayPort = int.Parse(Setting("GATEWAY_PORT"), CultureInfo.InvariantCulture);
@@ -120,8 +120,9 @@ internal static class LoopbackTransferTests
                 key.State == HostKeyTrustState.Unknown &&
                 trusted.TryGetValue(key.Endpoint.Port, out var expected) &&
                 key.PresentedKey.Sha256Fingerprint == expected
-                    ? HostKeyDecision.TrustOnce : HostKeyDecision.Cancel),
-        });
+                    ? persistTrust ? HostKeyDecision.TrustAndSave : HostKeyDecision.TrustOnce
+                    : HostKeyDecision.Cancel),
+        }, store);
     }
 
     internal static string Setting(string name) => Environment.GetEnvironmentVariable("SUTTY_LOOPBACK_" + name)
