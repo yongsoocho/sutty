@@ -517,6 +517,7 @@ public sealed partial class FileTreePanel
             _liveWorkerJobIds.Add(job.Id);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, transfer.Token);
             var token = linked.Token;
+            using var admission = await SftpQueueAdmission.Default.EnterAsync(job, SettingsService.Current.SftpTransferWorkers, token);
             await _transferWorkerGate.WaitAsync(token);
             acquired = true;
             token.ThrowIfCancellationRequested();

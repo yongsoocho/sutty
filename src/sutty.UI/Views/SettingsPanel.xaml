@@ -418,6 +418,10 @@
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
                                 <TextBlock Style="{StaticResource SettingsLabel}" Text="SFTP TRANSFER RETRY" />
+                                <NumberBox x:Name="SftpWorkersBox" Minimum="1" Maximum="4"
+                                    Header="{x:Bind h:Loc.T('동시 파일 전송 (모든 호스트 합계, 기본 1)', 'Concurrent file transfers (all hosts, default 1)')}"
+                                    SpinButtonPlacementMode="Inline" ValueChanged="NumberBox_ValueChanged"
+                                    Style="{StaticResource SettingsNumber}" />
                                 <ToggleSwitch
                                     x:Name="SftpRetryToggle"
                                     Header="{x:Bind h:Loc.T('일시적인 SFTP 실패 자동 재시도', 'Retry transient SFTP failures')}"

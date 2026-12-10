@@ -53,6 +53,8 @@ public sealed class AppSettings
     /// <summary>Retry transient SFTP failures such as disconnects and checksum mismatches.</summary>
     public bool SftpRetryEnabled { get; set; } = true;
 
+    public int SftpTransferWorkers { get; set; } = 1;
+
     /// <summary>Number of retries after the initial SFTP attempt.</summary>
     public int SftpRetryCount { get; set; } = 3;
 
