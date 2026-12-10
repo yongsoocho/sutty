@@ -38,6 +38,17 @@
   terminal.loadAddon(searchAddon);
   terminal.open(terminalElement);
   const outputCapture = new window.SuttyOutputCapture(terminal);
+  outputCapture.onRecordingFull = () => post({ type: 'recordingStopped' });
+  window.suttyTranscript = Object.freeze({
+    start: () => outputCapture.startRecording(),
+    stop: () => { outputCapture.stopRecording(); return true; },
+    clear: () => { outputCapture.discardRecording(); return true; },
+    saved: () => outputCapture.recordedText || '',
+    selection: () => {
+      const text = terminal.getSelection();
+      return text.length <= 1024 * 1024 ? text : null;
+    }
+  });
 
   // The cursor selected in Settings is authoritative. DECSCUSR otherwise leaves
   // a shell-owned shape override in xterm even after its options are updated.
@@ -403,6 +414,10 @@
           break;
         }
         case 'reset':
+          if (outputCapture.recording) {
+            outputCapture.stopRecording();
+            post({ type: 'recordingStopped' });
+          }
           outputCapture.reset();
           terminal.reset();
           terminal.clear();

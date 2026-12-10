@@ -124,6 +124,7 @@ namespace sutty.UI.Views
             TerminalSurface.AppShortcutRequested += (_, request) =>
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
+            TerminalSurface.RecordingStopped += (_, _) => SetTranscriptState(false, true);
             TerminalSurface.OutputCopyCompleted += (_, copied) =>
                 ClipboardHelper.ShowCopyFeedback(CopyOutputButton, copied
                     ? Loc.T("마지막 출력을 복사했습니다.", "Last output copied.")
@@ -132,6 +133,8 @@ namespace sutty.UI.Views
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     if (IsDetached) return;
+                    SetTranscriptState(false, false);
+                    TranscriptButton.IsEnabled = false;
                     TerminalStatusText.Text = Loc.T("터미널 렌더러 오류", "Terminal renderer error");
                     ToolTipService.SetToolTip(TerminalStatus, message);
                 });
