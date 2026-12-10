@@ -12,15 +12,21 @@ public sealed class SshNetHostKeyVerifier
     private readonly object _observationGate = new();
     private readonly HostEndpointIdentity _endpoint;
     private readonly HostKeyTrustContext _trustContext;
+    private readonly string? _expectedFingerprint;
     private HostKeyVerification? _lastVerification;
     private Exception? _lastError;
 
+    public SshNetHostKeyVerifier(HostEndpointIdentity endpoint, HostKeyTrustContext trustContext)
+        : this(endpoint, trustContext, null) { }
+
     public SshNetHostKeyVerifier(
         HostEndpointIdentity endpoint,
-        HostKeyTrustContext trustContext)
+        HostKeyTrustContext trustContext,
+        string? expectedFingerprint)
     {
         _endpoint = endpoint ?? throw new ArgumentNullException(nameof(endpoint));
         _trustContext = trustContext ?? throw new ArgumentNullException(nameof(trustContext));
+        _expectedFingerprint = expectedFingerprint;
     }
 
     public HostKeyVerification? LastVerification
@@ -60,6 +66,9 @@ public sealed class SshNetHostKeyVerifier
                 args.HostKey,
                 args.FingerPrintSHA256);
             var verification = _trustContext.Evaluate(_endpoint, key);
+            if (_expectedFingerprint is not null && !string.Equals(
+                _expectedFingerprint, key.Sha256Fingerprint, StringComparison.Ordinal))
+                throw new System.Security.SecurityException("The key differs from the original session.");
 
             lock (_observationGate)
             {

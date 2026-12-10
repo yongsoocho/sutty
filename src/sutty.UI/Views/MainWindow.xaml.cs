@@ -1,4 +1,4 @@
-﻿using Microsoft.UI;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -2478,88 +2478,7 @@ namespace sutty.UI.Views
                 return;
             }
             sutty.Command.HostProfile? savedProfile = null;
-            var view = new SessionView(session);
-            view.AppShortcutRequested += TerminalView_AppShortcutRequested;
-            view.ReconnectRequested += async (_, _) => await ReconnectSessionAsync(view);
-            var workspace = new SessionWorkspaceView(
-                view,
-                WinRT.Interop.WindowNative.GetWindowHandle(this));
-            _sessionWorkspaces[view] = workspace;
-            workspace.SectionChanged += SessionWorkspace_SectionChanged;
-            workspace.TerminalActivationRequested += SessionWorkspace_TerminalActivationRequested;
-
-            // 리디자인 탭 헤더: [상태점] 세션이름 username
-            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
-            {
-                Width = 7,
-                Height = 7,
-                VerticalAlignment = VerticalAlignment.Center,
-                Fill = Helpers.ThemeResources.Brush(Root, "StatusIdle"),
-            };
-            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            header.Children.Add(dot);
-            header.Children.Add(new TextBlock
-            {
-                Text = info.Title,
-                FontSize = 12,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            if (!string.IsNullOrWhiteSpace(info.Username))
-            {
-                var metadata = new TextBlock
-                {
-                    Text = info.Username,
-                    FontSize = 11,
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                metadata.ActualThemeChanged += (_, _) =>
-                    metadata.Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint");
-                header.Children.Add(metadata);
-            }
-
-            void UpdateStatusDot(SessionState state) =>
-                dot.Fill = Helpers.ThemeResources.Brush(Root, state switch
-                {
-                    SessionState.Connected => "StatusGreen",
-                    SessionState.Connecting or SessionState.Disconnecting => "StatusAmber",
-                    SessionState.Failed => "StatusRed",
-                    _ => "StatusIdle",
-                });
-
-            // 상태와 테마가 바뀔 때 코드로 만든 탭 표시도 함께 갱신한다.
-            dot.ActualThemeChanged += (_, _) => UpdateStatusDot(session.State);
-            session.StateChanged += (_, state) =>
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    UpdateStatusDot(state);
-                    if (state == SessionState.Failed)
-                        RememberFailedSupportContext(session);
-                });
-            session.SftpStateChanged += (_, state) =>
-            {
-                if (state == SftpConnectionState.Unavailable)
-                {
-                    DispatcherQueue.TryEnqueue(() =>
-                        RememberFailedSupportContext(session));
-                }
-            };
-
-            var tab = new TabViewItem
-            {
-                Header = header,
-                IsClosable = true,
-                DataContext = view,
-            };
-            tab.Tapped += SessionTab_Tapped;
-
-            TitleTabs.TabItems.Add(tab);
-            TrackShellTabLifetime(tab);
-            TitleTabs.SelectedItem = tab;
-            SwitchSelectedSession();
-            UpdateSessionArea();
-            QueueWorkspaceSnapshot();
+            MountSessionTab(session);
 
             var timer = Stopwatch.StartNew();
             var outcome = ConnectionAttemptOutcome.Failed;
@@ -2656,6 +2575,97 @@ namespace sutty.UI.Views
                 await ShowConnectionFailureAsync(session);
         }
 
+        private SessionView MountSessionTab(ISshSession session, TabViewItem? replacing = null)
+        {
+            var info = session.Info;
+            var activate = replacing == null || ReferenceEquals(TitleTabs.SelectedItem, replacing);
+            var view = new SessionView(session);
+            view.AppShortcutRequested += TerminalView_AppShortcutRequested;
+            view.RecoveryRequested = (draft, token) => RecoverTabAsync(view, draft, token);
+            view.ReconnectRequested += async (_, _) => await ReconnectSessionAsync(view);
+            var workspace = new SessionWorkspaceView(
+                view,
+                WinRT.Interop.WindowNative.GetWindowHandle(this));
+            _sessionWorkspaces[view] = workspace;
+            workspace.SectionChanged += SessionWorkspace_SectionChanged;
+            workspace.TerminalActivationRequested += SessionWorkspace_TerminalActivationRequested;
+
+            // 리디자인 탭 헤더: [상태점] 세션이름 username
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                VerticalAlignment = VerticalAlignment.Center,
+                Fill = Helpers.ThemeResources.Brush(Root, "StatusIdle"),
+            };
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            header.Children.Add(dot);
+            header.Children.Add(new TextBlock
+            {
+                Text = info.Title,
+                FontSize = 12,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            if (!string.IsNullOrWhiteSpace(info.Username))
+            {
+                var metadata = new TextBlock
+                {
+                    Text = info.Username,
+                    FontSize = 11,
+                    Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                metadata.ActualThemeChanged += (_, _) =>
+                    metadata.Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint");
+                header.Children.Add(metadata);
+            }
+
+            void UpdateStatusDot(SessionState state) =>
+                dot.Fill = Helpers.ThemeResources.Brush(Root, state switch
+                {
+                    SessionState.Connected => "StatusGreen",
+                    SessionState.Connecting or SessionState.Disconnecting => "StatusAmber",
+                    SessionState.Failed => "StatusRed",
+                    _ => "StatusIdle",
+                });
+
+            // 상태와 테마가 바뀔 때 코드로 만든 탭 표시도 함께 갱신한다.
+            dot.ActualThemeChanged += (_, _) => UpdateStatusDot(session.State);
+            session.StateChanged += (_, state) =>
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    UpdateStatusDot(state);
+                    if (state == SessionState.Failed)
+                        RememberFailedSupportContext(session);
+                });
+            session.SftpStateChanged += (_, state) =>
+            {
+                if (state == SftpConnectionState.Unavailable)
+                {
+                    DispatcherQueue.TryEnqueue(() =>
+                        RememberFailedSupportContext(session));
+                }
+            };
+
+            var tab = new TabViewItem
+            {
+                Header = header,
+                IsClosable = true,
+                DataContext = view,
+            };
+            tab.Tapped += SessionTab_Tapped;
+
+            if (replacing is null) TitleTabs.TabItems.Add(tab);
+            else TitleTabs.TabItems[TitleTabs.TabItems.IndexOf(replacing)] = tab;
+            TrackShellTabLifetime(tab);
+            if (activate) TitleTabs.SelectedItem = tab;
+            if (activate) SwitchSelectedSession();
+            UpdateSessionArea();
+            QueueWorkspaceSnapshot();
+            return view;
+        }
+
         private async Task ReconnectSessionAsync(SessionView sourceView)
         {
             var source = sourceView.Session;
@@ -2722,6 +2732,47 @@ namespace sutty.UI.Views
             {
                 if (!_windowClosing)
                     sourceView.SetReconnectPending(false);
+            }
+        }
+
+        private async Task RecoverTabAsync(SessionView owner, SshConnectionInfo draft, CancellationToken token)
+        {
+            var tab = TitleTabs.TabItems.OfType<TabViewItem>().FirstOrDefault(item => ReferenceEquals(item.DataContext, owner));
+            if (tab == null || !_sessionWorkspaces.TryGetValue(owner, out var previous)) return;
+            for (var i = 0; i < 3; i++)
+            {
+                owner.ShowRecoveryStatus(Helpers.Loc.T($"새 셸 재접속 {i + 1}/3", $"Reconnecting new shell {i + 1}/3"));
+                await Task.Delay(TimeSpan.FromSeconds(1 << i), token);
+                if (_windowClosing || _closingShellTabs.Contains(tab) || !TitleTabs.TabItems.Contains(tab)) return;
+                ISshSession? candidate = _sessions.Create(draft);
+                try
+                {
+                    await candidate.ConnectAsync(token);
+                    token.ThrowIfCancellationRequested();
+                    if (candidate.State != SessionState.Connected)
+                    {
+                        if (i < 2 && ReconnectPolicy.IsTransientRecoveryFailure(candidate.LastDiagnostic?.ErrorCode)) continue;
+                        owner.ShowRecoveryStatus(Helpers.Loc.T("자동 재접속 중단 · 연결 정보 확인", "Recovery stopped · review connection"));
+                        return;
+                    }
+                    if (_windowClosing || _closePromptOpen || _closingShellTabs.Contains(tab) || !TitleTabs.TabItems.Contains(tab) ||
+                        !await ConfirmWorkspacesCloseAsync([previous])) return;
+                    token.ThrowIfCancellationRequested();
+                    if (_windowClosing || _closingShellTabs.Contains(tab) || !TitleTabs.TabItems.Contains(tab)) return;
+                    UntrackShellTab(tab);
+                    var restored = MountSessionTab(candidate, tab);
+                    candidate = null; // The new workspace owns this connection.
+                    restored.ShowRecoveryStatus(Helpers.Loc.T("새 원격 셸 · Files에서 재개, Tunnels에서 시작",
+                        "New remote shell · resume in Files, start forwards in Tunnels"));
+                    owner.AppShortcutRequested -= TerminalView_AppShortcutRequested;
+                    previous.SectionChanged -= SessionWorkspace_SectionChanged;
+                    previous.TerminalActivationRequested -= SessionWorkspace_TerminalActivationRequested;
+                    _sessionWorkspaces.Remove(owner);
+                    _navigation.ForgetWorkspace(previous.ViewModel);
+                    await DetachAndCloseSessionAsync(previous, userInitiated: false);
+                    return;
+                }
+                finally { if (candidate != null) await _sessions.CloseAsync(candidate); }
             }
         }
 

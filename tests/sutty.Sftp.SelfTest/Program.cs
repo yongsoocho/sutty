@@ -32,6 +32,24 @@ Directory.CreateDirectory(scratch);
 try
 {
     TransferSelectionTests.Run(scratch, Assert);
+    var admission = new SftpQueueAdmission(scratch);
+    var upload = new SftpQueuedJob { SourcePath = Path.Combine(scratch, "sample"), DestinationPath = "/folder/a" };
+    using (var first = await admission.EnterAsync(upload, 2, default))
+    {
+        using (await admission.EnterAsync(upload with { DestinationPath = "/folder/b" }, 2, default))
+        {
+            using var stop = new CancellationTokenSource();
+            var third = admission.EnterAsync(upload with { DestinationPath = "/folder/c" }, 2, stop.Token);
+            Assert(!third.IsCompleted, "the third worker must wait for a slot");
+            stop.Cancel();
+            try { using var unexpected = await third; throw new Exception("admission ignored cancellation"); }
+            catch (OperationCanceledException) { }
+        }
+        var conflict = admission.EnterAsync(upload with { DestinationPath = "/folder/./a" }, 4, default);
+        Assert(!conflict.IsCompleted, "normalized destinations must serialize");
+        first.Dispose();
+        using var released = await conflict.WaitAsync(TimeSpan.FromSeconds(3));
+    }
     DirectoryComparisonTests.Run(Assert);
     var source = Path.Combine(scratch, "source.txt");
     var remote = Path.Combine(scratch, "remote");

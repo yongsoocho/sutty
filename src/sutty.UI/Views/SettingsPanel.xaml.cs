@@ -146,6 +146,7 @@ namespace sutty.UI.Views
                 EditorExecutableBox.Text = settings.ExternalEditorExecutable;
                 EditorArgumentsBox.Text = settings.ExternalEditorArguments;
                 SftpRetryCountBox.Value = settings.SftpRetryCount;
+                SftpWorkersBox.Value = settings.SftpTransferWorkers;
                 SftpRetryCountBox.IsEnabled = settings.SftpRetryEnabled;
                 SftpVerificationCombo.SelectedItem = SftpVerificationCombo.Items
                     .OfType<ComboBoxItem>()
@@ -678,6 +679,7 @@ namespace sutty.UI.Views
             else if (ReferenceEquals(sender, DefaultPortBox)) settings.DefaultSshPort = value;
             else if (ReferenceEquals(sender, KeepAliveBox)) settings.DefaultKeepAliveSeconds = value;
             else if (ReferenceEquals(sender, SftpRetryCountBox)) settings.SftpRetryCount = value;
+            else if (ReferenceEquals(sender, SftpWorkersBox)) settings.SftpTransferWorkers = value;
             else if (ReferenceEquals(sender, HistoryDaysBox)) settings.HistoryRetentionDays = value;
             else if (ReferenceEquals(sender, HistoryTopHostCountBox)) settings.HistoryTopHostCount = value;
             else if (ReferenceEquals(sender, MainWidthBox)) settings.MainWindowWidth = value;
@@ -690,7 +692,7 @@ namespace sutty.UI.Views
                     ? SettingChangeKind.ConnectionPort
                     : ReferenceEquals(sender, KeepAliveBox)
                         ? SettingChangeKind.ConnectionKeepAlive
-                        : ReferenceEquals(sender, SftpRetryCountBox)
+                        : ReferenceEquals(sender, SftpRetryCountBox) || ReferenceEquals(sender, SftpWorkersBox)
                             ? SettingChangeKind.Sftp
                         : ReferenceEquals(sender, HistoryDaysBox) ||
                           ReferenceEquals(sender, HistoryTopHostCountBox)

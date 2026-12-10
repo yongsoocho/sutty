@@ -23,6 +23,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     private ShellStream? _terminalStream;
     private readonly SshNetSftpService _sftpService;
     private readonly HostEndpointIdentity _hostEndpoint;
+    private readonly IKnownHostsStore? _knownHosts;
     private readonly ResolvedConnectionRoute _route;
     private readonly SshNetDiagnosticLoggerFactory _diagnosticLoggerFactory;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
@@ -41,6 +42,27 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     private string _passphrase;
     private string _routePassword;
     private string _routePassphrase;
+    private string? _connectedJumpKey;
+
+    public bool CanPrepareRecovery => State == SessionState.Connected && NegotiatedInfo is not null &&
+        _route.Type is ConnectionRouteType.Direct or ConnectionRouteType.SshJump &&
+        Info.AuthMethod != SshAuthMethod.KeyboardInteractive &&
+        (_route.Type == ConnectionRouteType.Direct || _connectedJumpKey != null && _route.AuthMethod != SshAuthMethod.KeyboardInteractive);
+
+    // Only the explicitly opted-in tab holds this snapshot, until cancellation or
+    // the end of the bounded retry sequence. Never copy input, prompts or trust decisions.
+    public SshConnectionInfo PrepareRecovery()
+    {
+        if (!CanPrepareRecovery || NegotiatedInfo is not { } negotiation) throw new InvalidOperationException();
+        var draft = ReconnectPolicy.CreateCredentialFreeDraft(Info);
+        draft.Password = _password;
+        draft.Passphrase = _passphrase;
+        draft.Route.Password = _routePassword;
+        draft.Route.Passphrase = _routePassphrase;
+        draft.RecoveryHostKey = negotiation.HostKeySha256Fingerprint;
+        draft.RecoveryJumpKey = _connectedJumpKey;
+        return draft;
+    }
 
     public Guid Id { get; } = Guid.NewGuid();
     public SshConnectionInfo Info { get; }
@@ -64,10 +86,13 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     public event EventHandler<TerminalState>? TerminalStateChanged;
     public event EventHandler<TerminalDataReceivedEventArgs>? TerminalDataReceived;
 
-    public SshNetSession(SshConnectionInfo info)
+    public SshNetSession(SshConnectionInfo info) : this(info, null) { }
+
+    public SshNetSession(SshConnectionInfo info, IKnownHostsStore? knownHosts)
     {
         SshConnectionPreflightValidator.Validate(info);
         Info = info;
+        _knownHosts = knownHosts;
         _tunnels = new SessionTunnelManager(CreateTunnelListener);
         foreach (var rule in info.PortForwardings)
             _tunnels.Add(rule);
@@ -127,7 +152,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             // TrustOnce belongs to one logical connection attempt. SSH and its optional
             // SFTP transport share this context, but a failed/disconnected reconnect must
             // start unknown again instead of inheriting an earlier in-memory decision.
-            var trustContext = new HostKeyTrustContext();
+            var trustContext = new HostKeyTrustContext(_knownHosts);
             _activeTrustContext = trustContext;
             SetSftpState(SftpConnectionState.NotConnected);
             SetState(SessionState.Connecting);
@@ -166,7 +191,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                     ConnectionDiagnosticStage.Authentication));
 
                 currentStage = ConnectionDiagnosticStage.PortForwarding;
-                if (Info.PortForwardings.Count == 0)
+                if (Info.PortForwardings.Count == 0 || Info.RecoveryHostKey != null)
                 {
                     RecordDiagnostic(ConnectionDiagnosticResult.Skipped(
                         ConnectionDiagnosticStage.PortForwarding));
@@ -814,7 +839,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             stageChanged?.Invoke(ConnectionDiagnosticStage.SshHandshake);
             if (Info.KeepAliveSeconds > 0)
                 client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
-            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext);
+            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RecoveryHostKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 
             try
@@ -1051,7 +1076,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         {
             ct.ThrowIfCancellationRequested();
             var client = new SftpClient(BuildConnectionInfo(ct));
-            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext);
+            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RecoveryHostKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 
             try

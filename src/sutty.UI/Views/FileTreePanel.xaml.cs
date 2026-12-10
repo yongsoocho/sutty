@@ -1651,12 +1651,19 @@ public sealed partial class FileTreePanel : UserControl
         bool batch = false)
     {
         var workerAcquired = false;
+        IDisposable? admission = null;
         _liveWorkerJobIds.Add(job.Id);
         try
         {
             var token = transfer.Token;
-            await _transferWorkerGate.WaitAsync(token);
-            workerAcquired = true;
+            var limit = SettingsService.Current.SftpTransferWorkers;
+            admission = await SftpQueueAdmission.Default.EnterAsync(job, limit, token);
+            workerAcquired = _transferWorkerGate.Wait(0, token);
+            if (!workerAcquired && (limit == 1 || sftp is not SshNetSftpService))
+            {
+                await _transferWorkerGate.WaitAsync(token);
+                workerAcquired = true;
+            }
             token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(_sftp, sftp) || sessionVersion != _sessionVersion)
                 throw new OperationCanceledException(token);
@@ -1678,9 +1685,13 @@ public sealed partial class FileTreePanel : UserControl
             UpdateQueuedTransfer(job, SftpQueueTargetState.Running);
             var durableProgress = new DurableProgressState();
             var progress = CreateQueuedTransferProgress(job, transfer, durableProgress);
-            var result = job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
-                ? await sftp.UploadPathAsync(job.SourcePath, job.DestinationPath, job.Options, progress, token)
-                : await sftp.DownloadPathAsync(job.SourcePath, job.DestinationPath, job.Options, progress, token);
+            Task<SftpTransferResult> TransferAsync(ISftpService service, CancellationToken cancellation) =>
+                job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
+                    ? service.UploadPathAsync(job.SourcePath, job.DestinationPath, job.Options, progress, cancellation)
+                    : service.DownloadPathAsync(job.SourcePath, job.DestinationPath, job.Options, progress, cancellation);
+            var result = workerAcquired
+                ? await TransferAsync(sftp, token)
+                : await ((SshNetSftpService)sftp).RunIndependentTransferAsync(TransferAsync, token);
             transfer.Complete(result);
             UpdateQueuedTransfer(job, SftpQueueTargetState.Succeeded,
                 bytesTransferred: result.BytesTransferred, totalBytes: durableProgress.TotalBytes, result: result);
@@ -1733,6 +1744,7 @@ public sealed partial class FileTreePanel : UserControl
             _liveWorkerJobIds.Remove(job.Id);
             targetLease?.Dispose();
             if (workerAcquired) _transferWorkerGate.Release();
+            admission?.Dispose();
             if (transfer.State != SftpTransferState.Paused)
                 transfer.Dispose();
             if (!batch) RefreshRestoredTransfers();

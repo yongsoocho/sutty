@@ -35,6 +35,65 @@
       terminal.onScroll(() => this.archiveScrolledLines());
     }
 
+    startRecording() {
+      if (this.recording || this.terminal.buffer.active.type !== 'normal') return false;
+      this.recording = { parts: [], length: 0, column: this.position().column,
+        marker: this.terminal.registerMarker(0) };
+      return true;
+    }
+
+    // Read rendered cells only. xterm consumes control sequences before this point.
+    // Flush one physical row at a time so a long wrapped line stays bounded too.
+    flushRecording(endLine, endColumn, finish = false) {
+      const record = this.recording;
+      if (!record || this.terminal.buffer.active.type !== 'normal') return;
+      const buffer = this.terminal.buffer.normal;
+      const first = record.marker.line;
+      if (record.marker.isDisposed || first > endLine) return;
+      for (let row = first; row <= endLine; row++) {
+        const line = buffer.getLine(row);
+        if (!line) break;
+        let value = this.lineText(row, row === first ? record.column : 0,
+          row === endLine ? endColumn : line.length);
+        if (!(finish && row === endLine) && !buffer.getLine(row + 1)?.isWrapped) value += '\r\n';
+        const remaining = 1024 * 1024 - record.length;
+        if (value.length >= remaining) {
+          let tail = value.slice(0, remaining);
+          if (/[\uD800-\uDBFF]$/.test(tail)) tail = tail.slice(0, -1);
+          record.parts.push(tail);
+          this.stopRecording(false);
+          this.onRecordingFull?.();
+          return;
+        }
+        if (value) record.parts.push(value);
+        record.length += value.length;
+      }
+      record.marker.dispose();
+      if (finish) return;
+      const position = this.position();
+      record.marker = this.terminal.registerMarker(endLine + 1 - position.line);
+      record.column = 0;
+    }
+
+    stopRecording(flush = true) {
+      if (flush && this.recording) {
+        const end = this.position();
+        this.flushRecording(end.line, end.column, true);
+      }
+      if (this.recording) {
+        this.recordedText = this.recording.parts.join('');
+        this.recording.marker?.dispose();
+        this.recording = null;
+      }
+      return this.recordedText || '';
+    }
+
+    discardRecording() {
+      this.recording?.marker?.dispose();
+      this.recording = null;
+      this.recordedText = '';
+    }
+
     reset() {
       this.disposeMarkers();
       this.latest = '';
@@ -152,6 +211,7 @@
     }
 
     lineFeed() {
+      if (this.recording) this.flushRecording(this.position().line - 1, this.terminal.cols);
       if (!this.active && this.atPrompt && this.integrated) {
         // Native command launchers can write directly to the PTY. Its echoed
         // command terminator still provides the same output start boundary.
@@ -196,6 +256,7 @@
 
     archiveScrolledLines() {
       const buffer = this.terminal.buffer.normal;
+      if (this.recording) this.flushRecording(buffer.baseY - 1, this.terminal.cols);
       if (!this.active || this.awaitingEcho || !this.start || this.start.isDisposed ||
           this.terminal.buffer.active.type !== 'normal' || this.start.line >= buffer.baseY) return;
       const last = buffer.baseY - 1;

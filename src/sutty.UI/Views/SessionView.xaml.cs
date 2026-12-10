@@ -124,6 +124,7 @@ namespace sutty.UI.Views
             TerminalSurface.AppShortcutRequested += (_, request) =>
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
+            TerminalSurface.RecordingStopped += (_, _) => SetTranscriptState(false, true);
             TerminalSurface.OutputCopyCompleted += (_, copied) =>
                 ClipboardHelper.ShowCopyFeedback(CopyOutputButton, copied
                     ? Loc.T("마지막 출력을 복사했습니다.", "Last output copied.")
@@ -132,6 +133,8 @@ namespace sutty.UI.Views
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     if (IsDetached) return;
+                    SetTranscriptState(false, false);
+                    TranscriptButton.IsEnabled = false;
                     TerminalStatusText.Text = Loc.T("터미널 렌더러 오류", "Terminal renderer error");
                     ToolTipService.SetToolTip(TerminalStatus, message);
                 });
@@ -145,6 +148,8 @@ namespace sutty.UI.Views
             if (Interlocked.Exchange(ref _detached, 1) != 0)
                 return;
 
+            CancelRecovery();
+            RecoveryRequested = null;
             Session.StateChanged -= OnStateChanged;
             Session.SftpStateChanged -= OnSftpStateChanged;
             Session.TerminalStateChanged -= OnTerminalStateChanged;
@@ -524,6 +529,9 @@ namespace sutty.UI.Views
                 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
             SessionHeaderGrid.ColumnDefinitions[2].Width = compact ? new GridLength(0) : GridLength.Auto;
             SessionHeaderGrid.ColumnDefinitions[3].Width = compact ? new GridLength(0) : GridLength.Auto;
+            SessionHeaderGrid.ColumnDefinitions[4].Width = compact ? new GridLength(0) : GridLength.Auto;
+            Grid.SetRow(AutomaticReconnect, compact ? 2 : 0);
+            Grid.SetColumn(AutomaticReconnect, compact ? 0 : 4);
             Grid.SetColumnSpan(SessionIdentity, compact ? 4 : 1);
             Grid.SetRow(SftpPill, compact ? 1 : 0);
             Grid.SetColumn(SftpPill, compact ? 0 : 1);
@@ -532,8 +540,7 @@ namespace sutty.UI.Views
             Grid.SetColumn(ConnectionInfoButton, compact ? 1 : 2);
             ConnectionInfoButton.HorizontalAlignment = compact ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
             Grid.SetRow(ReconnectButton, compact ? 2 : 0);
-            Grid.SetColumn(ReconnectButton, compact ? 0 : 3);
-            Grid.SetColumnSpan(ReconnectButton, compact ? 4 : 1);
+            Grid.SetColumn(ReconnectButton, compact ? 1 : 3);
         }
 
         private static string FormatConnectionInfo(SshNegotiatedConnectionInfo info)
@@ -592,6 +599,7 @@ namespace sutty.UI.Views
             UpdateSftpPill(Session.SftpState);
             UpdateConnectionInfo(state);
             UpdateReconnectAction(state);
+            AutomaticReconnect.IsEnabled = _recoveryDraft != null || Session is SshNetSession { CanPrepareRecovery: true };
 
             var connected = state == SessionState.Connected;
             CommandBox.IsEnabled = connected;
@@ -622,6 +630,7 @@ namespace sutty.UI.Views
 
                 case SessionState.Failed:
                     AddSystemCell($"Connection failed: {Session.LastError ?? "unknown error"}");
+                    _ = RecoverLostSessionAsync();
                     break;
             }
         }

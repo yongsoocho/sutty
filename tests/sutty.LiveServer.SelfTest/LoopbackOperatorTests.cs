@@ -11,6 +11,7 @@ internal static class LoopbackOperatorTests
     internal static async Task RunAsync(bool jump, string scratch)
     {
         var route = jump ? "jump" : "direct";
+        await CheckRecoveryAsync(jump, scratch);
         var session = LoopbackTransferTests.CreateSession(jump, jump ? "otp-user" : "key-user",
             jump ? SshAuthMethod.KeyboardInteractive : SshAuthMethod.PublicKey);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -48,10 +49,41 @@ internal static class LoopbackOperatorTests
                 "A conflicting remote edit must require review and retain the working copy.");
             await CheckMetadataFailureAsync(session.Sftp, changed, route, ct);
             await CheckFileTimesAsync(session.Sftp, scratch, route, ct);
+            await CheckParallelTransfersAsync((SshNetSftpService)session.Sftp, scratch, route, ct);
         }
         finally { await session.DisconnectAsync(); }
         Check(await File.ReadAllTextAsync(workingCopy, ct) == "pending edit", "The working copy must survive disconnect.");
         Console.WriteLine($"Operator checks via {route} passed: authentication, SFTP edit conflict/recovery, tunnel collision/restart/stop.");
+    }
+
+    private static async Task CheckParallelTransfersAsync(SshNetSftpService sftp, string scratch, string route, CancellationToken ct)
+    {
+        var admission = new SftpQueueAdmission(scratch);
+        var data = System.Security.Cryptography.RandomNumberGenerator.GetBytes(256 * 1024);
+        var source = Path.Combine(scratch, "parallel-source.bin");
+        await File.WriteAllBytesAsync(source, data, ct);
+        foreach (var limit in new[] { 1, 2, 3, 4 })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(async index =>
+            {
+                var name = $"parallel-{route}-{limit}-{index}";
+                var remote = "/" + name;
+                var local = Path.Combine(scratch, name);
+                var job = new SftpQueuedJob { SourcePath = source, DestinationPath = remote };
+                using var lease = await admission.EnterAsync(job, limit, ct);
+                async Task<SftpTransferResult> RoundTrip(ISftpService worker, CancellationToken token)
+                {
+                    await worker.UploadPathAsync(source, remote, SftpTransferOptions.Default, ct: token);
+                    return await worker.DownloadPathAsync(remote, local, SftpTransferOptions.Default, ct: token);
+                }
+                if (limit == 1 || index == 0) await RoundTrip(sftp, ct);
+                else await sftp.RunIndependentTransferAsync(RoundTrip, ct);
+                var saved = await File.ReadAllBytesAsync(local, ct);
+                Check(data.SequenceEqual(saved), "Parallel round trip changed file contents.");
+            }));
+            Console.WriteLine($"Verified four 256 KiB round trips via {route}, workers={limit}, elapsed_ms={watch.ElapsedMilliseconds}.");
+        }
     }
 
     private static async Task CheckFileTimesAsync(ISftpService sftp, string scratch, string route, CancellationToken ct)
@@ -82,6 +114,42 @@ internal static class LoopbackOperatorTests
         var remoteEntry = new DirectoryEntryMetadata(name, DirectoryEntryKind.File, stamp!.Size, stamp.Modified);
         Check(DirectoryComparison.Compare([localEntry], [remoteEntry]).Single().Match == DirectoryMatch.SameMetadata,
             "The transferred file must compare equal at server precision.");
+    }
+
+    private static async Task CheckRecoveryAsync(bool jump, string scratch)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var ct = timeout.Token;
+        var known = new sutty.Core.Security.KnownHostsStore(Path.Combine(scratch, $"recovery-{jump}.json"));
+        foreach (var persist in new[] { false, true })
+        {
+            var first = LoopbackTransferTests.CreateSession(jump, store: known, persistTrust: persist);
+            try
+            {
+                await first.ConnectAsync(ct);
+                var draft = first.PrepareRecovery();
+                try
+                {
+                    // The fixture closes only this client's loopback SSH transport.
+                    try { await first.ExecuteCommandAsync("sutty-test-disconnect", ct); }
+                    catch (Exception) when (!ct.IsCancellationRequested) { }
+                    while (first.State != SessionState.Failed) await Task.Delay(25, ct);
+                    var fresh = new SshNetSession(draft, known);
+                    try
+                    {
+                        await fresh.ConnectAsync(ct);
+                        Check(fresh.Id != first.Id && fresh.State == (persist ? SessionState.Connected : SessionState.Failed),
+                            "A recovery attempt must require persistent trust and a new transport.");
+                        if (persist)
+                            Check(fresh.TerminalState == sutty.Core.Terminal.TerminalState.Closed &&
+                                fresh.SftpState == SftpConnectionState.Ready, "A recovered transport starts with a fresh shell.");
+                    }
+                    finally { await fresh.DisconnectAsync(); }
+                }
+                finally { draft.ClearTransientSecrets(); }
+            }
+            finally { await first.DisconnectAsync(); }
+        }
     }
 
     private static async Task CheckMetadataFailureAsync(ISftpService sftp, string local, string route, CancellationToken ct)
