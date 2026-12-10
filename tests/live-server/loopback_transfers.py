@@ -20,6 +20,14 @@ ORIGINAL_MTIME = 1_500_000_000
 
 
 class MetadataServer(asyncssh.SFTPServer):
+    def write(self, file_obj, offset, data):
+        name = os.path.basename(os.fsdecode(file_obj.name))
+        if name.endswith(".part") and name.startswith("capacity-"):
+            raise asyncssh.SFTPFailure("fixture storage full")
+        if name.endswith(".part") and name.startswith("checksum-") and offset == 0 and data:
+            data = bytes([data[0] ^ 1]) + data[1:]
+        return super().write(file_obj, offset, data)
+
     def setstat(self, path, attrs):
         if path.endswith(b".part") and attrs.mtime is not None:
             if path.startswith(b"/deny-"):
@@ -170,7 +178,7 @@ async def main(root):
     client_key.write_private_key(client_key_file)
     code = secrets.token_hex(6)
     for route in ("direct", "jump"):
-        for prefix in ("edit", "deny", "ignore"):
+        for prefix in ("edit", "deny", "ignore", "capacity", "checksum"):
             file = remote_root / f"{prefix}-{route}.txt"
             file.write_bytes(b"first")
             os.utime(file, (ORIGINAL_MTIME, ORIGINAL_MTIME))
@@ -195,6 +203,12 @@ async def main(root):
             }
             operator_env = settings | {"CLIENT_KEY_FILE": client_key_file, "TARGET_CODE": code, "ECHO_PORT": echo_port}
             env = os.environ | {"SUTTY_LOOPBACK_" + key: str(value) for key, value in operator_env.items()}
+            pages = await asyncio.create_subprocess_exec(
+                "dotnet", "run", "--project", str(PROJECT), "--configuration", "Debug", "--no-build",
+                "--no-restore", "--", "--loopback-pages", str(root), env=env,
+            )
+            if await pages.wait() != 0:
+                raise RuntimeError("16-session page acceptance failed")
             for route in ("direct", "jump"):
                 process = await asyncio.create_subprocess_exec(
                     "dotnet", "run", "--project", str(PROJECT), "--configuration", "Debug", "--no-build",
@@ -204,7 +218,7 @@ async def main(root):
                     raise RuntimeError(f"Operator acceptance failed via {route}")
                 if (remote_root / f"edit-{route}.txt").read_bytes() != b"other":
                     raise AssertionError("A conflicting edit changed the remote file")
-                for prefix in ("edit", "deny", "ignore"):
+                for prefix in ("edit", "deny", "ignore", "capacity", "checksum"):
                     file = remote_root / f"{prefix}-{route}.txt"
                     if os.name == "posix" and stat.S_IMODE(file.stat().st_mode) != 0o750:
                         raise AssertionError("Remote edit changed the original permissions")

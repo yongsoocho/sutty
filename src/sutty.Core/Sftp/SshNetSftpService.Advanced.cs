@@ -1049,7 +1049,7 @@ public sealed partial class SshNetSftpService
                     ? childDirectory.Name
                     : Path.Combine(relativeDirectory, childDirectory.Name);
                 directories.Add(new LocalDirectory(childDirectory, relative));
-                if (directories.Count + files.Count >= MaxTreeEntries)
+                if (directories.Count + files.Count > MaxTreeEntries)
                     throw new IOException($"Local tree exceeds {MaxTreeEntries:N0} entries.");
                 if (relative.Count(ch => ch == Path.DirectorySeparatorChar) >= MaxTreeDepth)
                     throw new IOException($"Local tree exceeds the maximum depth of {MaxTreeDepth}.");
@@ -1066,7 +1066,7 @@ public sealed partial class SshNetSftpService
                     ? file.Name
                     : Path.Combine(relativeDirectory, file.Name);
                 files.Add(new LocalFile(file, relative));
-                if (directories.Count + files.Count >= MaxTreeEntries)
+                if (directories.Count + files.Count > MaxTreeEntries)
                     throw new IOException($"Local tree exceeds {MaxTreeEntries:N0} entries.");
             }
         }

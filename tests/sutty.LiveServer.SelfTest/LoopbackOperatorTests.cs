@@ -155,13 +155,15 @@ internal static class LoopbackOperatorTests
     private static async Task CheckMetadataFailureAsync(ISftpService sftp, string local, string route, CancellationToken ct)
     {
         File.SetLastWriteTimeUtc(local, new DateTime(2019, 5, 4, 3, 2, 1, DateTimeKind.Utc));
-        foreach (var failure in new[] { "deny", "ignore" })
+        foreach (var failure in new[] { "deny", "ignore", "capacity", "checksum" })
         {
             var destination = $"/{failure}-{route}.txt";
             try
             {
-                await sftp.UploadPathAsync(local, destination, SftpTransferOptions.Default with { Resume = false }, ct: ct);
+                await sftp.UploadPathAsync(local, destination, SftpTransferOptions.Default with { Resume = false, RetryEnabled = false }, ct: ct);
             }
+            catch (SftpChecksumMismatchException) when (failure == "checksum") { continue; }
+            catch (Exception error) when (failure == "capacity" && error.Message.Contains("fixture storage full", StringComparison.Ordinal)) { continue; }
             catch (InvalidOperationException error) when (error.Message.Contains("modification time", StringComparison.Ordinal))
             {
                 continue;
