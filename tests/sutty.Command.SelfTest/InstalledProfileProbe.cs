@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using sutty.Command;
 using sutty.Core.Security;
 
@@ -30,6 +31,9 @@ internal static class InstalledProfileProbe
                 Db.PathOverride = database;
             }
             using var vault = new LocalCredentialVault(dataDirectory == "-" ? null : dataDirectory);
+            var settingsPath = Path.Combine(dataDirectory == "-"
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sutty")
+                : dataDirectory, "settings.json");
             if (phase == "seed")
             {
                 if (File.Exists(receiptPath) || HostProfileStore.GetAll().Count != 0 || vault.GetMetadata().Count != 0)
@@ -41,6 +45,10 @@ internal static class InstalledProfileProbe
                     DisplayName = "MSIX retention fixture", Host = "retention.invalid", Username = "fixture",
                     CredentialId = credentialId,
                 });
+                var settings = File.Exists(settingsPath)
+                    ? JsonNode.Parse(File.ReadAllText(settingsPath))!.AsObject() : new JsonObject();
+                settings["TerminalFontSize"] = 19;
+                File.WriteAllText(settingsPath, settings.ToJsonString());
                 File.WriteAllText(receiptPath, JsonSerializer.Serialize(new Receipt(host.Id, credentialId, Digest(password))));
             }
             else if (phase is "upgrade" or "rollback")
@@ -48,6 +56,8 @@ internal static class InstalledProfileProbe
                 var expected = JsonSerializer.Deserialize<Receipt>(File.ReadAllText(receiptPath))
                     ?? throw new InvalidDataException("Missing fixture receipt.");
                 var host = HostProfileStore.GetById(expected.HostId);
+                if (JsonNode.Parse(File.ReadAllText(settingsPath))?["TerminalFontSize"]?.GetValue<int>() != 19)
+                    throw new InvalidDataException("The original terminal preference must survive.");
                 if (host?.Host != "retention.invalid" || host.Username != "fixture" || host.CredentialId != expected.CredentialId ||
                     !vault.TryRead(expected.CredentialId, out var credential) || credential is null ||
                     Digest(credential.Password) != expected.Digest)
