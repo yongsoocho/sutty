@@ -56,11 +56,28 @@ function Test-VisibleSavedHost($App) {
         [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Hosts'),
         [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '호스트'))
     $all = [System.Windows.Automation.Condition]::TrueCondition
+    $freshSession = [System.Windows.Automation.AndCondition]::new(
+        [System.Windows.Automation.PropertyCondition]::new($automation::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button),
+        [System.Windows.Automation.OrCondition]::new(
+            [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Start fresh'),
+            [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '새로 시작')))
     $opened = $false
     $lastInvoke = [DateTime]::MinValue
     $seen = @{}
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
+        $App.Refresh()
+        if ($App.HasExited) { throw 'Sutty exited during the saved Hosts UI check.' }
+        # Closing the initial window persists its local tab. On the next launch,
+        # the workspace restore dialog owns input even though the rail is in UIA.
+        $fresh = $window.FindFirst($scope, $freshSession)
+        if ($fresh -and $fresh.Current.IsEnabled -and -not $fresh.Current.IsOffscreen) {
+            $fresh.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $seen['workspace restore dismissed'] = $true
+            $opened = $false
+            Start-Sleep -Milliseconds 250
+            continue
+        }
         # Invoke the actual navigation command, including when workspace restore has
         # selected the item but closed its supporting pane.
         if (([DateTime]::UtcNow - $lastInvoke).TotalSeconds -ge 2) {
