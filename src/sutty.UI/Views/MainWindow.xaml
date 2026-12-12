@@ -198,6 +198,42 @@
                 IsHitTestVisible="False" />
         </Grid>
 
+        <!-- Keep the native supporting pane before the embedded terminal in UI Automation order. -->
+        <!--  ── Column 3: Right Panel ──  -->
+        <Grid x:Name="RightPanelHost" Grid.Column="2" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="RightPanelTopSpacer" Height="38" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border
+                x:Name="RightPanelBorder"
+                Grid.Row="1"
+                VerticalAlignment="Stretch"
+                Background="{ThemeResource SidePanelBg}"
+                BorderBrush="{ThemeResource ShellBorder}"
+                BorderThickness="1,0,0,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Button
+                        Margin="8,4"
+                        HorizontalAlignment="Right"
+                        AutomationProperties.Name="{x:Bind h:Loc.T('보조 패널 닫기', 'Close side panel')}"
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('보조 패널 닫기', 'Close side panel')}"
+                        Click="CloseDetailsPane_Click">
+                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    </Button>
+                        <ContentControl
+                            x:Name="RightPanel"
+                            Grid.Row="1"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch" />
+                </Grid>
+            </Border>
+        </Grid>
+
         <!--  ── Column 1: Tabs + Main Content ──  -->
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
@@ -363,39 +399,5 @@
             ResizeDirection="Columns"
             Visibility="Collapsed" />
 
-        <!--  ── Column 3: Right Panel ──  -->
-        <Grid x:Name="RightPanelHost" Grid.Column="2" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-                <RowDefinition x:Name="RightPanelTopSpacer" Height="38" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <Border
-                x:Name="RightPanelBorder"
-                Grid.Row="1"
-                VerticalAlignment="Stretch"
-                Background="{ThemeResource SidePanelBg}"
-                BorderBrush="{ThemeResource ShellBorder}"
-                BorderThickness="1,0,0,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Button
-                        Margin="8,4"
-                        HorizontalAlignment="Right"
-                        AutomationProperties.Name="{x:Bind h:Loc.T('보조 패널 닫기', 'Close side panel')}"
-                        ToolTipService.ToolTip="{x:Bind h:Loc.T('보조 패널 닫기', 'Close side panel')}"
-                        Click="CloseDetailsPane_Click">
-                        <FontIcon Glyph="&#xE711;" FontSize="12" />
-                    </Button>
-                        <ContentControl
-                            x:Name="RightPanel"
-                            Grid.Row="1"
-                            HorizontalContentAlignment="Stretch"
-                            VerticalContentAlignment="Stretch" />
-                </Grid>
-            </Border>
-        </Grid>
     </Grid>
 </Window>

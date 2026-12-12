@@ -133,7 +133,20 @@ function Test-VisibleSavedHost($App) {
         if ($opened) {
             $aliasVisible = $false
             $endpointVisible = $false
-            foreach ($element in $window.FindAll($scope, $all)) {
+            # WebView2 can host a separate UIA fragment. Prefer the native list
+            # containing keyboard focus when the root walk cannot reach siblings.
+            $searchRoot = $window
+            $node = $automation::FocusedElement
+            for ($depth = 0; $node -and $depth -lt 18; $depth++) {
+                if ($node.Current.ProcessId -ne $App.Id) { break }
+                if ($node.Current.AutomationId -eq 'Sutty.Hosts.List') {
+                    $searchRoot = $node
+                    $seen['focused Hosts list'] = $true
+                    break
+                }
+                $node = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($node)
+            }
+            foreach ($element in $searchRoot.FindAll($scope, $all)) {
                 $info = $element.Current
                 if ($info.AutomationId -in @('RightPanelHost','RightPanel','RightPanelBorder','SessionHost','LeftNav','FullPageHost')) {
                     $seen[$info.AutomationId] = $true

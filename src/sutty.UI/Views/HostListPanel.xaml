@@ -10,7 +10,8 @@
     mc:Ignorable="d">
 
     <Border Background="Transparent">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer AutomationProperties.AutomationId="Sutty.Hosts.List"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Padding="0,0,0,12" Spacing="12">
                 <TextBlock
                     FontSize="15"
