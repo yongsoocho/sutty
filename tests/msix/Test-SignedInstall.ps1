@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$CandidateSha256,
     [Parameter(Mandatory)][string]$ExpectedPublisher,
     [switch]$LaunchWindow,
+    [switch]$RequireStartupReady,
     [string]$ProfileProbeDirectory
 )
 $ErrorActionPreference = 'Stop'
@@ -82,11 +83,29 @@ function Test-VisibleSavedHost($App) {
         # selected the item but closed its supporting pane.
         if (([DateTime]::UtcNow - $lastInvoke).TotalSeconds -ge 2) {
             foreach ($item in $window.FindAll($scope, $names)) {
+                if ($RequireStartupReady -and $item.Current.AutomationId -ne 'Sutty.StartupReady.Hosts') { continue }
                 if ($item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
+                $seen['navigation ready'] = $true
                 $pattern = $null
                 if ($item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
                     $pattern.Invoke()
                 } elseif ($item.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+                    # Select() on a selected item is a no-op even if the pane has closed.
+                    if ($opened -and $pattern.Current.IsSelected) {
+                        $home = [System.Windows.Automation.OrCondition]::new(
+                            [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Home'),
+                            [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '홈'))
+                        foreach ($candidate in $window.FindAll($scope, $home)) {
+                            $select = $null
+                            if ($candidate.Current.IsEnabled -and -not $candidate.Current.IsOffscreen -and
+                                $candidate.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$select)) {
+                                $select.Select()
+                                $opened = $false
+                                break
+                            }
+                        }
+                        if (-not $opened) { break }
+                    }
                     $pattern.Select()
                 } else { continue }
                 $opened = $true

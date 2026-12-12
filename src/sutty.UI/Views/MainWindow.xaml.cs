@@ -184,6 +184,10 @@ namespace sutty.UI.Views
                     await OpenLocalTerminalTabAsync();
                     SelectNavigationItem("Home");
                 }
+                // The restore dialog can disappear before the startup navigation finishes.
+                if (!_windowClosing && !_autoClosedLastTab)
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
+                        HostsNavigationItem, "Sutty.StartupReady.Hosts");
             }
         }
 

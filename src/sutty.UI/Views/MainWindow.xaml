@@ -128,6 +128,7 @@
                     </NavigationViewItem>
 
                     <NavigationViewItem
+                        x:Name="HostsNavigationItem"
                         AutomationProperties.Name="{x:Bind h:Loc.T('호스트', 'Hosts')}"
                         Content="Hosts"
                         Style="{StaticResource CompactRailItem}"
