@@ -1,5 +1,5 @@
 using System.Net.Http.Headers;
-using System.Text;
+using System.Net;
 using System.Text.Json;
 
 namespace sutty.Core.Plugins;
@@ -7,10 +7,23 @@ namespace sutty.Core.Plugins;
 // First-party, text-only assistant. No session, terminal, filesystem or command-runner dependency.
 public enum AiProvider { Ollama, LmStudio, OpenAi, Claude, Gemini }
 
+public enum AssistantFailure { InvalidInput, Consent, Unauthorized, RateLimit, Server, Offline, Timeout, InvalidResponse, Size }
+public sealed class AssistantException(AssistantFailure failure) : Exception(failure.ToString())
+{
+    public AssistantFailure Failure { get; } = failure;
+}
+
 public static class AiAssistantClient
 {
     public const int MaxPromptChars = 16000;
-    public const int MaxResponseBytes = 1024 * 1024;
+    public const int MaxResponseBytes = 262144;
+    internal const int MaxRequest = 65536;
+    private static readonly HttpClient Shared = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false, UseCookies = false, UseProxy = false,
+        MaxResponseHeadersLength = 32, PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        ActivityHeadersPropagator = null
+    }) { Timeout = Timeout.InfiniteTimeSpan };
     public static bool IsCloud(AiProvider provider) =>
         provider is AiProvider.OpenAi or AiProvider.Claude or AiProvider.Gemini;
 
@@ -26,8 +39,9 @@ public static class AiAssistantClient
             throw new ArgumentException("Use the Gemini model ID without a path.");
         if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > MaxPromptChars)
             throw new ArgumentException("Invalid prompt length.");
+        if (!IsCloud(provider)) apiKey = "";
         if (apiKey.Length > 4096 || apiKey.Any(c => c <= 32 || c >= 127) ||
-            (IsCloud(provider) && apiKey.Length == 0))
+            (IsCloud(provider) && (apiKey.Length == 0 || model.Contains(apiKey, StringComparison.Ordinal) || prompt.Contains(apiKey, StringComparison.Ordinal))))
             throw new ArgumentException("Invalid API key.");
 
         var url = provider switch
@@ -52,10 +66,10 @@ public static class AiAssistantClient
             AiProvider.OpenAi => new { model, messages, max_completion_tokens = 2048, store = false, stream = false },
             _ => new { model, messages, max_tokens = 2048, stream = false }
         };
-        var request = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
-        };
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(body);
+        if (bytes.Length > MaxRequest) throw new InvalidDataException("Request too large.");
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(bytes) };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         if (provider == AiProvider.Claude)
         {
             request.Headers.Add("x-api-key", apiKey);
@@ -68,34 +82,56 @@ public static class AiAssistantClient
         return request;
     }
 
-    public static async Task<string> AskAsync(AiProvider provider, string model, string prompt,
-        string apiKey, bool cloudApproved, CancellationToken cancellationToken)
+    public static Task<string> AskAsync(AiProvider provider, string model, string prompt,
+        string apiKey, bool cloudApproved, CancellationToken cancellationToken) =>
+        SendAsync(Shared, TimeSpan.FromSeconds(90), provider, model, prompt, apiKey, cloudApproved, cancellationToken);
+
+    internal static async Task<string> SendAsync(HttpClient client, TimeSpan timeout, AiProvider provider,
+        string model, string question, string key, bool cloudConfirmed, CancellationToken token)
     {
-        using var request = CreateRequest(provider, model, prompt, apiKey, cloudApproved);
-        using var handler = new HttpClientHandler
+        token.ThrowIfCancellationRequested();
+        if (IsCloud(provider) && !cloudConfirmed) throw new AssistantException(AssistantFailure.Consent);
+        HttpRequestMessage message;
+        try { message = CreateRequest(provider, model, question, key, cloudConfirmed); }
+        catch (InvalidDataException) { throw new AssistantException(AssistantFailure.Size); }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        { throw new AssistantException(AssistantFailure.InvalidInput); }
+        using var request = message;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(timeout);
+        try
         {
-            AllowAutoRedirect = false, UseCookies = false, UseProxy = IsCloud(provider)
-        };
-        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(90));
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
-            .ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException("AI HTTP request failed.", null, response.StatusCode);
-        if (response.Content.Headers.ContentLength > MaxResponseBytes)
-            throw new InvalidDataException("Response too large.");
-        using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-        using var data = new MemoryStream();
-        var buffer = new byte[8192];
-        while (true)
-        {
-            var read = await stream.ReadAsync(buffer.AsMemory(), timeout.Token).ConfigureAwait(false);
-            if (read == 0) break;
-            if (data.Length + read > MaxResponseBytes) throw new InvalidDataException("Response too large.");
-            data.Write(buffer, 0, read);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
+                deadline.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw new AssistantException(response.StatusCode switch
+                {
+                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AssistantFailure.Unauthorized,
+                    HttpStatusCode.TooManyRequests => AssistantFailure.RateLimit,
+                    _ => AssistantFailure.Server
+                });
+            if (response.Content.Headers.ContentLength > MaxResponseBytes)
+                throw new AssistantException(AssistantFailure.Size);
+            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            var buffer = new byte[MaxResponseBytes + 1];
+            int count = 0;
+            while (count <= MaxResponseBytes)
+            {
+                int read = await stream.ReadAsync(buffer.AsMemory(count), deadline.Token).ConfigureAwait(false);
+                if (read == 0) break;
+                count += read;
+            }
+            if (count > MaxResponseBytes) throw new AssistantException(AssistantFailure.Size);
+            var answer = ParseResponse(provider, buffer[..count]);
+            deadline.Token.ThrowIfCancellationRequested();
+            return IsCloud(provider) ? answer.Replace(key, "[redacted]", StringComparison.Ordinal) : answer;
         }
-        return ParseResponse(provider, data.ToArray());
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
+        catch (OperationCanceledException) { throw new AssistantException(AssistantFailure.Timeout); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        { throw new AssistantException(AssistantFailure.Offline); }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException)
+        { throw new AssistantException(AssistantFailure.InvalidResponse); }
     }
 
     public static string ParseResponse(AiProvider provider, byte[] utf8)

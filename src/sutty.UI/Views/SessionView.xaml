@@ -429,7 +429,9 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
                         <Button Click="Packs_Click" Content="{x:Bind h:Loc.T('명령 팩', 'Packs')}" />
-                        <Button Click="AiAssistant_Click" Content="AI" ToolTipService.ToolTip="AI Assistant" />
+                        <Button Click="AiAssistant_Click" Content="AI"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('AI 도우미', 'AI Assistant')}"
+                            ToolTipService.ToolTip="{x:Bind h:Loc.T('AI 도우미', 'AI Assistant')}" />
                     </StackPanel>
                     <TextBlock
                         x:Name="InputPrompt"

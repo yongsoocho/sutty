@@ -162,6 +162,18 @@
                     </NavigationViewItem>
 
                     <NavigationViewItem
+                        AutomationProperties.Name="{x:Bind h:Loc.T('AI 도우미', 'AI Assistant')}"
+                        Content="AI Assistant"
+                        SelectsOnInvoked="False"
+                        Style="{StaticResource CompactRailItem}"
+                        Tag="Assistant"
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('AI 도우미', 'AI Assistant')}">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE8BD;" Style="{StaticResource CompactRailIcon}" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+
+                    <NavigationViewItem
                         AutomationProperties.Name="{x:Bind h:Loc.T('다중 명령', 'Multi Command')}"
                         Content="Multi Command"
                         Style="{StaticResource CompactRailItem}"

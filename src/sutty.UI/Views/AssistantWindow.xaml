@@ -1,0 +1,31 @@
+<Window
+    x:Class="sutty.UI.Views.AssistantWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:h="using:sutty.UI.Helpers">
+    <Grid x:Name="Root" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Padding="24" Spacing="12" MaxWidth="860">
+                <TextBlock Text="{x:Bind h:Loc.T('AI 도우미', 'AI Assistant')}" Style="{ThemeResource TitleTextBlockStyle}" />
+                <TextBlock TextWrapping="Wrap" Text="{x:Bind h:Loc.T('직접 입력한 질문만 보냅니다. 붙여넣기 전에 비밀번호, 키, 서버 정보를 지우세요. 대화는 저장하지 않습니다.', 'Only your question is sent. Remove passwords, keys and host details before pasting. No conversation history is saved.')}" />
+                <ComboBox x:Name="Provider" HorizontalAlignment="Stretch" Header="{x:Bind h:Loc.T('공급자', 'Provider')}" />
+                <TextBox x:Name="Model" Header="{x:Bind h:Loc.T('모델 ID', 'Model ID')}" MaxLength="128" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+                <PasswordBox x:Name="Key" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden"
+                    Header="{x:Bind h:Loc.T('API 키 · 메모리에만 유지', 'API key · in memory only')}" />
+                <TextBlock x:Name="Notice" TextWrapping="Wrap" />
+                <TextBox x:Name="Question" Header="{x:Bind h:Loc.T('질문', 'Question')}" AcceptsReturn="True"
+                    TextWrapping="Wrap" MinHeight="112" MaxHeight="220" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+                    PlaceholderText="{x:Bind h:Loc.T('오류 분석, 명령 설명, 설정 검토 또는 명령 초안을 요청하세요.', 'Ask about an error, command, configuration or draft.')}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="Send" Click="Send_Click" Style="{ThemeResource AccentButtonStyle}" />
+                    <Button x:Name="Cancel" Content="{x:Bind h:Loc.T('취소', 'Cancel')}" Click="Cancel_Click" IsEnabled="False" />
+                    <Button x:Name="Clear" Content="{x:Bind h:Loc.T('모두 지우기', 'Clear all')}" Click="Clear_Click" />
+                </StackPanel>
+                <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
+                <TextBox x:Name="Answer" Header="{x:Bind h:Loc.T('답변 · 실행 전 명령과 대상을 확인하세요', 'Answer · Review commands and targets before running')}"
+                    IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="155" MaxHeight="360" />
+                <Button x:Name="Copy" Content="{x:Bind h:Loc.T('답변 복사', 'Copy answer')}" Click="Copy_Click" IsEnabled="False" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

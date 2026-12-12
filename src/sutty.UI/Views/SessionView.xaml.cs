@@ -53,6 +53,8 @@ namespace sutty.UI.Views
         /// than replaying commands inside this one.
         /// </summary>
         public event EventHandler? ReconnectRequested;
+        internal Action? OpenAssistant { get; set; }
+        private void AiAssistant_Click(object sender, RoutedEventArgs e) => OpenAssistant?.Invoke();
 
         /// <summary>
         /// True when a persistent PTY is already running. Files navigation never injects
@@ -150,6 +152,7 @@ namespace sutty.UI.Views
 
             CancelRecovery();
             RecoveryRequested = null;
+            OpenAssistant = null;
             Session.StateChanged -= OnStateChanged;
             Session.SftpStateChanged -= OnSftpStateChanged;
             Session.TerminalStateChanged -= OnTerminalStateChanged;
