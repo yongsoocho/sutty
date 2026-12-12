@@ -50,6 +50,7 @@ function Assert-Installed([version]$Version) {
 function Test-VisibleSavedHost($App) {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
+    if ($RequireStartupReady) { Add-Type -AssemblyName System.Windows.Forms }
     $automation = [System.Windows.Automation.AutomationElement]
     $scope = [System.Windows.Automation.TreeScope]::Descendants
     $window = $automation::FromHandle($App.MainWindowHandle)
@@ -69,6 +70,7 @@ function Test-VisibleSavedHost($App) {
     do {
         $App.Refresh()
         if ($App.HasExited) { throw 'Sutty exited during the saved Hosts UI check.' }
+        $window = $automation::FromHandle($App.MainWindowHandle)
         # Closing the initial window persists its local tab. On the next launch,
         # the workspace restore dialog owns input even though the rail is in UIA.
         $fresh = $window.FindFirst($scope, $freshSession)
@@ -86,6 +88,20 @@ function Test-VisibleSavedHost($App) {
                 if ($RequireStartupReady -and $item.Current.AutomationId -ne 'Sutty.StartupReady.Hosts') { continue }
                 if ($item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
                 $seen['navigation ready'] = $true
+                if ($RequireStartupReady -and $opened -and $item.Current.IsKeyboardFocusable) {
+                    # Exercise the real accelerator on the disposable CI desktop only.
+                    # Never send keys to a terminal or another application.
+                    $item.SetFocus()
+                    Start-Sleep -Milliseconds 150
+                    $focused = $automation::FocusedElement
+                    if ($focused -and $focused.Current.ProcessId -eq $App.Id -and
+                        $focused.Current.AutomationId -eq 'Sutty.StartupReady.Hosts') {
+                        [System.Windows.Forms.SendKeys]::SendWait('%2')
+                        $seen['Hosts accelerator'] = $true
+                        $lastInvoke = [DateTime]::UtcNow
+                        break
+                    }
+                }
                 $pattern = $null
                 if ($item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
                     $pattern.Invoke()
@@ -119,6 +135,9 @@ function Test-VisibleSavedHost($App) {
             $endpointVisible = $false
             foreach ($element in $window.FindAll($scope, $all)) {
                 $info = $element.Current
+                if ($info.AutomationId -in @('RightPanelHost','RightPanel','RightPanelBorder','SessionHost','LeftNav','FullPageHost')) {
+                    $seen[$info.AutomationId] = $true
+                }
                 $name = [string]$info.Name
                 $hasAlias = $name.Contains('MSIX retention fixture')
                 $hasEndpoint = $name.Contains('retention.invalid')
