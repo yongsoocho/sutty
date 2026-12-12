@@ -650,18 +650,24 @@ namespace sutty.UI.Views
 
         private AssistantWindow? _assistantWindow;
 
+        private void OpenAssistant()
+        {
+            if (_windowClosing) return;
+            if (_assistantWindow is null)
+            {
+                _assistantWindow = new AssistantWindow(Root.ActualTheme);
+                _assistantWindow.Closed += (_, _) => _assistantWindow = null;
+            }
+            _assistantWindow.Activate();
+        }
+
         private void LeftNav_ItemInvoked(
             NavigationView sender,
             NavigationViewItemInvokedEventArgs args)
         {
             if (args.InvokedItemContainer is NavigationViewItem { Tag: "Assistant" })
             {
-                if (_assistantWindow is null)
-                {
-                    _assistantWindow = new AssistantWindow(Root.ActualTheme);
-                    _assistantWindow.Closed += (_, _) => _assistantWindow = null;
-                }
-                _assistantWindow.Activate();
+                OpenAssistant();
                 return;
             }
             // SelectionChanged handles a new item; an already-selected item does not raise
@@ -2604,6 +2610,7 @@ namespace sutty.UI.Views
             var info = session.Info;
             var activate = replacing == null || ReferenceEquals(TitleTabs.SelectedItem, replacing);
             var view = new SessionView(session);
+            view.OpenAssistant = OpenAssistant;
             view.AppShortcutRequested += TerminalView_AppShortcutRequested;
             view.RecoveryRequested = (draft, token) => RecoverTabAsync(view, draft, token);
             view.ReconnectRequested += async (_, _) => await ReconnectSessionAsync(view);

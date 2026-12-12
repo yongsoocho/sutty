@@ -1,5 +1,9 @@
 # AI Assistant / AI 도우미
 
+명령 팩 옆 AI 버튼과 메인 메뉴의 AI 도우미는 같은 창을 엽니다. 탭을 바꿔도 질문과 답변은 그대로 유지됩니다. 다른 작업을 시작하기 전에 필요하면 모두 지우기를 누르세요.
+
+The AI button next to Packs and the main navigation item open the same window. Switching tabs keeps the question and answer. Use Clear all before changing contexts.
+
 Commands 옆 AI 도우미를 열고 공급자와 모델 ID를 선택하거나 입력하세요. 기본값은 Ollama입니다. 로컬 서버와 모델은 직접 준비해야 합니다. 질문에 필요한 부분만 붙여넣고 민감한 정보는 제거하세요. 답변은 일반 텍스트이며 복사 후 명령과 대상을 직접 검토하세요. 실행과 PROD 승인은 기존 명령 화면에서만 진행합니다.
 
 클라우드는 매 요청마다 모델, 질문, 전송 비용 안내를 확인한 뒤 한 번만 보냅니다. 구독과 API 요금은 별도일 수 있습니다. 공급자를 바꾸면 키와 답변을 지우며, 질문은 유지됩니다. 모두 지우기 또는 창 닫기로 질문과 키를 지울 수 있습니다. 취소해도 이미 전송한 데이터와 발생한 비용을 회수할 수 없습니다. 로컬 서버가 외부 서비스로 전달하는지와 공급자의 보관 정책을 확인하세요.
