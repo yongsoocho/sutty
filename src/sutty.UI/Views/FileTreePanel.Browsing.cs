@@ -26,8 +26,7 @@ public sealed partial class FileTreePanel
     private void ApplyRemoteBrowserView()
     {
         if (RemoteSortBox is null || RootNodes.Count == 0) return;
-        var visible = RootNodes[0].Children.Where(node => RemoteHiddenToggle.IsChecked == true || !node.Name.StartsWith('.'));
-        var foldersFirst = visible.OrderByDescending(node => node.IsDirectory);
+        var foldersFirst = RootNodes[0].Children.OrderByDescending(node => node.IsDirectory);
         var descending = RemoteDescendingToggle.IsChecked == true;
         IOrderedEnumerable<FileNode> ordered = RemoteSortBox.SelectedIndex switch
         {
@@ -52,22 +51,20 @@ public sealed partial class FileTreePanel
 
     private void LocalViewOptions_Changed(object sender, RoutedEventArgs e)
     {
-        if (sender == LocalHiddenToggle) RefreshDirectoryRoot(LocalDirectoryTree);
         ApplyLocalViewOptions();
     }
     private void LocalSort_Changed(object sender, SelectionChangedEventArgs e) => ApplyLocalViewOptions();
     private void ApplyLocalViewOptions()
     {
-        if (LocalSortBox is null || LocalDescendingToggle is null || LocalHiddenToggle is null ||
+        if (LocalSortBox is null || LocalDescendingToggle is null ||
             LocalList is null || LocalStatusText is null) return;
         LocalBrowser.SetViewOptions((FileBrowserSort)Math.Max(0, LocalSortBox.SelectedIndex),
-            LocalDescendingToggle.IsChecked == true, LocalHiddenToggle.IsChecked == true);
+            LocalDescendingToggle.IsChecked == true);
         ApplyLocalBrowserState();
     }
 
     private void RemoteViewOptions_Changed(object sender, RoutedEventArgs e)
     {
-        if (sender == RemoteHiddenToggle) RefreshDirectoryRoot(RemoteDirectoryTree);
         ApplyRemoteBrowserView();
     }
     private void RemoteSort_Changed(object sender, SelectionChangedEventArgs e) => ApplyRemoteBrowserView();

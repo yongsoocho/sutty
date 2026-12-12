@@ -25,7 +25,6 @@ public sealed class LocalFileBrowserViewModel : ObservableObject, IDisposable
     private readonly FileBrowserNavigationHistory _history = new(StringComparer.OrdinalIgnoreCase);
     private FileBrowserSort _sort;
     private bool _descending;
-    private bool _showHidden;
     private bool _disposed;
 
     public LocalFileBrowserViewModel(ILocalFileBrowserService service) =>
@@ -35,18 +34,16 @@ public sealed class LocalFileBrowserViewModel : ObservableObject, IDisposable
     public bool CanGoBack => _history.CanGoBack;
     public bool CanGoForward => _history.CanGoForward;
 
-    public void SetViewOptions(FileBrowserSort sort, bool descending, bool showHidden)
+    public void SetViewOptions(FileBrowserSort sort, bool descending)
     {
         _sort = sort;
         _descending = descending;
-        _showHidden = showHidden;
         ApplyView();
     }
 
     private void ApplyView()
     {
-        var visible = _entries.Where(entry => _showHidden || !entry.IsHidden);
-        var foldersFirst = visible.OrderByDescending(entry => entry.IsDirectory);
+        var foldersFirst = _entries.OrderByDescending(entry => entry.IsDirectory);
         IOrderedEnumerable<LocalFileEntry> ordered = _sort switch
         {
             FileBrowserSort.Size => _descending ? foldersFirst.ThenByDescending(entry => entry.Size) : foldersFirst.ThenBy(entry => entry.Size),

@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using sutty.Command;
+using sutty.UI.Helpers;
 using sutty.UI.ViewModels;
 using sutty.UI.Services;
 using System;
@@ -19,6 +20,7 @@ namespace sutty.UI.Views
         public void RefreshLanguage()
         {
             Bindings.Update();
+            Load();
             foreach (var item in _all)
                 item.RefreshLanguage();
         }
@@ -87,7 +89,7 @@ namespace sutty.UI.Views
         {
             var previous = _all.ToDictionary(item => item.Template.Id);
             _all.Clear();
-            foreach (var template in CommandStore.GetAll())
+            foreach (var template in CommandStore.GetLibrary(Loc.IsKorean))
             {
                 if (previous.TryGetValue(template.Id, out var item))
                     item.UpdateTemplate(template);
@@ -179,9 +181,40 @@ namespace sutty.UI.Views
                 Execute(vm);
         }
 
-        private void Execute(CommandItemVm vm)
+        private async void Execute(CommandItemVm vm)
         {
-            var command = vm.BuildCommand();
+            string command;
+            if (vm.Template.Id >= 0)
+                command = vm.BuildCommand();
+            else if (!LinuxCommands.TryExpand(vm.Template,
+                vm.Params.ToDictionary(p => p.Number, p => p.Value.Trim()), out command))
+            {
+                await new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    Title = Loc.T("입력값 확인", "Check arguments"),
+                    Content = vm.Template.Id == LinuxCommands.CreateVolume
+                        ? Loc.T("논리 볼륨 이름, 크기(예: 10G), 볼륨 그룹을 순서대로 입력하세요. 하이픈으로 시작할 수 없습니다.",
+                            "Enter the LV name, size (e.g. 10G) and volume group in order. Values cannot start with a hyphen.")
+                        : Loc.T("모든 인수를 한 줄씩 입력하세요.", "Enter a single-line value for each argument."),
+                    CloseButtonText = Loc.T("닫기", "Close")
+                }.ShowAsync();
+                return;
+            }
+            if (vm.Template.Id == LinuxCommands.CreateVolume)
+            {
+                var confirmation = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    Title = Loc.T("논리 볼륨 생성 확인", "Confirm logical volume creation"),
+                    Content = Loc.T("실행하면 디스크 공간을 할당합니다. 대상과 크기를 확인하세요.",
+                        "This allocates disk space. Verify the target and size.") + "\n\n" + command,
+                    PrimaryButtonText = Loc.T("계속", "Continue"),
+                    CloseButtonText = Loc.T("취소", "Cancel"),
+                    DefaultButton = ContentDialogButton.Close
+                };
+                if (await confirmation.ShowAsync() != ContentDialogResult.Primary || !IsLoaded) return;
+            }
             if (_isBroadcastMode)
             {
                 ReviewRequested?.Invoke(this, new BroadcastCommandSubmission(command, TemplateId: vm.Template.Id));

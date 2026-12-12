@@ -13,43 +13,32 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid ColumnSpacing="4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="32" />
-                <ColumnDefinition Width="32" />
-                <ColumnDefinition Width="32" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="32" />
-            </Grid.ColumnDefinitions>
-            <Button x:Name="BackButton" Padding="0" Click="Back_Click"
+        <TextBox x:Name="PathBox" MinHeight="40" Padding="10,7" FontFamily="Cascadia Mono, Consolas"
+                 FontSize="14" KeyDown="PathBox_KeyDown"
+                 AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}" />
+        <controls:WrapPanel Grid.Row="1" Spacing="6">
+            <Button x:Name="BackButton" Width="32" Padding="0" Click="Back_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('뒤로', 'Back')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('뒤로', 'Back')}">
                 <FontIcon FontSize="12" Glyph="&#xE72B;" />
             </Button>
-            <Button x:Name="ForwardButton" Grid.Column="1" Padding="0" Click="Forward_Click"
+            <Button x:Name="ForwardButton" Padding="0" Width="32" Click="Forward_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('앞으로', 'Forward')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('앞으로', 'Forward')}">
                 <FontIcon FontSize="12" Glyph="&#xE72A;" />
             </Button>
-            <Button x:Name="ParentButton" Grid.Column="2" Padding="0" Click="Parent_Click"
+            <Button x:Name="ParentButton" Padding="0" Width="32" Click="Parent_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('상위 폴더', 'Parent folder')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('상위 폴더', 'Parent folder')}">
                 <FontIcon FontSize="12" Glyph="&#xE74A;" />
             </Button>
-            <TextBox x:Name="PathBox" Grid.Column="3" FontFamily="Cascadia Mono, Consolas"
-                     FontSize="11.5" KeyDown="PathBox_KeyDown"
-                     AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}" />
-            <Button Grid.Column="4" Padding="0" Click="Refresh_Click"
+            <Button Padding="0" Width="32" Click="Refresh_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('새로 고침', 'Refresh')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('새로 고침', 'Refresh')}">
                 <FontIcon FontSize="12" Glyph="&#xE72C;" />
             </Button>
-        </Grid>
-        <controls:WrapPanel Grid.Row="1" Spacing="8">
             <Button x:Name="FollowShellButton" Click="FollowShell_Click" Content="{x:Bind h:Loc.T('현재 셸 폴더', 'Current shell folder')}" />
             <Button Click="OpenExplorer_Click" Content="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}" />
-            <CheckBox x:Name="ShowHiddenToggle" MinWidth="0" Click="ShowHidden_Click"
-                      Content="{x:Bind h:Loc.T('숨김 파일', 'Hidden files')}" />
         </controls:WrapPanel>
         <Grid Grid.Row="2">
             <ListView x:Name="FileList" ItemsSource="{x:Bind Browser.Items}"
