@@ -1,0 +1,11 @@
+{
+  "Id": "clock-info",
+  "Name": "System clock",
+  "Version": 1,
+  "Api": 1,
+  "Permission": "preview",
+  "Commands": [
+    "date -u",
+    "uptime"
+  ]
+}

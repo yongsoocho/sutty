@@ -1,0 +1,18 @@
+[
+  {
+    "Id": "clock-info",
+    "Name": "System clock",
+    "Version": 1,
+    "Api": 1,
+    "Permission": "preview",
+    "Sha256": "D388A4AFF282BF6F15B9510F627B1F4B634DA3C9A69A2B83CE43D437D64F7403"
+  },
+  {
+    "Id": "disk-info",
+    "Name": "Disk space",
+    "Version": 1,
+    "Api": 1,
+    "Permission": "preview",
+    "Sha256": "EAF769AED60DDB95274AD34229DB358995EE65B9A987BC4F2ED4427FFBE44FA8"
+  }
+]

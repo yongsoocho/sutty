@@ -1,1 +1,2 @@
 *.docx binary
+extensions/*.json text eol=lf

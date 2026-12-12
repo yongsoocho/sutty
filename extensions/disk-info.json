@@ -1,0 +1,11 @@
+{
+  "Id": "disk-info",
+  "Name": "Disk space",
+  "Version": 1,
+  "Api": 1,
+  "Permission": "preview",
+  "Commands": [
+    "df -h",
+    "pwd"
+  ]
+}
