@@ -9,7 +9,7 @@
                 <TextBlock Text="{x:Bind h:Loc.T('AI 도우미', 'AI Assistant')}" Style="{ThemeResource TitleTextBlockStyle}" />
                 <TextBlock TextWrapping="Wrap" Text="{x:Bind h:Loc.T('직접 입력한 질문만 보냅니다. 붙여넣기 전에 비밀번호, 키, 서버 정보를 지우세요. 대화는 저장하지 않습니다.', 'Only your question is sent. Remove passwords, keys and host details before pasting. No conversation history is saved.')}" />
                 <ComboBox x:Name="Provider" HorizontalAlignment="Stretch" Header="{x:Bind h:Loc.T('공급자', 'Provider')}" />
-                <TextBox x:Name="Model" Header="{x:Bind h:Loc.T('모델 ID', 'Model ID')}" MaxLength="160" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+                <TextBox x:Name="Model" Header="{x:Bind h:Loc.T('모델 ID', 'Model ID')}" MaxLength="128" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
                 <PasswordBox x:Name="Key" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden"
                     Header="{x:Bind h:Loc.T('API 키 · 메모리에만 유지', 'API key · in memory only')}" />
                 <TextBlock x:Name="Notice" TextWrapping="Wrap" />

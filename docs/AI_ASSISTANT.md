@@ -20,8 +20,8 @@ Open AI Assistant beside Commands. Run your own local server and enter the model
 
 Each cloud request requires confirmation and sends the API key in an authentication header. API fees can be separate from subscription charges. Switching providers clears the key and answer but retains the question. Clear all or close the window to discard the inputs. Sutty does not persist prompts, answers or keys. A provider or local runtime may log or forward requests. Cancellation cannot retract sent data or incurred costs.
 
-Requests bypass proxies, reject redirects and use no cookies. Limits are 16,000 UTF-16 code units for the question, 64 KiB serialized request, 256 KiB response and 90 seconds including response reading. Errors omit provider response bodies.
+Requests bypass proxies, reject redirects and use no cookies. Limits are 128 model ID characters, 16,000 UTF-16 code units for the question, 64 KiB serialized request, 256 KiB response and 90 seconds including response reading. Errors omit provider response bodies.
 
 ## Verification / 검증
 
-The Command self-test uses synthetic HTTP handlers. For a separate live check, use a non-sensitive question and record only the build, runtime, model, date and result. Check confirmation cancellation before sending, in-flight cancellation, provider changes, copy and close. Verify opening the window sends nothing. Never attach keys, prompts or raw responses to evidence. Live provider and Windows UI checks remain pending.
+The Core security self-test uses synthetic HTTP handlers. For a separate live check, use a non-sensitive question and record only the build, runtime, model, date and result. Check confirmation cancellation before sending, in-flight cancellation, provider changes, copy and close. Verify opening the window sends nothing. Never attach keys, prompts or raw responses to evidence. Live provider and Windows UI checks remain pending.

@@ -15,7 +15,7 @@ Sutty lets a user finish everyday Windows server work in one local workspace: co
 Local-first is a product boundary, not a temporary implementation detail:
 
 - no Sutty account or cloud backend;
-- no automatic credential, command, or terminal-output upload. The optional [AI Assistant](AI_ASSISTANT.md) sends only the user's current question and API request metadata. Sending to a cloud provider requires the user's own API key and explicit consent for each request;
+- no automatic credential, command, or terminal-output upload. The optional [AI Assistant](AI_ASSISTANT.md) sends only user-entered text and API request metadata. Cloud requests require a user-provided key and explicit approval each time;
 - settings, history, saved hosts, trust records, and transfer recovery stay on the current Windows device;
 - shareable definitions must be credential-free and require local credential binding after import.
 
@@ -82,7 +82,7 @@ The planned GitHub catalog (#50) lists reviewed packages for explicit import, in
 - cloud accounts, cloud sync, hosted vaults, or a central control plane
 - centralized identity, access policy, activity collection, or remote configuration enforcement
 - terminal collaboration, mobile clients, and non-Windows desktop clients
-- a built-in IDE, autonomous command generation, paid plugin distribution or executable extensions
+- a built-in IDE, autonomous command generation or execution, paid plugin distribution or executable extensions
 
 These items are outside the current product definition. They are not backlog promises.
 
@@ -115,7 +115,7 @@ Sutty는 Windows에서 일상적인 서버 작업을 하나의 로컬 작업 공
 Local-first는 임시 구현 방식이 아니라 제품 경계입니다.
 
 - Sutty 계정과 클라우드 백엔드를 만들지 않습니다.
-- 자격증명, 명령, 터미널 출력을 자동 업로드하지 않습니다. 선택형 [AI 도우미](AI_ASSISTANT.md)는 현재 질문과 API 요청에 필요한 정보만 보냅니다. 클라우드 전송은 사용자가 직접 제공한 API 키와 매 요청 명시적 확인이 필요합니다.
+- 자격증명, 명령, 터미널 출력을 자동 업로드하지 않습니다. 선택형 [AI 도우미](AI_ASSISTANT.md)는 직접 입력한 질문과 API 요청에 필요한 정보만 보냅니다. 클라우드는 사용자가 제공한 키와 매 요청 명시적 확인이 필요합니다.
 - 설정, 기록, 저장 Host, 신뢰 정보, 전송 복구 상태는 현재 Windows 장치에 둡니다.
 - 공유 정의에는 자격증명을 넣지 않으며 가져온 뒤 각 사용자가 로컬 자격증명을 연결해야 합니다.
 
@@ -180,7 +180,7 @@ GitHub 카탈로그(#50)에서 검토된 패키지를 찾아 직접 가져오기
 - 클라우드 계정·동기화, 호스팅 Vault, 중앙 제어면
 - 중앙 사용자 관리·접근 정책·활동 수집·원격 설정 강제
 - 터미널 협업, 모바일 클라이언트, Windows 이외 데스크톱 클라이언트
-- 내장 IDE, 자율 명령 생성, 유료 플러그인 유통, 실행형 확장
+- 내장 IDE, 자율 명령 생성·실행, 유료 플러그인 유통, 실행형 확장
 
 이 항목들은 현재 제품 정의 밖이며 향후 구현 약속이 아닙니다.
 

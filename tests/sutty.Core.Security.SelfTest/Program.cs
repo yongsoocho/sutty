@@ -30,6 +30,8 @@ if (args.Length == 3 &&
     return;
 }
 
+await AiAssistantSelfTests.RunAsync();
+await AssistantTests.RunAsync();
 AssertSshNet2026PublicApi();
 await TunnelAndDirectoryTests.RunAsync();
 AssertNegotiatedConnectionInfoContract();

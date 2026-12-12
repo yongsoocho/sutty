@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using sutty.Command;
+using sutty.Core.Plugins;
 using System;
 using System.Threading;
 using Windows.ApplicationModel.DataTransfer;
@@ -12,7 +12,7 @@ public sealed partial class AssistantWindow : Window
 {
     private CancellationTokenSource? _active;
     private bool _closed;
-    private AssistantProvider Selected => (AssistantProvider)Provider.SelectedIndex;
+    private AiProvider Selected => (AiProvider)Provider.SelectedIndex;
 
     public AssistantWindow(ElementTheme theme)
     {
@@ -20,7 +20,7 @@ public sealed partial class AssistantWindow : Window
         Root.RequestedTheme = theme;
         Title = T("Sutty · AI 도우미", "Sutty · AI Assistant");
         AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(620, 760));
-        Question.MaxLength = AssistantClient.MaxQuestion;
+        Question.MaxLength = AiAssistantClient.MaxPromptChars;
         Provider.ItemsSource = new[]
         {
             T("로컬 · Ollama", "Local · Ollama"), T("로컬 · LM Studio", "Local · LM Studio"),
@@ -42,14 +42,14 @@ public sealed partial class AssistantWindow : Window
     {
         Model.Text = Key.Password = Answer.Text = Status.Text = "";
         Copy.IsEnabled = false;
-        bool local = AssistantClient.IsLocal(Selected);
+        bool local = !AiAssistantClient.IsCloud(Selected);
         Key.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
         Send.Content = local ? T("질문 보내기", "Send question") : T("전송 검토…", "Review request…");
         Model.PlaceholderText = local ? T("실행 중인 로컬 모델 이름", "Name of a running local model")
                                      : T("사용 가능한 API 모델 ID", "Enabled API model ID");
         Notice.Text = local
             ? T("직접 실행한 로컬 서버에 연결합니다. 주소 ", "Connects to your local server at ") +
-              (Selected == AssistantProvider.Ollama ? "127.0.0.1:11434" : "127.0.0.1:1234")
+              (Selected == AiProvider.Ollama ? "127.0.0.1:11434" : "127.0.0.1:1234")
             : T("질문이 외부로 전송됩니다. 구독과 별도로 API 요금이 발생할 수 있습니다.",
                 "Your question leaves this device. API fees may apply separately from subscriptions.");
     }
@@ -78,9 +78,9 @@ public sealed partial class AssistantWindow : Window
         try
         {
             if (string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(question) ||
-                (!AssistantClient.IsLocal(provider) && string.IsNullOrWhiteSpace(Key.Password)))
+                (AiAssistantClient.IsCloud(provider) && string.IsNullOrWhiteSpace(Key.Password)))
                 throw new AssistantException(AssistantFailure.InvalidInput);
-            if (!AssistantClient.IsLocal(provider))
+            if (AiAssistantClient.IsCloud(provider))
             {
                 var prompt = new ContentDialog
                 {
@@ -110,7 +110,7 @@ public sealed partial class AssistantWindow : Window
             Copy.IsEnabled = false;
             Cancel.IsEnabled = true;
             Status.Text = T("답변을 기다리는 중…", "Waiting for a response…");
-            var answer = await AssistantClient.Shared.AskAsync(provider, model, question,
+            var answer = await AiAssistantClient.AskAsync(provider, model, question,
                 Key.Password, confirmed, pending.Token);
             pending.Token.ThrowIfCancellationRequested();
             if (_closed) return;

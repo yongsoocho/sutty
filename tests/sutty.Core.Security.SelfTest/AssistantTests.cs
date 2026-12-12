@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using sutty.Command;
+using sutty.Core.Plugins;
 
 internal static class AssistantTests
 {
@@ -33,11 +33,11 @@ internal static class AssistantTests
         var key = Guid.NewGuid().ToString("N");
         foreach (var (provider, url) in new[]
         {
-            (AssistantProvider.Ollama, "http://127.0.0.1:11434/v1/chat/completions"),
-            (AssistantProvider.LMStudio, "http://127.0.0.1:1234/v1/chat/completions"),
-            (AssistantProvider.OpenAI, "https://api.openai.com/v1/chat/completions"),
-            (AssistantProvider.Claude, "https://api.anthropic.com/v1/messages"),
-            (AssistantProvider.Gemini, "https://generativelanguage.googleapis.com/v1beta/models/unit:generateContent")
+            (AiProvider.Ollama, "http://127.0.0.1:11434/v1/chat/completions"),
+            (AiProvider.LmStudio, "http://127.0.0.1:1234/v1/chat/completions"),
+            (AiProvider.OpenAi, "https://api.openai.com/v1/chat/completions"),
+            (AiProvider.Claude, "https://api.anthropic.com/v1/messages"),
+            (AiProvider.Gemini, "https://generativelanguage.googleapis.com/v1beta/models/unit:generateContent")
         })
         {
             var handler = new Handler(async (request, token) =>
@@ -47,33 +47,32 @@ internal static class AssistantTests
                 Check(!body.Contains(key) && !body.Contains("tools"));
                 using var parsed = JsonDocument.Parse(body);
                 var root = parsed.RootElement;
-                var messages = root.GetProperty(provider == AssistantProvider.Gemini ? "contents" : "messages");
+                var messages = root.GetProperty(provider == AiProvider.Gemini ? "contents" : "messages");
                 Check(messages.GetArrayLength() == 1 && messages[0].GetProperty("role").GetString() == "user");
-                Check((provider == AssistantProvider.Gemini
+                Check((provider == AiProvider.Gemini
                     ? messages[0].GetProperty("parts")[0].GetProperty("text")
                     : messages[0].GetProperty("content")).GetString() == question);
                 var headers = request.Headers;
                 Check(provider switch
                 {
-                    AssistantProvider.OpenAI => headers.Authorization?.ToString() == "Bearer " + key && !root.GetProperty("store").GetBoolean(),
-                    AssistantProvider.Claude => headers.GetValues("x-api-key").Single() == key && headers.Contains("anthropic-version"),
-                    AssistantProvider.Gemini => headers.GetValues("x-goog-api-key").Single() == key,
+                    AiProvider.OpenAi => headers.Authorization?.ToString() == "Bearer " + key && !root.GetProperty("store").GetBoolean(),
+                    AiProvider.Claude => headers.GetValues("x-api-key").Single() == key && headers.Contains("anthropic-version"),
+                    AiProvider.Gemini => headers.GetValues("x-goog-api-key").Single() == key,
                     _ => !headers.ToString().Contains(key)
                 });
                 string reply = provider switch
                 {
-                    AssistantProvider.Gemini => """{"candidates":[{"content":{"parts":[{"thought":true,"text":"omit"},{"text":"<answer>"}]}}]}""",
-                    AssistantProvider.Claude => """{"content":[{"type":"tool_use"},{"type":"text","text":"<answer>"}]}""",
+                    AiProvider.Gemini => """{"candidates":[{"content":{"parts":[{"thought":true,"text":"omit"},{"text":"<answer>"}]}}]}""",
+                    AiProvider.Claude => """{"content":[{"type":"tool_use"},{"type":"text","text":"<answer>"}]}""",
                     _ => """{"choices":[{"message":{"content":"<answer>"}}]}"""
                 };
                 return new HttpResponseMessage { Content = new StringContent(reply) };
             });
             using var http = new HttpClient(handler);
-            var client = new AssistantClient(http, TimeSpan.FromSeconds(5));
-            bool cloud = !AssistantClient.IsLocal(provider);
+            bool cloud = AiAssistantClient.IsCloud(provider);
             if (cloud)
-                await Expect(AssistantFailure.Consent, () => client.AskAsync(provider, "unit", question, key, false, default));
-            Check(await client.AskAsync(provider, "unit", question, key, cloud, default) == "<answer>");
+                await Expect(AssistantFailure.Consent, () => AiAssistantClient.SendAsync(http, TimeSpan.FromSeconds(5), provider, "unit", question, key, false, default));
+            Check(await AiAssistantClient.SendAsync(http, TimeSpan.FromSeconds(5), provider, "unit", question, key, cloud, default) == "<answer>");
             Check(handler.Calls == 1);
         }
 
@@ -83,15 +82,14 @@ internal static class AssistantTests
             (429, key, AssistantFailure.RateLimit), (500, key, AssistantFailure.Server),
             (302, "", AssistantFailure.Server), (200, "{", AssistantFailure.InvalidResponse),
             (200, """{"choices":[]}""", AssistantFailure.InvalidResponse),
-            (200, new string('x', AssistantClient.MaxResponse + 1), AssistantFailure.Size),
+            (200, new string('x', AiAssistantClient.MaxResponseBytes + 1), AssistantFailure.Size),
             (0, "", AssistantFailure.Offline)
         })
         {
             var handler = new Handler((_, _) => status == 0 ? throw new HttpRequestException(key) :
                 Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body) }));
             using var http = new HttpClient(handler);
-            var client = new AssistantClient(http, TimeSpan.FromSeconds(5));
-            await Expect(failure, () => client.AskAsync(AssistantProvider.OpenAI, "unit", question, key, true, default));
+            await Expect(failure, () => AiAssistantClient.SendAsync(http, TimeSpan.FromSeconds(5), AiProvider.OpenAi, "unit", question, key, true, default));
             Check(handler.Calls == 1);
         }
 
@@ -101,15 +99,14 @@ internal static class AssistantTests
             throw new Exception("Delay completed");
         });
         using var slow = new HttpClient(delayed);
-        var timed = new AssistantClient(slow, TimeSpan.FromMilliseconds(50));
-        await Expect(AssistantFailure.InvalidInput, () => timed.AskAsync(AssistantProvider.OpenAI, "unit", question + key, key, true, default));
-        await Expect(AssistantFailure.InvalidInput, () => timed.AskAsync(AssistantProvider.Gemini, "../bad", question, key, true, default));
-        await Expect(AssistantFailure.Size, () => timed.AskAsync(AssistantProvider.Ollama, "unit", new string('가', 15000), "", false, default));
+        var timeout = TimeSpan.FromMilliseconds(50);
+        await Expect(AssistantFailure.InvalidInput, () => AiAssistantClient.SendAsync(slow, timeout, AiProvider.OpenAi, "unit", question + key, key, true, default));
+        await Expect(AssistantFailure.InvalidInput, () => AiAssistantClient.SendAsync(slow, timeout, AiProvider.Gemini, "../bad", question, key, true, default));
+        await Expect(AssistantFailure.Size, () => AiAssistantClient.SendAsync(slow, timeout, AiProvider.Ollama, "unit", new string('가', 15000), "", false, default));
         Check(delayed.Calls == 0);
-        await Expect(AssistantFailure.Timeout, () => timed.AskAsync(AssistantProvider.Ollama, "unit", question, "", false, default));
+        await Expect(AssistantFailure.Timeout, () => AiAssistantClient.SendAsync(slow, timeout, AiProvider.Ollama, "unit", question, "", false, default));
         using var stop = new CancellationTokenSource();
-        var pending = new AssistantClient(slow, TimeSpan.FromSeconds(5))
-            .AskAsync(AssistantProvider.LMStudio, "unit", question, "", false, stop.Token);
+        var pending = AiAssistantClient.SendAsync(slow, TimeSpan.FromSeconds(5), AiProvider.LmStudio, "unit", question, "", false, stop.Token);
         stop.Cancel();
         try { await pending; throw new Exception("Cancellation ignored"); }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
