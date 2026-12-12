@@ -203,7 +203,7 @@ The workspace centers on the selected local or SSH terminal. Fresh startup and m
 | X11 forwarding / X11 포워딩 | Drop | Windows X-server dependency and low core value; dormant planned UI must not be treated as support.<br>Windows X server 의존과 낮은 핵심 가치 때문에 제외하며 비활성 계획 UI를 지원 기능으로 보면 안 됩니다. |
 | Built-in IDE / 내장 IDE | Drop | External editors remain the integration boundary.<br>외부 editor를 연동 경계로 유지합니다. |
 | AI command generation / AI 명령 생성 | Drop | Dropped for v1 because of security and correctness scope.<br>보안·정확성 범위 때문에 v1에서 제외합니다. |
-| Plugin marketplace | Drop | API stability and supply-chain risk are out of scope.<br>API 안정성과 공급망 위험 때문에 제외합니다. |
+| Declarative extension SDK and GitHub catalog / 선언형 확장 SDK와 GitHub 카탈로그 | Planned | After core stabilization, verify command-pack and theme lifecycles under #49 and #50. Executable plugins and paid distribution remain unsupported.<br>핵심 기능 안정화 뒤 #49와 #50에서 명령 팩과 테마의 수명주기를 검증합니다. 실행형 플러그인과 유료 유통은 미지원입니다. |
 | FIPS certification claim / FIPS 인증 주장 | Drop | No certification claim without formal validation.<br>공식 검증 없이 인증을 주장하지 않습니다. |
 | Remote full-text search / 원격 전체 텍스트 검색 | Planned | Post-GA candidate.<br>GA 이후 후보입니다. |
 | Directory comparison | Planned | P2 after transfer correctness.<br>전송 정확성 이후 P2입니다. |
