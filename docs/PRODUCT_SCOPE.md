@@ -70,13 +70,19 @@ Small-team support means credential-free, file/Git-based sharing of host, route,
 
 An Alpha implementation is not a GA support claim. A capability becomes supported only when its normal, failure, cancellation, shutdown, migration, and relevant live-server paths have evidence.
 
+### Planned declarative extensions
+
+The planned MIT extension SDK v1 accepts declarative command packs and themes after core SSH/SFTP stabilization (#49). Installing a pack makes its definitions available locally. Running a command requires an explicit target, a command preview and the existing production approval. Extensions have no access to credentials, files, sockets, or executable hooks.
+
+The planned GitHub catalog (#50) lists reviewed packages for explicit import, installation, update, rollback, deactivation and removal. Each release has a separately published SHA-256 digest. Matching a digest establishes integrity only. Both the SDK and catalog require acceptance with two independent packages.
+
 ### Explicitly unsupported
 
 - FTP/FTPS, Telnet, Serial, RDP, VNC, and a built-in X server
 - cloud accounts, cloud sync, hosted vaults, or a central control plane
 - centralized identity, access policy, activity collection, or remote configuration enforcement
 - terminal collaboration, mobile clients, and non-Windows desktop clients
-- a built-in IDE, autonomous command generation, or a plugin marketplace
+- a built-in IDE, autonomous command generation, paid plugin distribution or executable extensions
 
 These items are outside the current product definition. They are not backlog promises.
 
@@ -162,13 +168,19 @@ Multi Command에 진입하거나 페이지를 바꾸면 결과를 유지하고 �
 
 Alpha에 코드가 있다는 사실은 GA 지원을 뜻하지 않습니다. 정상·실패·취소·종료·마이그레이션과 필요한 실서버 경로에 증거가 있어야 지원 완료로 판정합니다.
 
+### 계획 중인 선언형 확장
+
+SSH/SFTP 안정화 이후 MIT 라이선스의 확장 SDK v1에서 선언형 명령 팩과 테마를 지원할 계획입니다(#49). 설치하면 로컬에서 정의를 선택할 수 있습니다. 명령 실행에는 대상 선택, 명령 미리보기와 기존 운영 환경 승인이 필요합니다. 확장은 자격증명, 파일, 소켓, 실행 훅에 접근할 권한이 없습니다.
+
+GitHub 카탈로그(#50)에서 검토된 패키지를 찾아 직접 가져오기·설치·갱신·롤백·비활성화·삭제할 수 있도록 계획합니다. 각 릴리스의 SHA-256을 별도로 게시하며 해시 일치는 무결성만 확인합니다. SDK와 카탈로그 모두 외부 패키지 두 종의 인수 결과가 필요합니다.
+
 ### 명시적 미지원
 
 - FTP/FTPS, Telnet, Serial, RDP, VNC, 내장 X Server
 - 클라우드 계정·동기화, 호스팅 Vault, 중앙 제어면
 - 중앙 사용자 관리·접근 정책·활동 수집·원격 설정 강제
 - 터미널 협업, 모바일 클라이언트, Windows 이외 데스크톱 클라이언트
-- 내장 IDE, 자율 명령 생성, plugin marketplace
+- 내장 IDE, 자율 명령 생성, 유료 플러그인 유통, 실행형 확장
 
 이 항목들은 현재 제품 정의 밖이며 향후 구현 약속이 아닙니다.
 
