@@ -10,11 +10,11 @@
   <a href="#english">English</a> · <a href="#한국어">한국어</a>
 </p>
 
-> **Alpha, not GA.** Sutty is an active engineering build. Review the limitations before using important systems.
+> **Pre-1.0.** The Windows ZIPs are unsigned. Review the limitations before using important systems.
 
-> **알파, GA 아님.** Sutty는 개발 중인 엔지니어링 빌드입니다. 중요한 시스템에 사용하기 전에 현재 한계를 확인해야 합니다.
+> **1.0 이전 버전입니다.** Windows ZIP은 서명되지 않았습니다. 중요한 시스템에 사용하기 전에 현재 한계를 확인하세요.
 
-> **Latest published / 최신 공개본:** [`v0.1.0-alpha.3`](https://github.com/yongsoocho/sutty/releases/tag/v0.1.0-alpha.3) · **Current candidate / 현재 후보:** [`v0.1.0-alpha.5`](docs/releases/v0.1.0-alpha.5.md) · [Download / 다운로드](https://github.com/yongsoocho/sutty/releases) · [Install / 설치](docs/ALPHA_INSTALL.md)
+> [Latest release / 최신 공개본](https://github.com/yongsoocho/sutty/releases/latest) · [v0.2.0 notes and installation / 변경 사항과 설치](docs/releases/v0.2.0.md)
 
 ## English
 
