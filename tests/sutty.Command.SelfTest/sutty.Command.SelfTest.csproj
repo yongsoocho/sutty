@@ -7,6 +7,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../extensions/*.json" Link="extensions/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\src\sutty.Command\sutty.Command.csproj" />
     <ProjectReference Include="..\..\src\sutty.Core\sutty.Core.csproj" />
     <Compile Include="..\..\src\sutty.UI\Helpers\SshRouteDisplay.cs" Link="SshRouteDisplay.cs" />
