@@ -34,6 +34,11 @@ public static class CommandStore
                         created_at   TEXT    NOT NULL,
                         last_used_at TEXT
                     );
+                    CREATE TABLE IF NOT EXISTS linux_command_preferences (
+                        id INTEGER PRIMARY KEY CHECK (id < 0),
+                        dismissed INTEGER NOT NULL DEFAULT 0,
+                        usage_count INTEGER NOT NULL DEFAULT 0
+                    );
                     """;
                 create.ExecuteNonQuery();
             }
@@ -71,6 +76,27 @@ public static class CommandStore
         return result;
     }
 
+    // Keep built-ins out of user exports, history and automatic suggestions.
+    public static List<CommandTemplate> GetLibrary(bool korean = false)
+    {
+        var items = GetAll();
+        var existing = items.Select(item => item.CommandText.Trim()).ToHashSet(StringComparer.Ordinal);
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, dismissed, usage_count FROM linux_command_preferences";
+        var preferences = new Dictionary<long, (bool Dismissed, int Count)>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            preferences[reader.GetInt64(0)] = (reader.GetBoolean(1), reader.GetInt32(2));
+        foreach (var (id, name, koreanName, text) in LinuxCommands.Templates)
+        {
+            var preference = preferences.GetValueOrDefault(id);
+            if (!preference.Dismissed && existing.Add(text))
+                items.Add(new CommandTemplate { Id = id, Name = korean ? koreanName : name, CommandText = text, UsageCount = preference.Count });
+        }
+        return items.OrderByDescending(item => item.UsageCount).ToList();
+    }
+
     public static CommandTemplate Add(string name, string commandText)
     {
         EnsureInitialized();
@@ -105,7 +131,9 @@ public static class CommandStore
         EnsureInitialized();
         using var conn = Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM commands WHERE id = $id";
+        cmd.CommandText = id < 0
+            ? "INSERT INTO linux_command_preferences(id, dismissed) VALUES ($id, 1) ON CONFLICT(id) DO UPDATE SET dismissed = 1"
+            : "DELETE FROM commands WHERE id = $id";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
         NotifyChanged();
@@ -117,8 +145,10 @@ public static class CommandStore
         EnsureInitialized();
         using var conn = Open();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "UPDATE commands SET usage_count = usage_count + 1, last_used_at = $now WHERE id = $id";
-        cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("o"));
+        cmd.CommandText = id < 0
+            ? "INSERT INTO linux_command_preferences(id, usage_count) VALUES ($id, 1) ON CONFLICT(id) DO UPDATE SET usage_count = usage_count + 1"
+            : "UPDATE commands SET usage_count = usage_count + 1, last_used_at = $now WHERE id = $id";
+        if (id >= 0) cmd.Parameters.AddWithValue("$now", DateTime.Now.ToString("o"));
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
         NotifyChanged();

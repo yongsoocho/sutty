@@ -49,6 +49,25 @@ try
     Assert(commandChanges == 3 && CommandStore.GetAll().Count == 0,
         "deleting a command notifies all command views");
     CommandStore.Changed -= commandChanged;
+    var library = CommandStore.GetLibrary();
+    Assert(library.Count >= 20 && library.All(item => item.Id < 0) &&
+        library.Select(item => item.Id).Distinct().Count() == library.Count && CommandStore.GetAll().Count == 0,
+        "built-in Linux commands are available without populating the user store");
+    var grep = library.Single(item => item.CommandText.StartsWith("ps -ef | grep -i", StringComparison.Ordinal));
+    Assert(LinuxCommands.TryExpand(grep, new Dictionary<int, string> { [1] = "O'Brien" }, out var search) &&
+        search == "ps -ef | grep -i -- 'O'\\''Brien'", "built-in search passes one literal argument");
+    var createVolume = library.Single(item => item.Id == LinuxCommands.CreateVolume);
+    Assert(!LinuxCommands.TryExpand(createVolume, new Dictionary<int, string>(), out _) &&
+        LinuxCommands.TryExpand(createVolume, new Dictionary<int, string> { [1] = "data", [2] = "10G", [3] = "vg0" }, out var createText) &&
+        createText == "lvcreate -n 'data' -L '10G' 'vg0'", "volume creation requires all three arguments");
+    CommandStore.IncrementUsage(grep.Id);
+    Assert(CommandStore.GetLibrary().First().UsageCount == 1, "built-in usage is tracked separately");
+    CommandStore.Delete(grep.Id);
+    Assert(!CommandStore.GetLibrary().Any(item => item.Id == grep.Id), "removed defaults stay dismissed");
+    var personal = CommandStore.Add("Personal uptime", "uptime");
+    Assert(CommandStore.GetLibrary().Single(item => item.CommandText == "uptime").Id == personal.Id,
+        "personal templates take precedence over defaults");
+    CommandStore.Delete(personal.Id);
 
     LauncherStoreSelfTests.Run(Assert, scratch);
     BastionConnectionTests.Run(Assert, scratch);

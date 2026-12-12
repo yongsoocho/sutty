@@ -167,12 +167,6 @@ public sealed partial class LocalBrowserPanel : UserControl, IDisposable
         await NavigateAsync(token => Browser.NavigateAsync(path, token));
     }
 
-    private void ShowHidden_Click(object sender, RoutedEventArgs e)
-    {
-        Browser.SetViewOptions(FileBrowserSort.Name, false, ShowHiddenToggle.IsChecked == true);
-        UpdateState();
-    }
-
     private async void FileItem_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (_disposed || _navigating || !_hasDirectory ||
