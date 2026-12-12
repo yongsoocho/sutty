@@ -48,10 +48,41 @@ internal static class LoopbackOperatorTests
                 "A conflicting remote edit must require review and retain the working copy.");
             await CheckMetadataFailureAsync(session.Sftp, changed, route, ct);
             await CheckFileTimesAsync(session.Sftp, scratch, route, ct);
+            await CheckParallelTransfersAsync((SshNetSftpService)session.Sftp, scratch, route, ct);
         }
         finally { await session.DisconnectAsync(); }
         Check(await File.ReadAllTextAsync(workingCopy, ct) == "pending edit", "The working copy must survive disconnect.");
         Console.WriteLine($"Operator checks via {route} passed: authentication, SFTP edit conflict/recovery, tunnel collision/restart/stop.");
+    }
+
+    private static async Task CheckParallelTransfersAsync(SshNetSftpService sftp, string scratch, string route, CancellationToken ct)
+    {
+        var admission = new SftpQueueAdmission(scratch);
+        var data = System.Security.Cryptography.RandomNumberGenerator.GetBytes(256 * 1024);
+        var source = Path.Combine(scratch, "parallel-source.bin");
+        await File.WriteAllBytesAsync(source, data, ct);
+        foreach (var limit in new[] { 1, 2, 3, 4 })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(async index =>
+            {
+                var name = $"parallel-{route}-{limit}-{index}";
+                var remote = "/" + name;
+                var local = Path.Combine(scratch, name);
+                var job = new SftpQueuedJob { SourcePath = source, DestinationPath = remote };
+                using var lease = await admission.EnterAsync(job, limit, ct);
+                async Task<SftpTransferResult> RoundTrip(ISftpService worker, CancellationToken token)
+                {
+                    await worker.UploadPathAsync(source, remote, SftpTransferOptions.Default, ct: token);
+                    return await worker.DownloadPathAsync(remote, local, SftpTransferOptions.Default, ct: token);
+                }
+                if (limit == 1 || index == 0) await RoundTrip(sftp, ct);
+                else await sftp.RunIndependentTransferAsync(RoundTrip, ct);
+                var saved = await File.ReadAllBytesAsync(local, ct);
+                Check(data.SequenceEqual(saved), "Parallel round trip changed file contents.");
+            }));
+            Console.WriteLine($"Verified four 256 KiB round trips via {route}, workers={limit}, elapsed_ms={watch.ElapsedMilliseconds}.");
+        }
     }
 
     private static async Task CheckFileTimesAsync(ISftpService sftp, string scratch, string route, CancellationToken ct)

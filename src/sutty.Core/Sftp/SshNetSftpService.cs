@@ -19,6 +19,37 @@ public sealed partial class SshNetSftpService : ISftpService
     private readonly Func<CancellationToken, Task<SftpClient>>? _openBrowseClient;
     private CancellationTokenSource _browseLifetime = new();
     private SftpClient? _browseClient;
+    private readonly SemaphoreSlim _workerSlots = new(4, 4);
+    private readonly object _workerLifetimeGate = new();
+    private CancellationTokenSource _workerLifetime = new();
+
+    public async Task<SftpTransferResult> RunIndependentTransferAsync(
+        Func<ISftpService, CancellationToken, Task<SftpTransferResult>> transfer, CancellationToken ct)
+    {
+        if (_openBrowseClient is null) return await transfer(this, ct).ConfigureAwait(false);
+        CancellationTokenSource linked;
+        lock (_workerLifetimeGate)
+            linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _workerLifetime.Token);
+        using (linked)
+        {
+            var token = linked.Token;
+            await _workerSlots.WaitAsync(token).ConfigureAwait(false);
+            SftpClient? client = null;
+            try
+            {
+                async Task<SftpClient?> OpenAsync(CancellationToken attempt)
+                {
+                    client?.Dispose();
+                    client = null;
+                    return client = await _openBrowseClient(attempt).ConfigureAwait(false);
+                }
+                await OpenAsync(token).ConfigureAwait(false);
+                var service = new SshNetSftpService(() => client, _checkpointScope, OpenAsync, _checkpointStore);
+                return await transfer(service, token).ConfigureAwait(false);
+            }
+            finally { try { client?.Dispose(); } finally { _workerSlots.Release(); } }
+        }
+    }
 
     public SshNetSftpService(
         Func<SftpClient?> clientProvider,
@@ -243,6 +274,8 @@ public sealed partial class SshNetSftpService : ISftpService
         try
         {
             await _browseLifetime.CancelAsync().ConfigureAwait(false);
+            await _workerLifetime.CancelAsync().ConfigureAwait(false);
+            for (var i = 0; i < 4; i++) await _workerSlots.WaitAsync().ConfigureAwait(false);
             await _browseGate.WaitAsync().ConfigureAwait(false);
             try
             {
@@ -257,6 +290,12 @@ public sealed partial class SshNetSftpService : ISftpService
                 _browseLifetime.Dispose();
                 _browseLifetime = new();
                 _browseGate.Release();
+                lock (_workerLifetimeGate)
+                {
+                    _workerLifetime.Dispose();
+                    _workerLifetime = new();
+                }
+                _workerSlots.Release(4);
             }
         }
         finally
