@@ -25,6 +25,38 @@ function fixture(columns = 40, scrollback = 100) {
   return { terminal, capture, write, prompt, command };
 }
 
+test('explicit transcript isolates tabs, renders Unicode and discards on request', async () => {
+  const first = fixture(20, 3);
+  const other = fixture();
+  await first.write('previous> ');
+  assert.equal(first.capture.startRecording(), true);
+  await other.write('unrelated');
+  await first.write('\x1b[31m한글😀\x1b[0m\r\n');
+  await first.write('1234'.repeat(100) + '\r\nlast');
+  assert.equal(first.capture.stopRecording(), '한글😀\r\n' + '1234'.repeat(100) + '\r\nlast');
+  await first.write('later');
+  assert.equal(other.capture.stopRecording(), '');
+  first.capture.discardRecording();
+  assert.equal(first.capture.stopRecording(), '');
+  first.terminal.dispose();
+  other.terminal.dispose();
+});
+
+test('recording stops at the memory limit without splitting a surrogate pair', async () => {
+  const f = fixture(80, 10);
+  let stopped = 0;
+  f.capture.onRecordingFull = () => { stopped++; };
+  f.capture.startRecording();
+  // Place the buffer just below its limit and drive the final row through xterm.
+  const prefix = 'a'.repeat(1024 * 1024 - 1);
+  f.capture.recording.parts.push(prefix);
+  f.capture.recording.length = prefix.length;
+  await f.write('😀\r\nlater');
+  assert.equal(stopped, 1);
+  assert.equal(f.capture.stopRecording(), prefix);
+  f.terminal.dispose();
+});
+
 test('combined output preserves indentation, explicit trailing spaces and final blank lines', async () => {
   const f = fixture();
   await f.prompt();

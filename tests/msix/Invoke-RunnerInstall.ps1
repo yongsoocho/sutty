@@ -79,7 +79,7 @@ try {
         '--no-restore', '-p:Platform=x64', '--output', $profileProbe)
     & "$PSScriptRoot\Test-SignedInstall.ps1" -PreviousPackage $previous -CandidatePackage $candidate `
         -PreviousSha256 (Get-FileHash -LiteralPath $previous).Hash -CandidateSha256 (Get-FileHash -LiteralPath $candidate).Hash `
-        -ExpectedPublisher $cert.Subject -LaunchWindow:$desktop -ProfileProbeDirectory $profileProbe | Format-List
+        -ExpectedPublisher $cert.Subject -LaunchWindow:$desktop -RequireStartupReady -ProfileProbeDirectory $profileProbe | Format-List
 } finally {
     if ($cert) {
         foreach ($store in @('Cert:\LocalMachine\TrustedPeople', 'Cert:\CurrentUser\My')) {

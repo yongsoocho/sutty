@@ -11,6 +11,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace sutty.UI.Controls;
 
@@ -65,6 +66,21 @@ public sealed class TerminalRendererControl : UserControl
     public event EventHandler? RendererReady;
     public event EventHandler<string>? RendererFailed;
     public event EventHandler<bool>? OutputCopyCompleted;
+    public event EventHandler? RecordingStopped;
+
+    internal async Task<string> TranscriptActionAsync(string action)
+    {
+        if (IsClosed || !_rendererReady || _failed || action is not ("start" or "stop" or "clear" or "saved" or "selection"))
+            throw new InvalidOperationException();
+        var json = await _webView.CoreWebView2.ExecuteScriptAsync($"window.suttyTranscript.{action}()");
+        using var result = JsonDocument.Parse(json);
+        return result.RootElement.ValueKind switch
+        {
+            JsonValueKind.True => "",
+            JsonValueKind.String => result.RootElement.GetString()!,
+            _ => throw new InvalidOperationException(),
+        };
+    }
 
     public bool IsRendererReady => _rendererReady;
     public string? OutputShell { get; set; }
@@ -94,6 +110,7 @@ public sealed class TerminalRendererControl : UserControl
         RendererReady = null;
         RendererFailed = null;
         OutputCopyCompleted = null;
+        RecordingStopped = null;
 
         try
         {
@@ -363,6 +380,10 @@ public sealed class TerminalRendererControl : UserControl
                 case "copy":
                     if (message.Text is { Length: <= 4 * 1024 * 1024 })
                         ClipboardHelper.CopyText(message.Text);
+                    break;
+
+                case "recordingStopped":
+                    RecordingStopped?.Invoke(this, EventArgs.Empty);
                     break;
 
                 case "outputCopyStart":

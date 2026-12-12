@@ -73,8 +73,8 @@ Modes:
 - `connection-info`: connects without exec, PTY, or SFTP file operations and checks negotiated fields, disconnect clearing, and reconnect freshness; the session may still initialize its SFTP subsystem.
 - `smoke`: SSH command, PTY UTF-8, tool availability, recursive SFTP, tree enumeration, and checksum.
 - `fault`: disconnects transport during upload, reconnects, and requires a non-zero resume offset.
-- `scale`: defaults to a real 100 GB transfer and 100,000-file directory test.
-- `soak`: defaults to 16 sessions for 60 minutes with repeated commands.
+- `scale` uploads the configured large file (default 100 GiB), verifies a 1 GiB round trip by SHA-256, and transfers a directory of 100,000 files as one recursive job. For the smaller gate use `SUTTY_TEST_LARGE_GB=1` and `SUTTY_TEST_FILE_COUNT=1000`.
+- `soak` reports process CPU, working set and elapsed command time per cycle. Run the same candidate with `SUTTY_TEST_SESSION_COUNT=10`, `SUTTY_TEST_SOAK_MINUTES=60`, then 16 and 480 respectively. The packaged UI, sleep/wake and independent review require separate evidence. The loopback CI fixture exercises 16 simultaneous sessions against one target server over Direct and Jump, using the production selection policy for both pages.
 
 When evidence output is enabled, select exactly one mode. Successful partial modes remain `Blocked` with `ManualGateCoverageRequired`. Only `direct-password-gate` may emit `SSH-LIVE-001` `Pass`, and only when the pinned Password target, test-owned blackhole and canonical server audit are configured, the exact absolute ZIP hash matches the manifest input, the running Core is byte-identical to the package root entry, and every gate check succeeds. This does not replace the separate exact-package UI startup required by `PKG-001`. In particular, `connection-info` remains a partial `SSH-INFO-001` check and does not replace the server-side no-exec audit, unexpected-fault clearing, or approved indirect-route run below.
 

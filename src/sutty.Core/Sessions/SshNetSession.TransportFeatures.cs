@@ -125,7 +125,7 @@ public sealed partial class SshNetSession
             var client = new SshClient(connectionInfo);
             if (Info.KeepAliveSeconds > 0)
                 client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
-            var verifier = new SshNetHostKeyVerifier(endpoint, trustContext);
+            var verifier = new SshNetHostKeyVerifier(endpoint, trustContext, Info.RecoveryJumpKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 
             try
@@ -133,6 +133,7 @@ public sealed partial class SshNetSession
                 using var diagnosticCapture = _diagnosticLoggerFactory.BeginCapture();
                 await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
                 TryMarkHostKeyUsed(verifier, endpoint);
+                _connectedJumpKey = verifier.LastVerification?.PresentedKey.Sha256Fingerprint;
                 return client;
             }
             catch (Exception error)

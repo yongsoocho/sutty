@@ -78,7 +78,7 @@ public sealed partial class MainWindow
             {
                 var (tab, policy) = _pendingShellAutoCloses.First();
                 _pendingShellAutoCloses.Remove(tab);
-                if (!TitleTabs.TabItems.Contains(tab) ||
+                if (!TitleTabs.TabItems.Contains(tab) || tab.DataContext is SessionView { IsRecoveryArmed: true } ||
                     !_shellTabLifetimes.TryGetValue(tab, out var registration) ||
                     !ReferenceEquals(registration.Policy, policy) ||
                     !policy.TryRequestClose(SettingsService.Current.AutoCloseDisconnectedTabs)) continue;

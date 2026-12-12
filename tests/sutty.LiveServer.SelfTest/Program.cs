@@ -14,6 +14,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+if (args is ["--loopback-pages", var pageScratch])
+{
+    await LoopbackPageTests.RunAsync(pageScratch);
+    return 0;
+}
+
 if (args is ["--loopback-operator", var route, var scratch] && route is "direct" or "jump")
 {
     await LoopbackOperatorTests.RunAsync(route == "jump", scratch);
@@ -736,6 +742,7 @@ static async Task RunScaleAsync(LiveConfiguration configuration)
     var session = CreateSession(configuration);
     var localRoot = CreateScratch("scale");
     var remoteRoot = RemotePath.Combine(configuration.RemoteRoot, $"sutty-scale-{Guid.NewGuid():N}");
+    var manyStarted = false;
     try
     {
         await ConnectRequiredAsync(session);
@@ -752,14 +759,30 @@ static async Task RunScaleAsync(LiveConfiguration configuration)
                largeResult.Sha256 is { Length: 64 },
             "Large-file size/checksum acceptance failed.");
 
+        const long gib = 1024L * 1024 * 1024;
+        var roundTripPath = RemotePath.Combine(remoteRoot, Path.GetFileName(largeFile));
+        var expectedHash = largeResult.Sha256;
+        if (largeResult.BytesTransferred != gib)
+        {
+            var oneGiB = Path.Combine(localRoot, "roundtrip-1g.bin");
+            await CreateSparseFileAsync(oneGiB, gib);
+            roundTripPath = RemotePath.Combine(remoteRoot, "roundtrip-1g.bin");
+            expectedHash = (await session.Sftp.UploadPathAsync(oneGiB, roundTripPath, SftpTransferOptions.Default)).Sha256;
+        }
+        var download = await session.Sftp.DownloadPathAsync(roundTripPath, Path.Combine(localRoot, "returned.bin"),
+            SftpTransferOptions.Default);
+        Assert(download.BytesTransferred == gib && expectedHash?.Length == 64 && download.Sha256 == expectedHash,
+            "One GiB round trip failed size or checksum validation.");
+
         var manyFiles = Path.Combine(localRoot, "many-files");
         Directory.CreateDirectory(manyFiles);
         for (var index = 0; index < configuration.FileCount; index++)
         {
-            var shard = Path.Combine(manyFiles, $"{index / 1000:D3}");
-            Directory.CreateDirectory(shard);
-            await File.WriteAllTextAsync(Path.Combine(shard, $"{index:D6}.txt"), index.ToString());
+            // This is one recursive job. Extra shard directories would themselves
+            // count toward the engine's 100,000-entry tree limit.
+            await File.WriteAllTextAsync(Path.Combine(manyFiles, $"{index:D6}.txt"), index.ToString());
         }
+        manyStarted = true;
         var manyResult = await session.Sftp.UploadPathAsync(
             manyFiles,
             RemotePath.Combine(remoteRoot, "many-files"),
@@ -772,6 +795,7 @@ static async Task RunScaleAsync(LiveConfiguration configuration)
     }
     finally
     {
+        if (manyStarted) await TryDeleteRemoteTreeAsync(session, RemotePath.Combine(remoteRoot, "many-files"));
         await TryDeleteRemoteTreeAsync(session, remoteRoot);
         await session.DisconnectAsync();
         Directory.Delete(localRoot, recursive: true);
@@ -791,12 +815,32 @@ static async Task RunSoakAsync(LiveConfiguration configuration)
             "Not every soak session connected.");
         var deadline = DateTimeOffset.UtcNow.AddMinutes(configuration.SoakMinutes);
         var iteration = 0;
+        using var process = Process.GetCurrentProcess();
+        var elapsed = Stopwatch.StartNew();
+        var previousCpu = process.TotalProcessorTime;
+        var previousSample = elapsed.Elapsed;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var results = await Task.WhenAll(sessions.Select(session =>
-                session.ExecuteCommandAsync($"printf 'soak-{iteration}'")));
-            Assert(results.All(result => result.Succeeded),
-                $"A soak command failed at iteration {iteration}.");
+            var response = Stopwatch.StartNew();
+            using var cycle = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            foreach (var page in sessions.Chunk(9))
+            {
+                await Task.WhenAll(page.Select(async session =>
+                {
+                    var expected = $"soak-{iteration}-{Array.IndexOf(sessions, session)}";
+                    var result = await session.ExecuteCommandAsync($"printf '{expected}'", cycle.Token);
+                    Assert(result.Succeeded && result.StandardOutput == expected,
+                        $"A soak session failed or returned a different session's result at iteration {iteration}.");
+                }));
+            }
+            process.Refresh();
+            var cpu = process.TotalProcessorTime;
+            var now = elapsed.Elapsed;
+            var cpuPercent = (cpu - previousCpu).TotalSeconds / (now - previousSample).TotalSeconds * 100 / Environment.ProcessorCount;
+            Console.WriteLine(FormattableString.Invariant(
+                $"[soak] iteration={iteration} elapsed_s={now.TotalSeconds:F0} response_ms={response.ElapsedMilliseconds} working_set_bytes={process.WorkingSet64} cpu_pct={cpuPercent:F2}"));
+            previousCpu = cpu;
+            previousSample = now;
             iteration++;
             await Task.Delay(TimeSpan.FromSeconds(30));
         }

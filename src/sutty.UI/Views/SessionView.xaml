@@ -39,6 +39,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <Grid x:Name="SessionIdentity" HorizontalAlignment="Stretch" VerticalAlignment="Center" ColumnSpacing="10">
@@ -197,6 +198,10 @@
                     Click="ReconnectButton_Click"
                     Content="{x:Bind h:Loc.T('재연결', 'Reconnect')}"
                     Visibility="Collapsed" />
+                <CheckBox x:Name="AutomaticReconnect" Grid.Column="4" MinWidth="0" Padding="4,0"
+                    Content="{x:Bind h:Loc.T('자동 재접속', 'Auto reconnect')}"
+                    ToolTipService.ToolTip="{x:Bind h:Loc.T('단절 시 이 탭에서 최대 3회 새 셸 연결. 해제하면 취소합니다.', 'Reconnect a new shell up to three times after loss. Uncheck to cancel.')}"
+                    Checked="AutomaticReconnect_Checked" Unchecked="AutomaticReconnect_Unchecked" />
 
             </Grid>
         </Border>
@@ -251,6 +256,22 @@
                             <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="AccentForeground" />
                         </Button.Resources>
                         <FontIcon FontSize="15" Foreground="{ThemeResource AccentForeground}" Glyph="&#xE8C8;" />
+                    </Button>
+                    <Button x:Name="TranscriptButton" Content="{x:Bind h:Loc.T('작업 기록', 'Transcript')}">
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem x:Name="StartTranscript" Tag="start" Click="Transcript_Click"
+                                    Text="{x:Bind h:Loc.T('이 탭 기록 시작…', 'Start recording this tab…')}" />
+                                <MenuFlyoutItem x:Name="StopTranscript" Tag="stop" Click="Transcript_Click" IsEnabled="False"
+                                    Text="{x:Bind h:Loc.T('기록 중지', 'Stop recording')}" />
+                                <MenuFlyoutItem x:Name="SaveTranscript" Tag="saved" Click="Transcript_Click" IsEnabled="False"
+                                    Text="{x:Bind h:Loc.T('기록 저장…', 'Save recording…')}" />
+                                <MenuFlyoutItem Tag="selection" Click="Transcript_Click"
+                                    Text="{x:Bind h:Loc.T('선택한 텍스트 저장…', 'Save selected text…')}" />
+                                <MenuFlyoutItem x:Name="ClearTranscript" Tag="clear" Click="Transcript_Click" IsEnabled="False"
+                                    Text="{x:Bind h:Loc.T('메모리에서 기록 삭제', 'Discard recording from memory')}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
                     </Button>
                 </StackPanel>
             </Border>
