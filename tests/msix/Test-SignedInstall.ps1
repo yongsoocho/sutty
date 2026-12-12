@@ -92,14 +92,15 @@ function Test-VisibleSavedHost($App) {
                 } elseif ($item.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
                     # Select() on a selected item is a no-op even if the pane has closed.
                     if ($opened -and $pattern.Current.IsSelected) {
-                        $home = [System.Windows.Automation.OrCondition]::new(
+                        $homeCondition = [System.Windows.Automation.OrCondition]::new(
                             [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Home'),
                             [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '홈'))
-                        foreach ($candidate in $window.FindAll($scope, $home)) {
+                        foreach ($homeItem in $window.FindAll($scope, $homeCondition)) {
                             $select = $null
-                            if ($candidate.Current.IsEnabled -and -not $candidate.Current.IsOffscreen -and
-                                $candidate.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$select)) {
+                            if ($homeItem.Current.IsEnabled -and -not $homeItem.Current.IsOffscreen -and
+                                $homeItem.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$select)) {
                                 $select.Select()
+                                $seen['home reselected'] = $true
                                 $opened = $false
                                 break
                             }
