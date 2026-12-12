@@ -15,7 +15,7 @@ Sutty lets a user finish everyday Windows server work in one local workspace: co
 Local-first is a product boundary, not a temporary implementation detail:
 
 - no Sutty account or cloud backend;
-- no credential, command, or terminal-output upload;
+- no automatic credential, command, or terminal-output upload. The optional [AI Assistant](AI_ASSISTANT.md) sends only the user's current question and API request metadata. Sending to a cloud provider requires the user's own API key and explicit consent for each request;
 - settings, history, saved hosts, trust records, and transfer recovery stay on the current Windows device;
 - shareable definitions must be credential-free and require local credential binding after import.
 
@@ -115,7 +115,7 @@ Sutty는 Windows에서 일상적인 서버 작업을 하나의 로컬 작업 공
 Local-first는 임시 구현 방식이 아니라 제품 경계입니다.
 
 - Sutty 계정과 클라우드 백엔드를 만들지 않습니다.
-- 자격증명, 명령, 터미널 출력을 업로드하지 않습니다.
+- 자격증명, 명령, 터미널 출력을 자동 업로드하지 않습니다. 선택형 [AI 도우미](AI_ASSISTANT.md)는 현재 질문과 API 요청에 필요한 정보만 보냅니다. 클라우드 전송은 사용자가 직접 제공한 API 키와 매 요청 명시적 확인이 필요합니다.
 - 설정, 기록, 저장 Host, 신뢰 정보, 전송 복구 상태는 현재 Windows 장치에 둡니다.
 - 공유 정의에는 자격증명을 넣지 않으며 가져온 뒤 각 사용자가 로컬 자격증명을 연결해야 합니다.
 

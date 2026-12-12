@@ -115,6 +115,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
+                _assistantWindow?.Close();
                 StopTrackingShellTabs();
                 RequestBroadcastCancellation();
                 FlushWorkspaceSnapshot();
@@ -647,10 +648,22 @@ namespace sutty.UI.Views
 
         // ── 왼쪽 네비게이션 ──
 
+        private AssistantWindow? _assistantWindow;
+
         private void LeftNav_ItemInvoked(
             NavigationView sender,
             NavigationViewItemInvokedEventArgs args)
         {
+            if (args.InvokedItemContainer is NavigationViewItem { Tag: "Assistant" })
+            {
+                if (_assistantWindow is null)
+                {
+                    _assistantWindow = new AssistantWindow(Root.ActualTheme);
+                    _assistantWindow.Closed += (_, _) => _assistantWindow = null;
+                }
+                _assistantWindow.Activate();
+                return;
+            }
             // SelectionChanged handles a new item; an already-selected item does not raise
             // it, so route that invocation explicitly as well.
             if (args.InvokedItemContainer is NavigationViewItem { Tag: string tag })

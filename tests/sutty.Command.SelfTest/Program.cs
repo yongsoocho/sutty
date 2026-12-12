@@ -14,6 +14,7 @@ try
 {
     await BroadcastCommandSelfTests.RunAsync();
     PackTests.Run(scratch);
+    await AssistantTests.RunAsync();
     Assert(SuttyLaunchRequestParser.Parse("").Action == SuttyLaunchAction.Default,
         "empty launch arguments open the default workspace");
     Assert(SuttyLaunchRequestParser.Parse("--version").Action == SuttyLaunchAction.ShowVersion,
