@@ -369,6 +369,8 @@ public sealed partial class HostListPanel : UserControl
     private static string ConnectionKey(string host, int port, string username) =>
         $"{host.Trim().ToLowerInvariant()}\u001f{port}\u001f{username.Trim().ToLowerInvariant()}";
 
+    internal void FocusSearch() => SearchBox.Focus(Microsoft.UI.Xaml.FocusState.Keyboard);
+
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)

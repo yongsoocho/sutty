@@ -2151,6 +2151,13 @@ namespace sutty.UI.Views
             if (NavigationService.TryGetGlobalPageForAccelerator(navigationNumber, out var page))
             {
                 SelectNavigationItem(page.ToString());
+                if (page == AppGlobalPage.Hosts)
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (RightPanelHost.Visibility == Visibility.Visible &&
+                            RightPanel.Content is Border { Child: HostListPanel hosts })
+                            hosts.FocusSearch();
+                    });
                 return;
             }
 
