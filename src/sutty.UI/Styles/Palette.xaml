@@ -49,6 +49,10 @@
                 <GradientStop Offset="0" Color="#2E7CD6" />
                 <GradientStop Offset="1" Color="#14A79C" />
             </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AppLogoGradient" StartPoint="0.08,1" EndPoint="0.92,0">
+                <GradientStop Offset="0" Color="#2E7CD6" />
+                <GradientStop Offset="1" Color="#14A79C" />
+            </LinearGradientBrush>
             <LinearGradientBrush x:Key="AccentGradientHover" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Offset="0" Color="#4E9AF0" />
                 <GradientStop Offset="1" Color="#2BC7B5" />
@@ -233,6 +237,10 @@
 
             <!--  시그니처 그라디언트 (라이트)  -->
             <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Offset="0" Color="#2570C8" />
+                <GradientStop Offset="1" Color="#0FA396" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AppLogoGradient" StartPoint="0.08,1" EndPoint="0.92,0">
                 <GradientStop Offset="0" Color="#2570C8" />
                 <GradientStop Offset="1" Color="#0FA396" />
             </LinearGradientBrush>
@@ -462,6 +470,23 @@
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="FontSize" Value="20" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- Even-odd cutout of the bold sutty.svg wordmark. Keep the shell icon independent. -->
+    <Style x:Key="AppLogo" TargetType="Path">
+        <Setter Property="Stretch" Value="Uniform" />
+        <Setter Property="Fill" Value="{ThemeResource AppLogoGradient}" />
+        <Setter Property="Data" Value="F0 M44 24 H212 A20 20 0 0 1 232 44 V212 A20 20 0 0 1 212 232 H44 A20 20 0 0 1 24 212 V44 A20 20 0 0 1 44 24 Z
+            M75.6 121 H65 C64 117 62 116 58.5 116 C55 116 53 117 53 119
+            C53 124 76.6 120 76.6 136 C76.6 144 70 149.3 59 149.3 C48 149.3 41 144 40.7 135
+            H52 C52 139 55 140.7 59 140.7 C63 140.7 65.5 139 65.5 137 C65.5 131 42 136 42 120
+            C42 112 49 107 59 107 C69 107 75 112 75.6 121 Z
+            M80.6 108 H91.6 V131.5 C91.6 137 94 139.5 98.4 139.5 C104 139.5 107 136 107 130
+            V108 H118 V148 H107 V145 C104 148 101 149 96 149 C86 149 80.6 143 80.6 133 Z
+            M121.4 108 H127.4 V97 L138.3 93.8 V108 H151.5 V97 L162.4 93.8 V108 H171 V117.4
+            H162.4 V134 Q162.4 140 172 138.8 V148 Q151.5 152 151.5 135 V117.4 H138.3 V134
+            Q138.3 140 148 138.8 V148 Q127.4 152 127.4 135 V117.4 H121.4 Z
+            M174 108 H185.3 L194.7 132.3 L203.8 108 H215.3 L193.8 162 H182.5 L188.7 146 Z" />
     </Style>
 
     <Style x:Key="CompactRailIcon" TargetType="FontIcon">

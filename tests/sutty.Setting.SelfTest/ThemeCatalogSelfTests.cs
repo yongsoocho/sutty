@@ -169,7 +169,7 @@ internal static class ThemeCatalogSelfTests
                 Assert(target is not null && resources.ContainsKey(target),
                     $"native {name} alias {alias.Attribute(xaml + "Key")?.Value} points to a defined role");
             }
-            foreach (var key in new[] { "AccentGradient", "AccentGradientHover", "AccentIndicator", "NavigationViewSelectionIndicatorForeground" })
+            foreach (var key in new[] { "AccentGradient", "AppLogoGradient", "AccentGradientHover", "AccentIndicator", "NavigationViewSelectionIndicatorForeground" })
                 Assert(resources.TryGetValue(key, out var resource) && resource.Name == ui + "LinearGradientBrush" &&
                        resource.Elements(ui + "GradientStop").Count() == 2, $"native {name} mutable {key} gradient");
         }
