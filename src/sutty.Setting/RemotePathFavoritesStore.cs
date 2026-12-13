@@ -122,8 +122,7 @@ public sealed class RemotePathFavoritesStore(string? path = null)
                 stream.Write(bytes);
                 stream.Flush(flushToDisk: true);
             }
-            if (File.Exists(fullPath)) File.Replace(temporary, fullPath, null);
-            else File.Move(temporary, fullPath);
+            Storage.AtomicSnapshot.Publish(temporary, fullPath);
         }
         finally
         {

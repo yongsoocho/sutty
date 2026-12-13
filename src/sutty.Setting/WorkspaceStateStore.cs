@@ -106,10 +106,7 @@ public static class WorkspaceStateStore
                     stream.Flush(flushToDisk: true);
                 }
 
-                if (File.Exists(WorkspacePath))
-                    File.Replace(temporaryPath, WorkspacePath, destinationBackupFileName: null);
-                else
-                    File.Move(temporaryPath, WorkspacePath);
+                Storage.AtomicSnapshot.Publish(temporaryPath, WorkspacePath);
                 return WorkspaceSaveResult.Success();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or

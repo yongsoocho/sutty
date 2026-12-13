@@ -44,13 +44,15 @@ public sealed record AiModel(string Id, AiEffort[] Efforts)
 
 public static partial class AiAssistantClient
 {
-    public static Task<AiModel[]> ListModelsAsync(AiProvider provider, string key, CancellationToken token) =>
-        ListModelsAsync(Shared, provider, key, token);
+    public static Task<AiModel[]> ListModelsAsync(AiProvider provider, string key, bool cloudConfirmed, CancellationToken token) =>
+        ListModelsAsync(Shared, provider, key, cloudConfirmed, token);
 
     // Only an explicit refresh can initiate discovery. Never forward a cloud key to loopback.
     internal static async Task<AiModel[]> ListModelsAsync(HttpClient client, AiProvider provider,
-        string key, CancellationToken token)
+        string key, bool cloudConfirmed, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        if (IsCloud(provider) && (!cloudConfirmed || LocalOnly)) throw new AssistantException(AssistantFailure.Consent);
         var url = provider switch
         {
             AiProvider.OpenAi => "https://api.openai.com/v1/models",

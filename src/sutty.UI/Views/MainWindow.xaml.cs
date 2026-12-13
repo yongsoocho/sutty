@@ -861,7 +861,7 @@ namespace sutty.UI.Views
 
         private async Task OpenHistoryDraftAsync(
             ViewModels.HostInfoModel host,
-            bool reviewMissingReconnectSecrets = false,
+            SessionView? reconnect = null,
             sutty.Command.PersonalRouteChoice? once = null)
         {
             // Only an explicit host click / --host request reaches this launch route.
@@ -888,6 +888,12 @@ namespace sutty.UI.Views
             if (host.IsExternalCommand || saved?.IsExternalCommand == true)
             {
                 if (_restoringWorkspace) return;
+                if (reconnect != null)
+                {
+                    await ShowPersonalRouteErrorAsync(new InvalidOperationException(
+                        Helpers.Loc.T("SSH 프로필이 변경되었습니다.", "The SSH profile changed.")));
+                    return;
+                }
                 try
                 {
                     var profile = saved ?? throw new InvalidOperationException("The saved command no longer exists.");
@@ -938,7 +944,19 @@ namespace sutty.UI.Views
                         if (current is null || current.UpdatedAtUtc != saved.UpdatedAtUtc)
                             throw new InvalidOperationException(Helpers.Loc.T("호스트가 변경되었습니다. 다시 여세요.", "The host changed. Open it again."));
                         sutty.Command.PersonalHostRouteStore.Apply(current, choice, draft, _personalGateways);
-                        if (await ConfirmRouteCredentialsAsync(draft)) await OpenSessionTabAsync(draft);
+                    }
+                    if (reconnect != null)
+                    {
+                        if (loaded.SavedDataReadFailed || !ReconnectPolicy.MatchesSavedTarget(reconnect.Session.Info, draft))
+                            throw new InvalidOperationException(Helpers.Loc.T(
+                                "저장된 대상, 인증 또는 경로를 확인하세요.", "Review the saved target, credentials and route."));
+                        draft.SaveProfile = false;
+                        draft.StartForwardingsOnConnect = false;
+                    }
+                    if (draft.SaveProfile == false)
+                    {
+                        if (await ConfirmRouteCredentialsAsync(draft) &&
+                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft);
                         return;
                     }
                 }
@@ -954,8 +972,7 @@ namespace sutty.UI.Views
                 }
             }
 
-            if (loaded.SavedDataReadFailed ||
-                reviewMissingReconnectSecrets && RequiresReconnectCredentialReview(draft))
+            if (loaded.SavedDataReadFailed)
             {
                 var warning = new ContentDialog
                 {
@@ -990,10 +1007,9 @@ namespace sutty.UI.Views
             await OpenSessionTabAsync(draft);
         }
 
-        private static bool RequiresReconnectCredentialReview(SshConnectionInfo draft) =>
-            !draft.RememberCredential &&
-            (draft.AuthMethod == SshAuthMethod.PublicKey ||
-             draft.Route is { Type: not ConnectionRouteType.Direct });
+        private bool CanReconnect(SessionView view) =>
+            !_windowClosing && _sessionWorkspaces.ContainsKey(view) &&
+            ReconnectPolicy.GetDisposition(view.Session.State, view.Session.Info) != ReconnectDisposition.Unavailable;
 
         private async Task ShowSavedRouteIssueAsync(
             sutty.Command.HostRouteProfile route,
@@ -2623,14 +2639,12 @@ namespace sutty.UI.Views
                 await ShowConnectionFailureAsync(session);
         }
 
-        private SessionView MountSessionTab(ISshSession session, TabViewItem? replacing = null)
+        private void MountSessionTab(ISshSession session)
         {
             var info = session.Info;
-            var activate = replacing == null || ReferenceEquals(TitleTabs.SelectedItem, replacing);
             var view = new SessionView(session);
             view.OpenAssistant = OpenAssistant;
             view.AppShortcutRequested += TerminalView_AppShortcutRequested;
-            view.RecoveryRequested = (draft, token) => RecoverTabAsync(view, draft, token);
             view.ReconnectRequested += async (_, _) => await ReconnectSessionAsync(view);
             var workspace = new SessionWorkspaceView(
                 view,
@@ -2705,14 +2719,12 @@ namespace sutty.UI.Views
             };
             tab.Tapped += SessionTab_Tapped;
 
-            if (replacing is null) TitleTabs.TabItems.Add(tab);
-            else TitleTabs.TabItems[TitleTabs.TabItems.IndexOf(replacing)] = tab;
+            TitleTabs.TabItems.Add(tab);
             TrackShellTabLifetime(tab);
-            if (activate) TitleTabs.SelectedItem = tab;
-            if (activate) SwitchSelectedSession();
+            TitleTabs.SelectedItem = tab;
+            SwitchSelectedSession();
             UpdateSessionArea();
             QueueWorkspaceSnapshot();
-            return view;
         }
 
         private async Task ReconnectSessionAsync(SessionView sourceView)
@@ -2728,6 +2740,18 @@ namespace sutty.UI.Views
                 if (disposition == ReconnectDisposition.OpenSavedHost &&
                     !string.IsNullOrWhiteSpace(source.Info.SavedHostId))
                 {
+                    var confirm = new ContentDialog
+                    {
+                        XamlRoot = Content.XamlRoot,
+                        Title = Helpers.Loc.T("새 SSH 셸 열기", "Open a new SSH shell"),
+                        Content = source.Info.Username + "@" + source.Info.Host + ":" + source.Info.Port + "\n" +
+                            Helpers.Loc.T("명령과 입력을 재생하지 않습니다. 전송은 파일에서 재개하고 터널은 직접 시작하세요.",
+                                "Commands and input will not replay. Resume transfers in Files and start tunnels manually."),
+                        PrimaryButtonText = Helpers.Loc.T("재연결", "Reconnect"),
+                        CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
+                        DefaultButton = ContentDialogButton.Close,
+                    };
+                    if (await confirm.ShowAsync() != ContentDialogResult.Primary || !CanReconnect(sourceView)) return;
                     try
                     {
                         if (sutty.Command.HostProfileStore.GetById(source.Info.SavedHostId) is
@@ -2738,7 +2762,7 @@ namespace sutty.UI.Views
                             // command cells, trust-once decision, or transport objects.
                             await OpenHistoryDraftAsync(
                                 CreateHostInfo(profile),
-                                reviewMissingReconnectSecrets: true);
+                                reconnect: sourceView);
                             return;
                         }
                     }
@@ -2756,6 +2780,7 @@ namespace sutty.UI.Views
                 // keep stale persistence or vault references in the one-off editor fallback.
                 draft.SavedHostId = null;
                 draft.CredentialId = null;
+                draft.PortForwardings.Clear();
 
                 var dialog = new ContentDialog
                 {
@@ -2770,7 +2795,7 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Primary,
                     XamlRoot = Content.XamlRoot,
                 };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanReconnect(sourceView))
                     return;
 
                 SelectNavigationItem("Home");
@@ -2781,47 +2806,6 @@ namespace sutty.UI.Views
             {
                 if (!_windowClosing)
                     sourceView.SetReconnectPending(false);
-            }
-        }
-
-        private async Task RecoverTabAsync(SessionView owner, SshConnectionInfo draft, CancellationToken token)
-        {
-            var tab = TitleTabs.TabItems.OfType<TabViewItem>().FirstOrDefault(item => ReferenceEquals(item.DataContext, owner));
-            if (tab == null || !_sessionWorkspaces.TryGetValue(owner, out var previous)) return;
-            for (var i = 0; i < 3; i++)
-            {
-                owner.ShowRecoveryStatus(Helpers.Loc.T($"새 셸 재접속 {i + 1}/3", $"Reconnecting new shell {i + 1}/3"));
-                await Task.Delay(TimeSpan.FromSeconds(1 << i), token);
-                if (_windowClosing || _closingShellTabs.Contains(tab) || !TitleTabs.TabItems.Contains(tab)) return;
-                ISshSession? candidate = _sessions.Create(draft);
-                try
-                {
-                    await candidate.ConnectAsync(token);
-                    token.ThrowIfCancellationRequested();
-                    if (candidate.State != SessionState.Connected)
-                    {
-                        if (i < 2 && ReconnectPolicy.IsTransientRecoveryFailure(candidate.LastDiagnostic?.ErrorCode)) continue;
-                        owner.ShowRecoveryStatus(Helpers.Loc.T("자동 재접속 중단 · 연결 정보 확인", "Recovery stopped · review connection"));
-                        return;
-                    }
-                    if (_windowClosing || _closePromptOpen || _closingShellTabs.Contains(tab) || !TitleTabs.TabItems.Contains(tab) ||
-                        !await ConfirmWorkspacesCloseAsync([previous])) return;
-                    token.ThrowIfCancellationRequested();
-                    if (_windowClosing || _closingShellTabs.Contains(tab) || !TitleTabs.TabItems.Contains(tab)) return;
-                    UntrackShellTab(tab);
-                    var restored = MountSessionTab(candidate, tab);
-                    candidate = null; // The new workspace owns this connection.
-                    restored.ShowRecoveryStatus(Helpers.Loc.T("새 원격 셸 · Files에서 재개, Tunnels에서 시작",
-                        "New remote shell · resume in Files, start forwards in Tunnels"));
-                    owner.AppShortcutRequested -= TerminalView_AppShortcutRequested;
-                    previous.SectionChanged -= SessionWorkspace_SectionChanged;
-                    previous.TerminalActivationRequested -= SessionWorkspace_TerminalActivationRequested;
-                    _sessionWorkspaces.Remove(owner);
-                    _navigation.ForgetWorkspace(previous.ViewModel);
-                    await DetachAndCloseSessionAsync(previous, userInitiated: false);
-                    return;
-                }
-                finally { if (candidate != null) await _sessions.CloseAsync(candidate); }
             }
         }
 

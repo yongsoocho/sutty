@@ -59,7 +59,13 @@ jobs:
       - name: Install terminal test tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y vim tmux
+          sudo apt-get install -y vim tmux htop nano zsh
+          vim --version | head -n 1
+          tmux -V
+          htop --version
+          nano --version
+          zsh --version
+          infocmp xterm-256color > /dev/null
           npm install --prefix "$RUNNER_TEMP/sutty-browser" --no-save --ignore-scripts --no-audit --no-fund playwright@1.65.1
           "$RUNNER_TEMP/sutty-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Exercise the packaged renderer through a Linux PTY
@@ -217,7 +223,7 @@ jobs:
 
       - name: Run terminal self-tests
         if: matrix.configuration == 'Debug'
-        run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore
+        run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore -- --capture-copy-replay "$env:RUNNER_TEMP/sutty-replay"
 
       - name: Run packaged terminal output capture regressions
         if: matrix.configuration == 'Debug'
@@ -232,7 +238,8 @@ jobs:
           $env:NODE_PATH = "$env:RUNNER_TEMP/sutty-browser/node_modules"
           node -e "require('playwright')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node --test --test-name-pattern='full-screen programs|active IME' tests/terminal-output/browser-bridge.test.cjs
+          $env:SUTTY_COPY_REPLAY_DIRECTORY = "$env:RUNNER_TEMP/sutty-replay"
+          node --test --test-name-pattern='full-screen programs|active IME|ConPTY traffic' tests/terminal-output/browser-bridge.test.cjs
 
       - name: Run settings self-tests
         if: matrix.configuration == 'Debug'

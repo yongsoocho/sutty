@@ -151,8 +151,6 @@ namespace sutty.UI.Views
             if (Interlocked.Exchange(ref _detached, 1) != 0)
                 return;
 
-            CancelRecovery();
-            RecoveryRequested = null;
             OpenAssistant = null;
             Session.StateChanged -= OnStateChanged;
             Session.SftpStateChanged -= OnSftpStateChanged;
@@ -533,9 +531,6 @@ namespace sutty.UI.Views
                 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
             SessionHeaderGrid.ColumnDefinitions[2].Width = compact ? new GridLength(0) : GridLength.Auto;
             SessionHeaderGrid.ColumnDefinitions[3].Width = compact ? new GridLength(0) : GridLength.Auto;
-            SessionHeaderGrid.ColumnDefinitions[4].Width = compact ? new GridLength(0) : GridLength.Auto;
-            Grid.SetRow(AutomaticReconnect, compact ? 2 : 0);
-            Grid.SetColumn(AutomaticReconnect, compact ? 0 : 4);
             Grid.SetColumnSpan(SessionIdentity, compact ? 4 : 1);
             Grid.SetRow(SftpPill, compact ? 1 : 0);
             Grid.SetColumn(SftpPill, compact ? 0 : 1);
@@ -603,7 +598,6 @@ namespace sutty.UI.Views
             UpdateSftpPill(Session.SftpState);
             UpdateConnectionInfo(state);
             UpdateReconnectAction(state);
-            AutomaticReconnect.IsEnabled = _recoveryDraft != null || Session is SshNetSession { CanPrepareRecovery: true };
 
             var connected = state == SessionState.Connected;
             CommandBox.IsEnabled = connected;
@@ -634,7 +628,6 @@ namespace sutty.UI.Views
 
                 case SessionState.Failed:
                     AddSystemCell($"Connection failed: {Session.LastError ?? "unknown error"}");
-                    _ = RecoverLostSessionAsync();
                     break;
             }
         }

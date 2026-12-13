@@ -80,7 +80,8 @@ jobs:
             throw 'Every version component must be at most 65535.'
           }
           $releaseUri = [Uri]$env:RELEASE_BASE_URL
-          if (-not $releaseUri.IsAbsoluteUri -or $releaseUri.Scheme -ne 'https') {
+          if (-not $releaseUri.IsAbsoluteUri -or $releaseUri.Scheme -ne 'https' -or
+              $releaseUri.UserInfo -or $releaseUri.Query -or $releaseUri.Fragment) {
             throw 'release_base_url must be an absolute HTTPS URL.'
           }
           if ([string]::IsNullOrWhiteSpace($env:CERTIFICATE_BASE64) -or
@@ -194,7 +195,7 @@ jobs:
           & $signTool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com `
             /f $env:CERTIFICATE_PATH /p $env:CERTIFICATE_PASSWORD $signedPackage
           if ($LASTEXITCODE -ne 0) { throw 'MSIX signing failed.' }
-          & $signTool.FullName verify /pa /all /v $signedPackage
+          & $signTool.FullName verify /pa /all /tw /v $signedPackage
           if ($LASTEXITCODE -ne 0) { throw 'MSIX signature verification failed.' }
 
           $appInstallerFileName = "Sutty-$($env:TARGET_ARCHITECTURE).appinstaller"
@@ -225,6 +226,7 @@ jobs:
             [System.Text.UTF8Encoding]::new($false))
           .\.github\scripts\Assert-SignedInstaller.ps1 -Package $signedPackage `
             -Descriptor (Join-Path $outputDirectory.FullName $appInstallerFileName) `
+            -PackageVersion $env:PACKAGE_VERSION -InstallerVersion $env:APPINSTALLER_VERSION `
             -ReleaseBase $env:RELEASE_BASE_URL -Publisher $env:PUBLISHER -Architecture $env:TARGET_ARCHITECTURE
           $descriptorHash = (Get-FileHash -LiteralPath (Join-Path $outputDirectory.FullName $appInstallerFileName) -Algorithm SHA256).Hash.ToLowerInvariant()
           $packageHash = (Get-FileHash -LiteralPath $signedPackage -Algorithm SHA256).Hash.ToLowerInvariant()

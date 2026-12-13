@@ -4,6 +4,8 @@ param(
     [Parameter(Mandatory)][string]$Descriptor,
     [Parameter(Mandatory)][uri]$ReleaseBase,
     [Parameter(Mandatory)][string]$Publisher,
+    [Parameter(Mandatory)][string]$PackageVersion,
+    [Parameter(Mandatory)][string]$InstallerVersion,
     [Parameter(Mandatory)][ValidateSet('x64','arm64')][string]$Architecture
 )
 $ErrorActionPreference = 'Stop'
@@ -39,6 +41,9 @@ $uri = $ReleaseBase.AbsoluteUri.TrimEnd('/')
 $ns = New-Object Xml.XmlNamespaceManager($descriptorXml.NameTable)
 $ns.AddNamespace('ai', 'http://schemas.microsoft.com/appx/appinstaller/2021')
 $entries = $root.SelectNodes('ai:MainPackage', $ns)
+if ($root.Version -cne $InstallerVersion -or $identity.Version -cne $PackageVersion) {
+    throw 'Signed package or App Installer version differs from release inputs.'
+}
 if ($root.LocalName -cne 'AppInstaller' -or $root.NamespaceURI -cne $ns.LookupNamespace('ai') -or
     $entries.Count -ne 1 -or $root.Uri -cne "$uri/$($appInstaller.Name)" -or
     $appInstaller.Name -cne "Sutty-$Architecture.appinstaller") { throw 'Invalid App Installer descriptor or self URL.' }

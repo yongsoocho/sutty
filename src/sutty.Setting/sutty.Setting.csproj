@@ -6,4 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\AtomicSnapshot.cs" Link="Storage\AtomicSnapshot.cs" />
+  </ItemGroup>
 </Project>

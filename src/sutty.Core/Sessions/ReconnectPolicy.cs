@@ -1,6 +1,5 @@
 using sutty.Core.Models;
 using sutty.Core.Routing;
-using sutty.Core.Diagnostics;
 
 namespace sutty.Core.Sessions;
 
@@ -18,11 +17,25 @@ public enum ReconnectDisposition
 /// </summary>
 public static class ReconnectPolicy
 {
-    public static bool IsTransientRecoveryFailure(string? code) => code is
-        ConnectionDiagnosticErrorCodes.DnsLookupFailed or ConnectionDiagnosticErrorCodes.TcpConnectionRefused or
-        ConnectionDiagnosticErrorCodes.TcpTimedOut or ConnectionDiagnosticErrorCodes.TcpUnreachable or
-        ConnectionDiagnosticErrorCodes.TcpFailed or ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut or
-        ConnectionDiagnosticErrorCodes.RouteTimedOut or ConnectionDiagnosticErrorCodes.RouteJumpRefused;
+    // Resolve personal overrides before comparing. A changed route is a new connection,
+    // never a reason to silently switch a disconnected tab to Direct.
+    public static bool MatchesSavedTarget(SshConnectionInfo previous, SshConnectionInfo current)
+    {
+        var a = previous.Route;
+        var b = current.Route;
+        return !string.IsNullOrWhiteSpace(previous.SavedHostId) &&
+            previous.SavedHostId == current.SavedHostId &&
+            previous.Host == current.Host && previous.Port == current.Port &&
+            previous.Username == current.Username && previous.AuthMethod == current.AuthMethod &&
+            previous.PrivateKeyPath == current.PrivateKeyPath && previous.CredentialId == current.CredentialId &&
+            previous.Environment == current.Environment &&
+            previous.RoutePolicy.DisableDirect == current.RoutePolicy.DisableDirect &&
+            previous.RoutePolicy.RequiredRouteId == current.RoutePolicy.RequiredRouteId &&
+            previous.RoutePolicy.AllowedRouteTypes.SequenceEqual(current.RoutePolicy.AllowedRouteTypes) &&
+            a.Id == b.Id && a.Type == b.Type && a.Host == b.Host && a.Port == b.Port &&
+            a.Username == b.Username && a.AuthMethod == b.AuthMethod && a.PrivateKeyPath == b.PrivateKeyPath &&
+            a.Command == b.Command && a.ProxyDns == b.ProxyDns;
+    }
 
     public static ReconnectDisposition GetDisposition(
         SessionState state,
@@ -87,6 +100,7 @@ public static class ReconnectPolicy
                     : [.. routePolicy.AllowedRouteTypes],
             },
             SavedHostId = source.SavedHostId,
+            StartForwardingsOnConnect = false,
             SaveProfile = false,
             RememberCredential = false,
             CredentialId = source.CredentialId,

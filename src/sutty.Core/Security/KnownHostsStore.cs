@@ -481,10 +481,7 @@ public sealed class KnownHostsStore : IKnownHostsStore
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(StorePath))
-                File.Replace(tempPath, StorePath, destinationBackupFileName: null);
-            else
-                File.Move(tempPath, StorePath);
+            Storage.AtomicSnapshot.Publish(tempPath, StorePath);
         }
         finally
         {

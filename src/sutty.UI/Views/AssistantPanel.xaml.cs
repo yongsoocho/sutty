@@ -39,13 +39,14 @@ public sealed partial class AssistantPanel : UserControl
         Question.MaxLength = AiAssistantClient.MaxPromptChars;
         Question.TextCompositionStarted += (_, _) => _composing = true;
         Question.TextCompositionEnded += (_, _) => _composing = false;
-        Provider.ItemsSource = new[]
+        var providers = new[]
         {
             T("로컬 · Ollama", "Local · Ollama"), T("로컬 · LM Studio", "Local · LM Studio"),
             T("클라우드 · OpenAI GPT", "Cloud · OpenAI GPT"),
             T("클라우드 · Anthropic Claude", "Cloud · Anthropic Claude"),
             T("클라우드 · Google Gemini", "Cloud · Google Gemini")
         };
+        Provider.ItemsSource = AiAssistantClient.LocalOnly ? providers[..2] : providers;
         Provider.SelectionChanged += (_, _) => ChangeProvider();
         Model.SelectionChanged += (_, _) =>
         {
@@ -53,7 +54,7 @@ public sealed partial class AssistantPanel : UserControl
         };
         Model.RegisterPropertyChangedCallback(ComboBox.TextProperty, (_, _) => UpdateLevels());
         Effort.SelectionChanged += (_, _) => UpdateLabels();
-        Provider.SelectedIndex = previous?.Provider.SelectedIndex ?? (int)AiProvider.OpenAi;
+        Provider.SelectedIndex = previous?.Provider.SelectedIndex ?? (int)AiProvider.Ollama;
         if (previous != null)
         {
             SetModels(previous._models, previous.Model.Text);
@@ -143,6 +144,26 @@ public sealed partial class AssistantPanel : UserControl
         EffortLabel.Text = LevelLabel(CurrentEffort);
     }
 
+    private async Task<bool> ConfirmCloudAsync(AiProvider provider, string scope, CancellationToken token)
+    {
+        if (!AiAssistantClient.IsCloud(provider)) return false;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = T("클라우드 전송 확인", "Confirm cloud request"),
+            Content = Wrapped($"{Provider.SelectedItem}\n{scope}\n\n" +
+                T("인증에 이 대화의 API 키를 사용합니다. 요금이 발생할 수 있습니다. 민감한 정보를 확인하세요.",
+                  "Uses this chat’s API key for authentication. Charges may apply. Check for sensitive data.")),
+            PrimaryButtonText = T("이번만 전송", "Send once"),
+            CloseButtonText = T("취소", "Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _closed || !IsLoaded || provider != Selected)
+            throw new OperationCanceledException();
+        token.ThrowIfCancellationRequested();
+        return true;
+    }
+
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
         if (_closed || _active != null) return;
@@ -156,7 +177,11 @@ public sealed partial class AssistantPanel : UserControl
         CatalogStatus.Text = T("모델을 찾고 있습니다…", "Finding models…");
         try
         {
-            var results = await AiAssistantClient.ListModelsAsync(Selected, Key.Password, pending.Token);
+            var provider = Selected;
+            bool confirmed = await ConfirmCloudAsync(provider,
+                T("모델 목록만 조회합니다. 질문, 대화와 첨부는 보내지 않습니다.",
+                  "Model discovery only. No questions, history or files are sent."), pending.Token);
+            var results = await AiAssistantClient.ListModelsAsync(provider, Key.Password, confirmed, pending.Token);
             pending.Token.ThrowIfCancellationRequested();
             if (results.Length == 0) throw new InvalidDataException();
             SetModels(results, Model.Text);
@@ -508,10 +533,19 @@ public sealed partial class AssistantPanel : UserControl
                 CatalogStatus.Text = T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key.");
                 throw new AssistantException(AssistantFailure.InvalidInput);
             }
+            var history = _history.ToArray();
+            var files = _files.ToArray();
+            var effort = CurrentEffort;
+            string scope = T(
+                $"모델 {model} · 질문 {question.Length}자 · 최근 대화 {history.Length}쌍 · 첨부 {files.Length}개 (캡처 포함)",
+                $"Model {model} · question length {question.Length} · {history.Length} recent turns · {files.Length} attachments including captures");
+            foreach (var file in files)
+                scope += $"\n{file.Name} ({file.Bytes.Length:N0} B)";
+            bool confirmed = await ConfirmCloudAsync(provider, scope, pending.Token);
             pendingTurn = new StackPanel { Spacing = 10 };
             ShowPending(pendingTurn, question);
-            var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password, userInitiated: true,
-                pending.Token, CurrentEffort, _history.ToArray(), _files.ToArray());
+            var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password, confirmed,
+                pending.Token, effort, history, files);
             pending.Token.ThrowIfCancellationRequested();
             CompleteTurn(pendingTurn, question, model, reply);
             pendingTurn = null;

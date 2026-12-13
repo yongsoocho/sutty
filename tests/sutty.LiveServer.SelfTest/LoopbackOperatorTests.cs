@@ -50,10 +50,41 @@ internal static class LoopbackOperatorTests
             await CheckMetadataFailureAsync(session.Sftp, changed, route, ct);
             await CheckFileTimesAsync(session.Sftp, scratch, route, ct);
             await CheckParallelTransfersAsync((SshNetSftpService)session.Sftp, scratch, route, ct);
+            await CheckUnicodeTreeAsync(session.Sftp, scratch, route);
         }
         finally { await session.DisconnectAsync(); }
         Check(await File.ReadAllTextAsync(workingCopy, ct) == "pending edit", "The working copy must survive disconnect.");
         Console.WriteLine($"Operator checks via {route} passed: authentication, SFTP edit conflict/recovery, tunnel collision/restart/stop.");
+    }
+
+    private static async Task CheckUnicodeTreeAsync(ISftpService sftp, string scratch, string route)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var ct = timeout.Token;
+        var source = Path.Combine(scratch, "tree-" + route);
+        var returned = Path.Combine(scratch, "copy-" + route);
+        var remote = "/자료-" + route;
+        var nested = string.Join(Path.DirectorySeparatorChar,
+            Enumerable.Repeat(OperatingSystem.IsWindows() ? "한글測試" : "한글-測試-abcdef", 22));
+        Directory.CreateDirectory(Path.Combine(source, nested));
+        // One recursive job, independent of the number of queue slots.
+        var count = route == "direct" ? 1000 : 8;
+        for (int i = 0; i < count; i++)
+        {
+            var name = Path.Combine(i == 0 ? nested : "", $"파일-{i:D4}-🧪-e\u0301.txt");
+            await File.WriteAllTextAsync(Path.Combine(source, name), $"검증-{i}", ct);
+        }
+        var upload = await sftp.UploadPathAsync(source, remote, SftpTransferOptions.Default, ct: ct);
+        var download = await sftp.DownloadPathAsync(remote, returned, SftpTransferOptions.Default, ct: ct);
+        Check(upload.FilesTransferred == count && download.FilesTransferred == count,
+            "Recursive transfer changed the file count.");
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var copy = Path.Combine(returned, Path.GetRelativePath(source, file));
+            Check(await File.ReadAllTextAsync(file, ct) == await File.ReadAllTextAsync(copy, ct),
+                "Unicode names and file contents must survive a recursive round trip.");
+        }
+        Console.WriteLine($"Verified {count} files including a deep Unicode path via {route}.");
     }
 
     private static async Task CheckParallelTransfersAsync(SshNetSftpService sftp, string scratch, string route, CancellationToken ct)
@@ -127,7 +158,17 @@ internal static class LoopbackOperatorTests
             try
             {
                 await first.ConnectAsync(ct);
-                var draft = first.PrepareRecovery();
+                var draft = ReconnectPolicy.CreateCredentialFreeDraft(first.Info);
+                Check(draft.Password.Length == 0 && draft.Route.Password.Length == 0 &&
+                      draft.HostKeyPromptAsync == null, "Disconnect must not retain login or trust callbacks in a new draft.");
+                // Simulate fresh manual credential entry, with no further trust prompt.
+                draft.Password = LoopbackTransferTests.Setting("TARGET_PASSWORD");
+                if (jump) draft.Route.Password = LoopbackTransferTests.Setting("GATEWAY_PASSWORD");
+                draft.PortForwardings.Add(new SshPortForwardingRule
+                {
+                    Type = SshPortForwardingType.Local, BindPort = 23456,
+                    DestinationHost = "127.0.0.1", DestinationPort = 23457,
+                });
                 try
                 {
                     // The fixture closes only this client's loopback SSH transport.
@@ -142,7 +183,9 @@ internal static class LoopbackOperatorTests
                             "A recovery attempt must require persistent trust and a new transport.");
                         if (persist)
                             Check(fresh.TerminalState == sutty.Core.Terminal.TerminalState.Closed &&
-                                fresh.SftpState == SftpConnectionState.Ready, "A recovered transport starts with a fresh shell.");
+                                fresh.SftpState == SftpConnectionState.Ready &&
+                                fresh.Tunnels.Single().State == TunnelState.Stopped,
+                                "A manual reconnect must not replay terminal input or start a tunnel.");
                     }
                     finally { await fresh.DisconnectAsync(); }
                 }
