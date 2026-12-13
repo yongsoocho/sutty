@@ -88,15 +88,13 @@ public sealed partial class FileTreePanel
             if (local)
             {
                 var entries = await _localDirectories.ListDirectoryAsync(branch.Path, token);
-                children = entries.Where(entry => entry.IsDirectory && !entry.IsReparsePoint &&
-                    (!entry.IsHidden || LocalHiddenToggle.IsChecked == true)).Select(entry => (entry.Name, entry.FullPath));
+                children = entries.Where(entry => entry.IsDirectory && !entry.IsReparsePoint).Select(entry => (entry.Name, entry.FullPath));
             }
             else
             {
                 if (_sftp is not { } sftp) return;
                 var entries = await sftp.ListDirectoryAsync(branch.Path, token);
-                children = entries.Where(entry => entry.IsDirectory && !entry.IsSymbolicLink &&
-                    (!entry.Name.StartsWith('.') || RemoteHiddenToggle.IsChecked == true)).Select(entry => (entry.Name, entry.FullPath));
+                children = entries.Where(entry => entry.IsDirectory && !entry.IsSymbolicLink).Select(entry => (entry.Name, entry.FullPath));
             }
             if (!Current()) return;
             node.Children.Clear();

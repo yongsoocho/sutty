@@ -124,7 +124,7 @@
                                             FontSize="12.5"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource TextPrimary}"
-                                            Text="{x:Bind Name}"
+                                            Text="{x:Bind Name, Mode=OneWay}"
                                             TextTrimming="CharacterEllipsis" />
                                         <!--  실행 (자리표시자가 있으면 입력칸이 펼쳐짐)  -->
                                         <Button
