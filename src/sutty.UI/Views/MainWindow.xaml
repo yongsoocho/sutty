@@ -162,12 +162,11 @@
                     </NavigationViewItem>
 
                     <NavigationViewItem
-                        AutomationProperties.Name="{x:Bind h:Loc.T('AI 도우미', 'AI Assistant')}"
-                        Content="AI Assistant"
-                        SelectsOnInvoked="False"
+                        AutomationProperties.Name="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}"
+                        Content="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Assistant"
-                        ToolTipService.ToolTip="{x:Bind h:Loc.T('AI 도우미', 'AI Assistant')}">
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE8BD;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
@@ -229,6 +228,18 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
+                    <StackPanel x:Name="ChatActions" Visibility="Collapsed" Orientation="Horizontal" Spacing="6"
+                                Margin="14,4,52,4" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE8BD;" FontSize="16" Foreground="{ThemeResource AccentTeal}" />
+                        <TextBlock Text="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Button Click="NewChat_Click" Style="{StaticResource SubtleButtonStyle}"
+                                Content="{x:Bind h:Loc.T('+ 새 대화', '+ New chat')}" />
+                        <Button Click="ChatSettings_Click" Style="{StaticResource SubtleButtonStyle}"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}"
+                                ToolTipService.ToolTip="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}">
+                            <FontIcon Glyph="&#xE713;" FontSize="15" />
+                        </Button>
+                    </StackPanel>
                     <Button
                         Margin="8,4"
                         HorizontalAlignment="Right"

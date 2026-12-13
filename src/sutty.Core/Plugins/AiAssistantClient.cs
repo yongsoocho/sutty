@@ -4,8 +4,10 @@ using System.Text.Json;
 
 namespace sutty.Core.Plugins;
 
-// First-party, text-only assistant. No session, terminal, filesystem or command-runner dependency.
+// The caller supplies the user's message. No terminal, filesystem or command-runner access.
 public enum AiProvider { Ollama, LmStudio, OpenAi, Claude, Gemini }
+public sealed record AiTurn(string Question, string Answer);
+public sealed record AiReply(string Text, int? InputTokens, int? OutputTokens);
 
 public enum AssistantFailure { InvalidInput, Consent, Unauthorized, RateLimit, Server, Offline, Timeout, InvalidResponse, Size }
 public sealed class AssistantException(AssistantFailure failure) : Exception(failure.ToString())
@@ -13,9 +15,12 @@ public sealed class AssistantException(AssistantFailure failure) : Exception(fai
     public AssistantFailure Failure { get; } = failure;
 }
 
-public static class AiAssistantClient
+public static partial class AiAssistantClient
 {
     public const int MaxPromptChars = 16000;
+    public const int MaxImageBytes = 3 * 1024 * 1024;
+    public const int MaxTurns = 6;
+    public const int MaxHistoryChars = 32000;
     public const int MaxResponseBytes = 262144;
     internal const int MaxRequest = 65536;
     private static readonly HttpClient Shared = new(new SocketsHttpHandler
@@ -28,15 +33,12 @@ public static class AiAssistantClient
         provider is AiProvider.OpenAi or AiProvider.Claude or AiProvider.Gemini;
 
     public static HttpRequestMessage CreateRequest(AiProvider provider, string model, string prompt,
-        string apiKey, bool cloudApproved)
+        string apiKey, bool userInitiated, AiEffort effort = AiEffort.Default,
+        IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null)
     {
         if (!Enum.IsDefined(provider)) throw new ArgumentException("Unknown provider.");
-        if (IsCloud(provider) && !cloudApproved) throw new InvalidOperationException("Cloud approval required.");
-        if (string.IsNullOrWhiteSpace(model) || model.Length > 128 ||
-            model.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-' or ':' or '/')))
-            throw new ArgumentException("Invalid model ID.");
-        if (provider == AiProvider.Gemini && model.Contains('/'))
-            throw new ArgumentException("Use the Gemini model ID without a path.");
+        if (IsCloud(provider) && !userInitiated) throw new InvalidOperationException("User-initiated send required.");
+        if (!ValidModel(provider, model)) throw new ArgumentException("Invalid model ID.");
         if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > MaxPromptChars)
             throw new ArgumentException("Invalid prompt length.");
         if (!IsCloud(provider)) apiKey = "";
@@ -44,9 +46,22 @@ public static class AiAssistantClient
             (IsCloud(provider) && (apiKey.Length == 0 || model.Contains(apiKey, StringComparison.Ordinal) || prompt.Contains(apiKey, StringComparison.Ordinal))))
             throw new ArgumentException("Invalid API key.");
 
+        if (!Enum.IsDefined(effort)) throw new ArgumentException("Invalid reasoning effort.");
+        history ??= [];
+        if (history.Count > MaxTurns || history.Sum(t => (long)t.Question.Length + t.Answer.Length) > MaxHistoryChars)
+            throw new InvalidDataException("Context too large.");
+        attachments ??= [];
+        AiAttachment.Validate(attachments, provider);
+        if (IsCloud(provider) && (history.Any(t => t.Question.Contains(apiKey) || t.Answer.Contains(apiKey)) ||
+            attachments.Any(f => f.Name.Contains(apiKey) || f.Text?.Contains(apiKey) == true)))
+            throw new ArgumentException("Invalid API key.");
+        foreach (var file in attachments.Where(f => f.Text != null))
+            prompt += $"\n\n--- {file.Name} ---\n{file.Text}";
+        bool nativeStudio = provider == AiProvider.LmStudio && effort != AiEffort.Default;
         var url = provider switch
         {
             AiProvider.Ollama => "http://127.0.0.1:11434/v1/chat/completions",
+            AiProvider.LmStudio when nativeStudio => "http://127.0.0.1:1234/api/v1/chat",
             AiProvider.LmStudio => "http://127.0.0.1:1234/v1/chat/completions",
             AiProvider.OpenAi => "https://api.openai.com/v1/chat/completions",
             AiProvider.Claude => "https://api.anthropic.com/v1/messages",
@@ -54,45 +69,113 @@ public static class AiAssistantClient
                 Uri.EscapeDataString(model) + ":generateContent",
             _ => throw new ArgumentException("Unknown provider.")
         };
-        var messages = new[] { new { role = "user", content = prompt } };
-        object body = provider switch
+        bool gemini = provider == AiProvider.Gemini;
+        var messages = new List<object>();
+        foreach (var turn in history)
         {
-            AiProvider.Claude => new { model, messages, max_tokens = 2048 },
-            AiProvider.Gemini => new
-            {
-                contents = new[] { new { role = "user", parts = new[] { new { text = prompt } } } },
-                generationConfig = new { maxOutputTokens = 2048 }
-            },
-            AiProvider.OpenAi => new { model, messages, max_completion_tokens = 2048, store = false, stream = false },
-            _ => new { model, messages, max_tokens = 2048, stream = false }
+            messages.Add(gemini ? new { role = "user", parts = new[] { new { text = turn.Question } } }
+                                : new { role = "user", content = turn.Question });
+            messages.Add(gemini ? new { role = "model", parts = new[] { new { text = turn.Answer } } }
+                                : new { role = "assistant", content = turn.Answer });
+        }
+        var parts = new List<object>();
+        if (nativeStudio)
+        {
+            // The stateless native API accepts one input, without per-message role fields.
+            if (history.Count != 0)
+                parts.Add(new { type = "text", content = "Prior conversation (JSON):\n" + JsonSerializer.Serialize(history) });
+            parts.Add(new { type = "text", content = prompt });
+        }
+        else parts.Add(gemini ? new { text = prompt } : new { type = "text", text = prompt });
+        foreach (var file in attachments.Where(f => f.Text == null))
+            parts.Add(file.AsPart(provider, nativeStudio));
+        object content = parts.Count == 1 ? prompt : parts;
+        messages.Add(gemini ? new { role = "user", parts } : new { role = "user", content });
+
+        var level = effort.ToString().ToLowerInvariant();
+        if (effort == AiEffort.On) level = provider == AiProvider.Ollama ? "medium" : "on";
+        if (effort == AiEffort.None && provider == AiProvider.LmStudio) level = "off";
+        int limit = effort switch
+        {
+            AiEffort.XHigh or AiEffort.Max => 32768,
+            AiEffort.Default when !IsCloud(provider) => 2048,
+            _ => 8192
         };
+        var body = new Dictionary<string, object>();
+        if (nativeStudio)
+        {
+            body["model"] = model;
+            body["input"] = parts;
+            body["reasoning"] = level;
+            body["max_output_tokens"] = limit;
+            body["store"] = false;
+            body["stream"] = false;
+        }
+        else if (gemini)
+        {
+            var config = new Dictionary<string, object> { ["maxOutputTokens"] = limit };
+            if (effort != AiEffort.Default)
+                config["thinkingConfig"] = new { thinkingLevel = level.ToUpperInvariant() };
+            body["contents"] = messages;
+            body["generationConfig"] = config;
+        }
+        else
+        {
+            body["model"] = model;
+            body["messages"] = messages;
+            body[provider == AiProvider.OpenAi ? "max_completion_tokens" : "max_tokens"] = limit;
+            if (provider == AiProvider.OpenAi) body["store"] = false;
+            if (provider != AiProvider.Claude) body["stream"] = false;
+            if (effort != AiEffort.Default)
+            {
+                if (provider == AiProvider.Claude) body["output_config"] = new { effort = level };
+                else body["reasoning_effort"] = level;
+            }
+        }
         var bytes = JsonSerializer.SerializeToUtf8Bytes(body);
-        if (bytes.Length > MaxRequest) throw new InvalidDataException("Request too large.");
+        if (bytes.Length > MaxRequest + (history.Count > 0 ? 196608 : 0) + (attachments.Count > 0 ? 9 * 1024 * 1024 : 0))
+            throw new InvalidDataException("Request too large.");
         var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(bytes) };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        Authenticate(request, provider, apiKey);
+        return request;
+    }
+
+    private static bool ValidModel(AiProvider provider, string model) =>
+        !string.IsNullOrWhiteSpace(model) && model.Length <= 128 &&
+        model.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or ':' or '/') &&
+        (provider != AiProvider.Gemini || !model.Contains('/'));
+
+    private static void Authenticate(HttpRequestMessage request, AiProvider provider, string apiKey)
+    {
+        if (!IsCloud(provider)) return;
+        if (apiKey.Length is 0 or > 4096 || apiKey.Any(c => c <= 32 || c >= 127))
+            throw new ArgumentException("Invalid API key.");
         if (provider == AiProvider.Claude)
         {
             request.Headers.Add("x-api-key", apiKey);
-            request.Headers.Add("anthropic-version", "2023-06-01");
+            request.Headers.Add("anthropic-version", "2026-10-21");
         }
         else if (provider == AiProvider.Gemini)
             request.Headers.Add("x-goog-api-key", apiKey);
         else if (apiKey.Length > 0)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        return request;
     }
 
-    public static Task<string> AskAsync(AiProvider provider, string model, string prompt,
-        string apiKey, bool cloudApproved, CancellationToken cancellationToken) =>
-        SendAsync(Shared, TimeSpan.FromSeconds(90), provider, model, prompt, apiKey, cloudApproved, cancellationToken);
+    public static Task<AiReply> AskAsync(AiProvider provider, string model, string prompt,
+        string apiKey, bool userInitiated, CancellationToken cancellationToken,
+        AiEffort effort, IReadOnlyList<AiTurn> history, IReadOnlyList<AiAttachment>? attachments) =>
+        SendAsync(Shared, TimeSpan.FromSeconds(90), provider, model, prompt, apiKey, userInitiated,
+            cancellationToken, effort, history, attachments);
 
-    internal static async Task<string> SendAsync(HttpClient client, TimeSpan timeout, AiProvider provider,
-        string model, string question, string key, bool cloudConfirmed, CancellationToken token)
+    internal static async Task<AiReply> SendAsync(HttpClient client, TimeSpan timeout, AiProvider provider,
+        string model, string question, string key, bool userInitiated, CancellationToken token,
+        AiEffort effort = AiEffort.Default, IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null)
     {
         token.ThrowIfCancellationRequested();
-        if (IsCloud(provider) && !cloudConfirmed) throw new AssistantException(AssistantFailure.Consent);
+        if (IsCloud(provider) && !userInitiated) throw new AssistantException(AssistantFailure.Consent);
         HttpRequestMessage message;
-        try { message = CreateRequest(provider, model, question, key, cloudConfirmed); }
+        try { message = CreateRequest(provider, model, question, key, userInitiated, effort, history, attachments); }
         catch (InvalidDataException) { throw new AssistantException(AssistantFailure.Size); }
         catch (Exception ex) when (ex is ArgumentException or FormatException)
         { throw new AssistantException(AssistantFailure.InvalidInput); }
@@ -122,9 +205,9 @@ public static class AiAssistantClient
                 count += read;
             }
             if (count > MaxResponseBytes) throw new AssistantException(AssistantFailure.Size);
-            var answer = ParseResponse(provider, buffer[..count]);
+            var answer = ParseReply(provider, buffer.AsMemory(0, count));
             deadline.Token.ThrowIfCancellationRequested();
-            return IsCloud(provider) ? answer.Replace(key, "[redacted]", StringComparison.Ordinal) : answer;
+            return IsCloud(provider) ? answer with { Text = answer.Text.Replace(key, "[redacted]", StringComparison.Ordinal) } : answer;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         catch (OperationCanceledException) { throw new AssistantException(AssistantFailure.Timeout); }
@@ -134,14 +217,20 @@ public static class AiAssistantClient
         { throw new AssistantException(AssistantFailure.InvalidResponse); }
     }
 
-    public static string ParseResponse(AiProvider provider, byte[] utf8)
+    public static string ParseResponse(AiProvider provider, byte[] utf8) => ParseReply(provider, utf8).Text;
+
+    private static AiReply ParseReply(AiProvider provider, ReadOnlyMemory<byte> utf8)
     {
         if (!Enum.IsDefined(provider) || utf8.Length > MaxResponseBytes)
             throw new InvalidDataException("Invalid response.");
         using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = 32 });
         var root = document.RootElement;
+        bool nativeStudio = provider == AiProvider.LmStudio && root.TryGetProperty("output", out _);
         string? answer = provider switch
         {
+            AiProvider.LmStudio when nativeStudio => string.Join("\n", root.GetProperty("output").EnumerateArray()
+                .Where(x => x.GetProperty("type").GetString() == "message")
+                .Select(x => x.GetProperty("content").GetString())),
             AiProvider.Claude => string.Join("\n", root.GetProperty("content").EnumerateArray()
                 .Where(x => x.TryGetProperty("type", out var t) && t.GetString() == "text")
                 .Select(x => x.GetProperty("text").GetString())),
@@ -152,6 +241,17 @@ public static class AiAssistantClient
                 .Select(x => x.GetProperty("text").GetString())),
             _ => root.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()
         };
-        return !string.IsNullOrWhiteSpace(answer) ? answer : throw new InvalidDataException("No text response.");
+        if (string.IsNullOrWhiteSpace(answer)) throw new InvalidDataException("No text response.");
+        root.TryGetProperty(nativeStudio ? "stats" : provider == AiProvider.Gemini ? "usageMetadata" : "usage", out var usage);
+        int? Count(string name) => usage.ValueKind == JsonValueKind.Object &&
+            usage.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+            value.TryGetInt32(out var n) && n >= 0 ? n : null;
+        return provider switch
+        {
+            AiProvider.Gemini => new(answer, Count("promptTokenCount"), Count("candidatesTokenCount")),
+            AiProvider.LmStudio when nativeStudio => new(answer, Count("input_tokens"), Count("total_output_tokens")),
+            AiProvider.Claude => new(answer, Count("input_tokens"), Count("output_tokens")),
+            _ => new(answer, Count("prompt_tokens"), Count("completion_tokens"))
+        };
     }
 }

@@ -115,7 +115,8 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
-                _assistantWindow?.Close();
+                if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
+                    chat.Close();
                 StopTrackingShellTabs();
                 RequestBroadcastCancellation();
                 FlushWorkspaceSnapshot();
@@ -531,6 +532,7 @@ namespace sutty.UI.Views
         private void ShowDetailsPane()
         {
             RightPanelHost.Visibility = Visibility.Visible;
+            ChatActions.Visibility = RightPanel.Content is ChatWorkspace ? Visibility.Visible : Visibility.Collapsed;
             UpdateDetailsPaneWidth();
             _navigation.SetDetailsPaneOpen(true);
         }
@@ -658,28 +660,32 @@ namespace sutty.UI.Views
 
         // ── 왼쪽 네비게이션 ──
 
-        private AssistantWindow? _assistantWindow;
+        private void OpenAssistant() => SelectNavigationItem("Assistant");
+        private void NewChat_Click(object sender, RoutedEventArgs e) => (RightPanel.Content as ChatWorkspace)?.NewChat();
+        private void ChatSettings_Click(object sender, RoutedEventArgs e) => (RightPanel.Content as ChatWorkspace)?.SelectedChat?.ToggleSettings();
 
-        private void OpenAssistant()
-        {
-            if (_windowClosing) return;
-            if (_assistantWindow is null)
+        private TerminalRendererControl? ActiveTerminal() =>
+            _windowClosing || _isMultiView || SessionHost.Visibility != Visibility.Visible ||
+            FullPageOverlay.Visibility == Visibility.Visible ? null :
+            (TitleTabs.SelectedItem as TabViewItem)?.DataContext switch
             {
-                _assistantWindow = new AssistantWindow(Root.ActualTheme);
-                _assistantWindow.Closed += (_, _) => _assistantWindow = null;
-            }
-            _assistantWindow.Activate();
+                SessionView ssh => ssh.ChatTerminal,
+                LocalTerminalView local => local.ChatTerminal,
+                _ => null
+            };
+
+        private async Task<byte[]> CaptureTerminalAsync(CancellationToken token)
+        {
+            var terminal = ActiveTerminal() ?? throw new InvalidOperationException();
+            var png = await terminal.CapturePngAsync(token);
+            if (!ReferenceEquals(terminal, ActiveTerminal())) throw new InvalidOperationException();
+            return png;
         }
 
         private void LeftNav_ItemInvoked(
             NavigationView sender,
             NavigationViewItemInvokedEventArgs args)
         {
-            if (args.InvokedItemContainer is NavigationViewItem { Tag: "Assistant" })
-            {
-                OpenAssistant();
-                return;
-            }
             // SelectionChanged handles a new item; an already-selected item does not raise
             // it, so route that invocation explicitly as well.
             if (args.InvokedItemContainer is NavigationViewItem { Tag: string tag })
@@ -699,6 +705,7 @@ namespace sutty.UI.Views
                 "Hosts" => AppGlobalPage.Hosts,
                 "Transfers" => AppGlobalPage.Transfers,
                 "Commands" => AppGlobalPage.Commands,
+                "Assistant" => AppGlobalPage.Assistant,
                 "MultiCommand" => AppGlobalPage.MultiCommand,
                 "Settings" => AppGlobalPage.Settings,
                 _ => (AppGlobalPage?)null,
@@ -757,6 +764,7 @@ namespace sutty.UI.Views
                 AppGlobalPage.Hosts => WrapGlobalPage(CreateHostListPanel()),
                 AppGlobalPage.Transfers => CreateTransfersDashboard(),
                 AppGlobalPage.Commands => CreateCommandsDashboard(),
+                AppGlobalPage.Assistant => new ChatWorkspace(CaptureTerminalAsync),
                 AppGlobalPage.MultiCommand => _multiCommandPanel ??= CreateMultiPanel(),
                 AppGlobalPage.Settings => CreateEmbeddedSettingsPanel(),
                 _ => throw new ArgumentOutOfRangeException(nameof(page)),

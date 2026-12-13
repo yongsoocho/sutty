@@ -1,0 +1,580 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Imaging;
+using sutty.Core.Plugins;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
+using static sutty.UI.Helpers.Loc;
+
+namespace sutty.UI.Views;
+
+public sealed partial class AssistantPanel : UserControl
+{
+    private readonly Func<CancellationToken, Task<byte[]>> _capture;
+    private readonly List<AiTurn> _history = [];
+    private CancellationTokenSource? _active;
+    private bool _composing;
+    private bool _closed;
+    private AiProvider Selected => (AiProvider)Provider.SelectedIndex;
+
+    internal AssistantPanel(Func<CancellationToken, Task<byte[]>> capture, AssistantPanel? previous = null)
+    {
+        _capture = capture;
+        InitializeComponent();
+        Loaded += (_, _) => UpdateTypingAnimation();
+        Unloaded += (_, _) => TypingPulse.Stop();
+        SizeChanged += (_, args) =>
+        {
+            Composer.MaxHeight = Math.Max(90, args.NewSize.Height * 0.65);
+            Welcome.MaxHeight = Math.Max(0, args.NewSize.Height - 165);
+            Notice.Visibility = args.NewSize.Height < 300 ? Visibility.Collapsed : Visibility.Visible;
+        };
+        Question.MaxLength = AiAssistantClient.MaxPromptChars;
+        Question.TextCompositionStarted += (_, _) => _composing = true;
+        Question.TextCompositionEnded += (_, _) => _composing = false;
+        Provider.ItemsSource = new[]
+        {
+            T("로컬 · Ollama", "Local · Ollama"), T("로컬 · LM Studio", "Local · LM Studio"),
+            T("클라우드 · OpenAI GPT", "Cloud · OpenAI GPT"),
+            T("클라우드 · Anthropic Claude", "Cloud · Anthropic Claude"),
+            T("클라우드 · Google Gemini", "Cloud · Google Gemini")
+        };
+        Provider.SelectionChanged += (_, _) => ChangeProvider();
+        Model.SelectionChanged += (_, _) =>
+        {
+            if (Model.SelectedItem is string id && Model.Text != id) Model.Text = id;
+        };
+        Model.RegisterPropertyChangedCallback(ComboBox.TextProperty, (_, _) => UpdateLevels());
+        Effort.SelectionChanged += (_, _) => UpdateLabels();
+        Provider.SelectedIndex = previous?.Provider.SelectedIndex ?? (int)AiProvider.OpenAi;
+        if (previous != null)
+        {
+            SetModels(previous._models, previous.Model.Text);
+            Model.Text = previous.Model.Text;
+            Effort.SelectedIndex = Math.Max(0, Array.IndexOf(_levels, previous.CurrentEffort));
+        }
+    }
+
+    internal void FocusQuestion()
+    {
+        if (!_closed && IsLoaded && Options.Visibility != Visibility.Visible && Review.Visibility != Visibility.Visible)
+            Question.Focus(FocusState.Programmatic);
+    }
+
+    private AiModel[] _models = [];
+    private AiEffort[] _levels = [AiEffort.Default];
+    private AiEffort CurrentEffort => Effort.SelectedIndex >= 0 && Effort.SelectedIndex < _levels.Length
+        ? _levels[Effort.SelectedIndex] : AiEffort.Default;
+
+    private void ChangeProvider()
+    {
+        string draft = Question.Text;
+        ClearConversation();
+        Question.Text = draft;
+        Key.Password = "";
+        bool cloud = AiAssistantClient.IsCloud(Selected);
+        Key.Visibility = KeyWarning.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
+        Refresh.Content = cloud ? T("API 키로 모델 목록 가져오기", "Fetch models with API key")
+                                : T("로컬 서버에서 모델 찾기", "Find models on local server");
+        CatalogStatus.Text = cloud
+            ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.",
+                "Discovery uses your key only. No messages or files are sent.")
+            : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.",
+                "Start your server and fetch models or enter an installed model ID.");
+        Question.PlaceholderText = cloud
+            ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
+                "Ask about your terminal\nAPI charges may apply.")
+            : T("터미널에 대해 질문하세요", "Ask about your terminal");
+        Notice.Text = cloud
+            ? Provider.SelectedItem?.ToString() ?? ""
+            : Provider.SelectedItem + (Selected == AiProvider.Ollama ? " · 127.0.0.1:11434" : " · 127.0.0.1:1234");
+        SetModels(AiModel.Presets(Selected).Select(id => new AiModel(id, AiModel.Levels(Selected, id))).ToArray(), "");
+    }
+
+    private void SetModels(AiModel[] models, string preferred)
+    {
+        _models = models;
+        Model.ItemsSource = models.Select(m => m.Id).ToArray();
+        int index = Array.FindIndex(models, m => m.Id == preferred);
+        Model.SelectedIndex = index < 0 && models.Length > 0 ? 0 : index;
+        Model.Text = Model.SelectedItem as string ?? "";
+        UpdateLevels();
+    }
+
+    private void UpdateLevels()
+    {
+        var model = Model.Text?.Trim() ?? "";
+        _levels = _models.FirstOrDefault(m => m.Id == model)?.Efforts ?? AiModel.Levels(Selected, model);
+        Effort.ItemsSource = _levels.Select(LevelLabel).ToArray();
+        Effort.SelectedIndex = 0;
+        UpdateLabels();
+    }
+
+    private static string LevelLabel(AiEffort effort) => effort switch
+    {
+        AiEffort.None => T("끄기", "Off"),
+        AiEffort.On => T("켜기", "On"),
+        AiEffort.Minimal => T("최소", "Minimal"),
+        AiEffort.Low => T("낮음", "Low"),
+        AiEffort.Medium => T("중간", "Medium"),
+        AiEffort.High => T("높음", "High"),
+        AiEffort.XHigh => T("매우 높음", "Extra high"),
+        AiEffort.Max => T("최대", "Max"),
+        _ => T("기본", "Default")
+    };
+
+    private static string DisplayModel(string id)
+    {
+        if (id.StartsWith("gpt-", StringComparison.Ordinal) && id.Split('-') is [_, var version, var name] && name.Length > 0)
+            return $"GPT-{version} {char.ToUpperInvariant(name[0])}{name[1..]}";
+        return string.IsNullOrWhiteSpace(id) ? T("모델 선택", "Choose model") : id;
+    }
+
+    private void UpdateLabels()
+    {
+        ModelLabel.Text = DisplayModel(Model.Text ?? "");
+        EffortLabel.Text = LevelLabel(CurrentEffort);
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (_closed || _active != null) return;
+        if (AiAssistantClient.IsCloud(Selected) && string.IsNullOrWhiteSpace(Key.Password))
+        {
+            CatalogStatus.Text = T("API 키를 입력하세요.", "Enter an API key.");
+            return;
+        }
+        using var pending = new CancellationTokenSource();
+        SetBusy(pending);
+        CatalogStatus.Text = T("모델을 찾고 있습니다…", "Finding models…");
+        try
+        {
+            var results = await AiAssistantClient.ListModelsAsync(Selected, Key.Password, pending.Token);
+            pending.Token.ThrowIfCancellationRequested();
+            if (results.Length == 0) throw new InvalidDataException();
+            SetModels(results, Model.Text);
+            CatalogStatus.Text = T($"모델 {results.Length}개를 가져왔습니다.", $"Found {results.Length} models.");
+        }
+        catch (Exception error)
+        {
+            if (!_closed) CatalogStatus.Text = error switch
+            {
+                OperationCanceledException => T("조회가 중단됐습니다.", "Lookup stopped."),
+                AssistantException { Failure: AssistantFailure.Unauthorized } => T("API 키와 권한을 확인하세요.", "Check key and permissions."),
+                _ => T("목록을 가져오지 못했습니다. 서버를 확인하거나 ID를 입력하세요.", "Check your server or type a model ID.")
+            };
+        }
+        finally { SetBusy(null); }
+    }
+
+    private void ModelPicker_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedRight };
+        var models = new MenuFlyoutSubItem { Text = T("모델", "Model") + " · " + ModelLabel.Text };
+        foreach (var choice in _models)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = DisplayModel(choice.Id), IsChecked = choice.Id == Model.Text };
+            item.Click += (_, _) => { Model.SelectedItem = choice.Id; Model.Text = choice.Id; };
+            models.Items.Add(item);
+        }
+        var other = new MenuFlyoutItem { Text = T("모델 검색 및 직접 입력…", "Discover or enter ID…") };
+        other.Click += (_, _) => ShowOptions(true);
+        models.Items.Add(other);
+        menu.Items.Add(models);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(new MenuFlyoutItem { Text = T("추론 강도", "Reasoning effort"), IsEnabled = false });
+        foreach (var level in _levels)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = LevelLabel(level), IsChecked = level == CurrentEffort };
+            item.Click += (_, _) => Effort.SelectedIndex = Array.IndexOf(_levels, level);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var settings = new MenuFlyoutItem { Text = T("공급자 및 API 키…", "Provider and API key…") };
+        settings.Click += (_, _) => ShowOptions(true);
+        menu.Items.Add(settings);
+        menu.ShowAt(ModelPicker);
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => ToggleSettings();
+
+    internal void ToggleSettings()
+    {
+        if (_closed || _active != null || Review.Visibility == Visibility.Visible) return;
+        ShowOptions(Options.Visibility != Visibility.Visible);
+    }
+
+    private void ShowOptions(bool open)
+    {
+        Conversation.Visibility = Composer.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        Options.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (!open) FocusQuestion();
+    }
+
+    internal void Close()
+    {
+        _closed = true;
+        _active?.Cancel();
+        ClosePreview();
+        Key.Password = "";
+        ClearConversation();
+    }
+
+    private void ClearConversation()
+    {
+        _history.Clear();
+        TypingPulse.Stop();
+        Typing.Visibility = Visibility.Collapsed;
+        Messages.Children.Clear();
+        Welcome.Visibility = Visibility.Visible;
+        Question.Text = Status.Text = "";
+        ClearAttachments();
+    }
+
+    private readonly List<AiAttachment> _files = [];
+    private readonly Dictionary<AiAttachment, BitmapImage> _images = [];
+
+    private void ClearAttachments()
+    {
+        _files.Clear();
+        _images.Clear();
+        Files.Children.Clear();
+        Attachment.Visibility = Visibility.Collapsed;
+    }
+
+    private void SetBusy(CancellationTokenSource? operation)
+    {
+        _active = operation;
+        if (_closed) return;
+        bool ready = operation == null;
+        SettingsDone.IsEnabled = ready;
+        Refresh.IsEnabled = ModelPicker.IsEnabled = Provider.IsEnabled = Model.IsEnabled =
+            Effort.IsEnabled = Key.IsEnabled = Capture.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
+        Question.IsReadOnly = !ready;
+        Send.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        Cancel.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => _active?.Cancel();
+
+    private async void Attach_Click(object sender, RoutedEventArgs e) => await AddFilesAsync(false);
+    private async void Capture_Click(object sender, RoutedEventArgs e) => await AddFilesAsync(true);
+
+    private async Task AddFilesAsync(bool capture)
+    {
+        if (_closed || _active != null) return;
+        using var pending = new CancellationTokenSource();
+        ShowOptions(false);
+        SetBusy(pending);
+        Status.Text = "";
+        var batch = new List<AiAttachment>();
+        try
+        {
+            if (_files.Count >= AiAttachment.MaxFiles) throw new InvalidDataException();
+            if (capture)
+            {
+                pending.CancelAfter(TimeSpan.FromSeconds(10));
+                batch.Add(new AiAttachment("terminal.png", await _capture(pending.Token)));
+            }
+            else
+            {
+                var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
+                picker.FileTypeFilter.Add("*");
+                var picked = await picker.PickMultipleFilesAsync();
+                if (picked == null || picked.Count == 0) return;
+                if (_files.Count + picked.Count > AiAttachment.MaxFiles) throw new InvalidDataException();
+                pending.CancelAfter(TimeSpan.FromSeconds(20));
+                foreach (var file in picked)
+                {
+                    pending.Token.ThrowIfCancellationRequested();
+                    await using var input = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+                        8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    long length = input.Length;
+                    if (length is <= 0 or > AiAssistantClient.MaxImageBytes) throw new InvalidDataException();
+                    var bytes = new byte[(int)length];
+                    await input.ReadExactlyAsync(bytes, pending.Token);
+                    batch.Add(new AiAttachment(Path.GetFileName(file.Path), bytes));
+                }
+            }
+            AiAttachment.Validate([.. _files, .. batch], Selected);
+            var decoded = new Dictionary<AiAttachment, BitmapImage>();
+            foreach (var file in batch.Where(f => f.IsImage))
+            {
+                using var source = new MemoryStream(file.Bytes.ToArray(), writable: false);
+                using var stream = source.AsRandomAccessStream();
+                var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(pending.Token);
+                if ((ulong)decoder.PixelWidth * decoder.PixelHeight > 48_000_000) throw new InvalidDataException();
+                stream.Seek(0);
+                var bitmap = new BitmapImage();
+                if (decoder.PixelWidth > 2048 && decoder.PixelWidth >= decoder.PixelHeight) bitmap.DecodePixelWidth = 2048;
+                else if (decoder.PixelHeight > 2048) bitmap.DecodePixelHeight = 2048;
+                await bitmap.SetSourceAsync(stream);
+                decoded.Add(file, bitmap);
+            }
+            pending.Token.ThrowIfCancellationRequested();
+            foreach (var file in batch)
+            {
+                if (decoded.TryGetValue(file, out var bitmap)) _images[file] = bitmap;
+                _files.Add(file);
+                AddChip(file);
+            }
+            Attachment.Visibility = Visibility.Visible;
+            Status.Text = T("첨부를 눌러 민감한 정보를 확인하세요.", "Check attachments for secrets before sending.");
+            FocusQuestion();
+        }
+        catch (Exception error)
+        {
+            if (!_closed) Status.Text = error switch
+            {
+                OperationCanceledException => T("첨부가 중단됐습니다.", "Attachment cancelled."),
+                InvalidDataException when capture => T("캡처가 너무 큽니다. 터미널 크기나 첨부 개수를 줄이세요.", "Reduce the terminal size or number of files."),
+                _ when capture => T("SSH 또는 로컬 터미널 탭을 열고 다시 시도하세요.", "Open an SSH or local terminal and retry."),
+                _ => T("UTF-8 텍스트 64 KiB, PNG·JPEG·WebP 또는 클라우드 PDF만 지원합니다. 최대 6개, 각 3 MiB, 총 5 MiB입니다.",
+                       "Use UTF-8 text up to 64 KiB, PNG, JPEG, WebP or cloud PDF. Limit 6 files, 3 MiB each, 5 MiB total.")
+            };
+        }
+        finally { SetBusy(null); }
+    }
+
+    private void AddChip(AiAttachment file)
+    {
+        var chip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        var preview = new Button { Padding = new Thickness(6), MaxWidth = 155 };
+        if (_images.TryGetValue(file, out var bitmap))
+            preview.Content = new Image { Source = bitmap, Height = 46, MaxWidth = 114 };
+        else preview.Content = new TextBlock { Text = file.Name, TextTrimming = TextTrimming.CharacterEllipsis };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, file.Name);
+        ToolTipService.SetToolTip(preview, file.Name);
+        preview.Click += (_, _) => PreviewFile(file);
+        var remove = new Button { Content = "×", Padding = new Thickness(3), MinWidth = 22, VerticalAlignment = VerticalAlignment.Center };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, T("첨부 삭제 ", "Remove ") + file.Name);
+        remove.Click += (_, _) =>
+        {
+            _files.Remove(file);
+            _images.Remove(file);
+            Files.Children.Remove(chip);
+            if (_files.Count == 0) { Attachment.Visibility = Visibility.Collapsed; Status.Text = ""; }
+        };
+        chip.Children.Add(preview);
+        chip.Children.Add(remove);
+        Files.Children.Add(chip);
+    }
+
+    private FrameworkElement FileContent(AiAttachment file)
+    {
+        if (_images.TryGetValue(file, out var bitmap))
+            return new Image { Source = bitmap, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform };
+        return Wrapped(file.Text ?? T($"PDF 전체 전송 · {file.Bytes.Length:N0}바이트. 원본을 확인하세요.",
+                                     $"Entire PDF · {file.Bytes.Length:N0} bytes. Check the original file."));
+    }
+
+    private void PreviewFile(AiAttachment file)
+    {
+        if (_active != null || _closed) return;
+        ReviewTitle.Text = file.Name;
+        ReviewContent.ZoomMode = ZoomMode.Enabled;
+        ReviewContent.MaxZoomFactor = 8;
+        ReviewContent.HorizontalScrollMode = file.IsImage ? ScrollMode.Enabled : ScrollMode.Disabled;
+        ReviewContent.Content = FileContent(file);
+        Review.Visibility = Visibility.Visible;
+        Back.Focus(FocusState.Programmatic);
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e) => ClosePreview();
+
+    private void ClosePreview()
+    {
+        Review.Visibility = Visibility.Collapsed;
+        ReviewContent.Content = null;
+        ReviewContent.ChangeView(0, 0, 1, true);
+    }
+
+    private static TextBlock Wrapped(string text) => new()
+    {
+        Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true
+    };
+
+    private sealed record ChatReply(string Answer, string Details)
+    {
+        public string CopyLabel => T("답변 복사", "Copy response");
+    }
+
+    private ContentPresenter Bubble(string template, object content) => new()
+    {
+        ContentTemplate = (DataTemplate)Resources[template],
+        Content = content,
+        HorizontalContentAlignment = HorizontalAlignment.Stretch
+    };
+
+    private void UpdateTypingAnimation()
+    {
+        if (IsLoaded && Typing.Visibility == Visibility.Visible && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            TypingPulse.Begin();
+        else
+            TypingPulse.Stop();
+    }
+
+    private void ShowPending(StackPanel block, string question)
+    {
+        Welcome.Visibility = Attachment.Visibility = Visibility.Collapsed;
+        Question.Text = Status.Text = "";
+        block.Children.Add(Bubble("PromptTemplate", string.Join("\n", _files.Select(f => f.Name).Append(question))));
+        Typing.Visibility = Visibility.Visible;
+        UpdateTypingAnimation();
+        block.Loaded += RevealTyping;
+        Messages.Children.Add(block);
+    }
+
+    private void RevealTyping(object sender, RoutedEventArgs e)
+    {
+        ((FrameworkElement)sender).Loaded -= RevealTyping;
+        if (Typing.Visibility == Visibility.Visible)
+            Typing.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1 });
+    }
+
+    private static void RevealAnswer(object sender, RoutedEventArgs e)
+    {
+        var answer = (FrameworkElement)sender;
+        answer.Loaded -= RevealAnswer;
+        answer.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
+    }
+
+    private void CompleteTurn(StackPanel block, string question, string model, AiReply reply)
+    {
+        string details = DisplayModel(model);
+        if (reply.InputTokens is int input && reply.OutputTokens is int output)
+            details += T($" · 입력 {input:N0} · 출력 {output:N0} 토큰", $" · {input:N0} in · {output:N0} out tokens");
+        var answer = Bubble("ReplyTemplate", new ChatReply(reply.Text, details));
+        answer.Loaded += RevealAnswer;
+        block.Children.Add(answer);
+        if (Messages.Children.Count > 60) Messages.Children.RemoveAt(0);
+
+        _history.Add(new AiTurn(question, reply.Text));
+        while (_history.Count > AiAssistantClient.MaxTurns ||
+               _history.Sum(t => t.Question.Length + t.Answer.Length) > AiAssistantClient.MaxHistoryChars)
+            _history.RemoveAt(0);
+    }
+
+    private async void Question_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter || e.Handled || _composing) return;
+        e.Handled = true;
+        if (e.KeyStatus.WasKeyDown || Question.IsReadOnly) return;
+        if (e.KeyStatus.IsMenuKeyDown)
+            InsertLineBreak();
+        else
+            await SendQuestionAsync();
+    }
+
+    private void InsertLineBreak()
+    {
+        int start = Question.SelectionStart;
+        int remaining = Question.Text.Length - Question.SelectionLength;
+        if (remaining >= Question.MaxLength) return;
+        Question.SelectedText = "\r";
+        Question.Select(start + Question.Text.Length - remaining, 0);
+    }
+
+    private async void Send_Click(object sender, RoutedEventArgs e) => await SendQuestionAsync();
+
+    private async Task SendQuestionAsync()
+    {
+        if (_active != null || _closed || Review.Visibility == Visibility.Visible || Options.Visibility == Visibility.Visible) return;
+        if (string.IsNullOrWhiteSpace(Question.Text) && _files.Count == 0) return;
+        string draft = Question.Text;
+        StackPanel? pendingTurn = null;
+        using var pending = new CancellationTokenSource();
+        SetBusy(pending);
+        try
+        {
+            var provider = Selected;
+            string model = Model.Text.Trim();
+            string question = draft;
+            if (string.IsNullOrWhiteSpace(question) && _files.Count > 0)
+                question = _files.All(f => f.Name == "terminal.png") ? T("이 터미널 화면의 오류 원인과 안전한 해결 방법을 설명해 주세요.",
+                             "Explain the error in this terminal screenshot and suggest safe steps to resolve it.")
+                    : T("첨부 파일을 분석하고 주요 문제와 해결 방법을 알려 주세요.", "Analyze the attachments and explain any issues and solutions.");
+            bool cloud = AiAssistantClient.IsCloud(provider);
+            if (string.IsNullOrWhiteSpace(model) || (cloud && string.IsNullOrWhiteSpace(Key.Password)))
+            {
+                ShowOptions(true);
+                CatalogStatus.Text = T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key.");
+                throw new AssistantException(AssistantFailure.InvalidInput);
+            }
+            pendingTurn = new StackPanel { Spacing = 10 };
+            ShowPending(pendingTurn, question);
+            var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password, userInitiated: true,
+                pending.Token, CurrentEffort, _history.ToArray(), _files.ToArray());
+            pending.Token.ThrowIfCancellationRequested();
+            CompleteTurn(pendingTurn, question, model, reply);
+            pendingTurn = null;
+            ClearAttachments();
+            Status.Text = T($"다음 요청에 최근 대화 {_history.Count}개 포함 · 첨부 제외",
+                            $"Next request includes {_history.Count} recent turns · text only");
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_closed) Status.Text = T("취소했습니다.", "Cancelled.");
+        }
+        catch (AssistantException error)
+        {
+            if (!_closed) Status.Text = error.Failure switch
+            {
+                AssistantFailure.InvalidInput => T("질문, 모델 ID와 API 키를 확인하세요.", "Check the question, model ID and API key."),
+                AssistantFailure.Unauthorized => T("API 인증 또는 접근 권한을 확인하세요.", "Check API credentials and permissions."),
+                AssistantFailure.RateLimit => T("요청 한도에 도달했습니다.", "Request limit reached."),
+                AssistantFailure.Timeout => T("90초 안에 응답하지 않았습니다.", "Request timed out after 90 seconds."),
+                AssistantFailure.Offline => T("네트워크 또는 로컬 서버를 확인하세요.", "Check the network or local server."),
+                AssistantFailure.Size => T("요청 또는 답변이 너무 큽니다.", "Request or response is too large."),
+                AssistantFailure.InvalidResponse => T("텍스트 답변을 읽을 수 없습니다.", "Unable to read a text answer."),
+                _ => T("모델 ID와 이미지·추론 강도 지원 여부를 확인하세요.", "Check the model ID and its vision and reasoning support.")
+            };
+        }
+        catch (Exception)
+        {
+            if (!_closed) Status.Text = T("요청을 완료하지 못했습니다.", "Could not complete the request.");
+        }
+        finally
+        {
+            TypingPulse.Stop();
+            Typing.Visibility = Visibility.Collapsed;
+            if (!_closed && pendingTurn != null)
+            {
+                Messages.Children.Remove(pendingTurn);
+                if (Messages.Children.Count == 0) Welcome.Visibility = Visibility.Visible;
+                if (_files.Count > 0) Attachment.Visibility = Visibility.Visible;
+                Question.Text = draft;
+                Question.Select(draft.Length, 0);
+            }
+            SetBusy(null);
+            FocusQuestion();
+        }
+    }
+
+    private async void CopyAnswer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ChatReply reply, Content: FontIcon icon } || _closed) return;
+        try
+        {
+            var data = new DataPackage();
+            data.SetText(reply.Answer);
+            if (Clipboard.SetContentWithOptions(data, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false }))
+            {
+                if (icon.Glyph == "\uE73E") return;
+                icon.Glyph = "\uE73E";
+                await Task.Delay(1500);
+                icon.Glyph = "\uE8C8";
+                return;
+            }
+        }
+        catch (Exception) { }
+        Status.Text = T("클립보드에 복사하지 못했습니다.", "Clipboard unavailable.");
+    }
+}

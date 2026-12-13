@@ -54,6 +54,7 @@ namespace sutty.UI.Views
         /// </summary>
         public event EventHandler? ReconnectRequested;
         internal Action? OpenAssistant { get; set; }
+        internal TerminalRendererControl ChatTerminal => TerminalSurface;
         private void AiAssistant_Click(object sender, RoutedEventArgs e) => OpenAssistant?.Invoke();
 
         /// <summary>
