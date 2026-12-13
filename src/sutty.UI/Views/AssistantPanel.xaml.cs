@@ -20,7 +20,7 @@ public sealed partial class AssistantPanel : UserControl
     private readonly Func<CancellationToken, Task<byte[]>> _capture;
     private readonly List<AiTurn> _history = [];
     private CancellationTokenSource? _active;
-    private TaskCompletionSource<bool>? _approval;
+    private bool _composing;
     private bool _closed;
     private AiProvider Selected => (AiProvider)Provider.SelectedIndex;
 
@@ -35,6 +35,8 @@ public sealed partial class AssistantPanel : UserControl
             Notice.Visibility = args.NewSize.Height < 300 ? Visibility.Collapsed : Visibility.Visible;
         };
         Question.MaxLength = AiAssistantClient.MaxPromptChars;
+        Question.TextCompositionStarted += (_, _) => _composing = true;
+        Question.TextCompositionEnded += (_, _) => _composing = false;
         Provider.ItemsSource = new[]
         {
             T("로컬 · Ollama", "Local · Ollama"), T("로컬 · LM Studio", "Local · LM Studio"),
@@ -84,10 +86,12 @@ public sealed partial class AssistantPanel : UserControl
                 "Discovery uses your key only. No messages or files are sent.")
             : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.",
                 "Start your server and fetch models or enter an installed model ID.");
-        ToolTipService.SetToolTip(Send, cloud ? T("전송 검토 (Ctrl+Enter)", "Review (Ctrl+Enter)") :
-                                               T("전송 (Ctrl+Enter)", "Send (Ctrl+Enter)"));
+        Question.PlaceholderText = cloud
+            ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
+                "Ask about your terminal\nAPI charges may apply.")
+            : T("터미널에 대해 질문하세요", "Ask about your terminal");
         Notice.Text = cloud
-            ? Provider.SelectedItem + T(" · API 요금 별도", " · API fees may apply")
+            ? Provider.SelectedItem?.ToString() ?? ""
             : Provider.SelectedItem + (Selected == AiProvider.Ollama ? " · 127.0.0.1:11434" : " · 127.0.0.1:1234");
         SetModels(AiModel.Presets(Selected).Select(id => new AiModel(id, AiModel.Levels(Selected, id))).ToArray(), "");
     }
@@ -216,7 +220,7 @@ public sealed partial class AssistantPanel : UserControl
     {
         _closed = true;
         _active?.Cancel();
-        EndReview(false);
+        ClosePreview();
         Key.Password = "";
         ClearConversation();
     }
@@ -375,48 +379,17 @@ public sealed partial class AssistantPanel : UserControl
         ReviewContent.MaxZoomFactor = 8;
         ReviewContent.HorizontalScrollMode = file.IsImage ? ScrollMode.Enabled : ScrollMode.Disabled;
         ReviewContent.Content = FileContent(file);
-        Approve.Visibility = Visibility.Collapsed;
         Review.Visibility = Visibility.Visible;
         Back.Focus(FocusState.Programmatic);
     }
 
-    private void Back_Click(object sender, RoutedEventArgs e) => EndReview(false);
-    private void Approve_Click(object sender, RoutedEventArgs e) => EndReview(true);
+    private void Back_Click(object sender, RoutedEventArgs e) => ClosePreview();
 
-    private void EndReview(bool approved)
+    private void ClosePreview()
     {
         Review.Visibility = Visibility.Collapsed;
         ReviewContent.Content = null;
         ReviewContent.ChangeView(0, 0, 1, true);
-        _approval?.TrySetResult(approved);
-        _approval = null;
-    }
-
-    private Task<bool> ConfirmAsync(string model, string question)
-    {
-        var review = new StackPanel { Spacing = 10 };
-        review.Children.Add(Wrapped($"{Provider.SelectedItem} · {model} · {Effort.SelectedItem}"));
-        review.Children.Add(Wrapped(T("아래 대화와 첨부를 API 키로 전송합니다. 비용이 발생할 수 있습니다.",
-            "Send the following conversation and attachment using your API key. Charges may apply.")));
-        foreach (var turn in _history)
-        {
-            review.Children.Add(Wrapped(T("나 · ", "You · ") + turn.Question));
-            review.Children.Add(Wrapped("AI · " + turn.Answer));
-        }
-        review.Children.Add(Wrapped(T("나 · ", "You · ") + question));
-        foreach (var file in _files)
-        {
-            review.Children.Add(Wrapped(file.Name));
-            review.Children.Add(FileContent(file));
-        }
-        _approval = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        ReviewTitle.Text = T("외부 API 전송 확인", "Confirm cloud request");
-        ReviewContent.ZoomMode = ZoomMode.Disabled;
-        ReviewContent.HorizontalScrollMode = ScrollMode.Disabled;
-        ReviewContent.Content = review;
-        Approve.Visibility = Review.Visibility = Visibility.Visible;
-        Back.Focus(FocusState.Programmatic);
-        return _approval.Task;
     }
 
     private static TextBlock Wrapped(string text) => new()
@@ -463,15 +436,32 @@ public sealed partial class AssistantPanel : UserControl
         block.Loaded += (_, _) => block.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
     }
 
-    private void Submit_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    private async void Question_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        args.Handled = true;
-        Send_Click(this, new RoutedEventArgs());
+        if (e.Key != Windows.System.VirtualKey.Enter || e.Handled || _composing) return;
+        e.Handled = true;
+        if (e.KeyStatus.WasKeyDown || Question.IsReadOnly) return;
+        if (e.KeyStatus.IsMenuKeyDown)
+            InsertLineBreak();
+        else
+            await SendQuestionAsync();
     }
 
-    private async void Send_Click(object sender, RoutedEventArgs e)
+    private void InsertLineBreak()
+    {
+        int start = Question.SelectionStart;
+        int remaining = Question.Text.Length - Question.SelectionLength;
+        if (remaining >= Question.MaxLength) return;
+        Question.SelectedText = "\r";
+        Question.Select(start + Question.Text.Length - remaining, 0);
+    }
+
+    private async void Send_Click(object sender, RoutedEventArgs e) => await SendQuestionAsync();
+
+    private async Task SendQuestionAsync()
     {
         if (_active != null || _closed || Review.Visibility == Visibility.Visible || Options.Visibility == Visibility.Visible) return;
+        if (string.IsNullOrWhiteSpace(Question.Text) && _files.Count == 0) return;
         using var pending = new CancellationTokenSource();
         SetBusy(pending);
         try
@@ -490,14 +480,8 @@ public sealed partial class AssistantPanel : UserControl
                 CatalogStatus.Text = T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key.");
                 throw new AssistantException(AssistantFailure.InvalidInput);
             }
-            if (string.IsNullOrWhiteSpace(question))
-                throw new AssistantException(AssistantFailure.InvalidInput);
-            ShowOptions(false);
-            bool approved = cloud && await ConfirmAsync(model, question);
-            if (cloud && !approved) return;
-            pending.Token.ThrowIfCancellationRequested();
             Status.Text = T("답변을 기다리는 중…", "Waiting for a response…");
-            var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password, approved,
+            var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password, userInitiated: true,
                 pending.Token, CurrentEffort, _history.ToArray(), _files.ToArray());
             pending.Token.ThrowIfCancellationRequested();
             AppendTurn(question, model, reply);

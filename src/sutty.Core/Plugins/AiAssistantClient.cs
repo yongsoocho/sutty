@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace sutty.Core.Plugins;
 
-// The caller supplies reviewed content. No terminal, filesystem or command-runner access.
+// The caller supplies the user's message. No terminal, filesystem or command-runner access.
 public enum AiProvider { Ollama, LmStudio, OpenAi, Claude, Gemini }
 public sealed record AiTurn(string Question, string Answer);
 public sealed record AiReply(string Text, int? InputTokens, int? OutputTokens);
@@ -33,11 +33,11 @@ public static partial class AiAssistantClient
         provider is AiProvider.OpenAi or AiProvider.Claude or AiProvider.Gemini;
 
     public static HttpRequestMessage CreateRequest(AiProvider provider, string model, string prompt,
-        string apiKey, bool cloudApproved, AiEffort effort = AiEffort.Default,
+        string apiKey, bool userInitiated, AiEffort effort = AiEffort.Default,
         IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null)
     {
         if (!Enum.IsDefined(provider)) throw new ArgumentException("Unknown provider.");
-        if (IsCloud(provider) && !cloudApproved) throw new InvalidOperationException("Cloud approval required.");
+        if (IsCloud(provider) && !userInitiated) throw new InvalidOperationException("User-initiated send required.");
         if (!ValidModel(provider, model)) throw new ArgumentException("Invalid model ID.");
         if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > MaxPromptChars)
             throw new ArgumentException("Invalid prompt length.");
@@ -163,19 +163,19 @@ public static partial class AiAssistantClient
     }
 
     public static Task<AiReply> AskAsync(AiProvider provider, string model, string prompt,
-        string apiKey, bool cloudApproved, CancellationToken cancellationToken,
+        string apiKey, bool userInitiated, CancellationToken cancellationToken,
         AiEffort effort, IReadOnlyList<AiTurn> history, IReadOnlyList<AiAttachment>? attachments) =>
-        SendAsync(Shared, TimeSpan.FromSeconds(90), provider, model, prompt, apiKey, cloudApproved,
+        SendAsync(Shared, TimeSpan.FromSeconds(90), provider, model, prompt, apiKey, userInitiated,
             cancellationToken, effort, history, attachments);
 
     internal static async Task<AiReply> SendAsync(HttpClient client, TimeSpan timeout, AiProvider provider,
-        string model, string question, string key, bool cloudConfirmed, CancellationToken token,
+        string model, string question, string key, bool userInitiated, CancellationToken token,
         AiEffort effort = AiEffort.Default, IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null)
     {
         token.ThrowIfCancellationRequested();
-        if (IsCloud(provider) && !cloudConfirmed) throw new AssistantException(AssistantFailure.Consent);
+        if (IsCloud(provider) && !userInitiated) throw new AssistantException(AssistantFailure.Consent);
         HttpRequestMessage message;
-        try { message = CreateRequest(provider, model, question, key, cloudConfirmed, effort, history, attachments); }
+        try { message = CreateRequest(provider, model, question, key, userInitiated, effort, history, attachments); }
         catch (InvalidDataException) { throw new AssistantException(AssistantFailure.Size); }
         catch (Exception ex) when (ex is ArgumentException or FormatException)
         { throw new AssistantException(AssistantFailure.InvalidInput); }

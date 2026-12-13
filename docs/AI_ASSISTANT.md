@@ -5,7 +5,7 @@
 1. 왼쪽 **AI 채팅**이나 SSH 화면의 **AI**를 선택하세요. 홈, 호스트, 명령 등이 사용하던 보조 패널이 채팅으로 전환됩니다. 기존 패널의 너비와 좁은 창의 하단 배치를 따릅니다.
 2. 하단 **모델 이름과 추론 강도**를 눌러 모델 하위 메뉴와 추론 단계를 선택합니다. **톱니바퀴**에서 공급자와 키를 설정하고 모델 목록을 조회하거나 ID를 직접 입력할 수 있습니다. 목록 조회는 모델 정보만 요청하며 클라우드는 인증 키를 사용합니다.
 3. **＋**는 여러 파일을 고릅니다. **캡처**는 현재 SSH 또는 로컬 터미널에 보이는 부분만 PNG로 추가합니다. 파일과 캡처를 함께 첨부할 수 있습니다. 항목을 눌러 확인하고 옆의 ×로 제거하세요. PDF는 파일명과 크기만 표시되므로 원본을 검토하세요.
-4. **Ctrl+Enter** 또는 전송 버튼을 누릅니다. 질문이 비어 있으면 첨부에 맞춰 분석을 요청합니다. 클라우드는 매번 전송 내용을 확인하고 **이번만 전송**을 눌러야 합니다. API 요금이 발생할 수 있으며 제공된 입력·출력 토큰 수를 표시합니다.
+4. **Enter** 또는 전송 버튼을 누르면 질문과 첨부가 즉시 전송됩니다. **Alt+Enter**는 커서 위치에서 줄을 바꿉니다. 질문이 비어 있으면 첨부에 맞춰 분석을 요청합니다. 클라우드 API는 요금이 발생할 수 있어 빈 입력창에 안내를 표시합니다. 전송 전 첨부와 비용을 확인하세요.
 5. **＋ 새 대화**로 탭을 만듭니다. 탭의 **×**는 해당 대화와 키를 삭제합니다. 마지막 탭을 삭제하면 빈 대화가 열립니다. 보조 패널을 닫거나 다른 도구로 전환해도 대화는 앱 메모리에 남습니다.
 
 ## Sessions and privacy
@@ -14,7 +14,7 @@ AI Chat replaces the current tool in the existing supporting pane. A new chat in
 
 Keys are held only in memory and sent in authentication headers. Sutty never persists keys, prompts, replies or files. Use **+** for files or **Capture** for the active terminal viewport. Inspect unredacted attachments before sending. Earlier images and files are never resent. Follow-ups include up to six recent text exchanges within 32,000 UTF-16 units. Capture excludes other panes, desktop windows and hidden scrollback. Answers are plain text and cannot invoke tools or run commands.
 
-Cloud sends require an explicit review each time. Charges can apply independently of subscriptions. Token counts reflect provider response fields when available. Local runtimes may log or forward data. Check their policies. Never share secrets in messages or attachments. Revoke exposed keys immediately. Cancellation cannot undo a completed transfer or charges.
+Press **Enter** or select **Send** to submit the message and attachments immediately. **Alt+Enter** inserts a line break at the cursor. The empty cloud composer warns that API charges may apply independently of subscriptions. Token counts reflect provider response fields when available. Local runtimes may log or forward data. Check their policies. Never share secrets in messages or attachments. Revoke exposed keys immediately. Cancellation cannot undo a completed transfer or charges.
 
 ## Models and reasoning / 모델과 추론
 
@@ -34,4 +34,4 @@ The composer opens the model submenu and supported effort choices. Default omits
 
 - Up to six attachments, 3 MiB each and 5 MiB total. UTF-8 text, logs and code share a 64 KiB budget. PNG, JPEG and WebP require vision. PDF requires a compatible cloud model and sends the entire file.
 - 128 model ID characters, 16,000 question units, 256 KiB per reply. Output caps are 2,048 tokens for local default, 8,192 otherwise and 32,768 for extra high or max. Capture, discovery and chat timeouts are 10, 15 and 90 seconds respectively. Redirects, proxies and cookies are disabled.
-- Run Core security and shell-state self-tests. Check tab isolation, deletion during a request, pane switching, preview and confirmation cancellation with synthetic terminal data. Live accounts, SSH and local model servers require separate checks. Never record credentials or private content as evidence.
+- Run Core security and shell-state self-tests. With synthetic data and a mock transport, check Enter sends once, Alt+Enter inserts a line break, empty input does nothing and cancellation retains the draft. Check tab isolation, deletion during a request, pane switching and attachment preview. Live accounts, SSH and local model servers require separate checks. Never record credentials or private content as evidence.

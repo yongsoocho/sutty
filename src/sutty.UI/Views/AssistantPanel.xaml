@@ -14,8 +14,10 @@
                 <FontIcon Glyph="&#xE756;" FontSize="30" Foreground="{ThemeResource AccentTeal}" />
                 <TextBlock TextAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"
                            Text="{x:Bind h:Loc.T('터미널 오류를 함께 살펴보세요', 'Troubleshoot a terminal error')}" />
+                <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13"
+                           Text="{x:Bind h:Loc.T('Enter 전송 · Alt+Enter 줄바꿈', 'Enter to send · Alt+Enter for a new line')}" />
                 <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
-                           Text="{x:Bind h:Loc.T('＋로 파일을 첨부하거나 캡처로 현재 터미널 화면을 추가하세요. 전송 전 비밀번호와 키를 확인하세요.', 'Use + for files or Capture for the visible terminal. Check for passwords and keys before sending.')}" />
+                           Text="{x:Bind h:Loc.T('파일이나 화면을 첨부할 때는 비밀번호와 API 키가 보이지 않는지 확인하세요.', 'Check files and screenshots for passwords and API keys before sending.')}" />
             </StackPanel>
             <ScrollViewer x:Name="Timeline" VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="Messages" Spacing="12" Padding="0,8,10,8" />
@@ -35,16 +37,13 @@
                                  Background="Transparent" BorderThickness="0" Padding="6,4" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
                                  PlaceholderForeground="{ThemeResource TextMuted}"
                                  AutomationProperties.Name="{x:Bind h:Loc.T('질문', 'Question')}"
-                                 PlaceholderText="{x:Bind h:Loc.T('터미널에 대해 질문하세요', 'Ask about your terminal')}">
+                                 PreviewKeyDown="Question_PreviewKeyDown">
                             <TextBox.Resources>
                                 <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                                 <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
                                 <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
                                 <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
                             </TextBox.Resources>
-                            <TextBox.KeyboardAccelerators>
-                                <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="Submit_Invoked" />
-                            </TextBox.KeyboardAccelerators>
                         </TextBox>
                         <Grid ColumnSpacing="4">
                             <Grid.ColumnDefinitions>
@@ -81,6 +80,7 @@
                             <Button x:Name="Send" Grid.Column="2" Width="34" Height="34" CornerRadius="17"
                                     Padding="0" Background="{ThemeResource TextPrimary}" Foreground="{ThemeResource PanelBg}"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('전송', 'Send')}"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('전송 (Enter)', 'Send (Enter)')}"
                                     Click="Send_Click">
                                 <FontIcon Glyph="&#xE74A;" FontSize="15" />
                             </Button>
@@ -123,11 +123,8 @@
             </Grid.RowDefinitions>
             <TextBlock x:Name="ReviewTitle" FontWeight="SemiBold" />
             <ScrollViewer x:Name="ReviewContent" Grid.Row="1" VerticalScrollBarVisibility="Auto" />
-            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-                <Button x:Name="Back" Click="Back_Click" Content="{x:Bind h:Loc.T('돌아가기', 'Back')}" />
-                <Button x:Name="Approve" Click="Approve_Click" Style="{ThemeResource AccentButtonStyle}"
-                        Content="{x:Bind h:Loc.T('이번만 전송', 'Send once')}" />
-            </StackPanel>
+            <Button x:Name="Back" Grid.Row="2" HorizontalAlignment="Right" Click="Back_Click"
+                    Content="{x:Bind h:Loc.T('돌아가기', 'Back')}" />
         </Grid>
     </Grid>
 </UserControl>
