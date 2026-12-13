@@ -116,6 +116,6 @@ public sealed class AppSettings
     /// <summary>Remember local tabs and Saved Host ids for the next launch.</summary>
     public bool RestoreWorkspaceOnStartup { get; set; } = true;
 
-    /// <summary>Ask before restored Saved Host tabs reconnect to their servers.</summary>
+    /// <summary>Ask before restoring a local-only workspace. SSH workspaces always require confirmation.</summary>
     public bool ConfirmWorkspaceRestore { get; set; } = true;
 }

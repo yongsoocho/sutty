@@ -280,15 +280,15 @@ namespace sutty.UI.Views
             var localCount = snapshot.Tabs.Count(tab =>
                 tab.Kind == WorkspaceTabKinds.LocalTerminal);
             var sshCount = snapshot.Tabs.Count - localCount;
-            if (settings.ConfirmWorkspaceRestore)
+            if (WorkspaceStateStore.RequiresConfirmation(snapshot, settings.ConfirmWorkspaceRestore))
             {
                 var dialog = new ContentDialog
                 {
                     XamlRoot = Content.XamlRoot,
                     Title = Helpers.Loc.T("이전 작업공간 복원", "Restore previous workspace"),
                     Content = Helpers.Loc.T(
-                        $"로컬 탭 {localCount}개와 SSH 탭 {sshCount}개를 복원할까요?\n\nSSH 탭은 저장 Host로 다시 연결하지만 이전 명령은 재실행하지 않습니다.",
-                        $"Restore {localCount} local tab(s) and {sshCount} SSH tab(s)?\n\nSSH tabs reconnect through Saved Hosts, but previous commands are never replayed."),
+                        $"로컬 탭 {localCount}개와 SSH 탭 {sshCount}개를 복원할까요?\n\nSSH 탭은 저장 호스트로 새 셸을 엽니다. 이전 명령을 재실행하거나 터널을 시작하지 않습니다.",
+                        $"Restore {localCount} local tab(s) and {sshCount} SSH tab(s)?\n\nSSH tabs open new shells via Saved Hosts. Commands will not replay and tunnels will stay stopped."),
                     PrimaryButtonText = Helpers.Loc.T("복원", "Restore"),
                     CloseButtonText = Helpers.Loc.T("새로 시작", "Start fresh"),
                     DefaultButton = ContentDialogButton.Close,
@@ -925,6 +925,7 @@ namespace sutty.UI.Views
             }
             var loaded = _connectionWorkflow.LoadSavedHostDraft(host);
             var draft = loaded.Draft;
+            if (_restoringWorkspace) draft.StartForwardingsOnConnect = false;
 
             if (!loaded.RouteProfile.CanConnect)
             {
@@ -3358,6 +3359,8 @@ namespace sutty.UI.Views
                     return false;
             }
 
+            // Stopped definitions are checked when explicitly started in Tunnels.
+            if (!info.StartForwardingsOnConnect) return true;
             var externalBindings = (info.PortForwardings ?? [])
                 .Where(rule => ForwardingExposurePolicy.IsExternalBind(rule.BindHost))
                 .Select(rule => $"{rule.Type}: {rule.BindHost}:{rule.BindPort}")

@@ -56,6 +56,9 @@ public static class WorkspaceStateStore
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "sutty", "workspace.json");
 
+    public static bool RequiresConfirmation(WorkspaceSnapshot snapshot, bool confirmLocalRestore) =>
+        confirmLocalRestore || snapshot.Tabs.Any(tab => tab.Kind == WorkspaceTabKinds.SavedHost);
+
     public static WorkspaceSnapshot Load()
     {
         try

@@ -60,7 +60,7 @@ commands, clipboard text, screen captures or credentials. Reject a candidate mis
 
 **SIMPLIFY** — Previous per-tab recovery copied password and key passphrase references for the target
 and gateway until cancellation, detach or retry completion. A locked or sleeping workstation did not revoke
-that approval. The retry callback and extra secret-bearing draft have been removed. A saved-host reconnect
+that approval. Startup now requires approval for every workspace containing SSH tabs even when automatic local restore is enabled. The retry callback and extra secret-bearing draft have been removed. A saved-host reconnect
 requires confirmation, reloads the current local profile and optional Vault entry, checks the resolved route,
 and opens a fresh session. Trust-once does not carry over. Existing active sessions still need authentication
 material for their own SFTP connections. The new shell has no guarantee of the previous working directory,

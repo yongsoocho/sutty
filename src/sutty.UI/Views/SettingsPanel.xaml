@@ -569,14 +569,14 @@
                                     Toggled="WorkspaceToggle_Toggled" />
                                 <ToggleSwitch
                                     x:Name="ConfirmWorkspaceRestoreToggle"
-                                    Header="{x:Bind h:Loc.T('SSH 탭 재연결 전에 확인', 'Confirm before reconnecting SSH tabs')}"
-                                    OffContent="{x:Bind h:Loc.T('자동 복원', 'Restore automatically')}"
+                                    Header="{x:Bind h:Loc.T('로컬 탭만 복원할 때도 확인', 'Ask even when restoring only local tabs')}"
+                                    OffContent="{x:Bind h:Loc.T('로컬 전용 작업공간 자동 복원', 'Auto-restore local-only workspaces')}"
                                     OnContent="{x:Bind h:Loc.T('시작할 때 확인', 'Ask at startup')}"
                                     Toggled="WorkspaceToggle_Toggled" />
                                 <TextBlock
                                     FontSize="10.5"
                                     Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('로컬 탭과 저장 Host ID만 기록합니다. 비밀번호·키 암호·명령은 저장하거나 재실행하지 않습니다.', 'Only local tabs and Saved Host IDs are recorded. Passwords, key passphrases, and commands are never stored or replayed.')}"
+                                    Text="{x:Bind h:Loc.T('SSH 탭이 있으면 항상 확인합니다. 로컬 탭과 저장 Host ID만 기록합니다. 비밀번호·키 암호·명령은 저장하거나 재실행하지 않습니다.', 'SSH tabs always require confirmation. Only local tabs and Saved Host IDs are recorded. Passwords, key passphrases, and commands are never stored or replayed.')}"
                                     TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>

@@ -181,6 +181,11 @@ try
     }
     var workspace = WorkspaceStateStore.Load();
     Assert(workspace.Tabs.Count == 16, "workspace tab limit");
+    Assert(WorkspaceStateStore.RequiresConfirmation(workspace, false),
+        "saved SSH tabs require confirmation even with a legacy automatic restore preference");
+    var localOnly = new WorkspaceSnapshot { Tabs = [new() { Kind = WorkspaceTabKinds.LocalTerminal }] };
+    Assert(!WorkspaceStateStore.RequiresConfirmation(localOnly, false) &&
+        WorkspaceStateStore.RequiresConfirmation(localOnly, true), "local-only workspace respects the preference");
     Assert(workspace.Tabs.All(tab => tab.Kind != WorkspaceTabKinds.SavedHost ||
                                      !tab.SavedHostId.Contains("..", StringComparison.Ordinal)),
         "workspace invalid Saved Host id rejection");
