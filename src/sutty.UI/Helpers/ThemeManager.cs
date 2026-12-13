@@ -94,6 +94,7 @@ public static class ThemeManager
     {
         var c = preset.Colors;
         SetGradient(dict, "AccentGradient", c["GradientStart"], c["GradientEnd"]);
+        SetGradient(dict, "AppLogoGradient", c["GradientStart"], c["GradientEnd"]);
         SetGradient(dict, "AccentGradientHover", c["GradientHoverStart"], c["GradientHoverEnd"]);
         SetGradient(dict, "AccentIndicator", c["GradientStart"], c["GradientEnd"]);
         SetGradient(dict, "NavigationViewSelectionIndicatorForeground", c["GradientStart"], c["GradientEnd"]);

@@ -643,13 +643,12 @@
                                         Height="64"
                                         Background="{ThemeResource AccentTint}"
                                         CornerRadius="14">
-                                        <Image
-                                            Width="48"
-                                            Height="48"
+                                        <Path
+                                            Width="36"
+                                            Height="36"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
-                                            Source="ms-appx:///Assets/sutty.targetsize-48.png"
-                                            Stretch="Uniform" />
+                                            Style="{StaticResource AppLogo}" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                         <TextBlock
