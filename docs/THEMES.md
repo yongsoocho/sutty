@@ -1,7 +1,9 @@
 # Theme palettes
 
-Sutty includes 63 named app and terminal palettes covering familiar VS Code
-families and their distinct light/dark variants. This is a curated local catalog,
+Sutty includes 66 named app and terminal palettes. Alongside familiar VS Code
+families, Sutty offers three original interpretations of app colors. Instagram
+uses a purple-to-pink gradient on dark plum, ChatGPT pairs white with charcoal
+and gray, and Claude pairs warm ivory with burnt orange. This is a curated local catalog,
 not every Marketplace extension or a live popularity ranking.
 Choose an app theme in Options →
 Appearance; **Follow application** also applies that theme's terminal background,
