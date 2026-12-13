@@ -15,7 +15,7 @@ Sutty lets a user finish everyday Windows server work in one local workspace: co
 Local-first is a product boundary, not a temporary implementation detail:
 
 - no Sutty account or cloud backend;
-- no automatic terminal upload. Optional [AI Chat](AI_ASSISTANT.md) defaults to loopback. Each cloud lookup and message requires confirmation. Messages include the question, recent chat text and manual attachments including captures. Cloud use requires a user-provided key and may incur charges;
+- no automatic terminal upload. Optional [AI Chat](AI_ASSISTANT.md) defaults to loopback. Cloud model lookup requires confirmation. Messages are sent immediately on submission and include the question, recent chat text and manual attachments including captures. Cloud use requires a user-provided key and may incur charges;
 - settings, history, saved hosts, trust records, and transfer recovery stay on the current Windows device;
 - shareable definitions must be credential-free and require local credential binding after import.
 
@@ -117,7 +117,7 @@ Sutty는 Windows에서 일상적인 서버 작업을 하나의 로컬 작업 공
 Local-first는 임시 구현 방식이 아니라 제품 경계입니다.
 
 - Sutty 계정과 클라우드 백엔드를 만들지 않습니다.
-- 터미널을 자동 업로드하지 않습니다. 선택형 [AI 채팅](AI_ASSISTANT.md)의 기본은 로컬입니다. 클라우드 목록 조회와 채팅 전송은 매번 확인하며 메시지에는 질문, 최근 대화 텍스트, 직접 첨부한 파일과 터미널 캡처가 포함됩니다. 클라우드 채팅에는 사용자가 제공한 키가 필요하며 요금이 발생할 수 있습니다.
+- 터미널을 자동 업로드하지 않습니다. 선택형 [AI 채팅](AI_ASSISTANT.md)의 기본은 로컬입니다. 클라우드 모델 목록을 조회할 때는 확인창이 표시됩니다. 전송하면 질문, 최근 대화 텍스트, 직접 첨부한 파일과 터미널 캡처가 즉시 전달됩니다. 클라우드 채팅에는 사용자가 제공한 키가 필요하며 요금이 발생할 수 있습니다.
 - 설정, 기록, 저장 Host, 신뢰 정보, 전송 복구 상태는 현재 Windows 장치에 둡니다.
 - 공유 정의에는 자격증명을 넣지 않으며 가져온 뒤 각 사용자가 로컬 자격증명을 연결해야 합니다.
 

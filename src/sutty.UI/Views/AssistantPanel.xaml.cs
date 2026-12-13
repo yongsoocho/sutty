@@ -536,16 +536,10 @@ public sealed partial class AssistantPanel : UserControl
             var history = _history.ToArray();
             var files = _files.ToArray();
             var effort = CurrentEffort;
-            string scope = T(
-                $"모델 {model} · 질문 {question.Length}자 · 최근 대화 {history.Length}쌍 · 첨부 {files.Length}개 (캡처 포함)",
-                $"Model {model} · question length {question.Length} · {history.Length} recent turns · {files.Length} attachments including captures");
-            foreach (var file in files)
-                scope += $"\n{file.Name} ({file.Bytes.Length:N0} B)";
-            bool confirmed = await ConfirmCloudAsync(provider, scope, pending.Token);
             pendingTurn = new StackPanel { Spacing = 10 };
             ShowPending(pendingTurn, question);
-            var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password, confirmed,
-                pending.Token, effort, history, files);
+            var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password,
+                cloudConfirmed: cloud, pending.Token, effort, history, files);
             pending.Token.ThrowIfCancellationRequested();
             CompleteTurn(pendingTurn, question, model, reply);
             pendingTurn = null;
