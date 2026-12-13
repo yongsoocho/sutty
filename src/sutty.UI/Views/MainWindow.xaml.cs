@@ -611,8 +611,18 @@ namespace sutty.UI.Views
         {
             Helpers.ThemeManager.Apply(theme, Root);
             var preset = Helpers.ThemeManager.Find(theme);
+            // Refresh the visible title-bar logo even when RequestedTheme stays the same.
+            RailLogo.Fill = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0.08, 1),
+                EndPoint = new Windows.Foundation.Point(0.92, 0),
+                GradientStops =
+                {
+                    new GradientStop { Offset = 0, Color = ParseColor(preset.Colors["GradientStart"]) },
+                    new GradientStop { Offset = 1, Color = ParseColor(preset.Colors["GradientEnd"]) },
+                },
+            };
             ApplyTitleBarColors(this, preset);
-
         }
 
         private static void ApplyTitleBarColors(Window window, Helpers.ThemePreset preset)
