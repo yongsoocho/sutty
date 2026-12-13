@@ -50,17 +50,19 @@ internal static class LoopbackOperatorTests
             await CheckMetadataFailureAsync(session.Sftp, changed, route, ct);
             await CheckFileTimesAsync(session.Sftp, scratch, route, ct);
             await CheckParallelTransfersAsync((SshNetSftpService)session.Sftp, scratch, route, ct);
-            await CheckUnicodeTreeAsync(session.Sftp, scratch, route);
+            // Start a new bounded phase on the same token. A separate timer for
+            // the tree would leave the post-disconnect check with an expired token.
+            timeout.CancelAfter(TimeSpan.FromMinutes(4));
+            await CheckUnicodeTreeAsync(session.Sftp, scratch, route, ct);
         }
         finally { await session.DisconnectAsync(); }
         Check(await File.ReadAllTextAsync(workingCopy, ct) == "pending edit", "The working copy must survive disconnect.");
         Console.WriteLine($"Operator checks via {route} passed: authentication, SFTP edit conflict/recovery, tunnel collision/restart/stop.");
     }
 
-    private static async Task CheckUnicodeTreeAsync(ISftpService sftp, string scratch, string route)
+    private static async Task CheckUnicodeTreeAsync(
+        ISftpService sftp, string scratch, string route, CancellationToken ct)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
-        var ct = timeout.Token;
         var source = Path.Combine(scratch, "tree-" + route);
         var returned = Path.Combine(scratch, "copy-" + route);
         var remote = "/자료-" + route;
