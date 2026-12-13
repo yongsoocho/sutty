@@ -28,6 +28,8 @@ public sealed partial class AssistantPanel : UserControl
     {
         _capture = capture;
         InitializeComponent();
+        Loaded += (_, _) => UpdateTypingAnimation();
+        Unloaded += (_, _) => TypingPulse.Stop();
         SizeChanged += (_, args) =>
         {
             Composer.MaxHeight = Math.Max(90, args.NewSize.Height * 0.65);
@@ -228,6 +230,8 @@ public sealed partial class AssistantPanel : UserControl
     private void ClearConversation()
     {
         _history.Clear();
+        TypingPulse.Stop();
+        Typing.Visibility = Visibility.Collapsed;
         Messages.Children.Clear();
         Welcome.Visibility = Visibility.Visible;
         Question.Text = Status.Text = "";
@@ -397,43 +401,65 @@ public sealed partial class AssistantPanel : UserControl
         Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true
     };
 
-    private void AppendTurn(string question, string model, AiReply reply)
+    private sealed record ChatReply(string Answer, string Details)
     {
-        var turn = new AiTurn(question, reply.Text);
-        _history.Add(turn);
+        public string CopyLabel => T("답변 복사", "Copy response");
+    }
+
+    private ContentPresenter Bubble(string template, object content) => new()
+    {
+        ContentTemplate = (DataTemplate)Resources[template],
+        Content = content,
+        HorizontalContentAlignment = HorizontalAlignment.Stretch
+    };
+
+    private void UpdateTypingAnimation()
+    {
+        if (IsLoaded && Typing.Visibility == Visibility.Visible && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            TypingPulse.Begin();
+        else
+            TypingPulse.Stop();
+    }
+
+    private void ShowPending(StackPanel block, string question)
+    {
+        Welcome.Visibility = Attachment.Visibility = Visibility.Collapsed;
+        Question.Text = Status.Text = "";
+        block.Children.Add(Bubble("PromptTemplate", string.Join("\n", _files.Select(f => f.Name).Append(question))));
+        Typing.Visibility = Visibility.Visible;
+        UpdateTypingAnimation();
+        block.Loaded += RevealTyping;
+        Messages.Children.Add(block);
+    }
+
+    private void RevealTyping(object sender, RoutedEventArgs e)
+    {
+        ((FrameworkElement)sender).Loaded -= RevealTyping;
+        if (Typing.Visibility == Visibility.Visible)
+            Typing.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1 });
+    }
+
+    private static void RevealAnswer(object sender, RoutedEventArgs e)
+    {
+        var answer = (FrameworkElement)sender;
+        answer.Loaded -= RevealAnswer;
+        answer.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
+    }
+
+    private void CompleteTurn(StackPanel block, string question, string model, AiReply reply)
+    {
+        string details = DisplayModel(model);
+        if (reply.InputTokens is int input && reply.OutputTokens is int output)
+            details += T($" · 입력 {input:N0} · 출력 {output:N0} 토큰", $" · {input:N0} in · {output:N0} out tokens");
+        var answer = Bubble("ReplyTemplate", new ChatReply(reply.Text, details));
+        answer.Loaded += RevealAnswer;
+        block.Children.Add(answer);
+        if (Messages.Children.Count > 60) Messages.Children.RemoveAt(0);
+
+        _history.Add(new AiTurn(question, reply.Text));
         while (_history.Count > AiAssistantClient.MaxTurns ||
                _history.Sum(t => t.Question.Length + t.Answer.Length) > AiAssistantClient.MaxHistoryChars)
             _history.RemoveAt(0);
-
-        Welcome.Visibility = Visibility.Collapsed;
-        var block = new StackPanel { Spacing = 6 };
-        var prompt = Wrapped(string.Join("\n", _files.Select(f => f.Name).Append(question)));
-        block.Children.Add(new Border
-        {
-            Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(10),
-            HorizontalAlignment = HorizontalAlignment.Right, Child = prompt,
-            Background = Helpers.ThemeResources.Brush(this, "CardBg")
-        });
-        var label = Wrapped(model);
-        label.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        label.FontSize = 12;
-        block.Children.Add(label);
-        block.Children.Add(Wrapped(reply.Text));
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var copy = new Button { Content = T("복사", "Copy"), FontSize = 12 };
-        copy.Click += (_, _) => CopyAnswer(reply.Text);
-        footer.Children.Add(copy);
-        if (reply.InputTokens is int input && reply.OutputTokens is int output)
-        {
-            var usage = Wrapped(T($"입력 {input:N0} · 출력 {output:N0} 토큰", $"{input:N0} in · {output:N0} out tokens"));
-            usage.FontSize = 12;
-            usage.VerticalAlignment = VerticalAlignment.Center;
-            footer.Children.Add(usage);
-        }
-        block.Children.Add(footer);
-        Messages.Children.Add(block);
-        if (Messages.Children.Count > 60) Messages.Children.RemoveAt(0);
-        block.Loaded += (_, _) => block.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
     }
 
     private async void Question_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -462,13 +488,15 @@ public sealed partial class AssistantPanel : UserControl
     {
         if (_active != null || _closed || Review.Visibility == Visibility.Visible || Options.Visibility == Visibility.Visible) return;
         if (string.IsNullOrWhiteSpace(Question.Text) && _files.Count == 0) return;
+        string draft = Question.Text;
+        StackPanel? pendingTurn = null;
         using var pending = new CancellationTokenSource();
         SetBusy(pending);
         try
         {
             var provider = Selected;
             string model = Model.Text.Trim();
-            string question = Question.Text;
+            string question = draft;
             if (string.IsNullOrWhiteSpace(question) && _files.Count > 0)
                 question = _files.All(f => f.Name == "terminal.png") ? T("이 터미널 화면의 오류 원인과 안전한 해결 방법을 설명해 주세요.",
                              "Explain the error in this terminal screenshot and suggest safe steps to resolve it.")
@@ -480,16 +508,16 @@ public sealed partial class AssistantPanel : UserControl
                 CatalogStatus.Text = T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key.");
                 throw new AssistantException(AssistantFailure.InvalidInput);
             }
-            Status.Text = T("답변을 기다리는 중…", "Waiting for a response…");
+            pendingTurn = new StackPanel { Spacing = 10 };
+            ShowPending(pendingTurn, question);
             var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password, userInitiated: true,
                 pending.Token, CurrentEffort, _history.ToArray(), _files.ToArray());
             pending.Token.ThrowIfCancellationRequested();
-            AppendTurn(question, model, reply);
+            CompleteTurn(pendingTurn, question, model, reply);
+            pendingTurn = null;
             ClearAttachments();
-            Question.Text = "";
             Status.Text = T($"다음 요청에 최근 대화 {_history.Count}개 포함 · 첨부 제외",
                             $"Next request includes {_history.Count} recent turns · text only");
-            FocusQuestion();
         }
         catch (OperationCanceledException)
         {
@@ -513,18 +541,36 @@ public sealed partial class AssistantPanel : UserControl
         {
             if (!_closed) Status.Text = T("요청을 완료하지 못했습니다.", "Could not complete the request.");
         }
-        finally { SetBusy(null); }
+        finally
+        {
+            TypingPulse.Stop();
+            Typing.Visibility = Visibility.Collapsed;
+            if (!_closed && pendingTurn != null)
+            {
+                Messages.Children.Remove(pendingTurn);
+                if (Messages.Children.Count == 0) Welcome.Visibility = Visibility.Visible;
+                if (_files.Count > 0) Attachment.Visibility = Visibility.Visible;
+                Question.Text = draft;
+                Question.Select(draft.Length, 0);
+            }
+            SetBusy(null);
+            FocusQuestion();
+        }
     }
 
-    private void CopyAnswer(string answer)
+    private async void CopyAnswer_Click(object sender, RoutedEventArgs e)
     {
+        if (sender is not Button { DataContext: ChatReply reply, Content: FontIcon icon } || _closed) return;
         try
         {
             var data = new DataPackage();
-            data.SetText(answer);
+            data.SetText(reply.Answer);
             if (Clipboard.SetContentWithOptions(data, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false }))
             {
-                Status.Text = T("복사했습니다.", "Copied.");
+                if (icon.Glyph == "\uE73E") return;
+                icon.Glyph = "\uE73E";
+                await Task.Delay(1500);
+                icon.Glyph = "\uE8C8";
                 return;
             }
         }

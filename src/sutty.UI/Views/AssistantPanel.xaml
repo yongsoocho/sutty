@@ -4,6 +4,43 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:h="using:sutty.UI.Helpers"
     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+    <UserControl.Resources>
+        <Style x:Key="ReplyBubble" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource ShellBorder}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="CornerRadius" Value="17,17,17,5" />
+            <Setter Property="Padding" Value="14,9" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <DataTemplate x:Key="PromptTemplate">
+            <Border HorizontalAlignment="Right" Background="{ThemeResource AccentGradient}"
+                    CornerRadius="17,17,5,17" Margin="32,0,0,0" Padding="14,9">
+                <TextBlock Text="{Binding}" Foreground="{ThemeResource AccentForeground}"
+                           IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+            </Border>
+        </DataTemplate>
+        <DataTemplate x:Key="ReplyTemplate">
+            <StackPanel Spacing="3">
+                <Border Style="{StaticResource ReplyBubble}" ToolTipService.ToolTip="{Binding Details}">
+                    <TextBlock Text="{Binding Answer}" Foreground="{ThemeResource TextPrimary}"
+                               IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                </Border>
+                <Button Width="32" Height="30" Padding="0" CornerRadius="8" HorizontalAlignment="Left"
+                        Style="{StaticResource SubtleButtonStyle}" Click="CopyAnswer_Click"
+                        AutomationProperties.Name="{Binding CopyLabel}" ToolTipService.ToolTip="{Binding CopyLabel}">
+                    <FontIcon Glyph="&#xE8C8;" FontSize="15" Foreground="{ThemeResource TextMuted}" />
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+        <Storyboard x:Name="TypingPulse" RepeatBehavior="Forever" Duration="0:0:1.2">
+            <DoubleAnimation Storyboard.TargetName="DotOne" Storyboard.TargetProperty="Opacity"
+                             From="0.35" To="1" Duration="0:0:0.32" AutoReverse="True" />
+            <DoubleAnimation Storyboard.TargetName="DotTwo" Storyboard.TargetProperty="Opacity"
+                             From="0.35" To="1" BeginTime="0:0:0.16" Duration="0:0:0.32" AutoReverse="True" />
+            <DoubleAnimation Storyboard.TargetName="DotThree" Storyboard.TargetProperty="Opacity"
+                             From="0.35" To="1" BeginTime="0:0:0.32" Duration="0:0:0.32" AutoReverse="True" />
+        </Storyboard>
+    </UserControl.Resources>
     <Grid Padding="10,6,10,10" RowSpacing="8" Background="{ThemeResource SidePanelBg}">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -20,7 +57,18 @@
                            Text="{x:Bind h:Loc.T('파일이나 화면을 첨부할 때는 비밀번호와 API 키가 보이지 않는지 확인하세요.', 'Check files and screenshots for passwords and API keys before sending.')}" />
             </StackPanel>
             <ScrollViewer x:Name="Timeline" VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="Messages" Spacing="12" Padding="0,8,10,8" />
+                <StackPanel Padding="0,8,8,8" Spacing="10">
+                    <StackPanel x:Name="Messages" Spacing="14" />
+                    <Border x:Name="Typing" Style="{StaticResource ReplyBubble}" Visibility="Collapsed"
+                            AutomationProperties.LiveSetting="Polite"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('AI가 답변을 작성하고 있습니다.', 'AI is typing.')}">
+                        <StackPanel Orientation="Horizontal" Spacing="5" Height="20">
+                            <Ellipse x:Name="DotOne" Width="6" Height="6" Fill="{ThemeResource TextPrimary}" Opacity="0.35" />
+                            <Ellipse x:Name="DotTwo" Width="6" Height="6" Fill="{ThemeResource TextPrimary}" Opacity="0.35" />
+                            <Ellipse x:Name="DotThree" Width="6" Height="6" Fill="{ThemeResource TextPrimary}" Opacity="0.35" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </ScrollViewer>
         </Grid>
         <ScrollViewer x:Name="Composer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
