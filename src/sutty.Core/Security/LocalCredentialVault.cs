@@ -332,10 +332,7 @@ public sealed class LocalCredentialVault : IDisposable
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(path))
-                File.Replace(temporaryPath, path, destinationBackupFileName: null);
-            else
-                File.Move(temporaryPath, path);
+            Storage.AtomicSnapshot.Publish(temporaryPath, path);
         }
         catch
         {

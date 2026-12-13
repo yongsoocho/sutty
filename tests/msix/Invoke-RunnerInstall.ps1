@@ -64,11 +64,28 @@ try {
 "@
     $xml.Save($descriptor)
     $check = Join-Path $PSScriptRoot '..\..\.github\scripts\Assert-SignedInstaller.ps1'
-    & $check -Package $candidate -Descriptor $descriptor -ReleaseBase $base -Publisher $subject -Architecture x64
+    $inputs = @{
+        Package = $candidate
+        Descriptor = $descriptor
+        ReleaseBase = $base
+        Publisher = $subject
+        Architecture = 'x64'
+        PackageVersion = '1.0.1.0'
+        InstallerVersion = '1.0.1.0'
+    }
+    & $check @inputs
+    foreach ($field in 'InstallerVersion', 'PackageVersion') {
+        $wrong = $inputs.Clone()
+        $wrong[$field] = '1.0.2.0'
+        $rejected = $false
+        try { & $check @wrong }
+        catch { $rejected = $_.Exception.Message -eq 'Signed package or App Installer version differs from release inputs.' }
+        if (-not $rejected) { throw "Expected rejection for inconsistent $field." }
+    }
     $xml.AppInstaller.MainPackage.Version = '1.0.0.0'
     $xml.Save($descriptor)
     $mismatchRejected = $false
-    try { & $check -Package $candidate -Descriptor $descriptor -ReleaseBase $base -Publisher $subject -Architecture x64 }
+    try { & $check @inputs }
     catch { $mismatchRejected = $_.Exception.Message -eq 'App Installer and the actual signed package do not match.' }
     if (-not $mismatchRejected) { throw 'An outdated descriptor must be rejected.' }
     $sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId

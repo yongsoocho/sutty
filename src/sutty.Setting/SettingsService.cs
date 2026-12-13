@@ -102,10 +102,7 @@ public static class SettingsService
                     stream.Flush(flushToDisk: true);
                 }
 
-                if (File.Exists(SettingsPath))
-                    File.Replace(tempPath, SettingsPath, destinationBackupFileName: null);
-                else
-                    File.Move(tempPath, SettingsPath);
+                Storage.AtomicSnapshot.Publish(tempPath, SettingsPath);
 
                 _current = settings;
                 return SettingsSaveResult.Success();

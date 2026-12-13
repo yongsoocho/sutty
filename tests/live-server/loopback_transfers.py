@@ -225,7 +225,7 @@ async def main(root):
                     if prefix != "edit" and (file.read_bytes() != b"first" or int(file.stat().st_mtime) != ORIGINAL_MTIME):
                         raise AssertionError("Metadata failure changed the original file")
             await run_case("upload", root / "upload.bin", remote_root, 1024 * MIB, settings, forwards)
-            await run_case("download", root / "download.bin", remote_root, 16 * MIB, settings, forwards)
+            await run_case("download", root / "download.bin", remote_root, 1024 * MIB, settings, forwards)
 
 
 if __name__ == "__main__":

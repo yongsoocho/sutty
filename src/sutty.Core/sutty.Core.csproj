@@ -14,4 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\sutty.SshAgent\sutty.SshAgent.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\AtomicSnapshot.cs" Link="Storage\AtomicSnapshot.cs" />
+  </ItemGroup>
 </Project>

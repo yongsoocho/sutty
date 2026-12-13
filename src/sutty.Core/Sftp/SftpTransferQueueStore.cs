@@ -757,10 +757,7 @@ public sealed class SftpTransferQueueStore
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(_path))
-                File.Replace(temporaryPath, _path, null);
-            else
-                File.Move(temporaryPath, _path);
+            Storage.AtomicSnapshot.Publish(temporaryPath, _path);
         }
         finally
         {

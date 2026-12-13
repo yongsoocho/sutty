@@ -213,7 +213,23 @@ internal static class AssistantTests
                 return Task.FromResult(new HttpResponseMessage { Content = new StringContent(json) });
             });
             using var client = new HttpClient(handler);
-            var model = (await AiAssistantClient.ListModelsAsync(client, provider, key, default)).Single();
+            if (cloud)
+            {
+                await Expect(AssistantFailure.Consent, () =>
+                    AiAssistantClient.ListModelsAsync(client, provider, key, false, default));
+                var original = Environment.GetEnvironmentVariable("SUTTY_AI_LOCAL_ONLY");
+                try
+                {
+                    Environment.SetEnvironmentVariable("SUTTY_AI_LOCAL_ONLY", "1");
+                    await Expect(AssistantFailure.Consent, () =>
+                        AiAssistantClient.ListModelsAsync(client, provider, key, true, default));
+                    await Expect(AssistantFailure.Consent, () => AiAssistantClient.SendAsync(client,
+                        TimeSpan.FromSeconds(5), provider, "unit", "question", key, true, default));
+                }
+                finally { Environment.SetEnvironmentVariable("SUTTY_AI_LOCAL_ONLY", original); }
+                Check(handler.Calls == 0);
+            }
+            var model = (await AiAssistantClient.ListModelsAsync(client, provider, key, cloud, default)).Single();
             Check(model.Efforts.Contains(cloud ? AiEffort.High : AiEffort.On));
             using var request = AiAssistantClient.CreateRequest(provider, model.Id, "question", key, cloud,
                 attachments: cloud ? [log, jpeg, pdf] : [log, jpeg]);

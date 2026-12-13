@@ -2287,6 +2287,21 @@ static void AssertReconnectPolicy()
         "disconnected saved sessions reopen through Saved Hosts");
 
     var draft = ReconnectPolicy.CreateCredentialFreeDraft(source);
+    Assert(!draft.StartForwardingsOnConnect && ReconnectPolicy.MatchesSavedTarget(source, draft),
+        "manual reconnect keeps the target and leaves tunnels stopped");
+    foreach (var change in new Action<SshConnectionInfo>[]
+    {
+        d => d.Host += "-other", d => d.Username += "-other", d => d.Port++,
+        d => d.Route.Type = ConnectionRouteType.Direct, d => d.Route.Host += "-other",
+        d => d.Route.Username += "-other", d => d.Route.Port++, d => d.SavedHostId = null,
+        d => d.RoutePolicy.DisableDirect = false, d => d.CredentialId = "changed",
+        d => d.Environment = "different", d => d.Route.Command += "different",
+    })
+    {
+        var changed = ReconnectPolicy.CreateCredentialFreeDraft(source);
+        change(changed);
+        Assert(!ReconnectPolicy.MatchesSavedTarget(source, changed), "changed target must require separate review");
+    }
     Assert(draft.Host == source.Host && draft.Port == source.Port &&
            draft.Route.Type == ConnectionRouteType.SshJump &&
            draft.RoutePolicy.DisableDirect && draft.PortForwardings.Count == 1,

@@ -137,6 +137,47 @@ test('a keydown from an active IME composition does not trigger an app shortcut'
   } finally { await f.close(); }
 });
 
+test('active IME keeps Enter and Escape inside search until composition ends', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.send({ type: 'findNext' });
+    const input = f.page.locator('#search-input');
+    await input.focus();
+    for (const key of ['Enter', 'Escape']) {
+      const handled = await input.evaluate((el, key) => !el.dispatchEvent(new KeyboardEvent('keydown', {
+        key, isComposing: true, bubbles: true, cancelable: true
+      })), key);
+      assert.equal(handled, false);
+      assert.equal(await input.isVisible(), true);
+    }
+    await f.page.keyboard.press('Escape');
+    assert.equal(await input.isVisible(), false);
+  } finally { await f.close(); }
+});
+
+test('active IME bridge preserves split UTF-8, mixed-width search and a single bracketed paste', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const value = '한글 漢字 🧪 e\u0301';
+    const bytes = Buffer.from(value);
+    for (let i = 0; i < bytes.length; i += 2) await f.write(bytes.subarray(i, i + 2));
+    const line = () => f.page.evaluate(() =>
+      window.__suttyTest.terminal.buffer.active.getLine(0).translateToString(true));
+    assert.equal(await line(), value);
+    await f.write('\x1b[?1049h\x1b[?2004h');
+    await f.send({ type: 'paste', text: value });
+    await f.page.locator('.xterm-helper-textarea').focus();
+    for (const key of ['ArrowUp', 'F1', 'Escape']) await f.page.keyboard.press(key);
+    assert.equal(await f.page.evaluate(() => window.__suttyTest.messages.filter(m => m.type === 'input')
+      .map(m => m.data).join('')), '\x1b[200~' + value + '\x1b[201~\x1b[A\x1bOP\x1b');
+    await f.write('\x1b[?2004l\x1b[?1049l');
+    assert.equal(await line(), value);
+    await f.page.keyboard.press('Control+f');
+    await f.page.locator('#search-input').fill('한글');
+    await f.page.waitForFunction(() => window.__suttyTest.terminal.getSelection() === '한글');
+  } finally { await f.close(); }
+});
+
 test('Vim pages and tmux splits, detaches and reattaches through the packaged renderer', {
   skip: process.env.SUTTY_TEST_TUI_PTY !== '1', timeout: 60_000
 }, async () => {
@@ -199,6 +240,14 @@ test('Vim pages and tmux splits, detaches and reattaches through the packaged re
       const screen = tmux(['capture-pane', '-p', '-t', 'sutty']).stdout;
       throw new Error('Vim page did not advance. Keys ' + JSON.stringify(keys) + '\n' + screen, { cause: error });
     }
+    // Edit and save from the actual browser keyboard before splitting the pane.
+    await f.page.keyboard.type('gg0i');
+    await f.page.keyboard.type('saved-');
+    await f.page.keyboard.press('Escape');
+    await f.page.keyboard.type(':w');
+    await f.page.keyboard.press('Enter');
+    await until(() => fs.existsSync(path.join(dir, 'rows.txt')) &&
+      fs.readFileSync(path.join(dir, 'rows.txt'), 'utf8').startsWith('saved-line-1'));
     await f.page.keyboard.press('Control+b');
     await f.page.keyboard.press('%');
     const panes = () => tmux(['list-panes', '-t', 'sutty', '-F', '#{pane_id}']).stdout.trim().split('\n').length;
@@ -210,6 +259,22 @@ test('Vim pages and tmux splits, detaches and reattaches through the packaged re
     attach();
     await until(() => tmux(['display-message', '-p', '-t', 'sutty', '#{session_attached}']).stdout.trim() === '1');
     assert.equal(panes(), 2);
+
+    const screenIncludes = text => f.page.waitForFunction(text => {
+      const term = window.__suttyTest.terminal;
+      return Array.from({ length: term.rows }, (_, row) =>
+        term.buffer.active.getLine(row)?.translateToString(true)).join('\n').includes(text);
+    }, text, { timeout: 10000 });
+    // The command is fixed, and both programs run in the fixture's private tmux server.
+    const opened = tmux(['new-window', '-t', 'sutty', '-n', 'tools',
+      'export LC_ALL=C; htop; nano -I rows.txt; echo tools-finished; sleep 10']);
+    assert.equal(opened.status, 0, opened.stderr);
+    await screenIncludes('F10');
+    await f.page.keyboard.press('ArrowDown');
+    await f.page.keyboard.press('F10');
+    await screenIncludes('GNU nano');
+    await f.page.keyboard.press('Control+x');
+    await screenIncludes('tools-finished');
   } finally {
     tmux(['kill-server']);
     if (closed) await closed;

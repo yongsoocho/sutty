@@ -39,6 +39,38 @@ UI·실서버·패키지 증거 미기록**이며 자동 테스트 성공으로 
 | A15 | Install/update/recovery/Reset / 설치·업데이트·복구·초기화 | Matching version/commit and stated data preservation / 버전·커밋 일치·명시된 데이터 보존 |
 | A16 | 1 GiB, 1,000 files, ten SSH sessions for 1 h / 대표 규모·장시간 | No crash, cross-target write, or corruption; record memory/responsiveness / 충돌·교차 대상·손상 없음·메모리 및 반응성 기록 |
 
+## Windows pilot handoff / Windows 파일럿 인수
+
+Use the same candidate commit and SHA-256 for both independent Windows 11 24H2+ x64 PCs and operators (#23).
+Repeat A01–A15 on each. Record anonymous operator/PC slots, OS and runtime versions, route and result
+(Pass, Fail or Blocked) in the reviewed evidence process above. Keep failures. Do not record identifiers,
+commands, clipboard text, screen captures or credentials. Reject a candidate mismatch before aggregating results.
+
+| Issue | Test on that candidate | What CI cannot establish |
+| --- | --- | --- |
+| #13 | Disconnect Direct and Jump, cancel reconnect, change the destination or gateway, then lock, sleep and resume. Verify no unattended connection, replay or tunnel listener. | Real Agent, OTP and session lifecycle |
+| #67 | Use Microsoft Korean IME at 100/150/200% in both themes. Compose, cancel, backspace, press Enter/Space, switch focus and tabs. Check candidate placement, mixed-width cursor alignment, paste, resize and search in local PowerShell/CMD and UTF-8 bash/zsh via both routes. | Physical IME behavior, non-UTF-8 hosts and display scaling |
+| #68 | Record TERM, terminfo, PTY geometry and versions. Edit, select, search and save in Vim. Check nano, tmux panes/windows, copy mode, detach, reattach, nested htop, mouse on/off, resize and screen restoration. | Keyboard layouts, mouse and sustained interactive latency over SSH |
+| #23 | Repeat critical tasks with keyboard, Narrator, high contrast and 200% scaling. Check drag/drop, editor conflict recovery, tunnel restart, team import with independent credentials and reasons for switching tools. | Two operators completing real tasks without misdelivery or data loss |
+| #48 | Link both pages, failure-only retry, cancellation and offset checks. Record CPU, memory and response trends over ten sessions for one hour and sixteen for eight hours. Include 100 GiB and 100,000 files as a recursive job. | Sustained load, sleep, process death and actual server storage behavior |
+| #16 | Verify production publisher, timestamp, package and descriptor versions, approved HTTPS update, rollback and uninstall data policy. Match hashes, tag, commit and attestation before publication. | Production trust, reputation, deployment and owner approval |
+| #60 | Use synthetic content with approved runtimes and accounts only. Check consent rejection, cancellation, charges, attachment boundaries, model access and failed requests. | Actual provider/model availability and billing |
+
+### SSH reconnect decision / SSH 재연결 결정 (#13)
+
+**SIMPLIFY** — Previous per-tab recovery copied password and key passphrase references for the target
+and gateway until cancellation, detach or retry completion. A locked or sleeping workstation did not revoke
+that approval. Startup now requires approval for every workspace containing SSH tabs even when automatic local restore is enabled. The retry callback and extra secret-bearing draft have been removed. A saved-host reconnect
+requires confirmation, reloads the current local profile and optional Vault entry, checks the resolved route,
+and opens a fresh session. Trust-once does not carry over. Existing active sessions still need authentication
+material for their own SFTP connections. The new shell has no guarantee of the previous working directory,
+sudo state or processes. Start forwarding and resume transfers deliberately.
+
+탭이 잠금·절전 뒤에도 인증 정보를 재사용할 수 있어 자동 재접속을 제거했습니다. 저장한 연결은 대상과
+경유 경로를 다시 확인하고, 일회성 연결은 비밀값 없는 초안을 검토합니다. 이전 셸의 작업 경로·권한·
+프로세스를 복원하지 않습니다. 같은 후보를 쓰는 두 운영자가 위 항목을 각각 확인하고 미검증 항목은
+Blocked로 남깁니다. CI의 시험 인증서나 루프백 결과로 실제 사용자 인수를 대신할 수 없습니다.
+
 ## P0 transfer gates / P0 전송 게이트
 
 | Gate | Current state | Required release evidence |

@@ -259,6 +259,7 @@
 
   searchInput.addEventListener('input', findNext);
   searchInput.addEventListener('keydown', function (event) {
+    if (composing(event)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       hideSearch();

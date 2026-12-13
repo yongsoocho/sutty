@@ -171,8 +171,21 @@ try
         SelectedIndex = 99,
     });
     Assert(workspaceSaved.Succeeded, "workspace atomic save");
+    if (OperatingSystem.IsWindows())
+    {
+        var original = File.ReadAllBytes(WorkspaceStateStore.WorkspacePath);
+        using (var reader = File.Open(WorkspaceStateStore.WorkspacePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert(!WorkspaceStateStore.Save(new WorkspaceSnapshot()).Succeeded, "blocked replacement must fail");
+        Assert(original.SequenceEqual(File.ReadAllBytes(WorkspaceStateStore.WorkspacePath)),
+            "a persistent sharing conflict preserves the last complete workspace");
+    }
     var workspace = WorkspaceStateStore.Load();
     Assert(workspace.Tabs.Count == 16, "workspace tab limit");
+    Assert(WorkspaceStateStore.RequiresConfirmation(workspace, false),
+        "saved SSH tabs require confirmation even with a legacy automatic restore preference");
+    var localOnly = new WorkspaceSnapshot { Tabs = [new() { Kind = WorkspaceTabKinds.LocalTerminal }] };
+    Assert(!WorkspaceStateStore.RequiresConfirmation(localOnly, false) &&
+        WorkspaceStateStore.RequiresConfirmation(localOnly, true), "local-only workspace respects the preference");
     Assert(workspace.Tabs.All(tab => tab.Kind != WorkspaceTabKinds.SavedHost ||
                                      !tab.SavedHostId.Contains("..", StringComparison.Ordinal)),
         "workspace invalid Saved Host id rejection");

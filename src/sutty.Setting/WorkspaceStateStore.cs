@@ -56,6 +56,9 @@ public static class WorkspaceStateStore
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "sutty", "workspace.json");
 
+    public static bool RequiresConfirmation(WorkspaceSnapshot snapshot, bool confirmLocalRestore) =>
+        confirmLocalRestore || snapshot.Tabs.Any(tab => tab.Kind == WorkspaceTabKinds.SavedHost);
+
     public static WorkspaceSnapshot Load()
     {
         try
@@ -106,10 +109,7 @@ public static class WorkspaceStateStore
                     stream.Flush(flushToDisk: true);
                 }
 
-                if (File.Exists(WorkspacePath))
-                    File.Replace(temporaryPath, WorkspacePath, destinationBackupFileName: null);
-                else
-                    File.Move(temporaryPath, WorkspacePath);
+                Storage.AtomicSnapshot.Publish(temporaryPath, WorkspacePath);
                 return WorkspaceSaveResult.Success();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
