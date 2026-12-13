@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.Storage.Streams;
 
 namespace sutty.UI.Controls;
 
@@ -83,6 +84,23 @@ public sealed class TerminalRendererControl : UserControl
     }
 
     public bool IsRendererReady => _rendererReady;
+
+    // Capture only the active xterm viewport, never the desktop or scrollback.
+    internal async Task<byte[]> CapturePngAsync(CancellationToken token)
+    {
+        if (IsClosed || !_rendererReady || _failed || !_webView.IsLoaded ||
+            _webView.ActualWidth <= 0 || _webView.ActualHeight <= 0)
+            throw new InvalidOperationException();
+        using var stream = new InMemoryRandomAccessStream();
+        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream)
+            .AsTask(token);
+        if (IsClosed || !_webView.IsLoaded || stream.Size == 0) throw new InvalidOperationException();
+        if (stream.Size > Core.Plugins.AiAssistantClient.MaxImageBytes) throw new InvalidDataException();
+        stream.Seek(0);
+        var bytes = new byte[(int)stream.Size];
+        await stream.AsStreamForRead().ReadExactlyAsync(bytes, token);
+        return bytes;
+    }
     public string? OutputShell { get; set; }
     public TerminalSize ViewportSize { get; private set; } = new(120, 40);
 

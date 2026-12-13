@@ -29,6 +29,7 @@ internal static class AssistantTests
 
     public static async Task RunAsync()
     {
+        await ChatAsync();
         const string question = "이 오류는?\n\"line\"";
         var key = Guid.NewGuid().ToString("N");
         foreach (var (provider, url) in new[]
@@ -72,7 +73,7 @@ internal static class AssistantTests
             bool cloud = AiAssistantClient.IsCloud(provider);
             if (cloud)
                 await Expect(AssistantFailure.Consent, () => AiAssistantClient.SendAsync(http, TimeSpan.FromSeconds(5), provider, "unit", question, key, false, default));
-            Check(await AiAssistantClient.SendAsync(http, TimeSpan.FromSeconds(5), provider, "unit", question, key, cloud, default) == "<answer>");
+            Check((await AiAssistantClient.SendAsync(http, TimeSpan.FromSeconds(5), provider, "unit", question, key, cloud, default)).Text == "<answer>");
             Check(handler.Calls == 1);
         }
 
@@ -112,5 +113,64 @@ internal static class AssistantTests
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         Check(delayed.Calls == 2);
         Console.WriteLine("Assistant provider, consent, limits, errors and cancellation checks passed.");
+    }
+
+    private static async Task ChatAsync()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        byte[] png = [137, 80, 78, 71, 13, 10, 26, 10, 255, 254];
+        var encoded = Convert.ToBase64String(png);
+        AiTurn[] history = [new("before", "previous")];
+        foreach (var provider in Enum.GetValues<AiProvider>())
+        {
+            var handler = new Handler(async (request, token) =>
+            {
+                var json = await request.Content!.ReadAsStringAsync(token);
+                Check(!json.Contains(key));
+                using var payload = JsonDocument.Parse(json);
+                var root = payload.RootElement;
+                bool gemini = provider == AiProvider.Gemini;
+                var messages = root.GetProperty(gemini ? "contents" : "messages");
+                Check(messages.GetArrayLength() == 3 && messages[0].GetProperty("role").GetString() == "user");
+                Check(messages[1].GetProperty("role").GetString() == (gemini ? "model" : "assistant"));
+                Check(messages[1].ToString().Contains("previous") && !messages[0].ToString().Contains("image"));
+                var parts = messages[2].GetProperty(gemini ? "parts" : "content");
+                Check(parts[0].GetProperty("text").GetString() == "now");
+                string response;
+                if (gemini)
+                {
+                    Check(parts[1].GetProperty("inlineData").GetProperty("data").GetString() == encoded);
+                    Check(root.GetProperty("generationConfig").GetProperty("thinkingConfig").GetProperty("thinkingLevel").GetString() == "HIGH");
+                    response = """{"candidates":[{"content":{"parts":[{"text":"ok"}]}}],"usageMetadata":{"promptTokenCount":21,"candidatesTokenCount":8}}""";
+                }
+                else if (provider == AiProvider.Claude)
+                {
+                    Check(parts[1].GetProperty("source").GetProperty("data").GetString() == encoded);
+                    Check(root.GetProperty("output_config").GetProperty("effort").GetString() == "high");
+                    response = """{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":21,"output_tokens":8}}""";
+                }
+                else
+                {
+                    Check(parts[1].GetProperty("image_url").GetProperty("url").GetString() == "data:image/png;base64," + encoded);
+                    Check(root.GetProperty("reasoning_effort").GetString() == "high");
+                    response = """{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":21,"completion_tokens":8}}""";
+                }
+                return new HttpResponseMessage { Content = new StringContent(response) };
+            });
+            using var client = new HttpClient(handler);
+            Task<AiReply> Send(bool approved, AiTurn[] turns, byte[] image) =>
+                AiAssistantClient.SendAsync(client, TimeSpan.FromSeconds(3), provider, "test", "now", key,
+                    approved, default, AiEffort.High, turns, image);
+            if (AiAssistantClient.IsCloud(provider))
+            {
+                await Expect(AssistantFailure.Consent, () => Send(false, history, png));
+                await Expect(AssistantFailure.InvalidInput, () => Send(true, [new("old", key)], png));
+            }
+            await Expect(AssistantFailure.Size, () => Send(true, history, new byte[AiAssistantClient.MaxImageBytes + 1]));
+            await Expect(AssistantFailure.Size, () => Send(true, [new("old", new string('x', AiAssistantClient.MaxHistoryChars))], png));
+            await Expect(AssistantFailure.InvalidInput, () => Send(true, history, [1, 2]));
+            Check(await Send(true, history, png) == new AiReply("ok", 21, 8));
+            Check(handler.Calls == 1);
+        }
     }
 }

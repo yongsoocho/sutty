@@ -147,6 +147,7 @@ public sealed partial class LocalTerminalView : UserControl
 
     /// <summary>Return keyboard focus to the active local shell.</summary>
     public void FocusTerminal() => TerminalSurface.FocusTerminal();
+    internal TerminalRendererControl ChatTerminal => TerminalSurface;
 
     /// <summary>Apply current terminal font settings to this already-open local tab.</summary>
     public void ApplyTerminalSettings()

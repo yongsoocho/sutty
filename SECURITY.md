@@ -28,7 +28,7 @@ There is no bug bounty or guaranteed response time at the Alpha stage.
 
 Sutty is a local-first Windows desktop client. It has no account, cloud synchronization, team service, or telemetry backend. Its process directly handles untrusted network data from SSH/SFTP servers and user-selected local files.
 
-The optional [AI Assistant](docs/AI_ASSISTANT.md) sends the current question to the selected API. Cloud requests require confirmation each time. Review pasted content and trust the local runtime before use. Never paste secrets. Provider retention policies apply.
+Optional [AI Chat](docs/AI_ASSISTANT.md) sends the question, recent conversation text and any manually attached terminal PNG. Cloud requests require confirmation each time. Inspect the preview for secrets, including host details. Screenshots are unredacted. Start a new chat when changing contexts. Check local runtime and provider retention policies.
 
 Current controls are intended to reduce:
 
@@ -120,7 +120,7 @@ Alpha 단계에는 bug bounty와 보장된 응답 시간이 없습니다.
 
 Sutty는 로컬 우선 Windows 데스크톱 클라이언트입니다. 계정, 클라우드 동기화, 팀 서비스, telemetry backend가 없습니다. 프로세스는 SSH/SFTP 서버의 신뢰하지 않는 네트워크 데이터와 사용자가 선택한 로컬 파일을 직접 처리합니다.
 
-선택형 [AI 도우미](docs/AI_ASSISTANT.md)는 현재 질문을 선택한 API로 전송합니다. 클라우드는 요청마다 확인이 필요합니다. 비밀을 붙여넣지 말고 로컬 실행 환경과 공급자의 보관 정책을 확인하세요.
+선택형 [AI 채팅](docs/AI_ASSISTANT.md)은 질문, 최근 대화 텍스트와 직접 첨부한 터미널 PNG를 전송합니다. 클라우드는 요청마다 확인이 필요합니다. 화면의 비밀과 호스트 정보는 자동으로 가려지지 않으므로 미리보기를 확인하세요. 작업 대상이 바뀌면 새 대화를 시작하고 로컬 실행 환경과 공급자의 보관 정책을 확인하세요.
 
 현재 제어는 다음 위험을 줄이기 위한 것입니다.
 

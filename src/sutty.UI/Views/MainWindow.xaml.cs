@@ -115,7 +115,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
-                _assistantWindow?.Close();
+                CloseAssistant();
                 StopTrackingShellTabs();
                 RequestBroadcastCancellation();
                 FlushWorkspaceSnapshot();
@@ -136,7 +136,8 @@ namespace sutty.UI.Views
                 (s, size) => { s.MainWindowWidth = size.Width; s.MainWindowHeight = size.Height; });
 
             RestoreRightPanelWidth();
-            Root.SizeChanged += (_, _) => UpdateDetailsPaneWidth();
+            Root.SizeChanged += (_, _) => UpdateChatLayout();
+            ChatHost.SizeChanged += (_, _) => UpdateDetailsPaneWidth();
             HideDetailsPane();
             InitializeWorkspacePersistence();
             Root.Loaded += Root_Loaded;
@@ -544,7 +545,8 @@ namespace sutty.UI.Views
             {
                 // Multi Command owns the center grid and always keeps its command
                 // library on the right. Other supporting tools may stack below.
-                _isBottomDetailsPane = !_isMultiView && Root.ActualWidth > 0 && Root.ActualWidth < 1100;
+                var workspaceWidth = Root.ActualWidth - (ChatHost.Visibility == Visibility.Visible ? ChatHost.ActualWidth : 0);
+                _isBottomDetailsPane = !_isMultiView && workspaceWidth > 0 && workspaceWidth < 1100;
                 Grid.SetRow(RightPanelHost, _isBottomDetailsPane ? 1 : 0);
                 Grid.SetColumn(RightPanelHost, _isBottomDetailsPane ? 1 : 2);
                 Grid.SetColumnSpan(RightPanelHost, _isBottomDetailsPane ? 2 : 1);
@@ -562,7 +564,7 @@ namespace sutty.UI.Views
                 }
                 else
                 {
-                    var available = Math.Max(1, Root.ActualWidth - 48);
+                    var available = Math.Max(1, workspaceWidth - 48);
                     var minimum = _isMultiView ? Math.Min(280, available * 0.45) : 300;
                     var maximum = _isMultiView
                         ? Math.Min(600, Math.Max(minimum, available * 0.4))
@@ -648,17 +650,50 @@ namespace sutty.UI.Views
 
         // ── 왼쪽 네비게이션 ──
 
-        private AssistantWindow? _assistantWindow;
+        private void UpdateChatLayout()
+        {
+            ChatHost.MaxWidth = Math.Clamp(Root.ActualWidth - 440, 320, 760);
+            UpdateDetailsPaneWidth();
+        }
 
         private void OpenAssistant()
         {
             if (_windowClosing) return;
-            if (_assistantWindow is null)
+            if (ChatContent.Content is not AssistantPanel chat)
             {
-                _assistantWindow = new AssistantWindow(Root.ActualTheme);
-                _assistantWindow.Closed += (_, _) => _assistantWindow = null;
+                chat = new AssistantPanel(CaptureTerminalAsync, CloseAssistant);
+                ChatContent.Content = chat;
+                ChatHost.Visibility = Visibility.Visible;
+                UpdateChatLayout();
             }
-            _assistantWindow.Activate();
+            DispatcherQueue.TryEnqueue(chat.FocusQuestion);
+        }
+
+        private void CloseAssistant()
+        {
+            if (ChatContent.Content is not AssistantPanel chat) return;
+            chat.Close();
+            ChatContent.Content = null;
+            ChatHost.Visibility = Visibility.Collapsed;
+            if (!_windowClosing) UpdateDetailsPaneWidth();
+        }
+
+        private TerminalRendererControl? ActiveTerminal() =>
+            _windowClosing || _isMultiView || SessionHost.Visibility != Visibility.Visible ||
+            FullPageOverlay.Visibility == Visibility.Visible ? null :
+            (TitleTabs.SelectedItem as TabViewItem)?.DataContext switch
+            {
+                SessionView ssh => ssh.ChatTerminal,
+                LocalTerminalView local => local.ChatTerminal,
+                _ => null
+            };
+
+        private async Task<byte[]> CaptureTerminalAsync(CancellationToken token)
+        {
+            var terminal = ActiveTerminal() ?? throw new InvalidOperationException();
+            var png = await terminal.CapturePngAsync(token);
+            if (!ReferenceEquals(terminal, ActiveTerminal())) throw new InvalidOperationException();
+            return png;
         }
 
         private void LeftNav_ItemInvoked(
