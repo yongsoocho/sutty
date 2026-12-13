@@ -1,0 +1,85 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using static sutty.UI.Helpers.Loc;
+
+namespace sutty.UI.Views;
+
+// A chat owns its draft, credentials, transcript and in-flight operation.
+// Switching the shell's supporting pane never disposes an open chat.
+internal sealed class ChatWorkspace : UserControl
+{
+    private readonly Func<CancellationToken, Task<byte[]>> _capture;
+    private readonly TabView _tabs = new()
+    {
+        IsAddTabButtonVisible = false,
+        TabWidthMode = TabViewWidthMode.SizeToContent,
+        CloseButtonOverlayMode = TabViewCloseButtonOverlayMode.Always,
+        CanDragTabs = false,
+        CanReorderTabs = false
+    };
+    private readonly ContentControl _body = new()
+    {
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        VerticalContentAlignment = VerticalAlignment.Stretch
+    };
+    private int _number;
+
+    internal ChatWorkspace(Func<CancellationToken, Task<byte[]>> capture)
+    {
+        _capture = capture;
+        var layout = new Grid();
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(_body, 1);
+        layout.Children.Add(_tabs);
+        layout.Children.Add(_body);
+        Content = layout;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
+        _tabs.TabCloseRequested += (_, args) => Delete(args.Tab);
+        _tabs.SelectionChanged += (sender, _) =>
+        {
+            _body.Content = SelectedChat;
+            DispatcherQueue.TryEnqueue(() => SelectedChat?.FocusQuestion());
+        };
+        NewChat();
+    }
+
+    internal AssistantPanel? SelectedChat => (_tabs.SelectedItem as TabViewItem)?.DataContext as AssistantPanel;
+
+    internal void NewChat()
+    {
+        var chat = new AssistantPanel(_capture, SelectedChat);
+        _number++;
+        var tab = new TabViewItem
+        {
+            Header = T($"대화 {_number}", $"Chat {_number}"),
+            IsClosable = true,
+            DataContext = chat
+        };
+        _tabs.TabItems.Add(tab);
+        _tabs.SelectedItem = tab;
+    }
+
+    private void Delete(TabViewItem tab)
+    {
+        if (tab.DataContext is AssistantPanel panel) panel.Close();
+        int index = _tabs.TabItems.IndexOf(tab);
+        if (index < 0) return;
+        _tabs.TabItems.RemoveAt(index);
+        tab.DataContext = null;
+        if (_tabs.TabItems.Count == 0) NewChat();
+        else if (_tabs.SelectedIndex < 0) _tabs.SelectedIndex = Math.Min(index, _tabs.TabItems.Count - 1);
+    }
+
+    internal void Close()
+    {
+        foreach (TabViewItem tab in _tabs.TabItems)
+            (tab.DataContext as AssistantPanel)?.Close();
+        _tabs.TabItems.Clear();
+        _body.Content = null;
+    }
+}

@@ -18,6 +18,7 @@ public enum AppGlobalPage
     Commands,
     MultiCommand,
     Settings,
+    Assistant,
 }
 
 /// <summary>

@@ -115,7 +115,8 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
-                CloseAssistant();
+                if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
+                    chat.Close();
                 StopTrackingShellTabs();
                 RequestBroadcastCancellation();
                 FlushWorkspaceSnapshot();
@@ -136,8 +137,7 @@ namespace sutty.UI.Views
                 (s, size) => { s.MainWindowWidth = size.Width; s.MainWindowHeight = size.Height; });
 
             RestoreRightPanelWidth();
-            Root.SizeChanged += (_, _) => UpdateChatLayout();
-            ChatHost.SizeChanged += (_, _) => UpdateDetailsPaneWidth();
+            Root.SizeChanged += (_, _) => UpdateDetailsPaneWidth();
             HideDetailsPane();
             InitializeWorkspacePersistence();
             Root.Loaded += Root_Loaded;
@@ -532,6 +532,7 @@ namespace sutty.UI.Views
         private void ShowDetailsPane()
         {
             RightPanelHost.Visibility = Visibility.Visible;
+            ChatActions.Visibility = RightPanel.Content is ChatWorkspace ? Visibility.Visible : Visibility.Collapsed;
             UpdateDetailsPaneWidth();
             _navigation.SetDetailsPaneOpen(true);
         }
@@ -545,8 +546,7 @@ namespace sutty.UI.Views
             {
                 // Multi Command owns the center grid and always keeps its command
                 // library on the right. Other supporting tools may stack below.
-                var workspaceWidth = Root.ActualWidth - (ChatHost.Visibility == Visibility.Visible ? ChatHost.ActualWidth : 0);
-                _isBottomDetailsPane = !_isMultiView && workspaceWidth > 0 && workspaceWidth < 1100;
+                _isBottomDetailsPane = !_isMultiView && Root.ActualWidth > 0 && Root.ActualWidth < 1100;
                 Grid.SetRow(RightPanelHost, _isBottomDetailsPane ? 1 : 0);
                 Grid.SetColumn(RightPanelHost, _isBottomDetailsPane ? 1 : 2);
                 Grid.SetColumnSpan(RightPanelHost, _isBottomDetailsPane ? 2 : 1);
@@ -564,7 +564,7 @@ namespace sutty.UI.Views
                 }
                 else
                 {
-                    var available = Math.Max(1, workspaceWidth - 48);
+                    var available = Math.Max(1, Root.ActualWidth - 48);
                     var minimum = _isMultiView ? Math.Min(280, available * 0.45) : 300;
                     var maximum = _isMultiView
                         ? Math.Min(600, Math.Max(minimum, available * 0.4))
@@ -650,33 +650,9 @@ namespace sutty.UI.Views
 
         // ── 왼쪽 네비게이션 ──
 
-        private void UpdateChatLayout()
-        {
-            ChatHost.MaxWidth = Math.Clamp(Root.ActualWidth - 440, 320, 760);
-            UpdateDetailsPaneWidth();
-        }
-
-        private void OpenAssistant()
-        {
-            if (_windowClosing) return;
-            if (ChatContent.Content is not AssistantPanel chat)
-            {
-                chat = new AssistantPanel(CaptureTerminalAsync, CloseAssistant);
-                ChatContent.Content = chat;
-                ChatHost.Visibility = Visibility.Visible;
-                UpdateChatLayout();
-            }
-            DispatcherQueue.TryEnqueue(chat.FocusQuestion);
-        }
-
-        private void CloseAssistant()
-        {
-            if (ChatContent.Content is not AssistantPanel chat) return;
-            chat.Close();
-            ChatContent.Content = null;
-            ChatHost.Visibility = Visibility.Collapsed;
-            if (!_windowClosing) UpdateDetailsPaneWidth();
-        }
+        private void OpenAssistant() => SelectNavigationItem("Assistant");
+        private void NewChat_Click(object sender, RoutedEventArgs e) => (RightPanel.Content as ChatWorkspace)?.NewChat();
+        private void ChatSettings_Click(object sender, RoutedEventArgs e) => (RightPanel.Content as ChatWorkspace)?.SelectedChat?.ToggleSettings();
 
         private TerminalRendererControl? ActiveTerminal() =>
             _windowClosing || _isMultiView || SessionHost.Visibility != Visibility.Visible ||
@@ -700,11 +676,6 @@ namespace sutty.UI.Views
             NavigationView sender,
             NavigationViewItemInvokedEventArgs args)
         {
-            if (args.InvokedItemContainer is NavigationViewItem { Tag: "Assistant" })
-            {
-                OpenAssistant();
-                return;
-            }
             // SelectionChanged handles a new item; an already-selected item does not raise
             // it, so route that invocation explicitly as well.
             if (args.InvokedItemContainer is NavigationViewItem { Tag: string tag })
@@ -724,6 +695,7 @@ namespace sutty.UI.Views
                 "Hosts" => AppGlobalPage.Hosts,
                 "Transfers" => AppGlobalPage.Transfers,
                 "Commands" => AppGlobalPage.Commands,
+                "Assistant" => AppGlobalPage.Assistant,
                 "MultiCommand" => AppGlobalPage.MultiCommand,
                 "Settings" => AppGlobalPage.Settings,
                 _ => (AppGlobalPage?)null,
@@ -782,6 +754,7 @@ namespace sutty.UI.Views
                 AppGlobalPage.Hosts => WrapGlobalPage(CreateHostListPanel()),
                 AppGlobalPage.Transfers => CreateTransfersDashboard(),
                 AppGlobalPage.Commands => CreateCommandsDashboard(),
+                AppGlobalPage.Assistant => new ChatWorkspace(CaptureTerminalAsync),
                 AppGlobalPage.MultiCommand => _multiCommandPanel ??= CreateMultiPanel(),
                 AppGlobalPage.Settings => CreateEmbeddedSettingsPanel(),
                 _ => throw new ArgumentOutOfRangeException(nameof(page)),

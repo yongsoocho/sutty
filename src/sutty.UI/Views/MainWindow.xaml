@@ -61,13 +61,12 @@
                 Width="0"
                 MinWidth="0"
                 MaxWidth="800" />
-            <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
         <!--  타이틀 스트립 배경 (시각용, 전체 폭)  -->
         <Border
             Grid.Column="0"
-            Grid.ColumnSpan="4"
+            Grid.ColumnSpan="3"
             Height="38"
             VerticalAlignment="Top"
             Background="{ThemeResource AppBg}" />
@@ -79,7 +78,7 @@
         <Grid
             x:Name="TitleBarDragRegion"
             Grid.Column="1"
-            Grid.ColumnSpan="3"
+            Grid.ColumnSpan="2"
             Height="38"
             VerticalAlignment="Top"
             Background="Transparent" />
@@ -165,7 +164,6 @@
                     <NavigationViewItem
                         AutomationProperties.Name="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}"
                         Content="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}"
-                        SelectsOnInvoked="False"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Assistant"
                         ToolTipService.ToolTip="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}">
@@ -230,6 +228,18 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
+                    <StackPanel x:Name="ChatActions" Visibility="Collapsed" Orientation="Horizontal" Spacing="6"
+                                Margin="14,4,52,4" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE8BD;" FontSize="16" Foreground="{ThemeResource AccentTeal}" />
+                        <TextBlock Text="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Button Click="NewChat_Click" Style="{StaticResource SubtleButtonStyle}"
+                                Content="{x:Bind h:Loc.T('+ 새 대화', '+ New chat')}" />
+                        <Button Click="ChatSettings_Click" Style="{StaticResource SubtleButtonStyle}"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}"
+                                ToolTipService.ToolTip="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}">
+                            <FontIcon Glyph="&#xE713;" FontSize="15" />
+                        </Button>
+                    </StackPanel>
                     <Button
                         Margin="8,4"
                         HorizontalAlignment="Right"
@@ -396,17 +406,6 @@
                                     VerticalContentAlignment="Stretch" />
                 </Grid>
             </Grid>
-        </Grid>
-
-        <!-- Chat stays to the right of both the terminal and any supporting tool. -->
-        <Grid x:Name="ChatHost" Grid.Column="3" Grid.RowSpan="2" Margin="0,38,0,0"
-              Width="396" MinWidth="320" MaxWidth="760" Visibility="Collapsed"
-              Background="{ThemeResource SidePanelBg}" BorderBrush="{ThemeResource ShellBorder}"
-              BorderThickness="1,0,0,0">
-            <ContentControl x:Name="ChatContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-            <sizers:ContentSizer Width="6" HorizontalAlignment="Left" Background="Transparent"
-                TargetControl="{x:Bind ChatHost}" IsDragInverted="True"
-                AutomationProperties.Name="{x:Bind h:Loc.T('채팅 너비 조절', 'Resize chat')}" />
         </Grid>
 
         <!--  ── Column 2: 오른쪽 패널 크기 조절 스플리터 ──  -->
