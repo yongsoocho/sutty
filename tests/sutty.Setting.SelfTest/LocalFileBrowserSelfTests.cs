@@ -105,15 +105,15 @@ internal static class LocalFileBrowserSelfTests
         await File.WriteAllTextAsync(Path.Combine(root, ".hidden"), "hidden");
         using var browser = new LocalFileBrowserViewModel(service);
         await browser.NavigateAsync(root);
-        Assert(browser.Items.Count == 4 && browser.Items.All(item => item.Name != ".hidden"),
-            "hidden entries are filtered without altering the folder snapshot");
-        browser.SetViewOptions(FileBrowserSort.Size, descending: true, showHidden: false);
+        Assert(browser.Items.Count == 5 && browser.Items.Any(item => item.Name == ".hidden"),
+            "hidden entries are visible on first navigation");
+        browser.SetViewOptions(FileBrowserSort.Size, descending: true);
         Assert(browser.Items.Take(2).All(item => item.IsDirectory) && browser.Items[2].Name == "a-large.txt",
             "size descending retains folders first and orders file sizes");
-        browser.SetViewOptions(FileBrowserSort.Modified, descending: false, showHidden: true);
+        browser.SetViewOptions(FileBrowserSort.Modified, descending: false);
         Assert(browser.Items.Count == 5 && browser.Items[2].Name == "a-large.txt",
-            "modified sorting and hidden toggle reveal the same complete snapshot");
-        browser.SetViewOptions(FileBrowserSort.Name, descending: true, showHidden: false);
+            "modified sorting retains hidden entries");
+        browser.SetViewOptions(FileBrowserSort.Name, descending: true);
         Assert(browser.Items[0].Name == "folder-z" && browser.Items[2].Name == "file-b.txt",
             "descending names sort within folders and files");
 
