@@ -124,7 +124,7 @@ test('full-screen programs receive control and meta keys and search remains avai
   } finally { await f.close(); }
 });
 
-test('TUI mouse bytes, application cursor, F keys, paste and shell restoration', { skip: !chromium }, async () => {
+test('full-screen programs preserve TUI mouse bytes, application cursor, F keys, paste and shell restoration', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
     const events = type => f.page.evaluate(type => window.__suttyTest.messages

@@ -11,11 +11,12 @@ $aliasPath = Join-Path $folder 'putty.exe'
 if (Test-Path -LiteralPath $aliasPath) { throw 'Unexpected putty.exe in payload.' }
 $hash = (Get-FileHash -LiteralPath $original).Hash
 Write-Output "Apphost SHA256 $hash"
-function Test-VersionWindow([string]$Path) {
+function Test-LaunchDialog([string]$Path, [string]$Arguments = '--version',
+    [string]$Expected = 'Sutty [0-9]+\.', [string]$ButtonName = '^OK$', [int]$ExitCode = 0) {
     if ((Get-FileHash -LiteralPath $Path).Hash -ne $hash) { throw 'Apphost changed.' }
     $status = (Get-AuthenticodeSignature -LiteralPath $Path).Status
     if ($RequireSignature -and $status -ne 'Valid') { throw 'Signature verification failed.' }
-    $process = Start-Process -FilePath $Path -ArgumentList '--version' -PassThru -WorkingDirectory $env:SystemRoot
+    $process = Start-Process -FilePath $Path -ArgumentList $Arguments -PassThru -WorkingDirectory $env:SystemRoot
     $until = [datetime]::UtcNow.AddSeconds(30)
     $automation = [System.Windows.Automation.AutomationElement]
     $scope = [System.Windows.Automation.TreeScope]::Descendants
@@ -26,19 +27,28 @@ function Test-VersionWindow([string]$Path) {
         if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
         $root = $automation::FromHandle($process.MainWindowHandle)
         $controls = $root.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition)
-        $button = $controls | Where-Object { $_.Current.Name -eq 'OK' -and
+        $button = $controls | Where-Object { $_.Current.Name -match $ButtonName -and
             $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } | Select-Object -First 1
-        if ($button -and ($controls | Where-Object { $_.Current.Name -match 'Sutty [0-9]+\.' })) {
+        if ($button -and ($controls | Where-Object { $_.Current.Name -match $Expected })) {
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-            if (!$process.WaitForExit(15000) -or $process.ExitCode -ne 0) { throw 'Unclean exit.' }
+            if (!$process.WaitForExit(15000) -or $process.ExitCode -ne $ExitCode) { throw "Unexpected process exit ($($process.ExitCode))." }
             Write-Output "Pass $([IO.Path]::GetFileName($Path)) signature=$status"
             return
         }
     } while ([datetime]::UtcNow -lt $until)
-    throw "Version dialog timed out for PID $($process.Id)."
+    throw "Launch dialog timed out for PID $($process.Id)."
 }
-Test-VersionWindow $original
+Test-LaunchDialog $original
 Rename-Item -LiteralPath $original -NewName 'putty.exe'
-try { Test-VersionWindow $aliasPath }
+try {
+    Test-LaunchDialog $aliasPath
+    Test-LaunchDialog $aliasPath '-unsupported' 'sutty.exe --help' '^OK$' 2
+    $file = Join-Path $folder 'test command.txt'
+    Set-Content -LiteralPath $file -Value 'echo review-only' -Encoding ascii
+    # Cancel with no credentials or network access. The host is a reserved test name.
+    $cancel = '^Cancel$|^' + [char]0xCDE8 + [char]0xC18C + '$'
+    Test-LaunchDialog $aliasPath ('-ssh test@host.invalid -P 2202 -m "' + $file + '"') 'test@host.invalid:2202' $cancel
+    Remove-Item -LiteralPath $file
+}
 finally { Rename-Item -LiteralPath $aliasPath -NewName 'sutty.exe' }
-Test-VersionWindow $original
+Test-LaunchDialog $original

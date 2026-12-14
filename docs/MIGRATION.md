@@ -50,3 +50,13 @@ Update shortcuts and automation from the old `sutty.UI.exe` to `sutty.exe`. Keep
 1. Record the commit, ZIP and EXE SHA-256, Authenticode status, OS build and architecture for every run. Run `tests/msix/Test-PortableRename.ps1 -Payload <fresh-extraction> -RequireSignature` on an interactive Windows 11 24H2+ x64 VM. Omit the switch only for unsigned development builds. Check terminal, SFTP, AI and settings separately. Run signed install, upgrade, rollback and uninstall against a disposable profile.
 2. Alternate PuTTY and Sutty under the same caller, path, arguments and working directory. Compare process lifetime, foreground focus, keyboard input, close, forced exit, two simultaneous requests, authentication failures, changed keys and failed routes. Verify target, user, port, PTY, output, no command replay and no orphan sessions. Record only redacted observations.
 3. For TERM-001 through TERM-006 and A12, repeat via Direct and a one-hop Bastion on Linux OpenSSH with bash and zsh. Capture versions, `tty`, `stty size`, `echo "$TERM"` and `infocmp "$TERM"`. Check Vim modes, search, paste, save and exit, nano smoke, tmux prefix, splits, windows, copy mode, detach/attach and nested tools with mouse on/off. Exercise htop refresh, arrows, F keys, high columns, resize, rapid output and return to the original shell. Record Pass, Fail or Blocked per combination in #23. Local Edge and loopback tests alone do not establish live compatibility.
+
+### Local development observation · 2026-12-14
+
+Windows x64 build 10.0.26300, SDK 10.0.400, unsigned Release publish from `72262672eda85ff93fba15512840c707cee68641`. This is a local development ZIP, outside the sealed release evidence workflow.
+
+- ZIP SHA-256 `8613ADA99366F2E87FBDD7F23225368A1548F87C75BE704C5B1E1B72A1152A98`
+- Apphost SHA-256 `16874A38CEF2AB2C34246B01C60C42AF89ECC220ADBDB728FA15C04DB9969073`
+- **Pass** on fresh extraction with spaces and Hangul and a different working directory. Version window, clean exit and identical hash before rename, as `putty.exe`, and after restoring `sutty.exe`. Unsupported option returned 2. The renamed process showed the requested user, host and port for `-m`, then exited on cancellation. Product and description were Sutty. The SDK emitted `sutty.dll` for OriginalFilename.
+- **Fail** for EXE alone. The apphost reported missing `sutty.dll` and exited with code -2147450726.
+- **Blocked** for signed upgrade and rollback, clean VM, external caller comparison, remote command completion from the GUI and the Windows-to-Linux OpenSSH TUI matrix. These remain open for #16 and #23.
