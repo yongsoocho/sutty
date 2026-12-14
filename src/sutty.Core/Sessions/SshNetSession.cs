@@ -818,7 +818,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             stageChanged?.Invoke(ConnectionDiagnosticStage.SshHandshake);
             if (Info.KeepAliveSeconds > 0)
                 client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
-            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext);
+            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RequiredHostKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 
             try
@@ -1055,7 +1055,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         {
             ct.ThrowIfCancellationRequested();
             var client = new SftpClient(BuildConnectionInfo(ct));
-            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext);
+            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RequiredHostKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 
             try

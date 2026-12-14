@@ -185,8 +185,11 @@ function Test-VisibleSavedHost($App) {
     throw "The installed Hosts pane did not expose the saved profile (navigation=$opened, controls=$($seen.Keys -join ', '))."
 }
 
-function Test-Window($Package, [switch]$CheckSavedHost) {
-    $exe = Join-Path $Package.InstallLocation 'sutty.UI.exe'
+function Test-Window($Package, [switch]$CheckSavedHost, [switch]$Previous) {
+    $exe = Join-Path $Package.InstallLocation 'sutty.exe'
+    if ($Previous -and !(Test-Path -LiteralPath $exe)) {
+        $exe = Join-Path $Package.InstallLocation 'sutty.UI.exe'
+    }
     $app = $null
     $ready = $false
     $start = Get-Date
@@ -196,7 +199,7 @@ function Test-Window($Package, [switch]$CheckSavedHost) {
         do {
             Start-Sleep -Milliseconds 250
             if (-not $app) {
-                $app = Get-Process -Name 'sutty.UI' -ErrorAction SilentlyContinue | Where-Object {
+                $app = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue | Where-Object {
                     $_.StartTime -ge $start -and $_.Path -eq $exe
                 } | Select-Object -First 1
                 # Explorer owns activation. Retain a handle while the app is alive so
@@ -299,7 +302,7 @@ try {
     }
     Add-AppxPackage -Path $previous.Path
     $initial = Assert-Installed $previous.Version
-    if ($LaunchWindow) { Test-Window $initial }
+    if ($LaunchWindow) { Test-Window $initial -Previous }
     if ($ProfileProbeDirectory -and $LaunchWindow) { $profileDataDirectory = Get-InstalledProfileDirectory $initial }
     Test-SavedProfile $initial 'seed'
     [void][IO.Directory]::CreateDirectory($data)
@@ -311,7 +314,7 @@ try {
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Upgrade lost local data.' }
     Add-AppxPackage -Path $previous.Path -ForceUpdateFromAnyVersion
     $rolledBack = Assert-Installed $previous.Version
-    if ($LaunchWindow) { Test-Window $rolledBack -CheckSavedHost:([bool]$ProfileProbeDirectory) }
+    if ($LaunchWindow) { Test-Window $rolledBack -Previous -CheckSavedHost:([bool]$ProfileProbeDirectory) }
     Test-SavedProfile $rolledBack 'rollback'
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Rollback lost local data.' }
     Remove-AppxPackage -Package $rolledBack.PackageFullName

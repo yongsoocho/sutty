@@ -124,6 +124,33 @@ test('full-screen programs receive control and meta keys and search remains avai
   } finally { await f.close(); }
 });
 
+test('TUI mouse bytes, application cursor, F keys, paste and shell restoration', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const events = type => f.page.evaluate(type => window.__suttyTest.messages
+      .filter(m => m.type === type).map(m => m.data), type);
+    await f.write('shell>\x1b[?1049h\x1b[?1h\x1b[?2004h\x1b[?1000h');
+    await f.page.locator('.xterm-helper-textarea').focus();
+    await f.page.keyboard.press('ArrowUp');
+    await f.page.keyboard.press('F1');
+    await f.send({ type: 'paste', text: 'one\ntwo' });
+    assert.equal((await events('input')).join(''), '\x1bOA\x1bOP\x1b[200~one\rtwo\x1b[201~');
+    await f.page.setViewportSize({ width: 1500, height: 600 });
+    await f.page.waitForFunction(() => window.__suttyTest.terminal.cols > 100);
+    const box = await f.page.locator('.xterm-screen').boundingBox();
+    const cols = await f.page.evaluate(() => window.__suttyTest.terminal.cols);
+    await f.page.mouse.click(box.x + box.width * 99.5 / cols, box.y + 6);
+    const mouse = await events('binaryInput');
+    assert.equal(mouse.length, 2);
+    assert.equal(mouse[0].charCodeAt(4), 132);
+    await f.write('\x1b[?1000l\x1b[?2004l\x1b[?1l\x1b[?1049l');
+    await f.page.keyboard.press('ArrowUp');
+    assert.equal((await events('input')).at(-1), '\x1b[A');
+    assert.match(await f.page.evaluate(() => window.__suttyTest.terminal.buffer.active
+      .getLine(0).translateToString(true)), /shell>/);
+  } finally { await f.close(); }
+});
+
 test('a keydown from an active IME composition does not trigger an app shortcut', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

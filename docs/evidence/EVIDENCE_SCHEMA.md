@@ -78,12 +78,12 @@ Current CI exercises the writers and validators only with synthetic fixtures; it
 
 ### `PKG-001` manual recorder / 수동 기록기
 
-After downloading and unpacking the exact sealed x64 Candidate, start the real `sutty.UI.exe`, observe one complete `Alt+1` through `Alt+7` navigation pass with no Windows system sound, and close the UI cleanly. Then record only the observed outcomes:
+After downloading and unpacking the exact sealed x64 Candidate, start the real `sutty.exe`, observe one complete `Alt+1` through `Alt+7` navigation pass with no Windows system sound, and close the UI cleanly. Then record only the observed outcomes:
 
 ```powershell
 .\.github\scripts\Write-PackageEvidence.ps1 `
   -PackagePath <absolute\Sutty-v0.1.0-alpha.4-win-x64.zip> `
-  -ObservedUiPath <absolute\unpacked\sutty.UI.exe> `
+  -ObservedUiPath <absolute\unpacked\sutty.exe> `
   -Tag v0.1.0-alpha.4 `
   -Commit <candidate-commit> `
   -EvidenceOutputRoot <absolute-unreviewed-root> `
@@ -95,9 +95,9 @@ After downloading and unpacking the exact sealed x64 Candidate, start the real `
   -UiShutdownResult Pass
 ```
 
-The recorder never starts or controls the UI and cannot infer a manual result. It validates Windows x64/build, the exact Alpha filename, safe bounded ZIP entries, root `sutty.UI.exe`, the exact six-line `BUILDINFO.txt` tag/commit/x64 identity, and calculates the locked ZIP SHA-256 itself. `ObservedUiPath` is the operator's declaration of the unpacked executable they observed and selects its parent as the observation root. After the UI is closed, the recorder requires that root's complete physical tree to match the locked ZIP inventory exactly by case-sensitive relative path, file size, and SHA-256; extra, missing, mutated, non-portable, file/directory-colliding, symbolic-link, and reparse-point content is rejected. This full-tree identity is not process-launch provenance, and local paths and per-file hashes are not serialized. The shortcut count is the number actually attempted: a silent `Pass` requires exactly seven, a `Fail` requires at least one, and a startup failure requires zero with later checks `Blocked`. It writes a fresh `redaction_reviewed: false` bundle outside `docs/evidence`. `Fail` and `Blocked` remain honest reviewable records and never satisfy release promotion.
+The recorder never starts or controls the UI and cannot infer a manual result. It validates Windows x64/build, the exact Alpha filename, safe bounded ZIP entries, root `sutty.exe`, the exact six-line `BUILDINFO.txt` tag/commit/x64 identity, and calculates the locked ZIP SHA-256 itself. `ObservedUiPath` is the operator's declaration of the unpacked executable they observed and selects its parent as the observation root. After the UI is closed, the recorder requires that root's complete physical tree to match the locked ZIP inventory exactly by case-sensitive relative path, file size, and SHA-256; extra, missing, mutated, non-portable, file/directory-colliding, symbolic-link, and reparse-point content is rejected. This full-tree identity is not process-launch provenance, and local paths and per-file hashes are not serialized. The shortcut count is the number actually attempted: a silent `Pass` requires exactly seven, a `Fail` requires at least one, and a startup failure requires zero with later checks `Blocked`. It writes a fresh `redaction_reviewed: false` bundle outside `docs/evidence`. `Fail` and `Blocked` remain honest reviewable records and never satisfy release promotion.
 
-봉인된 exact x64 Candidate를 내려받아 압축 해제한 뒤 실제 `sutty.UI.exe`를 시작하고 `Alt+1`부터 `Alt+7`까지 한 차례 전환할 때 Windows 시스템음이 없는지 관찰한 다음 UI를 정상 종료합니다. 기록기는 UI를 실행·제어하거나 수동 결과를 추론하지 않습니다. Windows x64/build, 정확한 Alpha 파일명, 안전하고 크기를 제한한 ZIP entry, root `sutty.UI.exe`, 정확한 6줄 `BUILDINFO.txt` tag/commit/x64 identity를 검증하고 잠근 ZIP의 SHA-256을 직접 계산합니다. `ObservedUiPath`는 운영자가 관찰했다고 선언한 압축 해제 실행 파일이며 그 parent가 관찰 root입니다. UI 종료 후 기록기는 이 root의 전체 physical tree가 ZIP inventory와 대소문자를 포함한 상대 경로, 파일 크기, SHA-256까지 정확히 같아야 한다고 요구합니다. 추가·누락·변조·비이식 경로·file/directory 충돌·symbolic link·reparse point는 거부합니다. 이 full-tree identity도 process 실행 provenance를 증명하지 않으며 로컬 경로와 파일별 hash는 기록하지 않습니다. Shortcut count는 실제 시도 횟수이며 무음 `Pass`는 정확히 7, `Fail`은 1 이상, startup 실패는 0과 이후 check `Blocked`를 요구합니다. 그 뒤 `docs/evidence` 밖에 새 `redaction_reviewed: false` bundle을 만듭니다. `Fail`과 `Blocked`는 정직한 검토 가능 기록으로 남지만 release promotion을 만족하지 않습니다.
+봉인된 exact x64 Candidate를 내려받아 압축 해제한 뒤 실제 `sutty.exe`를 시작하고 `Alt+1`부터 `Alt+7`까지 한 차례 전환할 때 Windows 시스템음이 없는지 관찰한 다음 UI를 정상 종료합니다. 기록기는 UI를 실행·제어하거나 수동 결과를 추론하지 않습니다. Windows x64/build, 정확한 Alpha 파일명, 안전하고 크기를 제한한 ZIP entry, root `sutty.exe`, 정확한 6줄 `BUILDINFO.txt` tag/commit/x64 identity를 검증하고 잠근 ZIP의 SHA-256을 직접 계산합니다. `ObservedUiPath`는 운영자가 관찰했다고 선언한 압축 해제 실행 파일이며 그 parent가 관찰 root입니다. UI 종료 후 기록기는 이 root의 전체 physical tree가 ZIP inventory와 대소문자를 포함한 상대 경로, 파일 크기, SHA-256까지 정확히 같아야 한다고 요구합니다. 추가·누락·변조·비이식 경로·file/directory 충돌·symbolic link·reparse point는 거부합니다. 이 full-tree identity도 process 실행 provenance를 증명하지 않으며 로컬 경로와 파일별 hash는 기록하지 않습니다. Shortcut count는 실제 시도 횟수이며 무음 `Pass`는 정확히 7, `Fail`은 1 이상, startup 실패는 0과 이후 check `Blocked`를 요구합니다. 그 뒤 `docs/evidence` 밖에 새 `redaction_reviewed: false` bundle을 만듭니다. `Fail`과 `Blocked`는 정직한 검토 가능 기록으로 남지만 release promotion을 만족하지 않습니다.
 
 ## Post-run human review / 실행 후 사람 검토
 

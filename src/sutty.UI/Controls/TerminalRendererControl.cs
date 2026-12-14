@@ -60,7 +60,7 @@ public sealed class TerminalRendererControl : UserControl
         ActualThemeChanged += TerminalRendererControl_ActualThemeChanged;
     }
 
-    public event EventHandler<string>? InputReceived;
+    public event EventHandler<byte[]>? InputReceived;
     public event EventHandler<TerminalSize>? TerminalSizeChanged;
     public event EventHandler<string>? TitleChanged;
     public event EventHandler<TerminalAppShortcutRequest>? AppShortcutRequested;
@@ -287,7 +287,12 @@ public sealed class TerminalRendererControl : UserControl
             if (!File.Exists(entryPoint))
                 throw new FileNotFoundException("The packaged terminal renderer is missing.", entryPoint);
 
-            await _webView.EnsureCoreWebView2Async();
+            // WebView2 otherwise creates a basename-dependent folder beside the apphost.
+            var dataFolder = Path.Combine(Environment.GetFolderPath(
+                Environment.SpecialFolder.LocalApplicationData), "sutty", "WebView2");
+            var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, dataFolder, null);
+            if (IsClosed) return;
+            await _webView.EnsureCoreWebView2Async(environment);
             if (IsClosed) return;
             var core = _webView.CoreWebView2 ??
                 throw new InvalidOperationException("WebView2 initialization returned no CoreWebView2 instance.");
@@ -380,7 +385,13 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "input":
                     if (message.Data is { Length: > 0 and <= 4 * 1024 * 1024 })
-                        InputReceived?.Invoke(this, message.Data);
+                        InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(message.Data));
+                    break;
+
+                case "binaryInput":
+                    // Legacy xterm mouse coordinates are bytes, including values above 127.
+                    if (message.Data is { Length: > 0 and <= 64 } && !message.Data.AsSpan().ContainsAnyExceptInRange('\0', '\xff'))
+                        InputReceived?.Invoke(this, Encoding.Latin1.GetBytes(message.Data));
                     break;
 
                 case "resize":

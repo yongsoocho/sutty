@@ -15,7 +15,7 @@ if ($archives.Count -ne 1) { throw 'Keep exactly one Sutty Alpha ZIP in this fol
 Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256
 ```
 
-5. Extract the ZIP into a new folder and run `sutty.UI.exe`.
+5. Extract the ZIP into a new folder and run `sutty.exe`.
 
 The Alpha ZIP is self-contained and does not require a separate .NET installation. It is not code-signed. Windows may show an unknown-publisher warning; continue only when the file came from the official Release and its SHA-256 digest matches.
 
@@ -24,7 +24,7 @@ Application data is stored separately under `%LOCALAPPDATA%\sutty`. Removing the
 To confirm the running build, open **Settings → About** or launch:
 
 ```powershell
-.\sutty.UI.exe --version
+.\sutty.exe --version
 ```
 
 ## 한국어
@@ -42,7 +42,7 @@ if ($archives.Count -ne 1) { throw 'Keep exactly one Sutty Alpha ZIP in this fol
 Get-FileHash -LiteralPath $archives[0].FullName -Algorithm SHA256
 ```
 
-5. ZIP을 새 폴더에 풀고 `sutty.UI.exe`를 실행합니다.
+5. ZIP을 새 폴더에 풀고 `sutty.exe`를 실행합니다.
 
 Alpha ZIP은 self-contained이므로 별도 .NET 설치가 필요하지 않습니다. 아직 코드 서명되지 않았기 때문에 Windows에서 알 수 없는 게시자 경고가 표시될 수 있습니다. 반드시 공식 Release에서 받은 파일이고 SHA-256이 일치할 때만 계속하세요.
 
@@ -51,5 +51,5 @@ Alpha ZIP은 self-contained이므로 별도 .NET 설치가 필요하지 않습�
 실행 중인 버전은 **설정 → 정보** 또는 다음 명령으로 확인할 수 있습니다.
 
 ```powershell
-.\sutty.UI.exe --version
+.\sutty.exe --version
 ```

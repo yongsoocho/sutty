@@ -390,10 +390,13 @@ if ($artifactArgumentCount -eq $artifactArguments.Count) {
                     }
 
                     $rootExecutableCount = @($archiveInventory.Keys | Where-Object {
-                        $_ -ceq 'sutty.UI.exe'
+                        $_ -ceq 'sutty.exe'
                     }).Count
+                    if ($archiveInventory.Keys -contains 'sutty.UI.exe') {
+                        Add-Violation "$($payload.Archive) contains a legacy UI apphost."
+                    }
                     if ($rootExecutableCount -ne 1) {
-                        Add-Violation "$($payload.Archive) must contain exactly one root sutty.UI.exe entry; found $rootExecutableCount."
+                        Add-Violation "$($payload.Archive) must contain exactly one root sutty.exe entry; found $rootExecutableCount."
                     }
 
                     if ($payload.ContainsKey('Inventory')) {

@@ -41,6 +41,9 @@ public sealed class SshConnectionInfo
     /// <summary>Manual reconnect retains tunnel definitions but requires individual starts.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool StartForwardingsOnConnect { get; set; } = true;
+    /// <summary>Additional per-launch SHA-256 constraint on the target SSH and SFTP transports.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RequiredHostKey { get; init; }
     public string Host { get; set; } = "";
     public int Port { get; set; } = 22;
     public string DisplayName { get; set; } = "";

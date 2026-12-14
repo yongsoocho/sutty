@@ -86,6 +86,12 @@ public sealed partial class MainWindow
         var workspaces = _sessionWorkspaces.Values.ToArray();
         if (!await ConfirmWorkspacesCloseAsync(workspaces, closingWindow: true)) return;
         _windowClosing = true;
+        _launchCancellation?.Cancel();
+        if (_launchExecution is { } execution)
+        {
+            try { await execution.WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (Exception) { /* Shutdown is bounded even if the remote channel stalls. */ }
+        }
         RequestBroadcastCancellation();
         try { FlushWorkspaceSnapshot(); FlushRightPanelWidth(); }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine($"Close settings flush failed: {error.GetType().Name}"); }

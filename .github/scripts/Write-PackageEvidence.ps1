@@ -317,12 +317,12 @@ if ($resolvedPackage.Name -cne $expectedPackageName) {
 }
 if (-not [IO.Path]::IsPathFullyQualified($ObservedUiPath) -or
     -not (Test-Path -LiteralPath $ObservedUiPath -PathType Leaf)) {
-    throw 'ObservedUiPath must be an absolute path to the unpacked Candidate sutty.UI.exe.'
+    throw 'ObservedUiPath must be an absolute path to the unpacked Candidate sutty.exe.'
 }
 $resolvedObservedUi = Get-Item -LiteralPath (Resolve-Path -LiteralPath $ObservedUiPath).Path -Force
-if ($resolvedObservedUi.Name -cne 'sutty.UI.exe' -or
+if ($resolvedObservedUi.Name -cne 'sutty.exe' -or
     ($resolvedObservedUi.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-    throw 'ObservedUiPath must be a physical file named exactly sutty.UI.exe.'
+    throw 'ObservedUiPath must be a physical file named exactly sutty.exe.'
 }
 Assert-PhysicalAncestors `
     -Path $resolvedObservedUi.Directory.FullName `
@@ -407,7 +407,7 @@ try {
         if ($entry.FullName -ceq 'BUILDINFO.txt') {
             $buildInfoEntries.Add($entry)
         }
-        if ($entry.FullName -ceq 'sutty.UI.exe') {
+        if ($entry.FullName -ceq 'sutty.exe') {
             $uiEntries.Add($entry)
         }
     }
@@ -417,7 +417,7 @@ try {
     }
     if ($uiEntries.Count -ne 1 -or $uiEntries[0].Length -lt 1 -or
         $uiEntries[0].Length -gt 536870912) {
-        throw 'The Candidate ZIP must contain one bounded root sutty.UI.exe.'
+        throw 'The Candidate ZIP must contain one bounded root sutty.exe.'
     }
     foreach ($directory in $explicitDirectories) {
         Add-ExpectedDirectory `

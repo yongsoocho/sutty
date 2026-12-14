@@ -12,8 +12,20 @@ internal static class LoopbackOperatorTests
     {
         var route = jump ? "jump" : "direct";
         await CheckRecoveryAsync(jump, scratch);
+        // The ordinary trust callback accepts this fixture, but a different caller pin must veto it.
+        var mismatch = LoopbackTransferTests.CreateSession(jump,
+            requiredHostKey: LoopbackTransferTests.Setting("GATEWAY_KEY"));
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await mismatch.ConnectAsync(deadline.Token);
+            Check(mismatch.State == SessionState.Failed && mismatch.SftpState != SftpConnectionState.Ready,
+                "A mismatched target pin must reject both transports.");
+        }
+        finally { await mismatch.DisconnectAsync(); }
         var session = LoopbackTransferTests.CreateSession(jump, jump ? "otp-user" : "key-user",
-            jump ? SshAuthMethod.KeyboardInteractive : SshAuthMethod.PublicKey);
+            jump ? SshAuthMethod.KeyboardInteractive : SshAuthMethod.PublicKey,
+            requiredHostKey: LoopbackTransferTests.Setting("TARGET_KEY"));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
         string workingCopy;

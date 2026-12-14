@@ -1,5 +1,7 @@
 # Sutty supported environments / Sutty 지원 환경
 
+[SSH launch support matrix](MIGRATION.md#ssh-launch) · External launch compatibility is partial. External caller and live TUI acceptance remain blocked.
+
 This document is the authoritative compatibility-claim matrix for Sutty. It separates source implementation from real-environment validation and from an immutable released package. A row applies only to the exact combination that its evidence identifies; adjacent versions, authentication methods, routes, or workloads are never implied.
 
 이 문서는 Sutty 호환성 주장의 기준표입니다. 소스 구현, 실제 환경 검증, 변경 불가능한 배포 패키지를 구분합니다. 각 행은 증거가 식별한 정확한 조합에만 적용되며 인접 버전·인증 방식·경로·작업까지 검증됐다고 추론하지 않습니다.

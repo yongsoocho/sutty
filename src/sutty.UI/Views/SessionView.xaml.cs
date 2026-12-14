@@ -123,7 +123,7 @@ namespace sutty.UI.Views
             Session.SftpStateChanged += OnSftpStateChanged;
             Session.TerminalStateChanged += OnTerminalStateChanged;
             Session.TerminalDataReceived += OnTerminalDataReceived;
-            TerminalSurface.InputReceived += (_, data) => _ = SendTerminalTextAsync(data);
+            TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
             TerminalSurface.AppShortcutRequested += (_, request) =>
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -1137,14 +1137,14 @@ namespace sutty.UI.Views
             }
         }
 
-        private async Task SendTerminalTextAsync(string text)
+        private async Task SendTerminalBytesAsync(byte[] bytes)
         {
-            if (IsDetached || Session.TerminalState != TerminalState.Open || string.IsNullOrEmpty(text))
+            if (IsDetached || Session.TerminalState != TerminalState.Open || bytes.Length == 0)
                 return;
 
             try
             {
-                await Session.SendTerminalInputAsync(Encoding.UTF8.GetBytes(text), _lifetimeToken);
+                await Session.SendTerminalInputAsync(bytes, _lifetimeToken);
             }
             catch (OperationCanceledException)
             {

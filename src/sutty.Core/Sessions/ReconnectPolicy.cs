@@ -43,7 +43,8 @@ public static class ReconnectPolicy
     {
         ArgumentNullException.ThrowIfNull(info);
 
-        if (state is not SessionState.Failed and not SessionState.Disconnected)
+        // The editor cannot round-trip a caller's transient key pin.
+        if (info.RequiredHostKey != null || state is not SessionState.Failed and not SessionState.Disconnected)
             return ReconnectDisposition.Unavailable;
 
         return string.IsNullOrWhiteSpace(info.SavedHostId)

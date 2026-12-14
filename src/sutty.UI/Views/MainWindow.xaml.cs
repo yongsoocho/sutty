@@ -183,8 +183,17 @@ namespace sutty.UI.Views
             {
                 if (!_windowClosing && !_autoClosedLastTab && TitleTabs.TabItems.Count == 0)
                 {
-                    await OpenLocalTerminalTabAsync();
-                    SelectNavigationItem("Home");
+                    if (_launchRequest.Action is sutty.Command.SuttyLaunchAction.Default or
+                        sutty.Command.SuttyLaunchAction.OpenSavedHost)
+                    {
+                        await OpenLocalTerminalTabAsync();
+                        SelectNavigationItem("Home");
+                    }
+                    else
+                    {
+                        // A rejected or cancelled external request must never start a local shell.
+                        Close();
+                    }
                 }
                 // The restore dialog can disappear before the startup navigation finishes.
                 if (!_windowClosing && !_autoClosedLastTab)
@@ -395,27 +404,63 @@ namespace sutty.UI.Views
                 await ShowLaunchDialogAsync(
                     Helpers.Loc.T("Sutty 명령줄", "Sutty command line"),
                     Helpers.Loc.T(
-                        "저장 Host 열기:\n\nsutty.UI.exe --host <저장 Host ID 또는 정확한 이름>\n\n버전 확인:\n\nsutty.UI.exe --version\n\n비밀번호와 개인키 암호는 명령줄 인자로 받지 않습니다.",
-                        "Open a Saved Host:\n\nsutty.UI.exe --host <Saved Host ID or exact name>\n\nShow version:\n\nsutty.UI.exe --version\n\nPasswords and private-key passphrases are not accepted as command-line arguments."));
+                        "저장 Host 열기:\n\nsutty.exe --host <저장 Host ID 또는 정확한 이름>\n\n버전 확인:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [-P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\n비밀번호와 개인키 암호는 명령줄 인자로 받지 않습니다.",
+                        "Open a Saved Host:\n\nsutty.exe --host <Saved Host ID or exact name>\n\nShow version:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [-P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\nPasswords and private-key passphrases are not accepted as command-line arguments."));
                 return;
             }
 
             if (request.Action == sutty.Command.SuttyLaunchAction.Invalid)
             {
+                Environment.ExitCode = 2;
                 await ShowLaunchDialogAsync(
                     Helpers.Loc.T("명령줄 확인", "Check command line"),
                     Helpers.Loc.T(
-                        "지원하지 않는 실행 인자입니다.\n\n사용법: sutty.UI.exe --host <저장 Host ID 또는 정확한 이름>",
-                        "The launch arguments are unsupported.\n\nUsage: sutty.UI.exe --host <Saved Host ID or exact name>"));
+                        "지원하지 않는 실행 인자입니다.\n\n사용법은 sutty.exe --help를 참고하세요.",
+                        "The launch arguments are unsupported.\n\nSee sutty.exe --help"));
                 return;
             }
 
-            if (request.Action != sutty.Command.SuttyLaunchAction.OpenSavedHost)
+            if (request.Target is { } target)
+            {
+                var draft = new SshConnectionInfo
+                {
+                    Host = target.Host, Port = target.Port, Username = target.Username,
+                    AuthMethod = target.AuthMethod, PrivateKeyPath = target.KeyPath,
+                    PortForwardings = [.. target.Forwardings], RequiredHostKey = target.RequiredHostKey,
+                    SaveProfile = false,
+                };
+                if (draft.Username.Length == 0)
+                {
+                    var login = new TextBox { Header = Helpers.Loc.T("사용자 이름", "Username") };
+                    var dialog = new ContentDialog
+                    {
+                        XamlRoot = Content.XamlRoot, Title = $"{target.Host}:{target.Port}",
+                        Content = login, PrimaryButtonText = "OK",
+                        CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
+                        IsPrimaryButtonEnabled = false,
+                    };
+                    login.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(login.Text);
+                    if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                    draft.Username = login.Text.Trim();
+                }
+                try
+                {
+                    if (target.CommandFile.Length != 0)
+                        await RunLaunchFileAsync(draft, target.CommandFile);
+                    else if (await ConfirmRouteCredentialsAsync(draft))
+                        await OpenSessionTabAsync(draft);
+                }
+                finally { draft.ClearTransientSecrets(); }
+                return;
+            }
+
+            var sshOnly = request.Action == sutty.Command.SuttyLaunchAction.LoadSshProfile;
+            if (!sshOnly && request.Action != sutty.Command.SuttyLaunchAction.OpenSavedHost)
                 return;
 
             try
             {
-                var profile = ResolveLaunchProfile(request.SavedHostReference, out var ambiguous);
+                var profile = ResolveLaunchProfile(request.SavedHostReference, sshOnly, out var ambiguous);
                 if (profile is null)
                 {
                     await ShowLaunchDialogAsync(
@@ -430,7 +475,13 @@ namespace sutty.UI.Views
                     return;
                 }
 
-                await OpenHistoryDraftAsync(CreateHostInfo(profile));
+                if (sshOnly && profile.IsExternalCommand)
+                {
+                    await ShowLaunchDialogAsync("Sutty", Helpers.Loc.T(
+                        "SSH 저장 Host만 사용할 수 있습니다.", "Only saved SSH profiles can be loaded."));
+                    return;
+                }
+                await OpenHistoryDraftAsync(CreateHostInfo(profile), sshOnly: sshOnly);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                                           Microsoft.Data.Sqlite.SqliteException or ArgumentException)
@@ -446,17 +497,18 @@ namespace sutty.UI.Views
 
         private static sutty.Command.HostProfile? ResolveLaunchProfile(
             string reference,
+            bool nameOnly,
             out bool ambiguous)
         {
             ambiguous = false;
-            if (reference.Length <= 128 && reference.All(character =>
+            if (!nameOnly && reference.Length <= 128 && reference.All(character =>
                     char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))
             {
                 if (sutty.Command.HostProfileStore.GetById(reference) is { } byId)
                     return byId;
             }
 
-            var exactMatches = sutty.Command.HostProfileStore.GetAll(reference, 100)
+            var exactMatches = sutty.Command.HostProfileStore.GetAll(limit: int.MaxValue)
                 .Where(profile => string.Equals(
                     profile.DisplayName,
                     reference,
@@ -862,7 +914,8 @@ namespace sutty.UI.Views
         private async Task OpenHistoryDraftAsync(
             ViewModels.HostInfoModel host,
             SessionView? reconnect = null,
-            sutty.Command.PersonalRouteChoice? once = null)
+            sutty.Command.PersonalRouteChoice? once = null,
+            bool sshOnly = false)
         {
             // Only an explicit host click / --host request reaches this launch route.
             // Workspace restore excludes external profiles before calling this method.
@@ -888,7 +941,7 @@ namespace sutty.UI.Views
             if (host.IsExternalCommand || saved?.IsExternalCommand == true)
             {
                 if (_restoringWorkspace) return;
-                if (reconnect != null)
+                if (sshOnly || reconnect != null)
                 {
                     await ShowPersonalRouteErrorAsync(new InvalidOperationException(
                         Helpers.Loc.T("SSH 프로필이 변경되었습니다.", "The SSH profile changed.")));
@@ -2523,13 +2576,7 @@ namespace sutty.UI.Views
                 return;
             }
 
-            info.HostKeyPromptAsync ??= (verification, ct) => DispatchPromptToUiAsync(
-                () => PromptUnknownHostKeyAsync(verification, ct),
-                ct);
-            info.HostKeyRotationPromptAsync ??= (verification, ct) => DispatchPromptToUiAsync(
-                () => PromptChangedHostKeyRotationAsync(verification, ct),
-                ct);
-            info.KeyboardInteractivePromptAsync ??= PromptKeyboardInteractiveAsync;
+            ConfigureSshPrompts(info);
 
             ISshSession session;
             try
@@ -2558,7 +2605,7 @@ namespace sutty.UI.Views
                     // Persist only after the connection proves usable. This keeps failed
                     // one-off attempts out of Saved Hosts while secrets are still available
                     // for an explicitly requested encrypted-vault save.
-                    if (ConnectionPersistencePolicy.ShouldOfferSave(
+                    if (info.RequiredHostKey == null && ConnectionPersistencePolicy.ShouldOfferSave(
                             outcome,
                             info.SaveProfile,
                             info.SavedHostId))
