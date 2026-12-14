@@ -72,6 +72,7 @@ namespace sutty.UI.Views
         private Microsoft.UI.Dispatching.DispatcherQueueTimer? _workspaceSaveTimer;
         private readonly sutty.Command.SuttyLaunchRequest _launchRequest;
         private bool _startupWorkspaceHandled;
+        private bool _launchedSavedSsh;
         private bool _restoringWorkspace;
         private bool _windowClosing;
         private bool _suppressWorkspacePersistence;
@@ -171,6 +172,9 @@ namespace sutty.UI.Views
                     // An explicit process launch must not replace the normal window's
                     // persisted workspace when multiple Sutty instances are open.
                     _suppressWorkspacePersistence = true;
+                    if (_launchRequest.Action is sutty.Command.SuttyLaunchAction.OpenSsh or
+                        sutty.Command.SuttyLaunchAction.LoadSshProfile)
+                        Environment.ExitCode = LaunchExit.Cancelled;
                     await HandleLaunchRequestAsync(_launchRequest);
                 }
             }
@@ -183,8 +187,8 @@ namespace sutty.UI.Views
             {
                 if (!_windowClosing && !_autoClosedLastTab && TitleTabs.TabItems.Count == 0)
                 {
-                    if (_launchRequest.Action is sutty.Command.SuttyLaunchAction.Default or
-                        sutty.Command.SuttyLaunchAction.OpenSavedHost)
+                    if (_launchRequest.Action == sutty.Command.SuttyLaunchAction.Default ||
+                        (_launchRequest.Action == sutty.Command.SuttyLaunchAction.OpenSavedHost && !_launchedSavedSsh))
                     {
                         await OpenLocalTerminalTabAsync();
                         SelectNavigationItem("Home");
@@ -411,7 +415,7 @@ namespace sutty.UI.Views
 
             if (request.Action == sutty.Command.SuttyLaunchAction.Invalid)
             {
-                Environment.ExitCode = 2;
+                Environment.ExitCode = LaunchExit.Invalid;
                 await ShowLaunchDialogAsync(
                     Helpers.Loc.T("명령줄 확인", "Check command line"),
                     Helpers.Loc.T(
@@ -448,7 +452,7 @@ namespace sutty.UI.Views
                     if (target.CommandFile.Length != 0)
                         await RunLaunchFileAsync(draft, target.CommandFile);
                     else if (await ConfirmRouteCredentialsAsync(draft))
-                        await OpenSessionTabAsync(draft);
+                        await OpenSessionTabAsync(draft, launchOwned: true);
                 }
                 finally { draft.ClearTransientSecrets(); }
                 return;
@@ -460,6 +464,7 @@ namespace sutty.UI.Views
 
             try
             {
+                if (sshOnly) Environment.ExitCode = LaunchExit.Connection;
                 var profile = ResolveLaunchProfile(request.SavedHostReference, sshOnly, out var ambiguous);
                 if (profile is null)
                 {
@@ -481,7 +486,9 @@ namespace sutty.UI.Views
                         "SSH 저장 Host만 사용할 수 있습니다.", "Only saved SSH profiles can be loaded."));
                     return;
                 }
-                await OpenHistoryDraftAsync(CreateHostInfo(profile), sshOnly: sshOnly);
+                _launchedSavedSsh = !profile.IsExternalCommand;
+                if (_launchedSavedSsh) Environment.ExitCode = LaunchExit.Connection;
+                await OpenHistoryDraftAsync(CreateHostInfo(profile), launchOwned: _launchedSavedSsh);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                                           Microsoft.Data.Sqlite.SqliteException or ArgumentException)
@@ -915,7 +922,7 @@ namespace sutty.UI.Views
             ViewModels.HostInfoModel host,
             SessionView? reconnect = null,
             sutty.Command.PersonalRouteChoice? once = null,
-            bool sshOnly = false)
+            bool launchOwned = false)
         {
             // Only an explicit host click / --host request reaches this launch route.
             // Workspace restore excludes external profiles before calling this method.
@@ -941,7 +948,7 @@ namespace sutty.UI.Views
             if (host.IsExternalCommand || saved?.IsExternalCommand == true)
             {
                 if (_restoringWorkspace) return;
-                if (sshOnly || reconnect != null)
+                if (launchOwned || reconnect != null)
                 {
                     await ShowPersonalRouteErrorAsync(new InvalidOperationException(
                         Helpers.Loc.T("SSH 프로필이 변경되었습니다.", "The SSH profile changed.")));
@@ -1009,8 +1016,9 @@ namespace sutty.UI.Views
                     }
                     if (draft.SaveProfile == false)
                     {
+                        if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
                         if (await ConfirmRouteCredentialsAsync(draft) &&
-                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft);
+                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft, launchOwned);
                         return;
                     }
                 }
@@ -1051,6 +1059,7 @@ namespace sutty.UI.Views
             // History cards execute a connection instead of returning to the editor.
             // Secrets never live in SQLite, so request only a missing password in place.
             draft.SaveProfile = false;
+            if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
             if (draft.AuthMethod == SshAuthMethod.Password &&
                 string.IsNullOrEmpty(draft.Password) &&
                 !await PromptForHistoryPasswordAsync(draft))
@@ -1058,7 +1067,7 @@ namespace sutty.UI.Views
                 return;
             }
 
-            await OpenSessionTabAsync(draft);
+            await OpenSessionTabAsync(draft, launchOwned);
         }
 
         private bool CanReconnect(SessionView view) =>
@@ -2540,8 +2549,9 @@ namespace sutty.UI.Views
             }
         }
 
-        private async Task OpenSessionTabAsync(SshConnectionInfo info)
+        private async Task OpenSessionTabAsync(SshConnectionInfo info, bool launchOwned = false)
         {
+            if (launchOwned) Environment.ExitCode = LaunchExit.Connection;
             // 세션 개수 제한 (Multi 그리드 4×4와 맞춤)
             if (TitleTabs.TabItems.Count >= MaxSessions)
             {
@@ -2572,11 +2582,12 @@ namespace sutty.UI.Views
 
             if (!await ConfirmHighRiskConnectionFeaturesAsync(info))
             {
+                if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
                 info.ClearTransientSecrets();
                 return;
             }
 
-            ConfigureSshPrompts(info);
+            ConfigureSshPrompts(info, launchOwned);
 
             ISshSession session;
             try
@@ -2590,7 +2601,7 @@ namespace sutty.UI.Views
                 return;
             }
             sutty.Command.HostProfile? savedProfile = null;
-            MountSessionTab(session);
+            var tab = MountSessionTab(session, launchOwned);
 
             var timer = Stopwatch.StartNew();
             var outcome = ConnectionAttemptOutcome.Failed;
@@ -2601,6 +2612,7 @@ namespace sutty.UI.Views
                 if (session.State == SessionState.Connected)
                 {
                     outcome = ConnectionAttemptOutcome.Success;
+                    if (launchOwned) Environment.ExitCode = LaunchExit.Success;
                     errorCode = null;
                     // Persist only after the connection proves usable. This keeps failed
                     // one-off attempts out of Saved Hosts while secrets are still available
@@ -2608,7 +2620,7 @@ namespace sutty.UI.Views
                     if (info.RequiredHostKey == null && ConnectionPersistencePolicy.ShouldOfferSave(
                             outcome,
                             info.SaveProfile,
-                            info.SavedHostId))
+                            info.SavedHostId, launchOwned))
                     {
                         await OfferSaveAfterSuccessAsync(info);
                     }
@@ -2683,11 +2695,16 @@ namespace sutty.UI.Views
                 ConnectionAttemptOutcome.Cancelled)
                 RememberFailedSupportContext(session, errorCode);
 
-            if (outcome == ConnectionAttemptOutcome.Failed)
+            if (launchOwned && outcome != ConnectionAttemptOutcome.Success)
+            {
+                if (outcome == ConnectionAttemptOutcome.Cancelled) Environment.ExitCode = LaunchExit.Cancelled;
+                await CloseShellTabAsync(tab, automatic: false);
+            }
+            else if (outcome == ConnectionAttemptOutcome.Failed)
                 await ShowConnectionFailureAsync(session);
         }
 
-        private void MountSessionTab(ISshSession session)
+        private TabViewItem MountSessionTab(ISshSession session, bool launchOwned)
         {
             var info = session.Info;
             var view = new SessionView(session);
@@ -2767,12 +2784,14 @@ namespace sutty.UI.Views
             };
             tab.Tapped += SessionTab_Tapped;
 
+            if (launchOwned) _launchTab = tab;
             TitleTabs.TabItems.Add(tab);
             TrackShellTabLifetime(tab);
             TitleTabs.SelectedItem = tab;
             SwitchSelectedSession();
             UpdateSessionArea();
             QueueWorkspaceSnapshot();
+            return tab;
         }
 
         private async Task ReconnectSessionAsync(SessionView sourceView)
@@ -3625,6 +3644,7 @@ namespace sutty.UI.Views
                     XamlRoot = Content.XamlRoot,
                 };
 
+                using var cancellation = ct.Register(() => DispatcherQueue.TryEnqueue(dialog.Hide));
                 return (await dialog.ShowAsync()) switch
                 {
                     ContentDialogResult.Primary => HostKeyDecision.TrustAndSave,

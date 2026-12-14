@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using sutty.Core.Diagnostics;
 using sutty.Core.Models;
 using sutty.Core.Sessions;
+using sutty.Core.Security;
 using sutty.UI.Helpers;
 using System;
 using System.IO;
@@ -15,16 +16,47 @@ namespace sutty.UI.Views;
 
 public sealed partial class MainWindow
 {
+    private static class LaunchExit
+    {
+        public const int Success = 0;
+        public const int Invalid = 2;
+        public const int Cancelled = 3;
+        public const int Timeout = 4;
+        public const int FileError = 5;
+        public const int Connection = 6;
+        public const int RemoteFailure = 7;
+    }
+
     private CancellationTokenSource? _launchCancellation;
     private Task? _launchExecution;
 
-    private void ConfigureSshPrompts(SshConnectionInfo info)
+    private void ConfigureSshPrompts(SshConnectionInfo info, bool launchOwned)
     {
-        info.HostKeyPromptAsync ??= (verification, ct) => DispatchPromptToUiAsync(
-            () => PromptUnknownHostKeyAsync(verification, ct), ct);
-        info.HostKeyRotationPromptAsync ??= (verification, ct) => DispatchPromptToUiAsync(
-            () => PromptChangedHostKeyRotationAsync(verification, ct), ct);
-        info.KeyboardInteractivePromptAsync ??= PromptKeyboardInteractiveAsync;
+        // A declined trust or MFA prompt is reported as a failed handshake by SSH.NET.
+        // Preserve the caller's cancellation before the transport unwinds.
+        void RecordDecline()
+        {
+            if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
+        }
+
+        info.HostKeyPromptAsync ??= async (verification, ct) =>
+        {
+            var decision = await DispatchPromptToUiAsync(() => PromptUnknownHostKeyAsync(verification, ct), ct);
+            if (decision == HostKeyDecision.Cancel) RecordDecline();
+            return decision;
+        };
+        info.HostKeyRotationPromptAsync ??= async (verification, ct) =>
+        {
+            var decision = await DispatchPromptToUiAsync(() => PromptChangedHostKeyRotationAsync(verification, ct), ct);
+            if (!decision.Confirmed) RecordDecline();
+            return decision;
+        };
+        info.KeyboardInteractivePromptAsync ??= async (challenge, ct) =>
+        {
+            var replies = await PromptKeyboardInteractiveAsync(challenge, ct);
+            if (replies is null) RecordDecline();
+            return replies;
+        };
     }
 
     private async Task RunLaunchFileAsync(SshConnectionInfo info, string path)
@@ -33,7 +65,9 @@ public sealed partial class MainWindow
         // resolve the selected tab, persist the text or retry after a disconnect.
         try
         {
+            Environment.ExitCode = LaunchExit.Connection;
             SshConnectionPreflightValidator.Validate(info);
+            Environment.ExitCode = LaunchExit.FileError;
             var bytes = new byte[65537];
             int count;
             await using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
@@ -49,6 +83,7 @@ public sealed partial class MainWindow
                 char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format))
                 throw new InvalidDataException();
 
+            Environment.ExitCode = LaunchExit.Cancelled;
             var confirm = new TextBox { Header = Loc.T("확인하려면 호스트 이름 입력", "Type the host name to confirm") };
             var content = new StackPanel { Spacing = 10 };
             content.Children.Add(new TextBlock { Text = $"{info.Username}@{info.Host}:{info.Port}", TextWrapping = TextWrapping.Wrap });
@@ -68,17 +103,23 @@ public sealed partial class MainWindow
                 !await ConfirmRouteCredentialsAsync(info) || _windowClosing) return;
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            Environment.ExitCode = LaunchExit.Connection;
             _launchCancellation = timeout;
             var execution = ExecuteLaunchCommandAsync(info, command, timeout.Token);
             _launchExecution = execution;
-            var (title, output) = await execution;
-            if (!_windowClosing)
-                await ShowLaunchDialogAsync(title, output.Length <= 16384 ? output : output[..16384] + "…");
+            var (title, output, succeeded) = await execution;
+            if (_windowClosing) return;
+            Environment.ExitCode = succeeded ? LaunchExit.Success : LaunchExit.RemoteFailure;
+            await ShowLaunchDialogAsync(title, output.Length <= 16384 ? output : output[..16384] + "…");
         }
         catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
         {
+            if (_launchCancellation?.IsCancellationRequested == true)
+                Environment.ExitCode = _windowClosing ? LaunchExit.Cancelled : LaunchExit.Timeout;
+            else if (error is OperationCanceledException)
+                Environment.ExitCode = LaunchExit.Cancelled;
             _launchCancellation = null;
-            if (!_windowClosing)
+            if (!_windowClosing && Environment.ExitCode != LaunchExit.Cancelled)
                 await ShowLaunchDialogAsync("Sutty", Loc.T(
                     "명령 파일을 읽거나 실행하지 못했습니다. 원격 상태를 확인하세요.",
                     "Could not read or complete the command. Check the remote state before retrying."));
@@ -90,22 +131,26 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task<(string Title, string Output)> ExecuteLaunchCommandAsync(SshConnectionInfo info, string command, CancellationToken ct)
+    private async Task<(string Title, string Output, bool Succeeded)> ExecuteLaunchCommandAsync(SshConnectionInfo info, string command, CancellationToken ct)
     {
-        ConfigureSshPrompts(info);
+        ConfigureSshPrompts(info, launchOwned: true);
         var session = _sessions.Create(info);
         string output, title;
+        bool succeeded;
         try
         {
             await session.ConnectAsync(ct);
             ct.ThrowIfCancellationRequested();
             if (session.State != SessionState.Connected)
                 throw new InvalidOperationException("SSH connection failed.");
+            Environment.ExitCode = LaunchExit.RemoteFailure;
             var result = await session.ExecuteCommandAsync(command, ct);
+            ct.ThrowIfCancellationRequested();
+            succeeded = result.Succeeded;
             title = result.Succeeded ? Loc.T("실행 완료", "Command completed") : Loc.T("실행 실패", "Command failed");
             output = $"Exit {result.ExitCode?.ToString() ?? result.ExitSignal ?? "?"}\n{result.CombinedOutput}";
         }
         finally { await _sessions.CloseAsync(session); }
-        return (title, output);
+        return (title, output, succeeded);
     }
 }

@@ -47,8 +47,9 @@ try {
     Set-Content -LiteralPath $file -Value 'echo review-only' -Encoding ascii
     # Cancel with no credentials or network access. The host is a reserved test name.
     $cancel = '^Cancel$|^' + [char]0xCDE8 + [char]0xC18C + '$'
-    Test-LaunchDialog $aliasPath ('-ssh test@host.invalid -P 2202 -m "' + $file + '"') 'test@host.invalid:2202' $cancel
+    Test-LaunchDialog $aliasPath ('-ssh test@host.invalid -P 2202 -m "' + $file + '"') 'test@host.invalid:2202' $cancel 3
     Remove-Item -LiteralPath $file
+    Test-LaunchDialog $aliasPath ('-ssh test@host.invalid -m "' + $file + '"') 'Sutty' '^OK$' 5
 }
 finally { Rename-Item -LiteralPath $aliasPath -NewName 'sutty.exe' }
 Test-LaunchDialog $original

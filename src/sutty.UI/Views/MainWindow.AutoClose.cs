@@ -18,6 +18,10 @@ public sealed partial class MainWindow
     private readonly Dictionary<TabViewItem, ShellTabLifetimePolicy> _pendingShellAutoCloses = [];
     private bool _processingShellAutoCloses;
     private bool _autoClosedLastTab;
+    private TabViewItem? _launchTab;
+
+    private bool ShouldAutoClose(TabViewItem tab) =>
+        tab == _launchTab || SettingsService.Current.AutoCloseDisconnectedTabs;
 
     private void TrackShellTabLifetime(TabViewItem tab)
     {
@@ -81,7 +85,7 @@ public sealed partial class MainWindow
                 if (!TitleTabs.TabItems.Contains(tab) ||
                     !_shellTabLifetimes.TryGetValue(tab, out var registration) ||
                     !ReferenceEquals(registration.Policy, policy) ||
-                    !policy.TryRequestClose(SettingsService.Current.AutoCloseDisconnectedTabs)) continue;
+                    !policy.TryRequestClose(ShouldAutoClose(tab))) continue;
                 // A concurrent manual close already owns the owner's recovery decision.
                 if (!_closingShellTabs.Contains(tab)) await CloseShellTabAsync(tab, automatic: true);
             }
@@ -118,6 +122,13 @@ public sealed partial class MainWindow
             !_closingShellTabs.Add(tab)) return;
         try
         {
+            // The last caller-owned tab uses the window's recovery prompt and bounded
+            // shutdown. Never replace it with a local shell or close unrelated tabs.
+            if (tab == _launchTab && TitleTabs.TabItems.Count == 1)
+            {
+                await RequestWindowCloseAsync(userInitiated: !automatic);
+                return;
+            }
             if (tab.DataContext is SessionView pendingSession &&
                 _sessionWorkspaces.TryGetValue(pendingSession, out var pendingWorkspace) &&
                 !await ConfirmWorkspacesCloseAsync([pendingWorkspace]))
@@ -126,13 +137,13 @@ public sealed partial class MainWindow
                 // the manual prompt. Other ended tabs remain queued for their own review.
                 _pendingShellAutoCloses.Remove(tab);
                 if (_shellTabLifetimes.TryGetValue(tab, out var retainedLifetime))
-                    retainedLifetime.Policy.TryRequestClose(SettingsService.Current.AutoCloseDisconnectedTabs);
+                    retainedLifetime.Policy.TryRequestClose(ShouldAutoClose(tab));
                 return;
             }
 
             // Dialogs can yield to settings, terminal restart, or another close request.
             if (_windowClosing || !TitleTabs.TabItems.Contains(tab) || (automatic &&
-                (!SettingsService.Current.AutoCloseDisconnectedTabs ||
+                (!ShouldAutoClose(tab) ||
                  !_shellTabLifetimes.TryGetValue(tab, out var lifetime) || !lifetime.Policy.HasEnded)))
             {
                 if (tab.DataContext is SessionView retained && _sessionWorkspaces.TryGetValue(retained, out var retainedWorkspace))
@@ -140,6 +151,7 @@ public sealed partial class MainWindow
                 return;
             }
 
+            if (tab == _launchTab) _launchTab = null;
             UntrackShellTab(tab);
             if (tab.DataContext is SessionView closingSession)
             {

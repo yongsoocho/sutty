@@ -37,6 +37,26 @@ This is a Windows GUI application. The version dialog identifies Sutty even unde
 | EXE-only copy | Failed | The apphost requires sutty.dll and the rest of the deployment. |
 | Approved caller, signed rename and clean VM | Blocked | No approved caller, signed candidate or clean VM evidence yet. |
 
+### Process lifetime and exit codes / 프로세스 종료 규칙
+
+An explicit SSH launch skips the Quick Connect save offer. Its last tab closes the process on logout, manual close or initial connection failure, even when ordinary disconnected tabs are retained. Other open tabs and transfer or edit recovery prompts take precedence. Cancelling a close keeps the window open. The command-file result dialog remains until dismissed.
+
+These are Sutty GUI outcomes. They do not reproduce PuTTY or Plink exit codes. In particular, the remote command's numeric status is shown in the result dialog and is not forwarded as the process code.
+
+| Code | Outcome | 의미 |
+|---|---|---|
+| 0 | Interactive SSH connected and closed, command succeeded, or help/version dismissed | SSH 연결 후 종료, 명령 성공 또는 도움말·버전 확인 |
+| 2 | Invalid or unsupported arguments | 실행 인자 오류 |
+| 3 | Cancelled before execution or closed during command execution | 실행 전 취소 또는 명령 실행 중 창 닫기 |
+| 4 | Command connection or execution timeout | 명령 연결·실행 시간 초과 |
+| 5 | Command file unreadable or invalid | 명령 파일 읽기·형식 오류 |
+| 6 | SSH connection, preflight or authentication failure | SSH 사전 검사·연결·인증 실패 |
+| 7 | Remote command returned a nonzero status, was signalled or failed during execution | 원격 명령 비정상 종료 또는 실행 실패 |
+
+외부 SSH 실행에서는 저장 제안이 뜨지 않습니다. 마지막 SSH 탭에서 로그아웃하거나 탭을 닫거나 연결이 실패하면 로컬 셸을 열지 않고 종료합니다. 다른 탭이나 전송·편집 복구 확인이 남아 있으면 창을 유지합니다. `-m`의 실제 원격 종료 값은 결과 창에 표시하며, 창을 닫으면 호출자에게 위 코드를 반환합니다.
+
+For a local process test on an interactive Windows desktop with AsyncSSH installed, run `python tests/live-server/loopback_launch.py <path-to-sutty.exe>` using a disposable test profile. It opens two independent sessions, uses a temporary key and matches the ephemeral server fingerprint before selecting trust once. The fixture never executes shell commands. Run `tests/msix/Test-PortableRename.ps1` separately for argument, file and cancellation cases.
+
 ### Migration and rollback / 전환과 복원
 
 Update shortcuts and automation from the old `sutty.UI.exe` to `sutty.exe`. Keep the full ZIP in a fresh directory. Do not edit MSIX files. For an authorized test, stop the caller, back up its original PuTTY directory and verify the backup hash. Stage a separate complete Sutty directory at the approved path, rename only its apphost to `putty.exe` and verify the hash and signature again. Stop if the caller requires a different publisher or hash. To roll back, close both apps, move the test directory aside and restore the original directory and shortcuts. Preserve `%LOCALAPPDATA%\sutty`.

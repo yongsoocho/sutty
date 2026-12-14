@@ -134,7 +134,7 @@ build; publishing requires the existing exact-candidate validation and promotion
 
 - Windows 11 24H2 or later
 - x64 or ARM64
-- .NET SDK 10.0.400, selected by `global.json`
+- .NET SDK 10.0.400, selected by `global.json`. Install the SDK system-wide or extract the matching SDK into `artifacts/sdk400` (the directory containing `dotnet.exe`). The system installation is checked first.
 - Windows App SDK 2.3.1 and SSH.NET 2026.0.0, pinned by the project and lock files
 - Internet access for the first NuGet restore
 
@@ -297,7 +297,7 @@ Sutty는 FTP, FTPS, Telnet, Serial, RDP, VNC, X11 포워딩, 클라우드 계정
 
 - Windows 11 24H2 이상
 - x64 또는 ARM64
-- `global.json`이 선택하는 .NET SDK 10.0.400
+- `global.json`이 선택하는 .NET SDK 10.0.400. 시스템에 설치하거나 `artifacts/sdk400/dotnet.exe`가 되도록 SDK 압축을 풉니다. 시스템 설치본을 먼저 찾습니다.
 - 프로젝트와 lock file이 고정하는 Windows App SDK 2.3.1과 SSH.NET 2026.0.0
 - 최초 NuGet 복원을 위한 인터넷 연결
 
