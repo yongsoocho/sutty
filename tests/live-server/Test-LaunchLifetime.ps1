@@ -12,6 +12,7 @@ function Start-FixtureSession([string]$UserName, [string]$Command) {
         Set-Content -LiteralPath $file -Value $Command -Encoding ascii
         $arguments += " -m `"$file`""
     }
+    Write-Host "Checking $UserName $Command"
     $child = Start-Process -FilePath $App -ArgumentList $arguments -PassThru
     [void]$child.get_Handle()
     $script:started += $child
@@ -25,7 +26,7 @@ function Test-FixtureControl($Child, $Window, $Control) {
         $Window.Current.ProcessId -eq $Child.Id -and $Control.Current.ProcessId -eq $Child.Id
 }
 
-function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seconds = 30) {
+function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seconds = 30, [switch]$ResultDialog, [switch]$ExitOnly) {
     $deadline = [datetime]::UtcNow.AddSeconds($Seconds)
     $lastAction = 'startup'
     while ([datetime]::UtcNow -lt $deadline) {
@@ -39,10 +40,11 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
             return
         }
         if ($Marker -and (Test-Path -LiteralPath (Join-Path $Root $Marker))) { return }
+        # Once the last prompt has been answered, only observe the process.
+        # A fast logout can destroy the automation tree before HasExited changes.
+        if ($ExitOnly -or $lastAction -eq 'OK' -or
+            (!$ResultDialog -and $lastAction -match '^(Connect once|이번만 연결)$')) { continue }
         if ($Child.MainWindowHandle -eq [IntPtr]::Zero) { continue }
-        # The window may disappear between Refresh and the UI Automation query.
-        # Only the process handle determines whether shutdown succeeded.
-        if ($lastAction -eq 'OK') { continue }
         try {
             $window = [System.Windows.Automation.AutomationElement]::FromHandle($Child.MainWindowHandle)
             if (!(Test-FixtureControl $Child $window $window)) { continue }
@@ -72,7 +74,16 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             $lastAction = $action
         }
-        catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+        catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [System.Windows.Automation.ElementNotAvailableException] -or
+                $cause -is [System.Runtime.InteropServices.COMException]) {
+                # A stale UIA proxy cannot determine the outcome. Poll the same
+                # process again under the existing deadline and check its exit code.
+                continue
+            }
+            throw
+        }
     }
     throw "Timeout after $lastAction for PID $($Child.Id)"
 }
@@ -85,17 +96,17 @@ try {
     if (!(Test-Path -LiteralPath (Join-Path $Root logout))) { throw 'Logout was not observed' }
     $manual.Refresh()
     if ($manual.HasExited -or $manual.MainWindowHandle -eq [IntPtr]::Zero -or !$manual.CloseMainWindow()) { throw 'Independent window lost' }
-    Wait-FixtureSession $manual '' 0
+    Wait-FixtureSession $manual '' 0 -ExitOnly
     foreach ($case in 'pty-denied', 'shell-denied', 'rapid', 'slow-sftp') {
         $code = if ($case.EndsWith('-denied')) { 8 } else { 0 }
         Wait-FixtureSession (Start-FixtureSession $case) '' $code 60
         if (!(Test-Path -LiteralPath (Join-Path $Root $case))) { throw "Missing server evidence for $case" }
     }
     Wait-FixtureSession (Start-FixtureSession denied) '' 6
-    Wait-FixtureSession (Start-FixtureSession denied failure) '' 6
-    Wait-FixtureSession (Start-FixtureSession command success) '' 0
-    Wait-FixtureSession (Start-FixtureSession command failure) '' 7
-    Wait-FixtureSession (Start-FixtureSession command timeout) '' 4 90
+    Wait-FixtureSession (Start-FixtureSession denied failure) '' 6 -ResultDialog
+    Wait-FixtureSession (Start-FixtureSession command success) '' 0 -ResultDialog
+    Wait-FixtureSession (Start-FixtureSession command failure) '' 7 -ResultDialog
+    Wait-FixtureSession (Start-FixtureSession command timeout) '' 4 90 -ResultDialog
 }
 finally {
     foreach ($child in $started) {

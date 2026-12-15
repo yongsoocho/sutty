@@ -62,10 +62,7 @@ internal static class LoopbackOperatorTests
             await CheckMetadataFailureAsync(session.Sftp, changed, route, ct);
             await CheckFileTimesAsync(session.Sftp, scratch, route, ct);
             await CheckParallelTransfersAsync((SshNetSftpService)session.Sftp, scratch, route, ct);
-            // Start a new bounded phase on the same token. A separate timer for
-            // the tree would leave the post-disconnect check with an expired token.
-            timeout.CancelAfter(TimeSpan.FromMinutes(4));
-            await CheckUnicodeTreeAsync(session.Sftp, scratch, route, ct);
+            await CheckUnicodeTreeAsync(session.Sftp, scratch, route, timeout);
         }
         finally { await session.DisconnectAsync(); }
         Check(await File.ReadAllTextAsync(workingCopy, ct) == "pending edit", "The working copy must survive disconnect.");
@@ -73,8 +70,12 @@ internal static class LoopbackOperatorTests
     }
 
     private static async Task CheckUnicodeTreeAsync(
-        ISftpService sftp, string scratch, string route, CancellationToken ct)
+        ISftpService sftp, string scratch, string route, CancellationTokenSource timeout)
     {
+        // Bound each direction independently. On hosted Windows, the 1,000-file
+        // upload can consume most of a shared deadline before download even starts.
+        timeout.CancelAfter(TimeSpan.FromMinutes(4));
+        var ct = timeout.Token;
         var source = Path.Combine(scratch, "tree-" + route);
         var returned = Path.Combine(scratch, "copy-" + route);
         var remote = "/자료-" + route;
@@ -89,6 +90,9 @@ internal static class LoopbackOperatorTests
             await File.WriteAllTextAsync(Path.Combine(source, name), $"검증-{i}", ct);
         }
         var upload = await sftp.UploadPathAsync(source, remote, SftpTransferOptions.Default, ct: ct);
+        ct.ThrowIfCancellationRequested();
+        Console.WriteLine($"Uploaded {upload.FilesTransferred} files via {route}. Starting download.");
+        timeout.CancelAfter(TimeSpan.FromMinutes(4));
         var download = await sftp.DownloadPathAsync(remote, returned, SftpTransferOptions.Default, ct: ct);
         Check(upload.FilesTransferred == count && download.FilesTransferred == count,
             "Recursive transfer changed the file count.");

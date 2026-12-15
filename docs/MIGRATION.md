@@ -34,7 +34,7 @@ This is a Windows GUI application. The version dialog identifies Sutty even unde
 | `-m "C:\Scripts\test.txt"` with optional `-T` | Supported subset | Direct SSH exec without PTY or forwarding. Local UTF-8 file up to 64 KiB, absolute or relative to the caller’s working directory. Review the snapshot and type the target host before connecting. Connect and exec share a 60-second cancellation timer. The session disconnects before the GUI shows the exit status and up to 16,384 characters of output. Check remote state after cancellation. |
 | `-pw`, `-pwfile`, `-N`, standalone `-T`, `-v`, `-t -m`, protocol switches, unknown flags and duplicate scalar options | Unsupported | Reject before connection. Never put passwords in process arguments. Verbose mode is unavailable. Use `--version` for version information. |
 | HWND embedding, Plink streams/exit codes, unattended execution | Unsupported | No emulation of process identity, UI classes or publisher. GUI lifetime includes user prompts and result dismissal. |
-| Single-file x64 candidate | Blocked | Bundle contents are checked during publish. EXE-only startup, signed rename and actual caller equivalence still require Windows acceptance. The regular ZIP apphost depends on adjacent files. |
+| Single-file x64 candidate | Blocked | CI checks the main resource index, EXE-only startup and unsigned rename on a disposable runner. Signed rename, clean Windows 11 startup and actual caller equivalence still require acceptance. The regular ZIP apphost depends on adjacent files. |
 | Approved caller, signed rename and clean VM | Blocked | No approved caller, signed candidate or clean VM evidence yet. |
 
 ### Saved session selection / 저장 세션 선택
@@ -93,5 +93,5 @@ Windows x64 build 10.0.26300, SDK 10.0.400, unsigned Release publish from `72262
 - ZIP SHA-256 `8613ADA99366F2E87FBDD7F23225368A1548F87C75BE704C5B1E1B72A1152A98`
 - Apphost SHA-256 `16874A38CEF2AB2C34246B01C60C42AF89ECC220ADBDB728FA15C04DB9969073`
 - **Pass** on fresh extraction with spaces and Hangul and a different working directory. Version window, clean exit and identical hash before rename, as `putty.exe`, and after restoring `sutty.exe`. Unsupported option returned 2. The renamed process showed the requested user, host and port for `-m`, then exited on cancellation. Product and description were Sutty. The SDK emitted `sutty.dll` for OriginalFilename.
-- **Fail** for the regular ZIP apphost alone at this historical commit. The apphost reported missing `sutty.dll` and exited with code -2147450726.
+- **Fail** for the regular ZIP apphost alone at this historical commit. Use the separate single-file build for isolated EXE testing. The apphost reported missing `sutty.dll` and exited with code -2147450726.
 - **Blocked** for signed upgrade and rollback, clean VM, external caller comparison, remote command completion from the GUI and the Windows-to-Linux OpenSSH TUI matrix. These remain open for #16 and #23.
