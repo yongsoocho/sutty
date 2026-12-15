@@ -256,6 +256,27 @@ function Get-InstalledProfileDirectory($Package) {
     return '-'
 }
 
+function Update-TestPackage($Target, [version]$InstalledVersion, [switch]$Rollback) {
+    # Windows can briefly retain the package after the owned window and probe exit.
+    # Wait only for ERROR_PACKAGES_IN_USE. Never force other processes to close.
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    do {
+        try {
+            Add-AppxPackage -Path $Target.Path -ForceUpdateFromAnyVersion:$Rollback -ErrorAction Stop
+            return
+        } catch {
+            if (($_.Exception.HResult -ne 0x80073D02 -and $_.ToString() -notmatch '0x80073D02\b') -or
+                [DateTime]::UtcNow -ge $deadline) { throw }
+            Write-Host 'Waiting for Windows to release the previous test package.'
+            Start-Sleep -Seconds 2
+            $null = Assert-Installed $InstalledVersion
+            if ((Get-FileHash -LiteralPath $Target.Path).Hash -ne $Target.Hash) {
+                throw 'The verified MSIX changed while waiting.'
+            }
+        }
+    } while ($true)
+}
+
 function Test-SavedProfile($Package, [string]$Phase) {
     if (-not $ProfileProbeDirectory) { return }
     # Run the installed version's store implementations inside its Windows package identity.
@@ -312,12 +333,12 @@ try {
     Test-SavedProfile $initial 'seed'
     [void][IO.Directory]::CreateDirectory($data)
     [IO.File]::WriteAllText($sentinel, $marker)
-    Add-AppxPackage -Path $candidate.Path
+    Update-TestPackage $candidate $previous.Version
     $updated = Assert-Installed $candidate.Version
     Test-SavedProfile $updated 'upgrade'
     if ($LaunchWindow) { Test-Window $updated -CheckSavedHost:([bool]$ProfileProbeDirectory) }
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Upgrade lost local data.' }
-    Add-AppxPackage -Path $previous.Path -ForceUpdateFromAnyVersion
+    Update-TestPackage $previous $candidate.Version -Rollback
     $rolledBack = Assert-Installed $previous.Version
     if ($LaunchWindow) { Test-Window $rolledBack -Previous -CheckSavedHost:([bool]$ProfileProbeDirectory) }
     Test-SavedProfile $rolledBack 'rollback'
