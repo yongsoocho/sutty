@@ -382,6 +382,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 // Output can arrive between channel creation and event subscription.
                 // Drain the ShellStream buffer once so that startup prompts are not lost.
                 DrainTerminalOutput(stream);
+                // A fast shell may have sent EOF before Closed was subscribed.
+                // Retirement is idempotent if the callback raced this check.
+                if (!stream.CanWrite)
+                    RetireTerminalStream(stream, TerminalState.Closed, error: null, closeStream: false);
                 if (LastDiagnostic?.Stage == ConnectionDiagnosticStage.Pty)
                     LastDiagnostic = null;
                 RecordDiagnostic(ConnectionDiagnosticResult.Succeeded(

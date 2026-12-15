@@ -32,6 +32,7 @@ There are currently no repository-recorded **Live Validated** or **Released** ro
 | Environment | Architecture | Current status | Boundary and required promotion evidence |
 | --- | --- | --- | --- |
 | Windows 11 24H2 or later | x64 | **Implemented** | Target, locked restore, build, publish, and packaging paths exist. Clean-machine startup and the declared scenario must be recorded before promotion. |
+| Windows 11 24H2 or later, single-file candidate | x64 | **Implemented** | Publish and bundle inventory only. Requires WebView2 Runtime. Clean-machine startup, signed rename, caller and SSH acceptance remain open. See the [migration matrix](MIGRATION.md#ssh-launch). |
 | Windows 11 24H2 or later | arm64 | **Implemented** | Target, locked restore, build, publish, and packaging paths exist. A real arm64 Windows run is still required before promotion. |
 | Windows earlier than Windows 11 24H2 | any | **Unsupported** | Below the declared minimum operating-system boundary. |
 | Windows x86 | x86 | **Unsupported** | No x86 target or package is provided. |

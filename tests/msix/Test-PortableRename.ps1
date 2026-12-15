@@ -1,11 +1,16 @@
 # Run in an interactive Windows desktop against an approved, unpacked ZIP.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Payload, [switch]$RequireSignature)
+param([Parameter(Mandatory)][string]$Payload, [switch]$RequireSignature, [switch]$SingleFile)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $folder = Join-Path ([IO.Path]::GetTempPath()) ("Sutty " + [char]0xD55C + " " + [guid]::NewGuid())
-Copy-Item -LiteralPath $Payload -Destination $folder -Recurse
+if ($SingleFile) {
+    [void][IO.Directory]::CreateDirectory($folder)
+    Copy-Item -LiteralPath (Join-Path $Payload 'sutty.exe') -Destination $folder
+} else {
+    Copy-Item -LiteralPath $Payload -Destination $folder -Recurse
+}
 $original = Join-Path $folder 'sutty.exe'
 $aliasPath = Join-Path $folder 'putty.exe'
 if (Test-Path -LiteralPath $aliasPath) { throw 'Unexpected putty.exe in payload.' }
@@ -17,26 +22,42 @@ function Test-LaunchDialog([string]$Path, [string]$Arguments = '--version',
     $status = (Get-AuthenticodeSignature -LiteralPath $Path).Status
     if ($RequireSignature -and $status -ne 'Valid') { throw 'Signature verification failed.' }
     $process = Start-Process -FilePath $Path -ArgumentList $Arguments -PassThru -WorkingDirectory $env:SystemRoot
-    $until = [datetime]::UtcNow.AddSeconds(30)
-    $automation = [System.Windows.Automation.AutomationElement]
-    $scope = [System.Windows.Automation.TreeScope]::Descendants
-    do {
-        Start-Sleep -Milliseconds 250
-        $process.Refresh()
-        if ($process.HasExited) { throw "Premature exit $($process.ExitCode)" }
-        if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
-        $root = $automation::FromHandle($process.MainWindowHandle)
-        $controls = $root.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition)
-        $button = $controls | Where-Object { $_.Current.Name -match $ButtonName -and
-            $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } | Select-Object -First 1
-        if ($button -and ($controls | Where-Object { $_.Current.Name -match $Expected })) {
-            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-            if (!$process.WaitForExit(15000) -or $process.ExitCode -ne $ExitCode) { throw "Unexpected process exit ($($process.ExitCode))." }
-            Write-Output "Pass $([IO.Path]::GetFileName($Path)) signature=$status"
-            return
+    try {
+        [void]$process.get_Handle()
+        $until = [datetime]::UtcNow.AddSeconds(30)
+        $automation = [System.Windows.Automation.AutomationElement]
+        $scope = [System.Windows.Automation.TreeScope]::Descendants
+        do {
+            Start-Sleep -Milliseconds 250
+            $process.Refresh()
+            if ($process.HasExited) { throw "Premature exit $($process.ExitCode)" }
+            if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+            $root = $automation::FromHandle($process.MainWindowHandle)
+            if ($root.Current.ProcessId -ne $process.Id) { continue }
+            $controls = $root.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition)
+            $button = $controls | Where-Object { $_.Current.Name -match $ButtonName -and
+                $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } | Select-Object -First 1
+            if ($button -and ($controls | Where-Object { $_.Current.Name -match $Expected })) {
+                $process.Refresh()
+                if ($process.HasExited -or $button.Current.ProcessId -ne $process.Id -or
+                    $root.Current.NativeWindowHandle -ne $process.MainWindowHandle.ToInt64()) { continue }
+                $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                if (!$process.WaitForExit(15000) -or $process.ExitCode -ne $ExitCode) { throw "Unexpected process exit ($($process.ExitCode))." }
+                Write-Output "Pass $([IO.Path]::GetFileName($Path)) signature=$status"
+                return
+            }
+        } while ([datetime]::UtcNow -lt $until)
+        throw "Launch dialog timed out for PID $($process.Id)."
+    }
+    finally {
+        try {
+            if (!$process.HasExited) {
+                $process.Kill()
+                $process.WaitForExit()
+            }
         }
-    } while ([datetime]::UtcNow -lt $until)
-    throw "Launch dialog timed out for PID $($process.Id)."
+        finally { $process.Dispose() }
+    }
 }
 Test-LaunchDialog $original
 Rename-Item -LiteralPath $original -NewName 'putty.exe'

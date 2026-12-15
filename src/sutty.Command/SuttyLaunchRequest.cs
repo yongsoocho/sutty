@@ -19,10 +19,14 @@ public sealed record SuttyLaunchRequest(
     SuttyLaunchAction Action,
     string SavedHostReference = "",
     string ErrorCode = "",
-    SshLaunchTarget? Target = null)
+    SshLaunchTarget? Target = null,
+    SshProfileOverrides? Overrides = null)
 {
     public static SuttyLaunchRequest Default { get; } = new(SuttyLaunchAction.Default);
 }
+
+public sealed record SshProfileOverrides(string? Username, int? Port, string? KeyPath,
+    bool? UseAgent, string? RequiredHostKey);
 
 public sealed record SshLaunchTarget(string Host, string Username, int Port,
     SshAuthMethod AuthMethod, string KeyPath, string CommandFile, string? RequiredHostKey, IReadOnlyList<SshPortForwardingRule> Forwardings);
@@ -51,7 +55,6 @@ public static class SuttyLaunchRequestParser
             return new SuttyLaunchRequest(SuttyLaunchAction.ShowVersion);
 
         string reference;
-        var action = SuttyLaunchAction.OpenSavedHost;
         if (tokens.Count == 2 && string.Equals(tokens[0], "--host", StringComparison.OrdinalIgnoreCase))
         {
             reference = tokens[1];
@@ -60,24 +63,12 @@ public static class SuttyLaunchRequestParser
         {
             reference = tokens[0]["--host=".Length..];
         }
-        else if (tokens.Count == 2 && tokens[0] == "-load")
-        {
-            reference = tokens[1];
-            action = SuttyLaunchAction.LoadSshProfile;
-        }
-        else if (tokens.Count == 1 && tokens[0].StartsWith('@'))
-        {
-            reference = tokens[0][1..];
-            action = SuttyLaunchAction.LoadSshProfile;
-        }
         else return ParseSsh(tokens);
 
-        if (action == SuttyLaunchAction.LoadSshProfile &&
-            (reference != reference.Trim() || reference.StartsWith('-'))) return Invalid();
         reference = reference.Trim();
         if (reference.Length is < 1 or > 128 || reference.Any(char.IsControl))
             return new SuttyLaunchRequest(SuttyLaunchAction.Invalid, ErrorCode: "INVALID_HOST_REFERENCE");
-        return new SuttyLaunchRequest(action, reference);
+        return new SuttyLaunchRequest(SuttyLaunchAction.OpenSavedHost, reference);
     }
 
     private static SuttyLaunchRequest Invalid() =>
@@ -85,7 +76,7 @@ public static class SuttyLaunchRequestParser
 
     private static SuttyLaunchRequest ParseSsh(IReadOnlyList<string> tokens)
     {
-        string? host = null, user = null;
+        string? host = null, user = null, profile = null;
         var port = 22;
         var auth = SshAuthMethod.Password;
         var key = "";
@@ -96,6 +87,14 @@ public static class SuttyLaunchRequestParser
         for (int i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
+            if (token == "-load" || token.StartsWith('@'))
+            {
+                if (profile != null || (token == "-load" && ++i == tokens.Count)) return Invalid();
+                profile = token == "-load" ? tokens[i] : token[1..];
+                if (profile.Length is < 1 or > 128 || profile.StartsWith('-') ||
+                    profile != profile.Trim() || profile.Any(char.IsControl)) return Invalid();
+                continue;
+            }
             if (!token.StartsWith('-'))
             {
                 if (host != null) return Invalid();
@@ -135,21 +134,27 @@ public static class SuttyLaunchRequestParser
                     pin = value;
                     break;
                 case "-m":
-                    if (!Path.IsPathFullyQualified(value) || value.StartsWith(@"\\") ||
-                        value.Contains('"') || value.AsSpan(2).Contains(':')) return Invalid();
-                    commandFile = value;
+                    if (!TryLocalPath(value, out commandFile)) return Invalid();
                     break;
                 case "-i":
-                    if (!Path.IsPathFullyQualified(value) || value.Contains('"')) return Invalid();
-                    key = value;
+                    if (!TryLocalPath(value, out key)) return Invalid();
                     auth = SshAuthMethod.PublicKey;
                     break;
             }
         }
         if (seen.Contains("-T") && commandFile.Length == 0 ||
             commandFile.Length != 0 && (seen.Contains("-t") || forwards.Count != 0)) return Invalid();
-        if (host == null || (seen.Contains("-agent") && (seen.Contains("-noagent") || key.Length != 0)))
-            return Invalid();
+        if (seen.Contains("-agent") && (seen.Contains("-noagent") || key.Length != 0)) return Invalid();
+        if (profile != null)
+        {
+            if (host != null || commandFile.Length != 0 || forwards.Count != 0 || !ValidLogin(user)) return Invalid();
+            bool? agent = seen.Contains("-agent") ? true : seen.Contains("-noagent") ? false : null;
+            SshProfileOverrides? changes = null;
+            if (user != null || seen.Contains("-P") || key.Length != 0 || agent != null || pin != null)
+                changes = new(user, seen.Contains("-P") ? port : null, seen.Contains("-i") ? key : null, agent, pin);
+            return new(SuttyLaunchAction.LoadSshProfile, profile, Overrides: changes);
+        }
+        if (host == null) return Invalid();
         int at = host.IndexOf('@');
         if (at >= 0)
         {
@@ -157,8 +162,7 @@ public static class SuttyLaunchRequestParser
             user = host[..at];
             host = host[(at + 1)..];
         }
-        if (user is { Length: 0 or > 128 } || user?.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '@' or ':' or '/') == true)
-            return Invalid();
+        if (!ValidLogin(user)) return Invalid();
         if (host.StartsWith('[') && host.EndsWith(']') && host.Contains(':')) host = host[1..^1];
         if (host.Length is 0 or > 253 || host.StartsWith('-') ||
             host.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '[' or ']' or '%' or '/' or '@') ||
@@ -166,6 +170,28 @@ public static class SuttyLaunchRequestParser
             (IPAddress.TryParse(host, out var ip) && !host.Contains(':') && host != ip.ToString()))
             return Invalid();
         return new(SuttyLaunchAction.OpenSsh, Target: new(host, user ?? "", port, auth, key, commandFile, pin, forwards));
+    }
+
+    private static bool ValidLogin(string? user) =>
+        user is null || user.Length is > 0 and <= 128 &&
+        !user.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '@' or ':' or '/');
+
+    internal static bool TryLocalPath(string value, out string fullPath)
+    {
+        fullPath = "";
+        if (value.Contains('"') || value.Contains('\0') || value.StartsWith(@"\\") ||
+            value.StartsWith("//") || (Path.IsPathRooted(value) && !Path.IsPathFullyQualified(value)) ||
+            value.AsSpan(OperatingSystem.IsWindows() && Path.IsPathFullyQualified(value) ? 2 : 0).Contains(':'))
+            return false;
+        try
+        {
+            fullPath = Path.GetFullPath(value);
+            return !fullPath.StartsWith(@"\\") && !fullPath.StartsWith("//");
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
+        {
+            return false;
+        }
     }
 
     // Only loopback listeners. Reject ambiguous bind addresses and destination syntax.

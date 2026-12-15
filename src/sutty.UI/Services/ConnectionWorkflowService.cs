@@ -25,7 +25,7 @@ public sealed record SavedHostConnectionDraft(
 /// </summary>
 public sealed class ConnectionWorkflowService
 {
-    public SavedHostConnectionDraft LoadSavedHostDraft(HostInfoModel host)
+    public SavedHostConnectionDraft LoadSavedHostDraft(HostInfoModel host, string? requiredHostKey = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         if (host.IsExternalCommand)
@@ -96,6 +96,7 @@ public sealed class ConnectionWorkflowService
         var draft = new SshConnectionInfo
         {
             Host = hostname,
+            RequiredHostKey = requiredHostKey,
             Port = port is >= 1 and <= 65_535 ? port : 22,
             DisplayName = alias,
             Username = username,

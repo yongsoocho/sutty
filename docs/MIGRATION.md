@@ -19,7 +19,7 @@ Windows 11 24H2 이상에서 1~20명이 SSH로 서버를 관리하는 경우를 
 
 ## SSH launch
 
-The reference is [PuTTY 0.83, chapter 3](https://www.puttyssh.org/0.83/htmldoc/Chapter3.html).
+The reference is [PuTTY 0.83, chapter 3](https://the.earth.li/~sgtatham/putty/0.83/htmldoc/Chapter3.html).
 Supported here means implemented in Sutty. Comparison against a real caller is still blocked.
 This is a Windows GUI application. The version dialog identifies Sutty even under another filename.
 
@@ -27,15 +27,23 @@ This is a Windows GUI application. The version dialog identifies Sutty even unde
 |---|---|---|
 | `--host`, `--help`, `--version`, `-V` | Supported | Existing saved ID or exact name, help or GUI version. |
 | `[-ssh] [user@]host [-l user] [-P port] [-t]` | Supported | One direct interactive SSH target, default port 22. IPv6 may be bracketed. Missing login or password prompts in the window. No implicit saved profile lookup. |
-| `-i`, `-agent`, `-noagent` | Supported subset | Absolute key path supported by the current SSH library, explicit agent authentication or no agent. No automatic fallback. Key and agent together are rejected. PPK variants and UNC access require independent validation. |
+| `-i`, `-agent`, `-noagent` | Supported subset | Local absolute or caller-relative key path supported by the current SSH library, explicit agent authentication or no agent. No automatic fallback. Key and agent together are rejected. PPK variants require independent validation. UNC and drive-relative paths are rejected. |
 | `-hostkey SHA256:…` | Supported subset | One unpadded SHA-256 pin constrains target SSH and SFTP in addition to normal trust checks. Relaunch with the pin to reconnect. |
-| `-load "Test Server"`, `"@Test Server"` | Supported subset | Standalone unique Sutty SSH profile name, case-insensitive. Saved routing and tunnel checks apply. Duplicate names and external command favorites fail. No registry lookup or writes. |
+| `-load "Test Server"`, `"@Test Server"` | Supported subset | Unique case-insensitive Sutty SSH profile or read-only PuTTY HKCU session. Reject collisions across both stores, unsupported settings and external command favorites. |
 | `-L port:host:port`, `-R port:host:port`, `-D port` | Supported subset | Interactive direct connections only. Up to 16 loopback listeners, DNS or IPv4 destinations. Duplicate listeners rejected. |
-| `-m "C:\Scripts\test.txt"` with optional `-T` | Supported subset | Direct SSH exec without PTY or forwarding. Absolute local UTF-8 file up to 64 KiB. Review the snapshot and type the target host before connecting. Connect and exec share a 60-second cancellation timer. The session disconnects before the GUI shows the exit status and up to 16,384 characters of output. Check remote state after cancellation. |
+| `-m "C:\Scripts\test.txt"` with optional `-T` | Supported subset | Direct SSH exec without PTY or forwarding. Local UTF-8 file up to 64 KiB, absolute or relative to the caller’s working directory. Review the snapshot and type the target host before connecting. Connect and exec share a 60-second cancellation timer. The session disconnects before the GUI shows the exit status and up to 16,384 characters of output. Check remote state after cancellation. |
 | `-pw`, `-pwfile`, `-N`, standalone `-T`, `-v`, `-t -m`, protocol switches, unknown flags and duplicate scalar options | Unsupported | Reject before connection. Never put passwords in process arguments. Verbose mode is unavailable. Use `--version` for version information. |
-| PuTTY registry profiles, HWND embedding, Plink streams/exit codes, unattended execution | Unsupported | No emulation of process identity, UI classes or publisher. GUI lifetime includes user prompts and result dismissal. |
-| EXE-only copy | Failed | The apphost requires sutty.dll and the rest of the deployment. |
+| HWND embedding, Plink streams/exit codes, unattended execution | Unsupported | No emulation of process identity, UI classes or publisher. GUI lifetime includes user prompts and result dismissal. |
+| Single-file x64 candidate | Blocked | Bundle contents are checked during publish. EXE-only startup, signed rename and actual caller equivalence still require Windows acceptance. The regular ZIP apphost depends on adjacent files. |
 | Approved caller, signed rename and clean VM | Blocked | No approved caller, signed candidate or clean VM evidence yet. |
+
+### Saved session selection / 저장 세션 선택
+
+`--host` selects only Sutty data. `-load` and `@name` also check `HKCU\Software\SimonTatham\PuTTY\Sessions` read-only. Names are percent-decoded once, including UTF-8 and legacy Windows names. No registry password, trust database or command template is imported. The selected registry session is transient. Sutty’s normal trust prompts, host history and diagnostic policy still apply.
+
+Explicit `-P`, `-l`, `-i`, `-agent`, `-noagent` and `-hostkey` take precedence on a registry session regardless of argument order. An explicit key selects key authentication, an explicit agent selects the agent, and disabling the agent leaves an existing key in place. Sutty vault profiles reject overrides. A second target, extra forwarding options or `-m` with a saved session are rejected.
+
+The registry subset requires SSH, an explicit port and proxy method, a valid host, and a local absolute path for any stored key. It accepts Direct and simple unauthenticated SOCKS4/5 and HTTP CONNECT proxies, and up to 16 loopback forwards. Command proxies, proxy exclusions, forced local DNS for proxies, agent or X11 forwarding, remote commands and session-specific host-key overrides are rejected. Use a saved Sutty SSH profile for a one-hop Bastion.
 
 ### Process lifetime and exit codes / 프로세스 종료 규칙
 
@@ -45,25 +53,32 @@ These are Sutty GUI outcomes. They do not reproduce PuTTY or Plink exit codes. I
 
 | Code | Outcome | 의미 |
 |---|---|---|
-| 0 | Interactive SSH connected and closed, command succeeded, or help/version dismissed | SSH 연결 후 종료, 명령 성공 또는 도움말·버전 확인 |
+| 0 | Renderer and first PTY opened, then closed, command succeeded, or help/version dismissed | SSH 연결 후 종료, 명령 성공 또는 도움말·버전 확인 |
 | 2 | Invalid or unsupported arguments | 실행 인자 오류 |
 | 3 | Cancelled before execution or closed during command execution | 실행 전 취소 또는 명령 실행 중 창 닫기 |
 | 4 | Command connection or execution timeout | 명령 연결·실행 시간 초과 |
 | 5 | Command file unreadable or invalid | 명령 파일 읽기·형식 오류 |
 | 6 | SSH connection, preflight or authentication failure | SSH 사전 검사·연결·인증 실패 |
 | 7 | Remote command returned a nonzero status, was signalled or failed during execution | 원격 명령 비정상 종료 또는 실행 실패 |
+| 8 | Initial renderer, PTY or shell failure, including a 30-second startup timeout after authentication | 인증 후 30초 내 렌더러 또는 첫 터미널을 열지 못함 |
+
+An open shell followed immediately by logout keeps status 0 even if SFTP is still pending. Closing before startup completes returns 3. Ordinary workspace sessions keep SSH, SFTP and shell restart behavior independent.
 
 외부 SSH 실행에서는 저장 제안이 뜨지 않습니다. 마지막 SSH 탭에서 로그아웃하거나 탭을 닫거나 연결이 실패하면 로컬 셸을 열지 않고 종료합니다. 다른 탭이나 전송·편집 복구 확인이 남아 있으면 창을 유지합니다. `-m`의 실제 원격 종료 값은 결과 창에 표시하며, 창을 닫으면 호출자에게 위 코드를 반환합니다.
+
+For a console-only check, build `tests/sutty.LiveServer.SelfTest` in Debug and run `python tests/live-server/loopback_launch.py --headless` with AsyncSSH 2.24.1. This checks the SSH channel outcomes without opening a desktop window.
 
 For a local process test on an interactive Windows desktop with AsyncSSH installed, run `python tests/live-server/loopback_launch.py <path-to-sutty.exe>` using a disposable test profile. It opens two independent sessions, uses a temporary key and matches the ephemeral server fingerprint before selecting trust once. The fixture never executes shell commands. Run `tests/msix/Test-PortableRename.ps1` separately for argument, file and cancellation cases.
 
 ### Migration and rollback / 전환과 복원
 
+The experimental x64 bundle uses the .NET single-file host with all content extracted, including WinUI, XAML, PRI and terminal assets. Run the locked x64 restore from CI, then `pwsh -File .github/scripts/Publish-SingleFile.ps1`. Use a supported Windows 11 24H2+ x64 test VM with WebView2 Runtime and a private, writable per-user extraction directory. No separate launcher or download is used. Run `tests/msix/Test-PortableRename.ps1 -Payload artifacts/single-win-x64 -SingleFile -RequireSignature` on the signed candidate. Keep the original caller directory and its hash-verified backup. In an isolated copy, replace only the original executable, keep the caller settings unchanged and verify the renamed file’s signature and SHA-256. Restore the backed-up original and recheck its hash after testing.
+
 Update shortcuts and automation from the old `sutty.UI.exe` to `sutty.exe`. Keep the full ZIP in a fresh directory. Do not edit MSIX files. For an authorized test, stop the caller, back up its original PuTTY directory and verify the backup hash. Stage a separate complete Sutty directory at the approved path, rename only its apphost to `putty.exe` and verify the hash and signature again. Stop if the caller requires a different publisher or hash. To roll back, close both apps, move the test directory aside and restore the original directory and shortcuts. Preserve `%LOCALAPPDATA%\sutty`.
 
-기존 바로 가기와 자동화는 `sutty.exe`로 변경하세요. EXE 하나만 복사하면 시작되지 않습니다. 승인된 환경에서 호출 앱을 종료하고 원본 PuTTY 폴더를 별도 백업한 뒤 해시를 확인하세요. 같은 경로에 ZIP 전체를 새로 배치하고 실행 파일만 `putty.exe`로 바꾼 뒤 해시와 서명을 다시 확인하세요. 서명·제품 검사가 실패하면 중단하세요. 복원 시 두 앱을 종료하고 시험 폴더를 분리한 뒤 원본 폴더와 바로 가기를 복원하세요. MSIX 내부 파일과 사용자 데이터는 그대로 둡니다.
+기존 바로 가기와 자동화는 `sutty.exe`로 변경하세요. 일반 ZIP에서는 전체 파일이 필요합니다. 단일 EXE 후보는 별도로 빌드하며, 격리한 Windows 환경에서 원본을 백업한 후 실행 파일만 교체하고 서명과 해시를 확인하세요. 승인된 환경에서 호출 앱을 종료하고 원본 PuTTY 폴더를 별도 백업한 뒤 해시를 확인하세요. 같은 경로에 ZIP 전체를 새로 배치하고 실행 파일만 `putty.exe`로 바꾼 뒤 해시와 서명을 다시 확인하세요. 서명·제품 검사가 실패하면 중단하세요. 복원 시 두 앱을 종료하고 시험 폴더를 분리한 뒤 원본 폴더와 바로 가기를 복원하세요. MSIX 내부 파일과 사용자 데이터는 그대로 둡니다.
 
-직접 호스트 지정은 Direct 연결입니다. Bastion이 필요하면 경로를 설정한 Sutty SSH 프로필을 `-load`로 여세요. PuTTY 레지스트리는 읽거나 변경하지 않습니다. `-m`은 로컬 UTF-8 파일을 검토하고 호스트 이름을 직접 입력한 뒤 전용 세션에서 한 번만 실행합니다. 취소 후 원격 상태를 확인하세요. 비밀번호 인자와 무인 실행은 지원하지 않습니다.
+직접 호스트 지정은 Direct 연결입니다. Bastion이 필요하면 경로를 설정한 Sutty SSH 프로필을 `-load`로 여세요. PuTTY 세션은 읽기 전용으로 조회하며, 이름이 중복되거나 지원하지 않는 설정이 있으면 연결을 중단합니다. `-m`은 로컬 UTF-8 파일을 검토하고 호스트 이름을 직접 입력한 뒤 전용 세션에서 한 번만 실행합니다. 취소 후 원격 상태를 확인하세요. 비밀번호 인자와 무인 실행은 지원하지 않습니다.
 
 ### Acceptance / 검증 (#16, #23, #68, #71, #72)
 
@@ -78,5 +93,5 @@ Windows x64 build 10.0.26300, SDK 10.0.400, unsigned Release publish from `72262
 - ZIP SHA-256 `8613ADA99366F2E87FBDD7F23225368A1548F87C75BE704C5B1E1B72A1152A98`
 - Apphost SHA-256 `16874A38CEF2AB2C34246B01C60C42AF89ECC220ADBDB728FA15C04DB9969073`
 - **Pass** on fresh extraction with spaces and Hangul and a different working directory. Version window, clean exit and identical hash before rename, as `putty.exe`, and after restoring `sutty.exe`. Unsupported option returned 2. The renamed process showed the requested user, host and port for `-m`, then exited on cancellation. Product and description were Sutty. The SDK emitted `sutty.dll` for OriginalFilename.
-- **Fail** for EXE alone. The apphost reported missing `sutty.dll` and exited with code -2147450726.
+- **Fail** for the regular ZIP apphost alone at this historical commit. The apphost reported missing `sutty.dll` and exited with code -2147450726.
 - **Blocked** for signed upgrade and rollback, clean VM, external caller comparison, remote command completion from the GUI and the Windows-to-Linux OpenSSH TUI matrix. These remain open for #16 and #23.

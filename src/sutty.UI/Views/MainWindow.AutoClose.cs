@@ -151,7 +151,12 @@ public sealed partial class MainWindow
                 return;
             }
 
-            if (tab == _launchTab) _launchTab = null;
+            if (tab == _launchTab)
+            {
+                EndInteractiveLaunch();
+                _launchTab = null;
+                _interactiveLaunch = null;
+            }
             UntrackShellTab(tab);
             if (tab.DataContext is SessionView closingSession)
             {

@@ -125,6 +125,8 @@ The same harness is available through the manually dispatched Windows CI workflo
 
 ## Exact x64 Candidate package gate / Exact x64 Candidate 패키지 게이트
 
+For a standalone x64 candidate, record the exact commit, bundle SHA-256, trusted signature before and after rename, OS and WebView2 versions and [caller comparison](MIGRATION.md#ssh-launch) independently. CI inventory checks and test certificates cannot promote a candidate. The sealed ZIP and signed MSIX gates remain required.
+
 `PKG-001` is a separate manual UI gate; the SSH harness and `sutty.exe --version` do not satisfy it. Download the sealed Candidate artifact, independently verify the x64 ZIP SHA-256, unpack that exact ZIP, start the real UI, navigate once through `Alt+1` to `Alt+7` while listening for any Windows system sound, and close the UI cleanly. Record the actual results only after the observations:
 
 ```powershell

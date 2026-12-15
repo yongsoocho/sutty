@@ -390,6 +390,33 @@ namespace sutty.UI.Views
             Tunnels = [.. profile.Tunnels],
         };
 
+        private async Task OpenLaunchDraftAsync(SshConnectionInfo draft, string commandFile)
+        {
+            Environment.ExitCode = LaunchExit.Cancelled;
+            if (draft.Username.Length == 0)
+            {
+                var login = new TextBox { Header = Helpers.Loc.T("사용자 이름", "Username") };
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot, Title = $"{draft.Host}:{draft.Port}",
+                    Content = login, PrimaryButtonText = "OK",
+                    CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
+                    IsPrimaryButtonEnabled = false,
+                };
+                login.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(login.Text);
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                draft.Username = login.Text.Trim();
+            }
+            try
+            {
+                if (commandFile.Length != 0)
+                    await RunLaunchFileAsync(draft, commandFile);
+                else if (await ConfirmRouteCredentialsAsync(draft))
+                    await OpenSessionTabAsync(draft, launchOwned: true);
+            }
+            finally { draft.ClearTransientSecrets(); }
+        }
+
         private async Task HandleLaunchRequestAsync(sutty.Command.SuttyLaunchRequest request)
         {
             if (request.Action == sutty.Command.SuttyLaunchAction.ShowVersion)
@@ -433,28 +460,7 @@ namespace sutty.UI.Views
                     PortForwardings = [.. target.Forwardings], RequiredHostKey = target.RequiredHostKey,
                     SaveProfile = false,
                 };
-                if (draft.Username.Length == 0)
-                {
-                    var login = new TextBox { Header = Helpers.Loc.T("사용자 이름", "Username") };
-                    var dialog = new ContentDialog
-                    {
-                        XamlRoot = Content.XamlRoot, Title = $"{target.Host}:{target.Port}",
-                        Content = login, PrimaryButtonText = "OK",
-                        CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
-                        IsPrimaryButtonEnabled = false,
-                    };
-                    login.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(login.Text);
-                    if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-                    draft.Username = login.Text.Trim();
-                }
-                try
-                {
-                    if (target.CommandFile.Length != 0)
-                        await RunLaunchFileAsync(draft, target.CommandFile);
-                    else if (await ConfirmRouteCredentialsAsync(draft))
-                        await OpenSessionTabAsync(draft, launchOwned: true);
-                }
-                finally { draft.ClearTransientSecrets(); }
+                await OpenLaunchDraftAsync(draft, target.CommandFile);
                 return;
             }
 
@@ -466,8 +472,25 @@ namespace sutty.UI.Views
             {
                 if (sshOnly) Environment.ExitCode = LaunchExit.Connection;
                 var profile = ResolveLaunchProfile(request.SavedHostReference, sshOnly, out var ambiguous);
+                if (sshOnly)
+                {
+                    var transient = sutty.Command.PuttySessionLookup.Find(request.SavedHostReference, request.Overrides);
+                    if (transient != null)
+                    {
+                        if (profile != null || ambiguous) throw new InvalidDataException();
+                        var loaded = _connectionWorkflow.LoadSavedHostDraft(
+                            CreateHostInfo(transient), request.Overrides?.RequiredHostKey);
+                        if (!loaded.RouteProfile.CanConnect || loaded.SavedDataReadFailed)
+                            throw new InvalidDataException();
+                        await OpenLaunchDraftAsync(loaded.Draft, "");
+                        return;
+                    }
+                    // Never send a saved vault credential to an overridden endpoint.
+                    if (request.Overrides != null) throw new InvalidDataException();
+                }
                 if (profile is null)
                 {
+                    if (sshOnly) Environment.ExitCode = LaunchExit.Invalid;
                     await ShowLaunchDialogAsync(
                         Helpers.Loc.T("저장 Host를 찾을 수 없음", "Saved Host not found"),
                         ambiguous
@@ -482,6 +505,7 @@ namespace sutty.UI.Views
 
                 if (sshOnly && profile.IsExternalCommand)
                 {
+                    Environment.ExitCode = LaunchExit.Invalid;
                     await ShowLaunchDialogAsync("Sutty", Helpers.Loc.T(
                         "SSH 저장 Host만 사용할 수 있습니다.", "Only saved SSH profiles can be loaded."));
                     return;
@@ -489,6 +513,13 @@ namespace sutty.UI.Views
                 _launchedSavedSsh = !profile.IsExternalCommand;
                 if (_launchedSavedSsh) Environment.ExitCode = LaunchExit.Connection;
                 await OpenHistoryDraftAsync(CreateHostInfo(profile), launchOwned: _launchedSavedSsh);
+            }
+            catch (InvalidDataException)
+            {
+                Environment.ExitCode = LaunchExit.Invalid;
+                await ShowLaunchDialogAsync("Sutty", Helpers.Loc.T(
+                    "저장 세션 이름이 중복되거나 지원하지 않는 설정 또는 옵션이 있습니다.",
+                    "Ambiguous saved session or unsupported settings or overrides."));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                                           Microsoft.Data.Sqlite.SqliteException or ArgumentException)
@@ -2601,18 +2632,36 @@ namespace sutty.UI.Views
                 return;
             }
             sutty.Command.HostProfile? savedProfile = null;
-            var tab = MountSessionTab(session, launchOwned);
+            var startup = launchOwned ? new InteractiveLaunch() : null;
+            if (startup != null) _interactiveLaunch = startup;
+            var tab = MountSessionTab(session, startup);
 
             var timer = Stopwatch.StartNew();
             var outcome = ConnectionAttemptOutcome.Failed;
             string? errorCode = ConnectionDiagnosticErrorCodes.UnexpectedFailure;
             try
             {
-                await session.ConnectAsync();
-                if (session.State == SessionState.Connected)
+                InteractiveLaunchResult? launchResult = null;
+                if (startup != null)
+                {
+                    launchResult = await ConnectInteractiveAsync(session, startup);
+                    Environment.ExitCode = LaunchResultCode(launchResult.Value);
+                }
+                else await session.ConnectAsync();
+
+                if (launchResult == InteractiveLaunchResult.TerminalFailed)
+                {
+                    errorCode = ConnectionDiagnosticErrorCodes.PtyRequestFailed;
+                }
+                else if (launchResult == InteractiveLaunchResult.Cancelled)
+                {
+                    outcome = ConnectionAttemptOutcome.Cancelled;
+                    errorCode = ConnectionDiagnosticErrorCodes.ConnectionCancelled;
+                }
+                else if (launchResult == InteractiveLaunchResult.Ready ||
+                         (startup == null && session.State == SessionState.Connected))
                 {
                     outcome = ConnectionAttemptOutcome.Success;
-                    if (launchOwned) Environment.ExitCode = LaunchExit.Success;
                     errorCode = null;
                     // Persist only after the connection proves usable. This keeps failed
                     // one-off attempts out of Saved Hosts while secrets are still available
@@ -2704,10 +2753,10 @@ namespace sutty.UI.Views
                 await ShowConnectionFailureAsync(session);
         }
 
-        private TabViewItem MountSessionTab(ISshSession session, bool launchOwned)
+        private TabViewItem MountSessionTab(ISshSession session, InteractiveLaunch? startup)
         {
             var info = session.Info;
-            var view = new SessionView(session);
+            var view = new SessionView(session) { LaunchStartup = startup };
             view.OpenAssistant = OpenAssistant;
             view.AppShortcutRequested += TerminalView_AppShortcutRequested;
             view.ReconnectRequested += async (_, _) => await ReconnectSessionAsync(view);
@@ -2784,7 +2833,7 @@ namespace sutty.UI.Views
             };
             tab.Tapped += SessionTab_Tapped;
 
-            if (launchOwned) _launchTab = tab;
+            if (startup != null) _launchTab = tab;
             TitleTabs.TabItems.Add(tab);
             TrackShellTabLifetime(tab);
             TitleTabs.SelectedItem = tab;

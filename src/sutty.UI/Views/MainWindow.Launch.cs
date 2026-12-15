@@ -4,8 +4,10 @@ using sutty.Core.Diagnostics;
 using sutty.Core.Models;
 using sutty.Core.Sessions;
 using sutty.Core.Security;
+using sutty.Core.Terminal;
 using sutty.UI.Helpers;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -25,6 +27,75 @@ public sealed partial class MainWindow
         public const int FileError = 5;
         public const int Connection = 6;
         public const int RemoteFailure = 7;
+        public const int TerminalFailure = 8;
+    }
+
+    private InteractiveLaunch? _interactiveLaunch;
+    private CancellationTokenSource? _interactiveConnect;
+
+    private static int LaunchResultCode(InteractiveLaunchResult result) => result switch
+    {
+        InteractiveLaunchResult.Ready => LaunchExit.Success,
+        InteractiveLaunchResult.Cancelled => LaunchExit.Cancelled,
+        InteractiveLaunchResult.TerminalFailed => LaunchExit.TerminalFailure,
+        _ => LaunchExit.Connection,
+    };
+
+    private void EndInteractiveLaunch()
+    {
+        if (_interactiveLaunch is not { } launch) return;
+        // Open followed immediately by EOF may have both callbacks queued while
+        // ConnectAsync still awaits the optional SFTP handshake.
+        launch.Cancel();
+        Environment.ExitCode = LaunchResultCode(launch.Completion.Result);
+        _interactiveConnect?.Cancel();
+    }
+
+    private async Task<InteractiveLaunchResult> ConnectInteractiveAsync(ISshSession session, InteractiveLaunch launch)
+    {
+        using var connect = new CancellationTokenSource();
+        _interactiveConnect = connect;
+        try
+        {
+            var connection = session.ConnectAsync(connect.Token);
+            var startup = launch.WaitAsync(TimeSpan.FromSeconds(30));
+            if (await Task.WhenAny(connection, startup) == connection)
+            {
+                await connection;
+                launch.ObserveSession(session.State);
+            }
+            var result = await startup;
+            Environment.ExitCode = LaunchResultCode(result);
+            if (result != InteractiveLaunchResult.Ready)
+            {
+                connect.Cancel();
+                // Bound cleanup if a proxy or SFTP subsystem ignores cancellation.
+                // Window shutdown will dispose the session independently.
+                try { await connection.WaitAsync(TimeSpan.FromSeconds(5)); }
+                catch (TimeoutException)
+                {
+                    _ = ObserveCloseOperationAsync(connection);
+                    return result;
+                }
+                return result;
+            }
+            // Observe teardown without letting a cancelled SFTP handshake replace
+            // an already recorded PTY result.
+            await connection;
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            launch.Cancel();
+            return await launch.Completion;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
+        {
+            launch.FailConnection();
+            Debug.WriteLine($"Interactive launch failed: {error.GetType().Name}");
+            return await launch.Completion;
+        }
+        finally { _interactiveConnect = null; }
     }
 
     private CancellationTokenSource? _launchCancellation;
@@ -36,7 +107,9 @@ public sealed partial class MainWindow
         // Preserve the caller's cancellation before the transport unwinds.
         void RecordDecline()
         {
-            if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
+            if (!launchOwned) return;
+            if (_interactiveLaunch is { } launch) launch.Cancel();
+            else Environment.ExitCode = LaunchExit.Cancelled;
         }
 
         info.HostKeyPromptAsync ??= async (verification, ct) =>

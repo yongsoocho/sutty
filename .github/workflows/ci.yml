@@ -49,6 +49,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/sutty-loopback"
           "$RUNNER_TEMP/sutty-loopback/bin/pip" install --disable-pip-version-check asyncssh==2.24.1
           "$RUNNER_TEMP/sutty-loopback/bin/python" tests/live-server/loopback_transfers.py
+          "$RUNNER_TEMP/sutty-loopback/bin/python" tests/live-server/loopback_launch.py --headless
 
   terminal-tui:
     name: Vim and tmux keyboard integration
@@ -260,6 +261,8 @@ jobs:
           & $python -m pip install --disable-pip-version-check asyncssh==2.24.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/live-server/loopback_transfers.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python tests/live-server/loopback_launch.py --headless
 
       - name: Run live SSH/SFTP acceptance
         if: matrix.configuration == 'Debug' && github.event_name == 'workflow_dispatch' && inputs.run_live_integration
@@ -408,3 +411,31 @@ jobs:
       - name: Exercise signed x64 installation, upgrade, rollback and uninstall on a disposable runner
         shell: powershell
         run: .\tests\msix\Invoke-RunnerInstall.ps1
+
+      - name: Publish and check the standalone x64 candidate
+        shell: pwsh
+        run: .\.github\scripts\Publish-SingleFile.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sutty-single-win-x64-unsigned
+          path: artifacts/single-win-x64/sutty.exe
+          if-no-files-found: error
+
+      - name: Check EXE-only rename and process lifetime on an interactive disposable runner
+        shell: powershell
+        timeout-minutes: 12
+        run: |
+          $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
+              !(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })) {
+              Write-Warning 'Blocked: no interactive disposable Windows desktop.'
+              exit 0
+          }
+          .\tests\msix\Test-PortableRename.ps1 -Payload .\artifacts\single-win-x64 -SingleFile
+          python -m venv "$env:RUNNER_TEMP\sutty-launch"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP\sutty-launch\Scripts\python.exe"
+          & $python -m pip install --disable-pip-version-check asyncssh==2.24.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python tests/live-server/loopback_launch.py .\artifacts\single-win-x64\sutty.exe

@@ -14,6 +14,7 @@ try
 {
     await BroadcastCommandSelfTests.RunAsync();
     PackTests.Run(scratch);
+    PuttySessionLookupTests.Run();
     Assert(SuttyLaunchRequestParser.Parse("").Action == SuttyLaunchAction.Default,
         "empty launch arguments open the default workspace");
     Assert(SuttyLaunchRequestParser.Parse("--version").Action == SuttyLaunchAction.ShowVersion,
@@ -41,8 +42,9 @@ try
         rules.All(r => r.BindHost == "127.0.0.1"), "loopback forwards");
     foreach (var invalid in new[] { "-pw secret server", "-pwfile secret server", "server -P 0",
         "server -P 65536", "server -P 22 -P 2222", "user@host -l admin", "-ssh -ssh server",
-        "host other", "user:secret@host", "a@b@c", "server -agent -noagent", "server -i relative",
-        "-load test -P 22", "-ssh @test", "host -hostkey abc", "host -m file", "host -T",
+        "host other", "user:secret@host", "a@b@c", "server -agent -noagent", "server -i //host/key",
+        "-load test other", "-load a @b", "@test -m file", "-load host -P 0",
+        "host -hostkey abc", "host -m file:stream", "host -T",
         "-telnet host", "ssh://host", "host -N", "host -v", "-D 0 host", "host -L 0.0.0.0:8080:web:80",
         "host -L 8080:web:80 -D 8080", "host -R 22:host:0", "[foo]", "host:22", "127.1" })
     {

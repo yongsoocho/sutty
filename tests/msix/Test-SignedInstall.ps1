@@ -47,13 +47,14 @@ function Assert-Installed([version]$Version) {
     return $installed[0]
 }
 
+if ($LaunchWindow) { Add-Type -Path (Join-Path $PSScriptRoot 'SuttyTestActivation.cs') }
+
 function Test-VisibleSavedHost($App) {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
     if ($RequireStartupReady) { Add-Type -AssemblyName System.Windows.Forms }
     $automation = [System.Windows.Automation.AutomationElement]
     $scope = [System.Windows.Automation.TreeScope]::Descendants
-    $window = $automation::FromHandle($App.MainWindowHandle)
     $names = [System.Windows.Automation.OrCondition]::new(
         [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Hosts'),
         [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '호스트'))
@@ -70,11 +71,13 @@ function Test-VisibleSavedHost($App) {
     do {
         $App.Refresh()
         if ($App.HasExited) { throw 'Sutty exited during the saved Hosts UI check.' }
+        if ($App.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Test window disappeared.' }
         $window = $automation::FromHandle($App.MainWindowHandle)
+        if ($window.Current.ProcessId -ne $App.Id) { throw 'Test window ownership changed.' }
         # Closing the initial window persists its local tab. On the next launch,
         # the workspace restore dialog owns input even though the rail is in UIA.
         $fresh = $window.FindFirst($scope, $freshSession)
-        if ($fresh -and $fresh.Current.IsEnabled -and -not $fresh.Current.IsOffscreen) {
+        if ($fresh -and $fresh.Current.ProcessId -eq $App.Id -and $fresh.Current.IsEnabled -and -not $fresh.Current.IsOffscreen) {
             $fresh.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             $seen['workspace restore dismissed'] = $true
             $opened = $false
@@ -86,16 +89,20 @@ function Test-VisibleSavedHost($App) {
         if (([DateTime]::UtcNow - $lastInvoke).TotalSeconds -ge 2) {
             foreach ($item in $window.FindAll($scope, $names)) {
                 if ($RequireStartupReady -and $item.Current.AutomationId -ne 'Sutty.StartupReady.Hosts') { continue }
-                if ($item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
+                if ($item.Current.ProcessId -ne $App.Id -or $item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
                 $seen['navigation ready'] = $true
-                if ($RequireStartupReady -and $opened -and $item.Current.IsKeyboardFocusable) {
+                if ($RequireStartupReady -and $opened -and $item.Current.IsKeyboardFocusable -and
+                    $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and
+                    [SuttyTestActivation]::SetForegroundWindow($App.MainWindowHandle)) {
                     # Exercise the real accelerator on the disposable CI desktop only.
                     # Never send keys to a terminal or another application.
                     $item.SetFocus()
                     Start-Sleep -Milliseconds 150
                     $focused = $automation::FocusedElement
                     if ($focused -and $focused.Current.ProcessId -eq $App.Id -and
-                        $focused.Current.AutomationId -eq 'Sutty.StartupReady.Hosts') {
+                        $focused.Current.AutomationId -eq 'Sutty.StartupReady.Hosts' -and
+                        $item.Current.HasKeyboardFocus -and !$App.HasExited -and
+                        [SuttyTestActivation]::GetForegroundWindow() -eq $App.MainWindowHandle) {
                         [System.Windows.Forms.SendKeys]::SendWait('%2')
                         $seen['Hosts accelerator'] = $true
                         $lastInvoke = [DateTime]::UtcNow
@@ -113,7 +120,7 @@ function Test-VisibleSavedHost($App) {
                             [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '홈'))
                         foreach ($homeItem in $window.FindAll($scope, $homeCondition)) {
                             $select = $null
-                            if ($homeItem.Current.IsEnabled -and -not $homeItem.Current.IsOffscreen -and
+                            if ($homeItem.Current.ProcessId -eq $App.Id -and $homeItem.Current.IsEnabled -and -not $homeItem.Current.IsOffscreen -and
                                 $homeItem.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$select)) {
                                 $select.Select()
                                 $seen['home reselected'] = $true
@@ -193,19 +200,17 @@ function Test-Window($Package, [switch]$CheckSavedHost, [switch]$Previous) {
     $app = $null
     $ready = $false
     $start = Get-Date
-    Start-Process explorer.exe -ArgumentList ("shell:AppsFolder\" + $Package.PackageFamilyName + '!App')
+    $appId = [SuttyTestActivation]::Launch($Package.PackageFamilyName + '!App')
+    $candidate = [Diagnostics.Process]::GetProcessById($appId)
     try {
+        [void]$candidate.get_Handle()
+        if ($candidate.StartTime -lt $start -or $candidate.Path -ne $exe) {
+            throw 'Activation did not create a new process for the expected package.'
+        }
+        $app = $candidate
         $deadline = [DateTime]::UtcNow.AddSeconds(45)
         do {
             Start-Sleep -Milliseconds 250
-            if (-not $app) {
-                $app = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue | Where-Object {
-                    $_.StartTime -ge $start -and $_.Path -eq $exe
-                } | Select-Object -First 1
-                # Explorer owns activation. Retain a handle while the app is alive so
-                # Windows PowerShell can still read its exit status after the PID exits.
-                if ($app) { [void]$app.get_Handle() }
-            }
             if ($app) {
                 $app.Refresh()
                 if ($app.HasExited) { throw "Sutty exited before showing a window (exit $($app.get_ExitCode()))." }
@@ -228,8 +233,8 @@ function Test-Window($Package, [switch]$CheckSavedHost, [switch]$Previous) {
     } finally {
         if ($app) {
             if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
-            $app.Dispose()
         }
+        $candidate.Dispose()
     }
 }
 
