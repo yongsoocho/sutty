@@ -10,6 +10,9 @@ $project = Join-Path $PSScriptRoot '../../src/sutty.UI/sutty.UI.csproj'
 $publish = @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
     '--no-restore', '--output', $OutputDirectory, '-p:Platform=x64', '-p:WindowsPackageType=None',
     '-p:WindowsAppSDKSelfContained=true', '-p:PublishSingleFile=true',
+    # WinUI looks for its compiled XBF in the main resource index even after rename.
+    # Do not include project files, launch settings or raw XAML from the SDK's None glob.
+    '-p:ProjectPriFileName=resources.pri', '-p:AutoIncludeCopyToPublishDirectoryItems=false',
     '-p:IncludeAllContentForSelfExtract=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
     '-p:GenerateAppxPackageOnBuild=false', '-p:AppxPackageSigningEnabled=false',
     '-p:PublishReadyToRun=false', '-p:PublishTrimmed=false', '-p:DebugSymbols=false', '-p:DebugType=None')
@@ -46,12 +49,12 @@ try {
         $null = $reader.ReadByte()
         $name = $reader.ReadString().Replace('\', '/')
         if ($offset -lt 0 -or $size -lt 0 -or $compressed -ne 0 -or $size -gt ($header - $offset) -or
-            $name -match '(^/|:|(^|/)\.\.(/|$)|\.(pdb|pfx|ppk|pem|key|sqlite|db|log)$)' -or !$names.Add($name)) {
+            $name -match '(^Properties/|^artifacts/|^packages\.lock\.json$|\.xaml$|^/|:|(^|/)\.\.(/|$)|\.(pdb|pfx|ppk|pem|key|sqlite|db|log)$)' -or !$names.Add($name)) {
             throw "Unexpected bundle entry $name"
         }
     }
     foreach ($name in @('sutty.dll','sutty.Core.dll','sutty.Command.dll','sutty.deps.json','sutty.runtimeconfig.json',
-            'Microsoft.UI.Xaml.dll','Microsoft.UI.pri','sutty.pri','App.xaml','Views/MainWindow.xaml',
+            'Microsoft.UI.Xaml.dll','Microsoft.UI.pri','resources.pri',
             'WebView2Loader.dll','Assets/sutty.ico','Assets/Terminal/index.html',
             'Assets/Terminal/xterm-6.0.0.js','Assets/Terminal/sutty-terminal.js','System.Private.CoreLib.dll')) {
         if (!$names.Contains($name)) { throw "Missing bundle entry $name" }

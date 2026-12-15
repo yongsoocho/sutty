@@ -30,7 +30,24 @@ function Test-LaunchDialog([string]$Path, [string]$Arguments = '--version',
         do {
             Start-Sleep -Milliseconds 250
             $process.Refresh()
-            if ($process.HasExited) { throw "Premature exit $($process.ExitCode)" }
+            if ($process.HasExited) {
+                if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+                    # Only report exception types, HRESULTs and module names from this
+                    # test process. Do not publish paths, arguments or raw crash logs.
+                    Start-Sleep -Seconds 2
+                    $events = Get-WinEvent -FilterHashtable @{
+                        LogName = 'Application'; ProviderName = '.NET Runtime'; Id = 1026
+                        StartTime = $until.AddSeconds(-35)
+                    } -ErrorAction SilentlyContinue
+                    foreach ($event in $events) {
+                        if ($event.ProcessId -ne $process.Id) { continue }
+                        $pattern = '(?i)\b[\w.]+Exception\b|\b0x[0-9a-f]{8}\b|\b[\w.-]+\.dll\b|\bat [\w.]+(?=\()'
+                        [regex]::Matches($event.Message, $pattern) |
+                            Select-Object -First 18 -ExpandProperty Value | ForEach-Object { Write-Warning $_ }
+                    }
+                }
+                throw "Premature exit $($process.ExitCode)"
+            }
             if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
             $root = $automation::FromHandle($process.MainWindowHandle)
             if ($root.Current.ProcessId -ne $process.Id) { continue }
