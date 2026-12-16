@@ -14,7 +14,7 @@
 
 > **1.0 이전 버전입니다.** Windows ZIP은 서명되지 않았습니다. 중요한 시스템에 사용하기 전에 현재 한계를 확인하세요.
 
-> [Latest release / 최신 공개본](https://github.com/yongsoocho/sutty/releases/latest) · [v0.2.0 notes and installation / 변경 사항과 설치](docs/releases/v0.2.0.md)
+> [Latest release / 최신 공개본](https://github.com/yongsoocho/sutty/releases/latest) · [v0.3.0 notes and installation / 변경 사항과 설치](docs/releases/v0.3.0.md)
 
 ## English
 

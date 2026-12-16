@@ -164,6 +164,11 @@ jobs:
           -p:DebugSymbols=false
           -p:DebugType=None
 
+      - name: Publish standalone x64 executable for signing
+        if: matrix.processor == 'x64'
+        shell: pwsh
+        run: .\.github\scripts\Publish-SingleFile.ps1
+
       - name: Sign package and create update descriptor
         shell: pwsh
         env:
@@ -234,6 +239,25 @@ jobs:
             (Join-Path $outputDirectory.FullName 'SHA256SUMS.txt'),
             "$packageHash  $($env:PACKAGE_FILE_NAME)$([Environment]::NewLine)$descriptorHash  $appInstallerFileName$([Environment]::NewLine)",
             [System.Text.UTF8Encoding]::new($false))
+
+          if ($env:TARGET_ARCHITECTURE -eq 'x64') {
+            $exe = Join-Path $outputDirectory.FullName 'sutty.exe'
+            Copy-Item -LiteralPath .\artifacts\single-win-x64\sutty.exe -Destination $exe
+            & $signTool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com `
+              /f $env:CERTIFICATE_PATH /p $env:CERTIFICATE_PASSWORD $exe
+            if ($LASTEXITCODE) { throw 'Standalone signing failed.' }
+            & $signTool.FullName verify /pa /all /tw /v $exe
+            if ($LASTEXITCODE) { throw 'Standalone signature verification failed.' }
+            $signature = Get-AuthenticodeSignature -LiteralPath $exe
+            if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate -or
+                $signature.SignerCertificate.Subject -ne $env:PUBLISHER) {
+              throw 'Unexpected standalone signer or timestamp.'
+            }
+            $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+            Add-Content -LiteralPath (Join-Path $outputDirectory.FullName 'SHA256SUMS.txt') -Value "$hash  sutty.exe" -Encoding utf8NoBOM
+            @{ commit = $env:GITHUB_SHA; version = (Get-Item $exe).VersionInfo.FileVersion; sha256 = $hash } |
+              ConvertTo-Json | Set-Content (Join-Path $outputDirectory.FullName 'standalone.json') -Encoding utf8NoBOM
+          }
 
       - name: Upload signed release bundle
         uses: actions/upload-artifact@v4
