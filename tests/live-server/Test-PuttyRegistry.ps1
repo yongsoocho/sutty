@@ -17,6 +17,73 @@ if ((Get-FileHash -LiteralPath $exe).Hash -ne '16cbe40fb24ce2d422afddb5a90a5801c
 }
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
+# PuTTY builds its classic Win32 controls dynamically. Query only child HWNDs
+# of this process's configuration dialog, even if UI Automation has no children.
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class PuttyConfig {
+    delegate bool Visitor(IntPtr child, IntPtr state);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Visitor visit, IntPtr state);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent, IntPtr child);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder value, int size);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(
+        IntPtr hwnd, uint msg, IntPtr wParam, StringBuilder value, uint flags, uint timeout, out IntPtr result);
+
+    static string Message(Process process, IntPtr dialog, IntPtr child, uint msg, string value) {
+        int pid;
+        if (process.HasExited || !IsChild(dialog, child) ||
+            GetWindowThreadProcessId(child, out pid) == 0 || pid != process.Id)
+            throw new InvalidOperationException("Unexpected control owner");
+        var buffer = new StringBuilder(value, 256);
+        IntPtr result;
+        if (SendMessageTimeout(child, msg, msg == 13 ? (IntPtr)256 : IntPtr.Zero,
+                buffer, 2, 2000, out result) == IntPtr.Zero)
+            throw new TimeoutException("Unresponsive session control");
+        return buffer.ToString();
+    }
+
+    public static bool TrySave(Process process, IntPtr dialog, string name) {
+        var children = new List<IntPtr>();
+        EnumChildWindows(dialog, delegate(IntPtr child, IntPtr unused) {
+            if (IsWindowVisible(child)) children.Add(child);
+            return true;
+        }, IntPtr.Zero);
+        var edits = new List<IntPtr>();
+        var save = IntPtr.Zero;
+        foreach (var child in children) {
+            var cls = new StringBuilder(64);
+            GetClassName(child, cls, cls.Capacity);
+            switch (cls.ToString().ToLowerInvariant()) {
+                case "edit":
+                    // Tab order is host, port (22), saved session name.
+                    if (Message(process, dialog, child, 13, "") != "22") edits.Add(child);
+                    break;
+                case "button":
+                    if (Message(process, dialog, child, 13, "").Replace("&", "") == "Save")
+                        save = child;
+                    break;
+            }
+        }
+        if (edits.Count != 2 || save == IntPtr.Zero) {
+            Console.WriteLine("Visible controls {0}, non-port edits {1}, Save found {2}",
+                children.Count, edits.Count, save != IntPtr.Zero);
+            return false;
+        }
+        // WM_SETTEXT and BM_CLICK target controls directly. Never synthesize input.
+        Message(process, dialog, edits[0], 12, "127.0.0.1");
+        Message(process, dialog, edits[1], 12, name);
+        Message(process, dialog, save, 0xf5, "");
+        return true;
+    }
+}
+'@
 $defaults = Join-Path $sessions 'Default%20Settings'
 [void](New-Item -Path $defaults -Force)
 
@@ -42,22 +109,10 @@ function Save-PuttyFixture([string]$name, [hashtable]$settings) {
         if ($dialog.Current.ProcessId -ne $process.Id -or $dialog.Current.Name -ne 'PuTTY Configuration') {
             throw 'Unexpected PuTTY dialog.'
         }
-        $controls = $dialog.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-            [System.Windows.Automation.Condition]::TrueCondition) | Where-Object {
-                $_.Current.ProcessId -eq $process.Id -and !$_.Current.IsOffscreen
-            }
-        $edits = @($controls | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit } |
-            Sort-Object { $_.Current.BoundingRectangle.Top }, { $_.Current.BoundingRectangle.Left })
-        $save = @($controls | Where-Object { $_.Current.Name -eq 'Save' -and
-            $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button })
-        if ($edits.Count -ne 3 -or $save.Count -ne 1) {
-            throw "Unexpected session controls: $($edits.Count) edits, $($save.Count) Save buttons."
+        while (![PuttyConfig]::TrySave($process, $process.MainWindowHandle, $name)) {
+            if ([datetime]::UtcNow -ge $until) { throw 'Missing PuTTY session controls.' }
+            Start-Sleep -Milliseconds 200
         }
-        # No foreground activation, keyboard input, mouse input or Open action.
-        $pattern = [System.Windows.Automation.ValuePattern]::Pattern
-        $edits[0].GetCurrentPattern($pattern).SetValue('127.0.0.1')
-        $edits[2].GetCurrentPattern($pattern).SetValue($name)
-        $save[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         $path = Join-Path $sessions $name
         do {
             Start-Sleep -Milliseconds 150
@@ -78,5 +133,3 @@ Save-PuttyFixture 'SuttyKey' @{ PublicKeyFile = 'C:\test.ppk' }
 Save-PuttyFixture 'SuttyBypass' @{ PublicKeyFile = ''; ProxyMethod = 1; ProxyHost = 'proxy.example'; ProxyPort = 1080 }
 Save-PuttyFixture 'SuttyAuto' @{ ProxyLocalhost = 1 }
 Save-PuttyFixture 'SuttyRemote' @{ ProxyDNS = 2 }
-dotnet run --project .\tests\sutty.Command.SelfTest --no-restore --no-build -- --putty-profiles
-if ($LASTEXITCODE) { exit $LASTEXITCODE }

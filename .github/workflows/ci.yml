@@ -178,6 +178,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Save PuTTY 0.83 sessions on a disposable Windows desktop
+        if: matrix.configuration == 'Debug'
+        shell: powershell
+        timeout-minutes: 4
+        run: .\tests\live-server\Test-PuttyRegistry.ps1
+
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -222,11 +228,9 @@ jobs:
         if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Command.SelfTest\sutty.Command.SelfTest.csproj --configuration Debug --no-restore
 
-      - name: Compare PuTTY 0.83 saved sessions on a disposable Windows desktop
+      - name: Compare PuTTY 0.83 saved sessions
         if: matrix.configuration == 'Debug'
-        shell: powershell
-        timeout-minutes: 4
-        run: .\tests\live-server\Test-PuttyRegistry.ps1
+        run: dotnet run --project .\tests\sutty.Command.SelfTest --no-restore --no-build -- --putty-profiles
 
       - name: Run terminal self-tests
         if: matrix.configuration == 'Debug'
