@@ -25,7 +25,8 @@ public sealed record SavedHostConnectionDraft(
 /// </summary>
 public sealed class ConnectionWorkflowService
 {
-    public SavedHostConnectionDraft LoadSavedHostDraft(HostInfoModel host, string? requiredHostKey = null)
+    public SavedHostConnectionDraft LoadSavedHostDraft(HostInfoModel host, string? requiredHostKey = null,
+        bool tryAgentBeforePassword = false)
     {
         ArgumentNullException.ThrowIfNull(host);
         if (host.IsExternalCommand)
@@ -97,6 +98,7 @@ public sealed class ConnectionWorkflowService
         {
             Host = hostname,
             RequiredHostKey = requiredHostKey,
+            TryAgentBeforePassword = tryAgentBeforePassword,
             Port = port is >= 1 and <= 65_535 ? port : 22,
             DisplayName = alias,
             Username = username,

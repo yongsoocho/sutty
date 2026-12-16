@@ -411,7 +411,7 @@ namespace sutty.UI.Views
             {
                 if (commandFile.Length != 0)
                     await RunLaunchFileAsync(draft, commandFile);
-                else if (await ConfirmRouteCredentialsAsync(draft))
+                else if (draft.TryAgentBeforePassword || await ConfirmRouteCredentialsAsync(draft))
                     await OpenSessionTabAsync(draft, launchOwned: true);
             }
             finally { draft.ClearTransientSecrets(); }
@@ -479,7 +479,7 @@ namespace sutty.UI.Views
                     {
                         if (profile != null || ambiguous) throw new InvalidDataException();
                         var loaded = _connectionWorkflow.LoadSavedHostDraft(
-                            CreateHostInfo(transient), request.Overrides?.RequiredHostKey);
+                            CreateHostInfo(transient), request.Overrides?.RequiredHostKey, transient.TryAgentBeforePassword);
                         if (!loaded.RouteProfile.CanConnect || loaded.SavedDataReadFailed)
                             throw new InvalidDataException();
                         await OpenLaunchDraftAsync(loaded.Draft, "");

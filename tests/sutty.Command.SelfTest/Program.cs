@@ -1,5 +1,11 @@
 using sutty.Command;
 
+if (args is ["--putty-profiles"])
+{
+    PuttySessionLookupTests.CheckWindowsFixtures();
+    return;
+}
+
 if (args is ["--msix-profile", var phase, var family, var receipt, var outcome, var dataDirectory])
 {
     InstalledProfileProbe.Run(phase, family, receipt, outcome, dataDirectory);

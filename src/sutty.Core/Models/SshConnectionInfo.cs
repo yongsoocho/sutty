@@ -44,6 +44,10 @@ public sealed class SshConnectionInfo
     /// <summary>Additional per-launch SHA-256 constraint on the target SSH and SFTP transports.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? RequiredHostKey { get; init; }
+
+    /// <summary>Try agent identities before a user-approved password or interactive challenge on the target only.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TryAgentBeforePassword { get; init; }
     public string Host { get; set; } = "";
     public int Port { get; set; } = 22;
     public string DisplayName { get; set; } = "";

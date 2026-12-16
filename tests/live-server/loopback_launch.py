@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,7 +17,11 @@ async def run(root, app):
     files = root / "files"
     files.mkdir()
     shell_users = {"manual", "logout", "rapid", "slow-sftp"}
-    allowed_users = shell_users | {"command", "pty-denied", "shell-denied"}
+    allowed_users = shell_users | {"command", "pty-denied", "shell-denied", "agent-ok"}
+    password_users = {"no-agent", "no-keys", "rejected-key", "agent-ok", "strict-agent",
+                      "cancel-prompt", "wrong-pin", "no-agent-option"}
+    challenge = secrets.token_hex(16)
+    (root / "challenge").write_text(challenge, encoding="ascii")
     sftp_started = asyncio.Event()
     logout_sent = asyncio.Event()
 
@@ -37,10 +42,31 @@ async def run(root, app):
             return super().shell_requested()
 
     class Server(asyncssh.SSHServer):
+        def begin_auth(self, username):
+            self.username = username
+            return True
+
+        def password_auth_supported(self):
+            return self.username in password_users
+
+        def validate_password(self, username, password):
+            return username in password_users and password == challenge
+
+        def kbdint_auth_supported(self):
+            return self.username == "interactive-fallback"
+
+        def get_kbdint_challenge(self, username, lang, submethods):
+            return ("", "", "", [("verification code", False)])
+
+        def validate_kbdint_response(self, username, responses):
+            return responses == [challenge]
+
         def public_key_auth_supported(self):
             return True
 
         def validate_public_key(self, username, key):
+            if username in password_users or username == "interactive-fallback":
+                (root / ("attempt-" + username)).touch()
             return username in allowed_users and key == client.convert_to_public()
 
         def session_requested(self):

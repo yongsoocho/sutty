@@ -1,12 +1,14 @@
 using sutty.Core.Models;
 using sutty.Core.Security;
 using sutty.Core.Sessions;
+using sutty.Core.Sftp;
 using sutty.Core.Terminal;
 
 internal static class LoopbackLaunchTests
 {
     public static async Task RunAsync(string root, int port, string pin)
     {
+        await TestSavedSessionAuthenticationAsync(root, port, pin);
         var cancelled = new InteractiveLaunch();
         cancelled.Cancel();
         cancelled.ObserveSession(SessionState.Connected);
@@ -101,6 +103,71 @@ internal static class LoopbackLaunchTests
         finally
         {
             await Task.WhenAll(command.DisconnectAsync(), manual.DisconnectAsync()).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
+
+    private static async Task TestSavedSessionAuthenticationAsync(string root, int port, string pin)
+    {
+        var answer = File.ReadAllText(Path.Combine(root, "challenge"));
+        foreach (var user in new[] { "no-agent", "no-keys", "rejected-key", "interactive-fallback",
+            "agent-ok", "strict-agent", "cancel-prompt", "wrong-pin", "no-agent-option" })
+        {
+            int queries = 0, prompts = 0;
+            var strict = user == "strict-agent";
+            var session = new SshNetSession(new SshConnectionInfo
+            {
+                Host = "127.0.0.1", Port = port, Username = user,
+                RequiredHostKey = user == "wrong-pin" ? "SHA256:" + new string('A', 43) : pin,
+                HostKeyPromptAsync = (key, _) => Task.FromResult(key.PresentedKey.Sha256Fingerprint == pin
+                    ? HostKeyDecision.TrustOnce : HostKeyDecision.Cancel),
+                AuthMethod = strict ? SshAuthMethod.Agent : SshAuthMethod.Password,
+                TryAgentBeforePassword = !strict && user != "no-agent-option",
+                Password = user == "no-agent-option" ? answer : "",
+                KeyboardInteractivePromptAsync = (_, _) =>
+                {
+                    prompts++;
+                    return Task.FromResult<IReadOnlyList<string>?>(user == "cancel-prompt" ? null : [answer]);
+                },
+            }, new KnownHostsStore(Path.Combine(root, "known-hosts.json")))
+            {
+                RequestAgentKeys = () =>
+                {
+                    queries++;
+                    return user switch
+                    {
+                        "no-agent" => throw new IOException(),
+                        "no-keys" => [],
+                        _ => [new Renci.SshNet.PrivateKeyFile(Path.Combine(root, "identity"))],
+                    };
+                },
+            };
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try
+            {
+                try
+                {
+                    await session.ConnectAsync(timeout.Token);
+                    Check(user != "cancel-prompt", "dismissal ignored");
+                    Check(strict || user == "wrong-pin" ? session.State == SessionState.Failed :
+                        session.State == SessionState.Connected && session.SftpState == SftpConnectionState.Ready,
+                        user + " connection status: " + session.State + "/" + session.SftpState);
+                }
+                catch (OperationCanceledException) when (user == "cancel-prompt" && !timeout.IsCancellationRequested) { }
+                // Strict mode obtains identities when building each client, including the trust retry.
+                Check(strict ? queries > 0 : queries == (user is "no-agent-option" or "wrong-pin" ? 0 : 1),
+                    user + " agent queries: " + queries);
+                Check(prompts == (user switch
+                {
+                    "agent-ok" or "strict-agent" or "no-agent-option" or "wrong-pin" => 0,
+                    "interactive-fallback" => 2, // independent interactive challenges for SSH and SFTP
+                    _ => 1,
+                }), user + " prompt count");
+                Check(File.Exists(Path.Combine(root, "attempt-" + user)) ==
+                    (user is "agent-ok" or "strict-agent" or "rejected-key" or "interactive-fallback" or "cancel-prompt"),
+                    user + " public key attempt");
+                Console.WriteLine($"Authentication fixture passed: {user}");
+            }
+            finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
         }
     }
 

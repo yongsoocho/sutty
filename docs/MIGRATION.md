@@ -43,7 +43,9 @@ This is a Windows GUI application. The version dialog identifies Sutty even unde
 
 Explicit `-P`, `-l`, `-i`, `-agent`, `-noagent` and `-hostkey` take precedence on a registry session regardless of argument order. An explicit key selects key authentication, an explicit agent selects the agent, and disabling the agent leaves an existing key in place. Sutty vault profiles reject overrides. A second target, extra forwarding options or `-m` with a saved session are rejected.
 
-The registry subset requires SSH, an explicit port and proxy method, a valid host, and a local absolute path for any stored key. It accepts Direct and simple unauthenticated SOCKS4/5 and HTTP CONNECT proxies, and up to 16 loopback forwards. Command proxies, proxy exclusions, forced local DNS for proxies, agent or X11 forwarding, remote commands and session-specific host-key overrides are rejected. Use a saved Sutty SSH profile for a one-hop Bastion.
+For a registry session without a key or explicit agent override, PuTTY's default `TryAgent=1` tries the OpenSSH-compatible agent after host-key verification. If no identity works, the server may request a password or keyboard-interactive response. Dismissing the prompt cancels the attempt. This does not add a Pageant interface. Explicit `-agent` remains agent-only and `-noagent` skips the agent.
+
+The registry subset requires SSH, an explicit port and proxy method, a valid host, and a local absolute path for any stored key. It accepts Direct and simple unauthenticated SOCKS4/5 and HTTP CONNECT proxies, and up to 16 loopback forwards. A proxy targeting localhost or a loopback address requires explicit `ProxyLocalhost=1` to avoid changing the endpoint. SOCKS4 requires an IPv4 literal and Auto DNS. SOCKS5 and HTTP CONNECT accept Auto or proxy DNS. Unrepresentable settings are rejected before connecting, with no Direct fallback. Command proxies, proxy exclusions, forced local DNS for proxies, agent or X11 forwarding, remote commands and session-specific host-key overrides are rejected. Use a saved Sutty SSH profile for a one-hop Bastion.
 
 ### Process lifetime and exit codes / 프로세스 종료 규칙
 

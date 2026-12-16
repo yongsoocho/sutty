@@ -222,6 +222,12 @@ jobs:
         if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Command.SelfTest\sutty.Command.SelfTest.csproj --configuration Debug --no-restore
 
+      - name: Compare PuTTY 0.83 saved sessions on a disposable Windows desktop
+        if: matrix.configuration == 'Debug'
+        shell: powershell
+        timeout-minutes: 4
+        run: .\tests\live-server\Test-PuttyRegistry.ps1
+
       - name: Run terminal self-tests
         if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore -- --capture-copy-replay "$env:RUNNER_TEMP/sutty-replay"
@@ -451,8 +457,7 @@ jobs:
           $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
               !(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })) {
-              Write-Warning 'Blocked: no interactive disposable Windows desktop.'
-              exit 0
+              throw 'Blocked: no interactive disposable Windows desktop.'
           }
           .\tests\msix\Test-PortableRename.ps1 -Payload .\artifacts\single-win-x64 -SingleFile
           python -m venv "$env:RUNNER_TEMP\sutty-launch"

@@ -113,9 +113,10 @@ public static class PuttySessionLookup
         var key = Text("PublicKeyFile");
         if (key.Length > 0 && (!Path.IsPathFullyQualified(key) ||
             !SuttyLaunchRequestParser.TryLocalPath(key, out key))) throw Invalid();
-        var agent = Number("TryAgent");
+        var agent = Number("TryAgent", 1);
         if (agent is not (0 or 1)) throw Invalid();
 
+        var host = Host(Text("HostName"));
         var port = Port("PortNumber");
         if (changes != null)
         {
@@ -123,7 +124,6 @@ public static class PuttySessionLookup
             port = changes.Port ?? port;
             key = changes.KeyPath ?? key;
             if (changes.UseAgent == true) key = "";
-            if (changes.UseAgent.HasValue) agent = changes.UseAgent.Value ? 1 : 0;
         }
 
         // Require an explicit method. An unrecognised legacy proxy must never become Direct.
@@ -131,11 +131,26 @@ public static class PuttySessionLookup
         var route = new HostRouteProfile();
         if (method != 0)
         {
+            var proxyLocalhost = Number("ProxyLocalhost");
+            var proxyDns = Number("ProxyDNS", 1);
             if (method is not (1 or 2 or 3) || Text("ProxyUsername") != "" ||
-                Text("ProxyExcludeList") != "" || Number("ProxyDNS", 1) is not (1 or 2)) throw Invalid();
+                Text("ProxyExcludeList") != "" || proxyDns is not (1 or 2) ||
+                proxyLocalhost is not (0 or 1)) throw Invalid();
+
+            // PuTTY bypasses the proxy for loopback unless explicitly enabled.
+            // Never turn a bypass into a proxy connection or silently go Direct.
+            IPAddress.TryParse(host, out var address);
+            if (proxyLocalhost == 0 && (host.TrimEnd('.').Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                address != null && IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address)))
+                throw Invalid();
+
+            // SSH.NET's SOCKS4 connector resolves locally and speaks IPv4, not
+            // SOCKS4a. Restrict Auto to literal IPv4 so DNS cannot change the route.
+            if (method == 1 && (proxyDns != 1 ||
+                address?.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)) throw Invalid();
             route = new()
             {
-                Id = "putty-proxy", DisableDirect = true,
+                Id = "putty-proxy", DisableDirect = true, ProxyDns = method != 1,
                 Type = method switch { 1 => "Socks4", 2 => "Socks5", _ => "HttpConnect" },
                 Host = Host(Text("ProxyHost")), Port = Port("ProxyPort"),
             };
@@ -143,8 +158,10 @@ public static class PuttySessionLookup
 
         return new HostProfile
         {
-            DisplayName = name, Host = Host(Text("HostName")), Port = port, Username = user,
-            PrivateKeyPath = key, AuthMethod = key.Length > 0 ? "PublicKey" : agent == 1 ? "Agent" : "Password",
+            DisplayName = name, Host = host, Port = port, Username = user,
+            PrivateKeyPath = key,
+            AuthMethod = key.Length > 0 ? "PublicKey" : changes?.UseAgent == true ? "Agent" : "Password",
+            TryAgentBeforePassword = key.Length == 0 && changes?.UseAgent == null && agent == 1,
             Route = route, Tunnels = Forwardings(Text("PortForwardings")),
         };
     }

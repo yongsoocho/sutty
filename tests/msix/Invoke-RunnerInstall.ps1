@@ -90,7 +90,7 @@ try {
     if (-not $mismatchRejected) { throw 'An outdated descriptor must be rejected.' }
     $sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
     $desktop = @(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sessionId }).Count -gt 0
-    if (-not $desktop) { Write-Host 'Native window requires an interactive Windows desktop; running package registration checks.' }
+    if (-not $desktop) { throw 'Blocked: no interactive disposable Windows desktop.' }
     $profileProbe = Join-Path $testRoot 'profile-probe'
     Invoke-Checked dotnet @('build', '.\tests\sutty.Command.SelfTest\sutty.Command.SelfTest.csproj', '-c', 'Release',
         '--no-restore', '-p:Platform=x64', '--output', $profileProbe)
