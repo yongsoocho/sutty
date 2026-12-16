@@ -1,5 +1,7 @@
 # Sutty release acceptance / 출시 인수 기준
 
+[Launch and TUI acceptance](MIGRATION.md#ssh-launch) tracks #68, #71 and #72 alongside #16 and #23. Repeat against the sealed candidate before claiming compatibility.
+
 This checklist separates implemented code from release evidence. A checked source-level item is not a GA claim until the corresponding live or packaging gate has a dated result.
 
 이 체크리스트는 구현 코드와 출시 증거를 구분합니다. 소스 수준 항목이 완료되어도 해당 실서버·패키징 검증 결과가 날짜와 함께 남기 전에는 GA 완료로 간주하지 않습니다.
@@ -123,12 +125,14 @@ The same harness is available through the manually dispatched Windows CI workflo
 
 ## Exact x64 Candidate package gate / Exact x64 Candidate 패키지 게이트
 
-`PKG-001` is a separate manual UI gate; the SSH harness and `sutty.UI.exe --version` do not satisfy it. Download the sealed Candidate artifact, independently verify the x64 ZIP SHA-256, unpack that exact ZIP, start the real UI, navigate once through `Alt+1` to `Alt+7` while listening for any Windows system sound, and close the UI cleanly. Record the actual results only after the observations:
+For a standalone x64 candidate, record the exact commit, bundle SHA-256, trusted signature before and after rename, OS and WebView2 versions and [caller comparison](MIGRATION.md#ssh-launch) independently. CI inventory checks and test certificates cannot promote a candidate. The sealed ZIP and signed MSIX gates remain required.
+
+`PKG-001` is a separate manual UI gate; the SSH harness and `sutty.exe --version` do not satisfy it. Download the sealed Candidate artifact, independently verify the x64 ZIP SHA-256, unpack that exact ZIP, start the real UI, navigate once through `Alt+1` to `Alt+7` while listening for any Windows system sound, and close the UI cleanly. Record the actual results only after the observations:
 
 ```powershell
 .\.github\scripts\Write-PackageEvidence.ps1 `
   -PackagePath C:\approved-candidate\packages\Sutty-v0.1.0-alpha.4-win-x64.zip `
-  -ObservedUiPath C:\approved-candidate\unpacked\sutty.UI.exe `
+  -ObservedUiPath C:\approved-candidate\unpacked\sutty.exe `
   -Tag v0.1.0-alpha.4 `
   -Commit <candidate-commit> `
   -EvidenceOutputRoot C:\approved-package-evidence-candidates `
@@ -140,9 +144,9 @@ The same harness is available through the manually dispatched Windows CI workflo
   -UiShutdownResult Pass
 ```
 
-The recorder validates package identity and uses the operator-declared unpacked `sutty.UI.exe` to select the observation root. After the UI is closed, every physical file in that root must match the locked ZIP's complete safe inventory by exact relative path, size, and SHA-256, with no extra, missing, mutated, symbolic-link, or reparse-point content. The recorder deliberately does not start or control the UI and does not prove process-launch provenance; it does not serialize local paths or per-file hashes. Inspect its complete unreviewed output, then use `Review-LiveEvidence.ps1` with `-RequiredGateId PKG-001 -RequiredResult Pass -ManualObservationReview Confirmed` and place the fresh reviewed bundle below `docs/evidence/alpha4/package/`. The package and SSH reviewed bundles must name the same exact Candidate commit and x64 ZIP SHA-256; promotion requires both.
+The recorder validates package identity and uses the operator-declared unpacked `sutty.exe` to select the observation root. After the UI is closed, every physical file in that root must match the locked ZIP's complete safe inventory by exact relative path, size, and SHA-256, with no extra, missing, mutated, symbolic-link, or reparse-point content. The recorder deliberately does not start or control the UI and does not prove process-launch provenance; it does not serialize local paths or per-file hashes. Inspect its complete unreviewed output, then use `Review-LiveEvidence.ps1` with `-RequiredGateId PKG-001 -RequiredResult Pass -ManualObservationReview Confirmed` and place the fresh reviewed bundle below `docs/evidence/alpha4/package/`. The package and SSH reviewed bundles must name the same exact Candidate commit and x64 ZIP SHA-256; promotion requires both.
 
-`PKG-001`은 별도 수동 UI gate이며 SSH harness와 `sutty.UI.exe --version`은 이를 대신하지 않습니다. 봉인된 Candidate artifact를 내려받아 x64 ZIP SHA-256을 독립 확인하고 exact ZIP을 압축 해제한 뒤 실제 UI를 시작합니다. `Alt+1`부터 `Alt+7`까지 한 번 전환하면서 Windows 시스템음 발생 여부를 듣고 UI를 정상 종료한 뒤 실제 관찰 결과만 기록합니다. 기록기는 운영자가 관찰했다고 선언한 압축 해제 `sutty.UI.exe`의 parent를 관찰 root로 삼고, UI 종료 후 그 physical tree의 모든 파일이 잠근 ZIP의 전체 안전 inventory와 정확한 상대 경로·크기·SHA-256까지 같고 추가·누락·변조·symbolic link·reparse point가 없음을 검증합니다. 다만 UI를 시작하거나 제어하지 않으며 process 실행 provenance를 증명하거나 로컬 경로·파일별 hash를 기록하지도 않습니다. 검토 전 출력 전체를 확인한 다음 `Review-LiveEvidence.ps1 -RequiredGateId PKG-001 -RequiredResult Pass -ManualObservationReview Confirmed`로 새 reviewed bundle을 `docs/evidence/alpha4/package/` 아래에 만들며, package와 SSH bundle은 같은 exact Candidate commit과 x64 ZIP SHA-256을 가져야 합니다. Promotion은 둘 다 요구합니다.
+`PKG-001`은 별도 수동 UI gate이며 SSH harness와 `sutty.exe --version`은 이를 대신하지 않습니다. 봉인된 Candidate artifact를 내려받아 x64 ZIP SHA-256을 독립 확인하고 exact ZIP을 압축 해제한 뒤 실제 UI를 시작합니다. `Alt+1`부터 `Alt+7`까지 한 번 전환하면서 Windows 시스템음 발생 여부를 듣고 UI를 정상 종료한 뒤 실제 관찰 결과만 기록합니다. 기록기는 운영자가 관찰했다고 선언한 압축 해제 `sutty.exe`의 parent를 관찰 root로 삼고, UI 종료 후 그 physical tree의 모든 파일이 잠근 ZIP의 전체 안전 inventory와 정확한 상대 경로·크기·SHA-256까지 같고 추가·누락·변조·symbolic link·reparse point가 없음을 검증합니다. 다만 UI를 시작하거나 제어하지 않으며 process 실행 provenance를 증명하거나 로컬 경로·파일별 hash를 기록하지도 않습니다. 검토 전 출력 전체를 확인한 다음 `Review-LiveEvidence.ps1 -RequiredGateId PKG-001 -RequiredResult Pass -ManualObservationReview Confirmed`로 새 reviewed bundle을 `docs/evidence/alpha4/package/` 아래에 만들며, package와 SSH bundle은 같은 exact Candidate commit과 x64 ZIP SHA-256을 가져야 합니다. Promotion은 둘 다 요구합니다.
 
 ### Pending SSH negotiation-information acceptance / SSH 협상 정보 인수 대기 항목
 

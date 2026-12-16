@@ -49,6 +49,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/sutty-loopback"
           "$RUNNER_TEMP/sutty-loopback/bin/pip" install --disable-pip-version-check asyncssh==2.24.1
           "$RUNNER_TEMP/sutty-loopback/bin/python" tests/live-server/loopback_transfers.py
+          "$RUNNER_TEMP/sutty-loopback/bin/python" tests/live-server/loopback_launch.py --headless
 
   terminal-tui:
     name: Vim and tmux keyboard integration
@@ -177,6 +178,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Save PuTTY 0.83 sessions on a disposable Windows desktop
+        if: matrix.configuration == 'Debug'
+        shell: powershell
+        timeout-minutes: 4
+        run: .\tests\live-server\Test-PuttyRegistry.ps1
+
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -221,6 +228,10 @@ jobs:
         if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Command.SelfTest\sutty.Command.SelfTest.csproj --configuration Debug --no-restore
 
+      - name: Compare PuTTY 0.83 saved sessions
+        if: matrix.configuration == 'Debug'
+        run: dotnet run --project .\tests\sutty.Command.SelfTest --no-restore --no-build -- --putty-profiles
+
       - name: Run terminal self-tests
         if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore -- --capture-copy-replay "$env:RUNNER_TEMP/sutty-replay"
@@ -260,6 +271,8 @@ jobs:
           & $python -m pip install --disable-pip-version-check asyncssh==2.24.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/live-server/loopback_transfers.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python tests/live-server/loopback_launch.py --headless
 
       - name: Run live SSH/SFTP acceptance
         if: matrix.configuration == 'Debug' && github.event_name == 'workflow_dispatch' && inputs.run_live_integration
@@ -408,3 +421,52 @@ jobs:
       - name: Exercise signed x64 installation, upgrade, rollback and uninstall on a disposable runner
         shell: powershell
         run: .\tests\msix\Invoke-RunnerInstall.ps1
+
+  standalone:
+    name: Standalone x64 launch and exit codes
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore locked dependencies
+        run: >-
+          dotnet restore .\sutty.slnx
+          --locked-mode
+          -p:Platform=x64
+          -p:Configuration=Release
+          -p:PublishReadyToRun=false
+          -p:PublishTrimmed=false
+
+      - name: Publish and check the standalone x64 candidate
+        shell: pwsh
+        run: .\.github\scripts\Publish-SingleFile.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sutty-single-win-x64-unsigned
+          path: artifacts/single-win-x64/sutty.exe
+          if-no-files-found: error
+
+      - name: Check EXE-only rename and process lifetime on an interactive disposable runner
+        shell: powershell
+        timeout-minutes: 12
+        run: |
+          $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
+              !(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })) {
+              throw 'Blocked: no interactive disposable Windows desktop.'
+          }
+          .\tests\msix\Test-PortableRename.ps1 -Payload .\artifacts\single-win-x64 -SingleFile
+          python -m venv "$env:RUNNER_TEMP\sutty-launch"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP\sutty-launch\Scripts\python.exe"
+          & $python -m pip install --disable-pip-version-check asyncssh==2.24.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python tests/live-server/loopback_launch.py .\artifacts\single-win-x64\sutty.exe

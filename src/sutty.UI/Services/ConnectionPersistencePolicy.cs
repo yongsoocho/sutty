@@ -17,7 +17,9 @@ public static class ConnectionPersistencePolicy
     public static bool ShouldOfferSave(
         ConnectionAttemptOutcome outcome,
         bool saveAlreadyRequested,
-        string? savedHostId) =>
+        string? savedHostId,
+        bool launchOwned = false) =>
+        !launchOwned &&
         outcome == ConnectionAttemptOutcome.Success &&
         !saveAlreadyRequested &&
         string.IsNullOrWhiteSpace(savedHostId);

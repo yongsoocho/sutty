@@ -47,13 +47,14 @@ function Assert-Installed([version]$Version) {
     return $installed[0]
 }
 
+if ($LaunchWindow) { Add-Type -Path (Join-Path $PSScriptRoot 'SuttyTestActivation.cs') }
+
 function Test-VisibleSavedHost($App) {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
     if ($RequireStartupReady) { Add-Type -AssemblyName System.Windows.Forms }
     $automation = [System.Windows.Automation.AutomationElement]
     $scope = [System.Windows.Automation.TreeScope]::Descendants
-    $window = $automation::FromHandle($App.MainWindowHandle)
     $names = [System.Windows.Automation.OrCondition]::new(
         [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, 'Hosts'),
         [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '호스트'))
@@ -70,11 +71,13 @@ function Test-VisibleSavedHost($App) {
     do {
         $App.Refresh()
         if ($App.HasExited) { throw 'Sutty exited during the saved Hosts UI check.' }
+        if ($App.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Test window disappeared.' }
         $window = $automation::FromHandle($App.MainWindowHandle)
+        if ($window.Current.ProcessId -ne $App.Id) { throw 'Test window ownership changed.' }
         # Closing the initial window persists its local tab. On the next launch,
         # the workspace restore dialog owns input even though the rail is in UIA.
         $fresh = $window.FindFirst($scope, $freshSession)
-        if ($fresh -and $fresh.Current.IsEnabled -and -not $fresh.Current.IsOffscreen) {
+        if ($fresh -and $fresh.Current.ProcessId -eq $App.Id -and $fresh.Current.IsEnabled -and -not $fresh.Current.IsOffscreen) {
             $fresh.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             $seen['workspace restore dismissed'] = $true
             $opened = $false
@@ -86,16 +89,20 @@ function Test-VisibleSavedHost($App) {
         if (([DateTime]::UtcNow - $lastInvoke).TotalSeconds -ge 2) {
             foreach ($item in $window.FindAll($scope, $names)) {
                 if ($RequireStartupReady -and $item.Current.AutomationId -ne 'Sutty.StartupReady.Hosts') { continue }
-                if ($item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
+                if ($item.Current.ProcessId -ne $App.Id -or $item.Current.IsOffscreen -or -not $item.Current.IsEnabled) { continue }
                 $seen['navigation ready'] = $true
-                if ($RequireStartupReady -and $opened -and $item.Current.IsKeyboardFocusable) {
+                if ($RequireStartupReady -and $opened -and $item.Current.IsKeyboardFocusable -and
+                    $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and
+                    [SuttyTestActivation]::SetForegroundWindow($App.MainWindowHandle)) {
                     # Exercise the real accelerator on the disposable CI desktop only.
                     # Never send keys to a terminal or another application.
                     $item.SetFocus()
                     Start-Sleep -Milliseconds 150
                     $focused = $automation::FocusedElement
                     if ($focused -and $focused.Current.ProcessId -eq $App.Id -and
-                        $focused.Current.AutomationId -eq 'Sutty.StartupReady.Hosts') {
+                        $focused.Current.AutomationId -eq 'Sutty.StartupReady.Hosts' -and
+                        $item.Current.HasKeyboardFocus -and !$App.HasExited -and
+                        [SuttyTestActivation]::GetForegroundWindow() -eq $App.MainWindowHandle) {
                         [System.Windows.Forms.SendKeys]::SendWait('%2')
                         $seen['Hosts accelerator'] = $true
                         $lastInvoke = [DateTime]::UtcNow
@@ -113,7 +120,7 @@ function Test-VisibleSavedHost($App) {
                             [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, '홈'))
                         foreach ($homeItem in $window.FindAll($scope, $homeCondition)) {
                             $select = $null
-                            if ($homeItem.Current.IsEnabled -and -not $homeItem.Current.IsOffscreen -and
+                            if ($homeItem.Current.ProcessId -eq $App.Id -and $homeItem.Current.IsEnabled -and -not $homeItem.Current.IsOffscreen -and
                                 $homeItem.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$select)) {
                                 $select.Select()
                                 $seen['home reselected'] = $true
@@ -185,24 +192,25 @@ function Test-VisibleSavedHost($App) {
     throw "The installed Hosts pane did not expose the saved profile (navigation=$opened, controls=$($seen.Keys -join ', '))."
 }
 
-function Test-Window($Package, [switch]$CheckSavedHost) {
-    $exe = Join-Path $Package.InstallLocation 'sutty.UI.exe'
+function Test-Window($Package, [switch]$CheckSavedHost, [switch]$Previous) {
+    $exe = Join-Path $Package.InstallLocation 'sutty.exe'
+    if ($Previous -and !(Test-Path -LiteralPath $exe)) {
+        $exe = Join-Path $Package.InstallLocation 'sutty.UI.exe'
+    }
     $app = $null
     $ready = $false
     $start = Get-Date
-    Start-Process explorer.exe -ArgumentList ("shell:AppsFolder\" + $Package.PackageFamilyName + '!App')
+    $appId = [SuttyTestActivation]::Launch($Package.PackageFamilyName + '!App')
+    $candidate = [Diagnostics.Process]::GetProcessById($appId)
     try {
+        [void]$candidate.get_Handle()
+        if ($candidate.StartTime -lt $start -or $candidate.Path -ne $exe) {
+            throw 'Activation did not create a new process for the expected package.'
+        }
+        $app = $candidate
         $deadline = [DateTime]::UtcNow.AddSeconds(45)
         do {
             Start-Sleep -Milliseconds 250
-            if (-not $app) {
-                $app = Get-Process -Name 'sutty.UI' -ErrorAction SilentlyContinue | Where-Object {
-                    $_.StartTime -ge $start -and $_.Path -eq $exe
-                } | Select-Object -First 1
-                # Explorer owns activation. Retain a handle while the app is alive so
-                # Windows PowerShell can still read its exit status after the PID exits.
-                if ($app) { [void]$app.get_Handle() }
-            }
             if ($app) {
                 $app.Refresh()
                 if ($app.HasExited) { throw "Sutty exited before showing a window (exit $($app.get_ExitCode()))." }
@@ -225,8 +233,8 @@ function Test-Window($Package, [switch]$CheckSavedHost) {
     } finally {
         if ($app) {
             if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
-            $app.Dispose()
         }
+        $candidate.Dispose()
     }
 }
 
@@ -246,6 +254,27 @@ function Get-InstalledProfileDirectory($Package) {
     }
     Write-Host 'No app database has been created yet; using the package default.'
     return '-'
+}
+
+function Update-TestPackage($Target, [version]$InstalledVersion, [switch]$Rollback) {
+    # Windows can briefly retain the package after the owned window and probe exit.
+    # Wait only for ERROR_PACKAGES_IN_USE. Never force other processes to close.
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    do {
+        try {
+            Add-AppxPackage -Path $Target.Path -ForceUpdateFromAnyVersion:$Rollback -ErrorAction Stop
+            return
+        } catch {
+            if (($_.Exception.HResult -ne 0x80073D02 -and $_.ToString() -notmatch '0x80073D02\b') -or
+                [DateTime]::UtcNow -ge $deadline) { throw }
+            Write-Host 'Waiting for Windows to release the previous test package.'
+            Start-Sleep -Seconds 2
+            $null = Assert-Installed $InstalledVersion
+            if ((Get-FileHash -LiteralPath $Target.Path).Hash -ne $Target.Hash) {
+                throw 'The verified MSIX changed while waiting.'
+            }
+        }
+    } while ($true)
 }
 
 function Test-SavedProfile($Package, [string]$Phase) {
@@ -299,19 +328,19 @@ try {
     }
     Add-AppxPackage -Path $previous.Path
     $initial = Assert-Installed $previous.Version
-    if ($LaunchWindow) { Test-Window $initial }
+    if ($LaunchWindow) { Test-Window $initial -Previous }
     if ($ProfileProbeDirectory -and $LaunchWindow) { $profileDataDirectory = Get-InstalledProfileDirectory $initial }
     Test-SavedProfile $initial 'seed'
     [void][IO.Directory]::CreateDirectory($data)
     [IO.File]::WriteAllText($sentinel, $marker)
-    Add-AppxPackage -Path $candidate.Path
+    Update-TestPackage $candidate $previous.Version
     $updated = Assert-Installed $candidate.Version
     Test-SavedProfile $updated 'upgrade'
     if ($LaunchWindow) { Test-Window $updated -CheckSavedHost:([bool]$ProfileProbeDirectory) }
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Upgrade lost local data.' }
-    Add-AppxPackage -Path $previous.Path -ForceUpdateFromAnyVersion
+    Update-TestPackage $previous $candidate.Version -Rollback
     $rolledBack = Assert-Installed $previous.Version
-    if ($LaunchWindow) { Test-Window $rolledBack -CheckSavedHost:([bool]$ProfileProbeDirectory) }
+    if ($LaunchWindow) { Test-Window $rolledBack -Previous -CheckSavedHost:([bool]$ProfileProbeDirectory) }
     Test-SavedProfile $rolledBack 'rollback'
     if ([IO.File]::ReadAllText($sentinel) -ne $marker) { throw 'Rollback lost local data.' }
     Remove-AppxPackage -Package $rolledBack.PackageFullName

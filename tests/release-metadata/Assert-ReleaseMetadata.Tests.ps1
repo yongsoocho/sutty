@@ -81,7 +81,7 @@ Minimum OS: Windows 11 24H2
 Architecture: $architecture
 "@
         Copy-Item -LiteralPath $sourceGuide -Destination (Join-Path $payloadPath 'ALPHA_INSTALL.md')
-        Set-Utf8Text -Path (Join-Path $payloadPath 'sutty.UI.exe') -Content "fixture-$architecture"
+        Set-Utf8Text -Path (Join-Path $payloadPath 'sutty.exe') -Content "fixture-$architecture"
         Set-Utf8Text `
             -Path (Join-Path $payloadPath "runtimes\win-$architecture\native\fixture.dll") `
             -Content "nested-fixture-$architecture"
@@ -278,7 +278,7 @@ try {
         [System.IO.Compression.ZipArchiveMode]::Update)
     try {
         $executableEntries = @($missingExecutableArchive.Entries | Where-Object {
-            $_.FullName.Replace('\', '/') -ceq 'sutty.UI.exe'
+            $_.FullName.Replace('\', '/') -ceq 'sutty.exe'
         })
         Assert-Result ($executableEntries.Count -eq 1) 'missing-executable fixture starts with one root executable'
         $executableEntries[0].Delete()
@@ -298,7 +298,7 @@ try {
         [System.IO.Compression.ZipArchiveMode]::Update)
     try {
         $originalEntry = @($contentMismatchArchive.Entries | Where-Object {
-            $_.FullName.Replace('\\', '/') -ceq 'sutty.UI.exe'
+            $_.FullName.Replace('\\', '/') -ceq 'sutty.exe'
         })
         Assert-Result ($originalEntry.Count -eq 1) 'content-mismatch fixture starts with one root executable'
         $originalStream = $originalEntry[0].Open()
@@ -319,7 +319,7 @@ try {
         $changedBytes[0] = $changedBytes[0] -bxor 0x01
         $originalEntry[0].Delete()
         $replacementEntry = $contentMismatchArchive.CreateEntry(
-            'sutty.UI.exe',
+            'sutty.exe',
             [System.IO.Compression.CompressionLevel]::Optimal)
         $replacementStream = $replacementEntry.Open()
         try {

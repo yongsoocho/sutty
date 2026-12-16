@@ -55,6 +55,7 @@ namespace sutty.UI.Views
         public event EventHandler? ReconnectRequested;
         internal Action? OpenAssistant { get; set; }
         internal TerminalRendererControl ChatTerminal => TerminalSurface;
+        internal InteractiveLaunch? LaunchStartup { get; init; }
         private void AiAssistant_Click(object sender, RoutedEventArgs e) => OpenAssistant?.Invoke();
 
         /// <summary>
@@ -123,7 +124,7 @@ namespace sutty.UI.Views
             Session.SftpStateChanged += OnSftpStateChanged;
             Session.TerminalStateChanged += OnTerminalStateChanged;
             Session.TerminalDataReceived += OnTerminalDataReceived;
-            TerminalSurface.InputReceived += (_, data) => _ = SendTerminalTextAsync(data);
+            TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
             TerminalSurface.AppShortcutRequested += (_, request) =>
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -132,7 +133,15 @@ namespace sutty.UI.Views
                 ClipboardHelper.ShowCopyFeedback(CopyOutputButton, copied
                     ? Loc.T("마지막 출력을 복사했습니다.", "Last output copied.")
                     : Loc.T("클립보드에 복사하지 못했습니다. 다시 눌러 주세요.", "Could not copy to the clipboard. Try again."));
+            TerminalSurface.RendererReady += (_, _) =>
+            {
+                if (LaunchStartup is null || IsDetached) return;
+                LaunchStartup.RendererReady();
+                _ = EnsureTerminalStartedAsync();
+            };
             TerminalSurface.RendererFailed += (_, message) =>
+            {
+                LaunchStartup?.FailTerminal();
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     if (IsDetached) return;
@@ -141,6 +150,7 @@ namespace sutty.UI.Views
                     TerminalStatusText.Text = Loc.T("터미널 렌더러 오류", "Terminal renderer error");
                     ToolTipService.SetToolTip(TerminalStatus, message);
                 });
+            };
             ApplyState(Session.State, initial: true);
             UpdateTerminalStatus(Session.TerminalState);
         }
@@ -256,6 +266,7 @@ namespace sutty.UI.Views
 
         private void OnStateChanged(object? sender, SessionState state)
         {
+            LaunchStartup?.ObserveSession(state);
             if (!IsDetached) DispatcherQueue.TryEnqueue(() => ApplyState(state));
         }
 
@@ -268,6 +279,7 @@ namespace sutty.UI.Views
         private void OnTerminalStateChanged(object? sender, TerminalState state)
         {
             if (IsDetached) return;
+            LaunchStartup?.ObserveTerminal(state);
             _shellLifetime.ObserveTerminal(state);
             DispatcherQueue.TryEnqueue(() =>
             {
@@ -1062,6 +1074,8 @@ namespace sutty.UI.Views
 
         private async Task EnsureTerminalStartedAsync()
         {
+            if (LaunchStartup is { } launch &&
+                (!TerminalSurface.IsRendererReady || launch.Completion.IsCompleted)) return;
             if (IsDetached || Session.State != SessionState.Connected ||
                 Session.TerminalState == TerminalState.Open)
                 return;
@@ -1088,6 +1102,7 @@ namespace sutty.UI.Views
             }
             catch (Exception ex)
             {
+                LaunchStartup?.FailTerminal();
                 Debug.WriteLine($"Terminal open failed: {ex}");
                 if (!IsDetached) UpdateTerminalStatus(Session.TerminalState);
             }
@@ -1137,14 +1152,14 @@ namespace sutty.UI.Views
             }
         }
 
-        private async Task SendTerminalTextAsync(string text)
+        private async Task SendTerminalBytesAsync(byte[] bytes)
         {
-            if (IsDetached || Session.TerminalState != TerminalState.Open || string.IsNullOrEmpty(text))
+            if (IsDetached || Session.TerminalState != TerminalState.Open || bytes.Length == 0)
                 return;
 
             try
             {
-                await Session.SendTerminalInputAsync(Encoding.UTF8.GetBytes(text), _lifetimeToken);
+                await Session.SendTerminalInputAsync(bytes, _lifetimeToken);
             }
             catch (OperationCanceledException)
             {

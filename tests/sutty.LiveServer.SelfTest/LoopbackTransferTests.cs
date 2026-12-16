@@ -91,7 +91,8 @@ internal static class LoopbackTransferTests
     }
 
     internal static SshNetSession CreateSession(bool viaJump, string username = "target",
-        SshAuthMethod authentication = SshAuthMethod.Password, IKnownHostsStore? store = null, bool persistTrust = false)
+        SshAuthMethod authentication = SshAuthMethod.Password, IKnownHostsStore? store = null, bool persistTrust = false,
+        string? requiredHostKey = null)
     {
         var targetPort = int.Parse(Setting("TARGET_PORT"), CultureInfo.InvariantCulture);
         var gatewayPort = int.Parse(Setting("GATEWAY_PORT"), CultureInfo.InvariantCulture);
@@ -103,6 +104,7 @@ internal static class LoopbackTransferTests
         return new SshNetSession(new SshConnectionInfo
         {
             Host = "127.0.0.1", Port = targetPort, Username = username,
+            RequiredHostKey = requiredHostKey,
             AuthMethod = authentication, Password = authentication == SshAuthMethod.Password ? Setting("TARGET_PASSWORD") : "",
             PrivateKeyPath = authentication == SshAuthMethod.PublicKey ? Setting("CLIENT_KEY_FILE") : "",
             KeyboardInteractivePromptAsync = (challenge, _) =>

@@ -39,6 +39,9 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     private SshNegotiatedConnectionInfo? _negotiatedInfo;
     private HostKeyTrustContext? _activeTrustContext;
     private string _password;
+    private IPrivateKeySource[]? _optionalAgentKeys;
+    internal Func<IPrivateKeySource[]> RequestAgentKeys { get; init; } =
+        () => new SshAgent(TimeSpan.FromSeconds(3)).RequestIdentities().Cast<IPrivateKeySource>().ToArray();
     private string _passphrase;
     private string _routePassword;
     private string _routePassphrase;
@@ -382,6 +385,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 // Output can arrive between channel creation and event subscription.
                 // Drain the ShellStream buffer once so that startup prompts are not lost.
                 DrainTerminalOutput(stream);
+                // A fast shell may have sent EOF before Closed was subscribed.
+                // Retirement is idempotent if the callback raced this check.
+                if (!stream.CanWrite)
+                    RetireTerminalStream(stream, TerminalState.Closed, error: null, closeStream: false);
                 if (LastDiagnostic?.Stage == ConnectionDiagnosticStage.Pty)
                     LastDiagnostic = null;
                 RecordDiagnostic(ConnectionDiagnosticResult.Succeeded(
@@ -628,6 +635,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         }
 
         _activeTrustContext = null;
+        _optionalAgentKeys = null;
         _password = "";
         _passphrase = "";
         _routePassword = "";
@@ -818,7 +826,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             stageChanged?.Invoke(ConnectionDiagnosticStage.SshHandshake);
             if (Info.KeepAliveSeconds > 0)
                 client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
-            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext);
+            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RequiredHostKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 
             try
@@ -1055,7 +1063,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         {
             ct.ThrowIfCancellationRequested();
             var client = new SftpClient(BuildConnectionInfo(ct));
-            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext);
+            var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RequiredHostKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 
             try
@@ -1232,7 +1240,8 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             _password,
             Info.PrivateKeyPath,
             _passphrase,
-            ct);
+            ct,
+            tryAgentBeforePassword: Info.TryAgentBeforePassword);
         var (transportHost, transportPort) = GetTargetTransportEndpoint();
 
         var connectionInfo = _route.Type switch
@@ -1311,11 +1320,19 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         string password,
         string privateKeyPath,
         string passphrase,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool tryAgentBeforePassword = false)
     {
         var methods = new List<AuthenticationMethod>();
         switch (method)
         {
+            case SshAuthMethod.Password when tryAgentBeforePassword:
+                // The server chooses the allowed methods after the host key is
+                // verified. Only ask for a password if it is actually needed.
+                methods.Add(new OptionalAgentAuthentication(user, GetOptionalAgentKeys));
+                methods.Add(new PromptedPasswordAuthentication(user, () => GetLaunchPassword(ct)));
+                methods.Add(BuildKeyboardInteractive(user, "", ct));
+                break;
             case SshAuthMethod.Password:
                 methods.Add(new PasswordAuthenticationMethod(user, password));
                 methods.Add(BuildKeyboardInteractive(user, password, ct));
@@ -1331,10 +1348,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 IPrivateKeySource[] keys;
                 try
                 {
-                    keys = new SshAgent(TimeSpan.FromSeconds(3))
-                        .RequestIdentities()
-                        .Cast<IPrivateKeySource>()
-                        .ToArray();
+                    keys = RequestAgentKeys();
                 }
                 catch (Exception ex) when (ex is SshAgentException or TimeoutException or IOException)
                 {
@@ -1354,6 +1368,62 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 throw new ArgumentOutOfRangeException(nameof(method));
         }
         return methods;
+    }
+
+    private IPrivateKeySource[] GetOptionalAgentKeys()
+    {
+        if (_optionalAgentKeys != null) return _optionalAgentKeys;
+        try { return _optionalAgentKeys = RequestAgentKeys(); }
+        catch (Exception error) when (error is SshAgentException or TimeoutException or IOException
+            or System.Net.Sockets.SocketException or UnauthorizedAccessException)
+        {
+            // Missing agent is expected for default saved sessions. Remember
+            // this for the associated SFTP channel, not for another launch.
+            return _optionalAgentKeys = [];
+        }
+    }
+
+    private string GetLaunchPassword(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_password.Length != 0) return _password;
+        var challenge = new KeyboardInteractiveChallenge(
+            $"{Info.Username}@{Info.Host}:{Info.Port}", "", [new("SSH password / 비밀번호", false)]);
+        var answers = Info.KeyboardInteractivePromptAsync?.Invoke(challenge, ct).GetAwaiter().GetResult();
+        ct.ThrowIfCancellationRequested();
+        if (answers is not [{ Length: > 0 }]) throw new KeyboardInteractiveAuthenticationCancelledException(ct);
+        // Like the ordinary password flow, retain only for this session's SFTP.
+        return _password = answers[0];
+    }
+
+    private sealed class OptionalAgentAuthentication(string user, Func<IPrivateKeySource[]> getKeys)
+        : AuthenticationMethod(user)
+    {
+        public override string Name => "publickey";
+
+        public override AuthenticationResult Authenticate(Session session)
+        {
+            var keys = getKeys();
+            if (keys.Length == 0) return AuthenticationResult.Failure;
+            using var method = new PrivateKeyAuthenticationMethod(Username, keys);
+            var result = method.Authenticate(session);
+            AllowedAuthentications = method.AllowedAuthentications;
+            return result;
+        }
+    }
+
+    private sealed class PromptedPasswordAuthentication(string user, Func<string> getPassword)
+        : AuthenticationMethod(user)
+    {
+        public override string Name => "password";
+
+        public override AuthenticationResult Authenticate(Session session)
+        {
+            using var method = new PasswordAuthenticationMethod(Username, getPassword());
+            var result = method.Authenticate(session);
+            AllowedAuthentications = method.AllowedAuthentications;
+            return result;
+        }
     }
 
     // Password prompts are filled automatically. OTP and additional MFA prompts are

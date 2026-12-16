@@ -98,7 +98,7 @@ public sealed partial class LocalTerminalView : UserControl
         Terminal.TerminalDataReceived += OnTerminalDataReceived;
         if (_workingDirectorySource is not null)
             _workingDirectorySource.WorkingDirectoryChanged += OnWorkingDirectoryChanged;
-        TerminalSurface.InputReceived += (_, data) => _ = SendTerminalTextAsync(data);
+        TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
         TerminalSurface.AppShortcutRequested += (_, request) =>
             AppShortcutRequested?.Invoke(this, request);
         TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -420,11 +420,11 @@ public sealed partial class LocalTerminalView : UserControl
         }
     }
 
-    private async Task SendTerminalTextAsync(string text)
+    private async Task SendTerminalBytesAsync(byte[] bytes)
     {
         if (Volatile.Read(ref _closed) != 0 ||
             Terminal.TerminalState != TerminalState.Open ||
-            string.IsNullOrEmpty(text))
+            bytes.Length == 0)
         {
             return;
         }
@@ -432,7 +432,7 @@ public sealed partial class LocalTerminalView : UserControl
         try
         {
             await Terminal.SendTerminalInputAsync(
-                Encoding.UTF8.GetBytes(text),
+                bytes,
                 _lifetimeCancellation.Token);
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)

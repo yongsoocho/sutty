@@ -1,5 +1,11 @@
 using sutty.Command;
 
+if (args is ["--putty-profiles"])
+{
+    PuttySessionLookupTests.CheckWindowsFixtures();
+    return;
+}
+
 if (args is ["--msix-profile", var phase, var family, var receipt, var outcome, var dataDirectory])
 {
     InstalledProfileProbe.Run(phase, family, receipt, outcome, dataDirectory);
@@ -14,10 +20,44 @@ try
 {
     await BroadcastCommandSelfTests.RunAsync();
     PackTests.Run(scratch);
+    PuttySessionLookupTests.Run();
     Assert(SuttyLaunchRequestParser.Parse("").Action == SuttyLaunchAction.Default,
         "empty launch arguments open the default workspace");
     Assert(SuttyLaunchRequestParser.Parse("--version").Action == SuttyLaunchAction.ShowVersion,
         "version launch argument");
+    var direct = SuttyLaunchRequestParser.Parse("-ssh admin@[2001:db8::1] -P 2222 -t -agent");
+    Assert(direct.Target is { Host: "2001:db8::1", Username: "admin", Port: 2222,
+        AuthMethod: sutty.Core.Models.SshAuthMethod.Agent }, "SSH IPv6 endpoint");
+    Assert(SuttyLaunchRequestParser.Parse("server").Target is { Username: "", Port: 22 },
+        "bare host prompts for login");
+    var keyFile = Path.Combine(scratch, "한 글", "test.ppk");
+    var keyed = SuttyLaunchRequestParser.ParseArguments(["-i", keyFile, "server", "-l", "admin", "-noagent"]);
+    Assert(keyed.Target?.KeyPath == keyFile && keyed.Target.Username == "admin", "single argv key path");
+    Assert(SuttyLaunchRequestParser.Parse("-load \"Test Server\"") ==
+        SuttyLaunchRequestParser.ParseArguments(["@Test Server"]) &&
+        SuttyLaunchRequestParser.Parse("@Test").Action == SuttyLaunchAction.LoadSshProfile, "SSH saved aliases");
+    Assert(SuttyLaunchRequestParser.ParseArguments(["-ssh", "user@server", "-T", "-m", keyFile])
+        .Target?.CommandFile == keyFile, "non-PTY command file");
+    Assert(SuttyLaunchRequestParser.ParseArguments(["server", "-t", "-m", keyFile]).Action ==
+        SuttyLaunchAction.Invalid, "PTY exec cannot silently become shell input");
+    var launchPin = "SHA256:" + Convert.ToBase64String(new byte[32]).TrimEnd('=');
+    Assert(SuttyLaunchRequestParser.ParseArguments(["server", "-hostkey", launchPin]).Target?.RequiredHostKey
+        == launchPin, "SHA256 target pin");
+    var rules = SuttyLaunchRequestParser.Parse("-L 8080:web:80 server -R 2022:localhost:22 -D 1080").Target?.Forwardings;
+    Assert(rules is [{ DestinationPort: 80 }, { BindPort: 2022 }, { BindPort: 1080 }] &&
+        rules.All(r => r.BindHost == "127.0.0.1"), "loopback forwards");
+    foreach (var invalid in new[] { "-pw secret server", "-pwfile secret server", "server -P 0",
+        "server -P 65536", "server -P 22 -P 2222", "user@host -l admin", "-ssh -ssh server",
+        "host other", "user:secret@host", "a@b@c", "server -agent -noagent", "server -i //host/key",
+        "-load test other", "-load a @b", "@test -m file", "-load host -P 0",
+        "host -hostkey abc", "host -m file:stream", "host -T",
+        "-telnet host", "ssh://host", "host -N", "host -v", "-D 0 host", "host -L 0.0.0.0:8080:web:80",
+        "host -L 8080:web:80 -D 8080", "host -R 22:host:0", "[foo]", "host:22", "127.1" })
+    {
+        var rejected = SuttyLaunchRequestParser.Parse(invalid);
+        Assert(rejected.Action == SuttyLaunchAction.Invalid && rejected.Target == null &&
+            rejected.SavedHostReference == "", "invalid SSH invocation retains no supplied values");
+    }
     var launchById = SuttyLaunchRequestParser.Parse("--host saved-host-42");
     Assert(launchById.Action == SuttyLaunchAction.OpenSavedHost &&
            launchById.SavedHostReference == "saved-host-42",

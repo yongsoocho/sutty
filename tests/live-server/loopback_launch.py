@@ -1,0 +1,139 @@
+"""Exercise launch scenarios with --headless or an explicit desktop app path."""
+
+import argparse
+import asyncio
+import secrets
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import asyncssh
+
+
+async def run(root, app):
+    host_key = asyncssh.generate_private_key("ssh-ed25519")
+    client = asyncssh.generate_private_key("ssh-ed25519")
+    client.write_private_key(root / "identity")
+    # This tree must not expose the test key or the server's observation files.
+    files = root / "files"
+    files.mkdir()
+    shell_users = {"manual", "logout", "rapid", "slow-sftp"}
+    allowed_users = shell_users | {"command", "pty-denied", "shell-denied", "agent-ok"}
+    password_users = {"no-agent", "no-keys", "rejected-key", "agent-ok", "strict-agent",
+                      "cancel-prompt", "wrong-pin", "no-agent-option"}
+    challenge = secrets.token_hex(16)
+    (root / "challenge").write_text(challenge, encoding="ascii")
+    sftp_started = asyncio.Event()
+    logout_sent = asyncio.Event()
+
+    class FixtureProcess(asyncssh.SSHServerProcess):
+        # Reject the protocol request after successful key authentication, rather
+        # than simulating a failure with a nonzero exit from an accepted shell.
+        def pty_requested(self, term_type, term_size, term_modes):
+            if self.get_extra_info("username") == "pty-denied":
+                (root / "pty-denied").touch()
+                return False
+            return super().pty_requested(term_type, term_size, term_modes)
+
+        def shell_requested(self):
+            if self.get_extra_info("username") == "shell-denied":
+                if self.term_type:
+                    (root / "shell-denied").touch()
+                return False
+            return super().shell_requested()
+
+    class Server(asyncssh.SSHServer):
+        def begin_auth(self, username):
+            self.username = username
+            return True
+
+        def password_auth_supported(self):
+            return self.username in password_users
+
+        def validate_password(self, username, password):
+            return username in password_users and password == challenge
+
+        def kbdint_auth_supported(self):
+            return self.username == "interactive-fallback"
+
+        def get_kbdint_challenge(self, username, lang, submethods):
+            return ("", "", "", [("verification code", False)])
+
+        def validate_kbdint_response(self, username, responses):
+            return responses == [challenge]
+
+        def public_key_auth_supported(self):
+            return True
+
+        def validate_public_key(self, username, key):
+            if username in password_users or username == "interactive-fallback":
+                (root / ("attempt-" + username)).touch()
+            return username in allowed_users and key == client.convert_to_public()
+
+        def session_requested(self):
+            return FixtureProcess(channel, sftp, sftp_version=3, allow_scp=False)
+
+    async def sftp(ch):
+        if ch.get_extra_info("username") == "slow-sftp":
+            # Keep the subsystem handshake pending across the PTY's clean exit.
+            sftp_started.set()
+            await asyncio.wait_for(logout_sent.wait(), 10)
+            await asyncio.sleep(2)
+        return asyncssh.SFTPServer(ch, chroot=str(files))
+
+    async def channel(process):
+        # No local command execution. Match only the test's fixed messages.
+        if process.command is not None:
+            command = process.command.strip()
+            if command == "timeout":
+                await process.wait_closed()
+                return
+            process.stdout.write("fixture response\n")
+            process.exit(0 if command == "success" else 19)
+            return
+        username = process.get_extra_info("username")
+        if username not in shell_users or not process.term_type:
+            process.exit(1)
+            return
+        process.stdout.write("fixture shell\r\n")
+        if username == "manual":
+            (root / username).touch()
+            await process.wait_closed()
+            return
+        if username == "logout":
+            await asyncio.sleep(1)
+        elif username == "slow-sftp":
+            await asyncio.wait_for(sftp_started.wait(), 10)
+        # 'rapid' deliberately exits without yielding to the client.
+        process.exit(0)
+        (root / username).touch()
+        if username == "slow-sftp":
+            logout_sent.set()
+
+    async with asyncssh.listen(
+        "127.0.0.1", 0, server_factory=Server, server_host_keys=[host_key],
+    ) as server:
+        if app is None:
+            project = Path(__file__).resolve().parents[1] / "sutty.LiveServer.SelfTest"
+            command = [
+                "dotnet", "run", "--project", str(project), "--no-build", "--no-restore",
+                "--", "--loopback-launch",
+            ]
+        else:
+            test = Path(__file__).with_name("Test-LaunchLifetime.ps1")
+            command = [
+                "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-File", str(test), str(app),
+            ]
+        probe = await asyncio.create_subprocess_exec(
+            *command, str(root), str(server.get_port()), host_key.get_fingerprint())
+        if await probe.wait():
+            raise RuntimeError("Launch lifetime test failed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--headless", action="store_true", help="Run only the prebuilt .NET console test")
+    mode.add_argument("app", type=Path, nargs="?", help="Launch this GUI in a disposable interactive Windows profile")
+    args = parser.parse_args()
+    with TemporaryDirectory(prefix="sutty-launch-") as folder:
+        asyncio.run(run(Path(folder), None if args.headless else args.app.resolve(strict=True)))

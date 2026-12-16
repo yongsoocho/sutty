@@ -1476,7 +1476,7 @@ try {
 
     $writerPayload = Join-Path $scratch 'package-writer-payload'
     New-Item -ItemType Directory -Path $writerPayload -Force | Out-Null
-    Set-Utf8Text -Path (Join-Path $writerPayload 'sutty.UI.exe') -Content 'fixture executable bytes'
+    Set-Utf8Text -Path (Join-Path $writerPayload 'sutty.exe') -Content 'fixture executable bytes'
     Set-Utf8Text -Path (Join-Path $writerPayload 'sutty.UI.dll') -Content 'fixture UI dependency bytes'
     Set-Utf8Text -Path (Join-Path $writerPayload 'Assets\fixture.asset') -Content 'fixture asset bytes'
     Set-Utf8Text `
@@ -1509,7 +1509,7 @@ try {
     Assert-ActionRejected -Name 'package writer rejects a case-variant exact committed evidence root' -Action {
         & $writerBoundaryScript `
             -PackagePath $writerPackage `
-            -ObservedUiPath (Join-Path $writerPayload 'sutty.UI.exe') `
+            -ObservedUiPath (Join-Path $writerPayload 'sutty.exe') `
             -Tag 'v0.1.0-alpha.4' `
             -Commit $commit `
             -EvidenceOutputRoot $writerBoundaryEvidence.ToUpperInvariant() `
@@ -1522,7 +1522,7 @@ try {
     }
     $writerSourceBundle = @(& $packageWriter `
         -PackagePath $writerPackage `
-        -ObservedUiPath (Join-Path $writerPayload 'sutty.UI.exe') `
+        -ObservedUiPath (Join-Path $writerPayload 'sutty.exe') `
         -Tag 'v0.1.0-alpha.4' `
         -Commit $commit `
         -EvidenceOutputRoot $writerOutput `
@@ -1581,7 +1581,7 @@ try {
     Assert-ActionRejected -Name 'package writer rejects BUILDINFO commit mismatch' -Action {
         & $packageWriter `
             -PackagePath $writerPackage `
-            -ObservedUiPath (Join-Path $writerPayload 'sutty.UI.exe') `
+            -ObservedUiPath (Join-Path $writerPayload 'sutty.exe') `
             -Tag 'v0.1.0-alpha.4' `
             -Commit ('f' * 40) `
             -EvidenceOutputRoot (Join-Path $scratch 'package-writer-wrong-commit') `
@@ -1595,12 +1595,12 @@ try {
     $differentUiRoot = Join-Path $scratch 'package-writer-different-ui'
     Copy-FixtureTree -Source $writerPayload -Destination $differentUiRoot
     Set-Utf8Text `
-        -Path (Join-Path $differentUiRoot 'sutty.UI.exe') `
+        -Path (Join-Path $differentUiRoot 'sutty.exe') `
         -Content 'different fixture executable bytes'
     Assert-ActionRejected -Name 'package writer rejects a different executed UI binary' -Action {
         & $packageWriter `
             -PackagePath $writerPackage `
-            -ObservedUiPath (Join-Path $differentUiRoot 'sutty.UI.exe') `
+            -ObservedUiPath (Join-Path $differentUiRoot 'sutty.exe') `
             -Tag 'v0.1.0-alpha.4' `
             -Commit $commit `
             -EvidenceOutputRoot (Join-Path $scratch 'package-writer-different-ui-output') `
@@ -1619,7 +1619,7 @@ try {
     Assert-ActionRejected -Name 'package writer rejects a mutated packaged DLL' -Action {
         & $packageWriter `
             -PackagePath $writerPackage `
-            -ObservedUiPath (Join-Path $mutatedDllRoot 'sutty.UI.exe') `
+            -ObservedUiPath (Join-Path $mutatedDllRoot 'sutty.exe') `
             -Tag 'v0.1.0-alpha.4' `
             -Commit $commit `
             -EvidenceOutputRoot (Join-Path $scratch 'package-writer-mutated-dll-output') `
@@ -1636,7 +1636,7 @@ try {
     Assert-ActionRejected -Name 'package writer rejects an extra observed-tree file' -Action {
         & $packageWriter `
             -PackagePath $writerPackage `
-            -ObservedUiPath (Join-Path $extraFileRoot 'sutty.UI.exe') `
+            -ObservedUiPath (Join-Path $extraFileRoot 'sutty.exe') `
             -Tag 'v0.1.0-alpha.4' `
             -Commit $commit `
             -EvidenceOutputRoot (Join-Path $scratch 'package-writer-extra-file-output') `
@@ -1653,7 +1653,7 @@ try {
     Assert-ActionRejected -Name 'package writer rejects a missing observed-tree file' -Action {
         & $packageWriter `
             -PackagePath $writerPackage `
-            -ObservedUiPath (Join-Path $missingFileRoot 'sutty.UI.exe') `
+            -ObservedUiPath (Join-Path $missingFileRoot 'sutty.exe') `
             -Tag 'v0.1.0-alpha.4' `
             -Commit $commit `
             -EvidenceOutputRoot (Join-Path $scratch 'package-writer-missing-file-output') `
@@ -1667,7 +1667,7 @@ try {
     Assert-ActionRejected -Name 'package writer rejects an incomplete silent navigation Pass' -Action {
         & $packageWriter `
             -PackagePath $writerPackage `
-            -ObservedUiPath (Join-Path $writerPayload 'sutty.UI.exe') `
+            -ObservedUiPath (Join-Path $writerPayload 'sutty.exe') `
             -Tag 'v0.1.0-alpha.4' `
             -Commit $commit `
             -EvidenceOutputRoot (Join-Path $scratch 'package-writer-incomplete-navigation') `
@@ -1681,7 +1681,7 @@ try {
     Assert-ActionRejected -Name 'package writer rejects impossible post-startup results' -Action {
         & $packageWriter `
             -PackagePath $writerPackage `
-            -ObservedUiPath (Join-Path $writerPayload 'sutty.UI.exe') `
+            -ObservedUiPath (Join-Path $writerPayload 'sutty.exe') `
             -Tag 'v0.1.0-alpha.4' `
             -Commit $commit `
             -EvidenceOutputRoot (Join-Path $scratch 'package-writer-impossible-results') `
@@ -1695,7 +1695,7 @@ try {
 
     $failedWriterSourceBundle = @(& $packageWriter `
         -PackagePath $writerPackage `
-        -ObservedUiPath (Join-Path $writerPayload 'sutty.UI.exe') `
+        -ObservedUiPath (Join-Path $writerPayload 'sutty.exe') `
         -Tag 'v0.1.0-alpha.4' `
         -Commit $commit `
         -EvidenceOutputRoot (Join-Path $scratch 'package-writer-failed-output') `

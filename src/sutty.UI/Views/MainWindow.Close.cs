@@ -82,16 +82,32 @@ public sealed partial class MainWindow
     {
         if (_allowWindowClose) return;
         args.Cancel = true;
+        await RequestWindowCloseAsync(userInitiated: true);
+    }
+
+    private async Task RequestWindowCloseAsync(bool userInitiated)
+    {
         if (_closePromptOpen || _windowClosing) return;
         var workspaces = _sessionWorkspaces.Values.ToArray();
         if (!await ConfirmWorkspacesCloseAsync(workspaces, closingWindow: true)) return;
         _windowClosing = true;
+        EndInteractiveLaunch();
+        if (_launchExecution is { IsCompleted: false })
+        {
+            Environment.ExitCode = LaunchExit.Cancelled;
+            _launchCancellation?.Cancel();
+        }
+        if (_launchExecution is { } execution)
+        {
+            try { await execution.WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (Exception) { /* Shutdown is bounded even if the remote channel stalls. */ }
+        }
         RequestBroadcastCancellation();
         try { FlushWorkspaceSnapshot(); FlushRightPanelWidth(); }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine($"Close settings flush failed: {error.GetType().Name}"); }
         try
         {
-            var shutdown = workspaces.Select(DetachAndCloseSessionAsync)
+            var shutdown = workspaces.Select(workspace => DetachAndCloseSessionAsync(workspace, userInitiated))
                 .Concat(GetOpenLocalTerminalViews().Select(view => ObserveCloseOperationAsync(view.CloseAsync())));
             await Task.WhenAll(shutdown).WaitAsync(TimeSpan.FromSeconds(10));
         }
@@ -99,9 +115,6 @@ public sealed partial class MainWindow
         _allowWindowClose = true;
         Close();
     }
-
-    private Task DetachAndCloseSessionAsync(SessionWorkspaceView workspace) =>
-        DetachAndCloseSessionAsync(workspace, userInitiated: true);
 
     private Task DetachAndCloseSessionAsync(SessionWorkspaceView workspace, bool userInitiated)
     {

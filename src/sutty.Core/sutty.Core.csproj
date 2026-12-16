@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="sutty.Core.Security.SelfTest" />
+    <InternalsVisibleTo Include="sutty.LiveServer.SelfTest" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
   </ItemGroup>

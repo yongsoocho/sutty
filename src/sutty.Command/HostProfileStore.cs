@@ -31,6 +31,10 @@ public sealed class HostProfile
     public string LaunchKind { get; init; } = "SuttySsh";
     public string LaunchCommand { get; init; } = "";
     public bool IsExternalCommand => !string.Equals(LaunchKind, "SuttySsh", StringComparison.Ordinal);
+
+    // Transient registry launch policy. Never store it on a vault profile.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TryAgentBeforePassword { get; init; }
     public string Id { get; init; } = "";
     public string DisplayName { get; init; } = "";
     public string Host { get; init; } = "";

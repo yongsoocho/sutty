@@ -53,6 +53,9 @@ internal static class ShellStateSelfTests
                 savedHostId: null),
             "successful one-off connection offers Saved Host persistence");
         Assert(!ConnectionPersistencePolicy.ShouldOfferSave(
+                ConnectionAttemptOutcome.Success, false, null, launchOwned: true),
+            "external SSH launches never offer Saved Host persistence");
+        Assert(!ConnectionPersistencePolicy.ShouldOfferSave(
                 ConnectionAttemptOutcome.Failed,
                 saveAlreadyRequested: false,
                 savedHostId: null) &&

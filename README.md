@@ -63,7 +63,8 @@ Commands includes 28 Linux templates for processes, storage, LVM, networking, se
 - A compact per-panel transfer queue with queued/running state, an explicit `0%`–`100%` value, progress bar, speed, ETA, cancellation, and atomic admission of the full selection (10,000 retained jobs per user, one worker per Files pane). Transfers support resumable deterministic partial files, persisted non-secret checkpoints, configurable transient-failure retries, and user-selectable final-size or SHA-256 verification (safe SHA-256 by default).
 - Safe file-transfer staging. Uploads use a remote temporary name and preserve an existing destination during promotion; downloads use an adjacent local temporary file. Multi supports 1→N upload and N→1 download for explicitly checked sessions, with per-server progress/results, deterministic local isolation, and failed/incomplete-target-only retry. A credential-free atomic job queue restores incomplete single and Multi transfers after restart.
 - Per-attempt connection history with explicit individual deletion plus explicit Saved Host profiles, duplication without credentials, groups, environments, favorites, and search in SQLite.
-- Credential-free Saved Host launcher: `sutty.UI.exe --host <id or exact name>` opens an existing profile while rejecting password/passphrase arguments; `sutty.UI.exe --version` reports the Alpha build.
+- [SSH launcher and portable rename guide](docs/MIGRATION.md#ssh-launch) covers supported options, rollback, and pending live checks. Keep the full ZIP contents together. CI also builds a separate experimental x64 single-file candidate for isolated Windows testing.
+- Credential-free Saved Host launcher: `sutty.exe --host <id or exact name>` opens an existing profile while rejecting password/passphrase arguments; `sutty.exe --version` reports the Alpha build.
 - Opt-in local credential storage using a per-user Windows-protected AES-256-GCM vault; SQLite and settings contain only opaque credential references.
 - Up to 16 mixed local/SSH tabs and a separate **Multi Command** destination (`Alt+8`). The fixed 3×3 grid shows up to nine tabs per page and scrolls horizontally in narrow windows. Previous and Next appear when two pages are needed. Select page checks eligible sessions on the current page. Changing pages clears selection and keeps session results. Local/external targets require separate, default-off advanced input approval for every run. New sessions start unchecked; exact-target/command and additional PROD confirmation remain required.
 - Optional restart-safe Workspace restoration remembers each local tab's PowerShell/CMD choice and opaque Saved Host ids. Older local entries default to PowerShell. SSH reconnection asks first by default, and previous commands are never stored or replayed.
@@ -133,7 +134,7 @@ build; publishing requires the existing exact-candidate validation and promotion
 
 - Windows 11 24H2 or later
 - x64 or ARM64
-- .NET SDK 10.0.400, selected by `global.json`
+- .NET SDK 10.0.400, selected by `global.json`. Install the SDK system-wide or extract the matching SDK into `artifacts/sdk400` (the directory containing `dotnet.exe`). The system installation is checked first.
 - Windows App SDK 2.3.1 and SSH.NET 2026.0.0, pinned by the project and lock files
 - Internet access for the first NuGet restore
 
@@ -145,7 +146,7 @@ cd sutty
 
 dotnet restore sutty.slnx -p:Platform=x64
 dotnet build sutty.slnx -c Debug -p:Platform=x64 --no-restore
-& .\src\sutty.UI\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\sutty.UI.exe
+& .\src\sutty.UI\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\sutty.exe
 ```
 
 Replace `x64` and `win-x64` with `ARM64` and `win-arm64` for ARM64. The unpackaged build carries the Windows App SDK runtime with the application.
@@ -228,7 +229,8 @@ Multi Command는 중앙에 3×3 세션 그리드를 표시하고 오른쪽에 �
 - 대기·실행 상태, 명시적인 `0%`–`100%` 숫자, 진행 막대, 속도, ETA, 취소를 제공하는 전송 큐. 다중 선택을 한 번에 저장하며 사용자별 10,000개 작업을 보관하고 Files 패널당 한 작업씩 전송합니다. 결정적인 partial 파일, 비밀정보 없는 영속 체크포인트, 설정 가능한 일시 오류 재시도, 사용자가 선택하는 최종 크기 또는 SHA-256 검증(기본값은 안전한 SHA-256)으로 전송을 재개할 수 있습니다.
 - 안전한 파일 전송 준비 단계. 업로드는 원격 임시 이름을 사용하고 기존 대상을 보존한 채 승격하며, 다운로드는 같은 로컬 디렉터리의 임시 파일을 사용합니다. Multi는 명시적으로 체크한 세션의 1→N 업로드와 N→1 다운로드, 서버별 진행률·결과, 결정적인 로컬 경로 분리, 실패·미완료 대상만 재시도를 지원합니다. 자격증명 없는 atomic job queue가 재실행 후 Single·Multi 미완료 전송을 복원합니다.
 - SQLite 기반 개별 삭제 가능한 접속 시도 기록과 명시적인 저장 호스트·자격증명 없는 복제·그룹·환경·즐겨찾기·검색
-- 자격증명 없는 저장 Host 실행: `sutty.UI.exe --host <ID 또는 정확한 이름>`으로 기존 프로필을 열며 비밀번호·키 암호 인자는 거부하고, `sutty.UI.exe --version`으로 Alpha 버전을 확인
+- [SSH 실행 및 파일명 변경 안내](docs/MIGRATION.md#ssh-launch)에서 지원 옵션과 복원 절차를 확인하세요. 일반 ZIP의 파일은 함께 보관하세요. CI에서 별도로 만드는 x64 단일 EXE는 격리 환경 검증용입니다.
+- 자격증명 없는 저장 Host 실행: `sutty.exe --host <ID 또는 정확한 이름>`으로 기존 프로필을 열며 비밀번호·키 암호 인자는 거부하고, `sutty.exe --version`으로 Alpha 버전을 확인
 - Windows 사용자별 보호와 AES-256-GCM을 사용하는 선택형 로컬 자격증명 보관소. SQLite와 설정에는 불투명 참조만 저장
 - 로컬/SSH 혼합 최대 16개 탭과 독립 **Multi Command** 화면(`Alt+8`). 고정 3×3 그리드는 페이지당 최대 9개 탭을 표시하며 좁은 창에서는 가로로 스크롤합니다. 두 페이지가 필요하면 이전·다음 버튼을 표시합니다. 현재 페이지 선택은 이 페이지의 선택 가능한 세션을 모두 체크합니다. 페이지를 바꾸면 대상 선택을 해제하고 세션별 결과는 유지합니다. 로컬·외부 입력에는 매 실행마다 기본 해제된 별도 승인이 필요합니다. 새 세션은 미선택이며 대상·명령 확인과 PROD 추가 확인은 유지합니다.
 - 선택형 Workspace 복원은 로컬 탭별 PowerShell/CMD 선택과 불투명 저장 Host ID를 기억합니다. 기존 로컬 항목은 PowerShell로 복원합니다. SSH 재연결은 기본적으로 먼저 확인하며 이전 명령은 저장하거나 재실행하지 않습니다.
@@ -295,7 +297,7 @@ Sutty는 FTP, FTPS, Telnet, Serial, RDP, VNC, X11 포워딩, 클라우드 계정
 
 - Windows 11 24H2 이상
 - x64 또는 ARM64
-- `global.json`이 선택하는 .NET SDK 10.0.400
+- `global.json`이 선택하는 .NET SDK 10.0.400. 시스템에 설치하거나 `artifacts/sdk400/dotnet.exe`가 되도록 SDK 압축을 풉니다. 시스템 설치본을 먼저 찾습니다.
 - 프로젝트와 lock file이 고정하는 Windows App SDK 2.3.1과 SSH.NET 2026.0.0
 - 최초 NuGet 복원을 위한 인터넷 연결
 
@@ -307,7 +309,7 @@ cd sutty
 
 dotnet restore sutty.slnx -p:Platform=x64
 dotnet build sutty.slnx -c Debug -p:Platform=x64 --no-restore
-& .\src\sutty.UI\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\sutty.UI.exe
+& .\src\sutty.UI\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\sutty.exe
 ```
 
 ARM64에서는 `x64`와 `win-x64`을 `ARM64`와 `win-arm64`로 바꾸세요. Unpackaged 빌드는 Windows App SDK 런타임을 앱과 함께 제공합니다.

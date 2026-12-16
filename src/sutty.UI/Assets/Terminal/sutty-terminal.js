@@ -360,6 +360,12 @@
     }
   });
 
+  // Classic mouse reporting uses raw bytes. Passing these through onData's
+  // UTF-8 path would change high column numbers into multi-byte sequences.
+  terminal.onBinary(function (data) {
+    if (data.length <= 64) post({ type: 'binaryInput', data: data });
+  });
+
   terminal.onResize(scheduleFit);
   terminal.onTitleChange(function (title) {
     post({ type: 'title', text: String(title || '').slice(0, 256) });

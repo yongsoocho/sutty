@@ -14,6 +14,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+if (args is ["--loopback-launch", var launchScratch, var launchPort, var launchPin])
+{
+    await LoopbackLaunchTests.RunAsync(launchScratch, int.Parse(launchPort, CultureInfo.InvariantCulture), launchPin);
+    return 0;
+}
+
 if (args is ["--loopback-pages", var pageScratch])
 {
     await LoopbackPageTests.RunAsync(pageScratch);
