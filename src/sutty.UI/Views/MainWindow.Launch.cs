@@ -43,7 +43,15 @@ public sealed partial class MainWindow
 
     private void EndInteractiveLaunch()
     {
-        if (_interactiveLaunch is not { } launch) return;
+        if (_interactiveLaunch is not { } launch)
+        {
+            if (_interactiveConnect != null)
+            {
+                Environment.ExitCode = LaunchExit.Cancelled;
+                _interactiveConnect.Cancel();
+            }
+            return;
+        }
         // Open followed immediately by EOF may have both callbacks queued while
         // ConnectAsync still awaits the optional SFTP handshake.
         launch.Cancel();

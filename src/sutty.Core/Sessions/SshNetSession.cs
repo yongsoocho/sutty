@@ -18,7 +18,7 @@ namespace sutty.Core.Sessions;
 /// </summary>
 public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 {
-    private SshClient? _ssh;
+    private BaseClient? _primary;
     private SftpClient? _sftpClient;
     private ShellStream? _terminalStream;
     private readonly SshNetSftpService _sftpService;
@@ -32,10 +32,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     private readonly SemaphoreSlim _terminalResizeGate = new(1, 1);
     private readonly object _terminalReadGate = new();
     private readonly object _primaryTransportGate = new();
-    private readonly HashSet<SshClient> _pendingPrimaryTransportFailures =
+    private readonly HashSet<BaseClient> _pendingPrimaryTransportFailures =
         new(ReferenceEqualityComparer.Instance);
     private CancellationTokenSource? _terminalLifetimeCts;
-    private SshClient? _expectedPrimaryTransportTeardown;
+    private BaseClient? _expectedPrimaryTransportTeardown;
     private SshNegotiatedConnectionInfo? _negotiatedInfo;
     private HostKeyTrustContext? _activeTrustContext;
     private string _password;
@@ -83,10 +83,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         _routePassword = info.Route?.Password ?? "";
         _routePassphrase = info.Route?.Passphrase ?? "";
         _sftpService = new SshNetSftpService(
-            () => _sftpClient,
+            () => _primary as SftpClient ?? _sftpClient,
             checkpointScope: $"{info.Username}@{info.Host}:{info.Port}",
-            reconnectAsync: ReconnectSftpForTransferAsync,
-            openBrowseClient: OpenBrowseClientAsync);
+            reconnectAsync: info.Mode == SessionMode.Integrated ? ReconnectSftpForTransferAsync : null,
+            openBrowseClient: info.Mode == SessionMode.Integrated ? OpenBrowseClientAsync : null);
         _hostEndpoint = HostEndpointIdentity.Create(info.Host, info.Port);
         // Keep credentials only in the clearable session fields; resolved route metadata
         // lives for the whole session and its record representation must remain secret-free.
@@ -151,7 +151,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 // is HostKey. Only failures after this boundary are target-side failures.
                 targetConnectionAttemptStarted = true;
                 currentStage = ConnectionDiagnosticStage.SshHandshake;
-                var connected = await ConnectSshClientAsync(
+                var connected = await ConnectPrimaryClientAsync(
                     trustContext,
                     ct,
                     stage => currentStage = stage);
@@ -232,6 +232,19 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 return;
             }
 
+            if (Info.Mode != SessionMode.Integrated)
+            {
+                // The SFTP client already opened the subsystem during ConnectAsync.
+                // Publish readiness before Connected so the first browser load sees it.
+                if (Info.Mode == SessionMode.SftpOnly)
+                    SetSftpState(SftpConnectionState.Ready);
+                RecordDiagnostic(Info.Mode == SessionMode.SftpOnly
+                    ? ConnectionDiagnosticResult.Succeeded(ConnectionDiagnosticStage.SftpSubsystem)
+                    : ConnectionDiagnosticResult.Skipped(ConnectionDiagnosticStage.SftpSubsystem));
+                SetState(SessionState.Connected);
+                return;
+            }
+
             // SSH is usable as soon as its transport is connected. SFTP is an optional
             // subsystem and must not turn a working terminal into a failed session.
             SetSftpState(SftpConnectionState.Connecting);
@@ -301,7 +314,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     public async Task<CommandExecutionResult> ExecuteCommandAsync(
         string command, CancellationToken ct = default)
     {
-        if (_ssh is not { IsConnected: true } ssh)
+        if (_primary is not SshClient { IsConnected: true } ssh)
             throw new InvalidOperationException("SSH is not connected.");
 
         var startedAt = DateTimeOffset.UtcNow;
@@ -344,7 +357,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             // A failed/closed ShellStream may still be present. Retire it before a new
             // channel is created so callbacks and writes can never cross generations.
             CloseTerminalCore();
-            if (_ssh is not { IsConnected: true } ssh)
+            if (_primary is not SshClient { IsConnected: true } ssh)
                 throw new InvalidOperationException("SSH is not connected.");
 
             LastTerminalError = null;
@@ -811,8 +824,8 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         lifetime?.Dispose();
     }
 
-    private async Task<(SshClient Client, SshNegotiatedConnectionInfo NegotiatedInfo)>
-        ConnectSshClientAsync(
+    private async Task<(BaseClient Client, SshNegotiatedConnectionInfo NegotiatedInfo)>
+        ConnectPrimaryClientAsync(
         HostKeyTrustContext trustContext,
         CancellationToken ct,
         Action<ConnectionDiagnosticStage>? stageChanged = null)
@@ -822,7 +835,9 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         {
             ct.ThrowIfCancellationRequested();
             stageChanged?.Invoke(ConnectionDiagnosticStage.Authentication);
-            var client = new SshClient(BuildConnectionInfo(ct));
+            BaseClient client = Info.Mode == SessionMode.SftpOnly
+                ? new SftpClient(BuildConnectionInfo(ct))
+                : new SshClient(BuildConnectionInfo(ct));
             stageChanged?.Invoke(ConnectionDiagnosticStage.SshHandshake);
             if (Info.KeepAliveSeconds > 0)
                 client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
@@ -857,13 +872,13 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     }
 
     private void PublishPrimaryTransport(
-        SshClient client,
+        BaseClient client,
         SshNegotiatedConnectionInfo negotiatedInfo)
     {
         lock (_primaryTransportGate)
         {
             _expectedPrimaryTransportTeardown = null;
-            _ssh = client;
+            _primary = client;
             Volatile.Write(ref _negotiatedInfo, negotiatedInfo);
         }
     }
@@ -874,29 +889,29 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     {
         lock (_primaryTransportGate)
         {
-            _expectedPrimaryTransportTeardown = _ssh;
+            _expectedPrimaryTransportTeardown = _primary;
             ClearNegotiatedInfo();
         }
     }
 
-    private SshClient? RetirePrimaryTransportForCleanup()
+    private BaseClient? RetirePrimaryTransportForCleanup()
     {
         lock (_primaryTransportGate)
         {
-            var client = _ssh;
+            var client = _primary;
             if (client is not null)
             {
                 _expectedPrimaryTransportTeardown = client;
                 client.ErrorOccurred -= PrimarySsh_ErrorOccurred;
             }
 
-            _ssh = null;
+            _primary = null;
             ClearNegotiatedInfo();
             return client;
         }
     }
 
-    private void ClearExpectedPrimaryTransportTeardown(SshClient? client)
+    private void ClearExpectedPrimaryTransportTeardown(BaseClient? client)
     {
         if (client is null)
             return;
@@ -910,7 +925,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
     private void PrimarySsh_ErrorOccurred(object? sender, ExceptionEventArgs args)
     {
-        if (sender is not SshClient client)
+        if (sender is not BaseClient client)
             return;
 
         lock (_primaryTransportGate)
@@ -924,7 +939,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             // The public snapshot must stop describing a live connection as soon as the
             // current primary transport reports an unexpected failure. State transition and
             // teardown follow under the async lifecycle gate.
-            if (ReferenceEquals(_ssh, client))
+            if (ReferenceEquals(_primary, client))
                 ClearNegotiatedInfo();
         }
 
@@ -932,7 +947,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     }
 
     private async Task HandleUnexpectedPrimaryTransportFailureAsync(
-        SshClient client,
+        BaseClient client,
         Exception error)
     {
         var acquiredLifecycleGate = false;
@@ -943,7 +958,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
             lock (_primaryTransportGate)
             {
-                if (!ReferenceEquals(_ssh, client) ||
+                if (!ReferenceEquals(_primary, client) ||
                     ReferenceEquals(_expectedPrimaryTransportTeardown, client))
                 {
                     return;
@@ -1007,7 +1022,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     }
 
     private static SshNegotiatedConnectionInfo CaptureNegotiatedInfo(
-        SshClient client,
+        BaseClient client,
         SshNetHostKeyVerifier verifier)
     {
         var verification = verifier.LastVerification;

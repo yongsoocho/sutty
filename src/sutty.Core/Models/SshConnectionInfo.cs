@@ -3,6 +3,8 @@ namespace sutty.Core.Models;
 using sutty.Core.Security;
 using sutty.Core.Routing;
 
+public enum SessionMode { Integrated, TerminalOnly, SftpOnly }
+
 public enum SshAuthMethod
 {
     Password,
@@ -38,6 +40,12 @@ public sealed record KeyboardInteractiveChallenge(
 /// <summary>Connect 시 세션에 전달되는 연결 정보. UI와 Core가 공유하는 계약.</summary>
 public sealed class SshConnectionInfo
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SessionMode Mode { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string InitialRemotePath { get; init; } = "/";
+
     /// <summary>Manual reconnect retains tunnel definitions but requires individual starts.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool StartForwardingsOnConnect { get; set; } = true;

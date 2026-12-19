@@ -1,4 +1,5 @@
 using sutty.Command;
+using sutty.Core.Models;
 
 if (args is ["--putty-profiles"])
 {
@@ -31,6 +32,42 @@ try
     Assert(SuttyLaunchRequestParser.Parse("server").Target is { Username: "", Port: 22 },
         "bare host prompts for login");
     var keyFile = Path.Combine(scratch, "한 글", "test.ppk");
+    var exe = Path.Combine(scratch, "putty.exe");
+    SuttyLaunchRequest Launch(params string[] arguments) =>
+        SuttyLaunchRequestParser.ParseForExecutable(exe, arguments);
+    void Reject(params string[] arguments)
+    {
+        var result = Launch(arguments);
+        Assert(result.Action == SuttyLaunchAction.Invalid && result.Target == null &&
+            !result.ToString().Contains("sentinel"), "invalid external request is redacted");
+    }
+    Assert(Launch("demo@server").Mode == SessionMode.Integrated, "rename alone has no effect");
+    File.WriteAllText(exe + ".role", "ssh");
+    Assert(Launch("-ssh", "demo@server", "-P", "2222") is
+        { Mode: SessionMode.TerminalOnly, Target: { Username: "demo", Host: "server", Port: 2222 } }, "terminal role");
+    Assert(Launch("-l", "demo", "-i", keyFile, "server").Target?.KeyPath == keyFile, "terminal key path");
+    Reject();
+    Reject("-load", "demo");
+    Reject("-m", "file", "server");
+    Reject("sftp://server");
+    Reject("-pw", "sentinel", "server");
+    Reject("server", "-pwfile", "sentinel");
+    File.WriteAllText(exe + ".role", "sftp");
+    Assert(Launch("sftp://demo@server:2222/한 글%20%ED%95%9C+/") is
+        { Mode: SessionMode.SftpOnly, InitialRemotePath: "/한 글 한+/",
+          Target: { Username: "demo", Host: "server", Port: 2222 } }, "SFTP URL");
+    Assert(Launch("sftp://[::1]").Target is { Host: "::1", Username: "", Port: 22 }, "IPv6 host");
+    Reject("-ssh", "server");
+    Reject("sftp://server", "-pwfile", "sentinel");
+    foreach (var invalid in new[] { "ftp://host", "sftp://u:sentinel@server", "sftp://u%3Asentinel@server",
+        "sftp://@host", "sftp://host:", "sftp://host:0", "sftp://host:65536", "sftp://host/%00",
+        "sftp://host/%ff", "sftp://host/%2e%2e", "sftp://host/%", "sftp://host/?sentinel" })
+        Reject(invalid);
+    File.WriteAllText(exe + ".role", "ssh sftp");
+    Reject("server");
+    File.Delete(exe + ".role");
+    Assert(Launch("server").Mode == SessionMode.Integrated, "role removal restores normal CLI");
+
     var keyed = SuttyLaunchRequestParser.ParseArguments(["-i", keyFile, "server", "-l", "admin", "-noagent"]);
     Assert(keyed.Target?.KeyPath == keyFile && keyed.Target.Username == "admin", "single argv key path");
     Assert(SuttyLaunchRequestParser.Parse("-load \"Test Server\"") ==

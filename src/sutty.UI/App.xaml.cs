@@ -94,7 +94,7 @@ namespace sutty.UI
 
             // Create the main window (its constructor sets the title bar, icon,
             // navigation, etc. — see MainWindow.xaml.cs).
-            var launchRequest = sutty.Command.SuttyLaunchRequestParser.ParseArguments(System.Environment.GetCommandLineArgs()[1..]);
+            var launchRequest = sutty.Command.SuttyLaunchRequestParser.ParseForExecutable(System.Environment.ProcessPath, System.Environment.GetCommandLineArgs()[1..]);
             _window = new MainWindow(launchRequest);
 
             // Show the window and give it focus. Without Activate() the window

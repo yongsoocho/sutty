@@ -8,6 +8,7 @@ internal static class LoopbackLaunchTests
 {
     public static async Task RunAsync(string root, int port, string pin)
     {
+        await TestDedicatedSessionsAsync(root, port, pin);
         await TestSavedSessionAuthenticationAsync(root, port, pin);
         var cancelled = new InteractiveLaunch();
         cancelled.Cancel();
@@ -104,6 +105,48 @@ internal static class LoopbackLaunchTests
         {
             await Task.WhenAll(command.DisconnectAsync(), manual.DisconnectAsync()).WaitAsync(TimeSpan.FromSeconds(10));
         }
+    }
+
+    private static async Task TestDedicatedSessionsAsync(string root, int port, string pin)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = limit.Token;
+        SshNetSession Create(SessionMode mode) => new(new SshConnectionInfo
+        {
+            Mode = mode, Host = "127.0.0.1", Port = port, RequiredHostKey = pin,
+            Username = mode == SessionMode.TerminalOnly ? "terminal" : "files",
+            Password = File.ReadAllText(Path.Combine(root, "challenge")),
+            HostKeyPromptAsync = (_, _) => Task.FromResult(HostKeyDecision.TrustOnce),
+        }, new KnownHostsStore(Path.Combine(root, "known-hosts.json")));
+        var terminal = Create(SessionMode.TerminalOnly);
+        var files = Create(SessionMode.SftpOnly);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            await Task.WhenAll(terminal.ConnectAsync(ct), files.ConnectAsync(ct));
+            Check(terminal.State == SessionState.Connected && terminal.SftpState == SftpConnectionState.NotConnected &&
+                files.SftpState == SftpConnectionState.Ready, "dedicated session readiness");
+            await terminal.OpenTerminalAsync(new TerminalSize(100, 30), ct);
+            terminal.TerminalStateChanged += (_, state) =>
+            {
+                if (state == TerminalState.Closed) closed.TrySetResult();
+            };
+            await terminal.SendTerminalInputAsync("probe\nexit\n"u8.ToArray(), ct);
+            await closed.Task.WaitAsync(ct);
+            await terminal.DisconnectAsync();
+            const string folder = "/한 글";
+            const string remote = folder + "/payload.txt";
+            var source = Path.Combine(root, "source.txt");
+            var copy = Path.Combine(root, "copy.txt");
+            File.WriteAllText(source, "전송 확인");
+            var options = new SftpTransferOptions { VerifyChecksum = true, RetryEnabled = false };
+            await files.Sftp.UploadPathAsync(source, remote, options, null, ct);
+            Check((await files.Sftp.ListDirectoryAsync(folder, ct)).Any(x => x.Name == "payload.txt"), "listing");
+            await files.Sftp.DownloadPathAsync(remote, copy, options, null, ct);
+            Check(File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(copy)), "SFTP round trip");
+            Console.WriteLine("Dedicated terminal logout and concurrent SFTP round trip passed.");
+        }
+        finally { await Task.WhenAll(terminal.DisconnectAsync(), files.DisconnectAsync()); }
     }
 
     private static async Task TestSavedSessionAuthenticationAsync(string root, int port, string pin)
