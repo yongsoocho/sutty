@@ -17,6 +17,21 @@ Windows 11 24H2 이상에서 1~20명이 SSH로 서버를 관리하는 경우를 
 
 공식 비교 자료: [FileZilla](https://filezilla-project.org/client_features.php), [PuTTY](https://the.earth.li/~sgtatham/putty/latest/htmldoc/), [SecureCRT](https://www.vandyke.com/products/securecrt/key_features.html), [MobaXterm](https://mobaxterm.mobatek.net/documentation.html), [Tabby](https://github.com/Eugeny/tabby), [Termius](https://termius.com/).
 
+## External SSH and SFTP launch / 외부 앱 전용 실행
+
+For a caller with two fixed EXE fields, copy the standalone Windows EXE to two separate paths. For a multi-file build, copy the whole directory for each role. Place a plain text file next to each copy as shown below. Point the caller at the EXEs. No wrapper or registration is needed.
+
+외부 앱에 SSH와 SFTP 실행 파일 경로만 지정할 수 있다면 단일 EXE를 두 곳에 복사하세요. 여러 파일로 배포된 버전은 폴더 전체를 각각 복사하세요. 각 EXE 옆에 아래 내용의 텍스트 파일을 만들고 외부 앱에 해당 EXE 경로를 지정하세요.
+
+| Executable / 실행 파일 | Role file / 역할 파일 | Contents / 내용 | Example arguments / 인자 예시 |
+| --- | --- | --- | --- |
+| `C:\Tools\SSH\putty.exe` | `putty.exe.role` | `ssh` | `-ssh demo@server.example -P 2222` |
+| `C:\Tools\Files\filezilla.exe` | `filezilla.exe.role` | `sftp` | `"sftp://demo@server.example:2222/받은 파일/"` |
+
+Removing the role file restores ordinary launch behavior. Renaming alone has no effect. The SSH role accepts direct interactive targets including `-l`, `-P` and supported `-i` paths. Profiles, command files and forwarding arguments are excluded. The SFTP role takes one `sftp://[user@]host[:port][/path]` argument with optional UTF-8 percent encoding in the path. Defaults are port 22 and directory `/`. Quote spaces. Enter passwords in Sutty. Callers requiring `-pw`, `-pwfile` or credentials embedded as URL passwords are unsupported. Never pass secrets on the command line, which other software may record.
+
+역할 파일을 제거하면 기본 동작으로 돌아갑니다. 파일명 변경만으로는 역할이 바뀌지 않습니다. SSH 전용은 직접 접속과 `-l`, `-P`, 지원되는 `-i` 키 경로를 받으며 저장 프로필, 명령 파일, 포워딩 인자는 받지 않습니다. SFTP 전용은 URL 하나를 받습니다. 기본 포트는 22, 기본 경로는 `/`입니다. 공백이 있으면 전체 URL을 따옴표로 묶거나 경로를 UTF-8 퍼센트 인코딩하세요. 비밀번호는 Sutty 창에서 입력하세요. `-pw`, `-pwfile`, URL 비밀번호가 필수인 호출 방식은 지원하지 않습니다. 다른 프로그램이 인자를 기록할 수 있으므로 명령줄에 비밀값을 넣지 마세요.
+
 ## SSH launch
 
 The reference is [PuTTY 0.83, chapter 3](https://the.earth.li/~sgtatham/putty/0.83/htmldoc/Chapter3.html).

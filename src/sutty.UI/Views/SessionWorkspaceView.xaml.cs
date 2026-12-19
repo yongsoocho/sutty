@@ -55,7 +55,18 @@ public sealed partial class SessionWorkspaceView : UserControl
                 SettingsService.Current.TerminalMode));
 
         InitializeComponent();
-        SessionContent.Content = sessionView;
+        if (info.Mode != SessionMode.Integrated)
+        {
+            WorkspaceNavigation.Visibility = Visibility.Collapsed;
+            OpenFilesPathButton.Visibility = Visibility.Collapsed;
+        }
+        if (info.Mode == SessionMode.SftpOnly)
+        {
+            InteractivePane.Visibility = Visibility.Collapsed;
+            FilesPanel.PreferRemotePane = true;
+        }
+        else
+            SessionContent.Content = sessionView;
         CommandResultsHost.Content = sessionView.TakeCommandRunner();
         sessionView.WorkingDirectoryChanged += SessionView_WorkingDirectoryChanged;
 
@@ -74,6 +85,12 @@ public sealed partial class SessionWorkspaceView : UserControl
 
     public void NavigateTo(SessionWorkspaceSection section)
     {
+        section = SessionView.Session.Info.Mode switch
+        {
+            SessionMode.TerminalOnly => SessionWorkspaceSection.Terminal,
+            SessionMode.SftpOnly => SessionWorkspaceSection.Files,
+            _ => section,
+        };
         var previousSection = CurrentSection;
         ViewModel.SelectSection(section);
         AuxiliaryPane.Visibility = section == SessionWorkspaceSection.Terminal
@@ -120,6 +137,13 @@ public sealed partial class SessionWorkspaceView : UserControl
         Grid.SetColumn(WorkspaceNavigation, compactHeader ? 0 : 1);
         Grid.SetColumnSpan(WorkspaceNavigation, compactHeader ? 2 : 1);
 
+        if (SessionView.Session.Info.Mode == SessionMode.SftpOnly)
+        {
+            AuxiliaryBorder.Visibility = Visibility.Visible;
+            Grid.SetColumn(AuxiliaryBorder, 0);
+            Grid.SetRow(AuxiliaryBorder, 0);
+            return;
+        }
         var toolsOpen = CurrentSection != SessionWorkspaceSection.Terminal;
         var stacked = ActualWidth < 960;
         AuxiliaryBorder.Visibility = toolsOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -183,7 +207,7 @@ public sealed partial class SessionWorkspaceView : UserControl
         if (ReferenceEquals(host.Content, FilesPanel))
             host.Content = null;
         _externalFilesHost = null;
-        FilesPanel.PreferRemotePane = false;
+        FilesPanel.PreferRemotePane = SessionView.Session.Info.Mode == SessionMode.SftpOnly;
         if (!_detached)
             FilesPanelHost.Content = FilesPanel;
     }
@@ -270,7 +294,7 @@ public sealed partial class SessionWorkspaceView : UserControl
 
     private async void FilesPanel_OpenTerminalHereRequested(object? sender, string remotePath)
     {
-        if (_detached || Interlocked.Exchange(ref _openTerminalHereInFlight, 1) != 0)
+        if (SessionView.Session.Info.Mode != SessionMode.Integrated || _detached || Interlocked.Exchange(ref _openTerminalHereInFlight, 1) != 0)
             return;
 
         try

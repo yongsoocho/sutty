@@ -97,7 +97,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Button
+                <Button x:Name="OpenFilesPathButton"
                     Margin="12,5"
                     HorizontalAlignment="Right"
                     AutomationProperties.Name="{x:Bind h:Loc.T('같은 서버의 원격 경로를 Files에서 열기', 'Open a remote path in Files on this server')}"

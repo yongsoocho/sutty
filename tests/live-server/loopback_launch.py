@@ -16,9 +16,24 @@ async def run(root, app):
     # This tree must not expose the test key or the server's observation files.
     files = root / "files"
     files.mkdir()
-    shell_users = {"manual", "logout", "rapid", "slow-sftp"}
+    (files / "한 글").mkdir()
+    requests = {"terminal": [], "files": []}
+
+    def observe(channel, event):
+        user = channel.get_extra_info("username")
+        if user in requests:
+            requests[user].append(event)
+
+    class FileServer(asyncssh.SFTPServer):
+        async def scandir(self, path):
+            if path.rstrip(b"/") == "/한 글".encode():
+                (root / "listed").touch()
+            async for entry in super().scandir(path):
+                yield entry
+
+    shell_users = {"terminal", "manual", "logout", "rapid", "slow-sftp"}
     allowed_users = shell_users | {"command", "pty-denied", "shell-denied", "agent-ok"}
-    password_users = {"no-agent", "no-keys", "rejected-key", "agent-ok", "strict-agent",
+    password_users = {"terminal", "files", "no-agent", "no-keys", "rejected-key", "agent-ok", "strict-agent",
                       "cancel-prompt", "wrong-pin", "no-agent-option"}
     challenge = secrets.token_hex(16)
     (root / "challenge").write_text(challenge, encoding="ascii")
@@ -29,12 +44,22 @@ async def run(root, app):
         # Reject the protocol request after successful key authentication, rather
         # than simulating a failure with a nonzero exit from an accepted shell.
         def pty_requested(self, term_type, term_size, term_modes):
+            observe(self, "pty")
             if self.get_extra_info("username") == "pty-denied":
                 (root / "pty-denied").touch()
                 return False
             return super().pty_requested(term_type, term_size, term_modes)
 
+        def exec_requested(self, command):
+            observe(self, "exec")
+            return super().exec_requested(command)
+
+        def subsystem_requested(self, subsystem):
+            observe(self, subsystem)
+            return super().subsystem_requested(subsystem)
+
         def shell_requested(self):
+            observe(self, "shell")
             if self.get_extra_info("username") == "shell-denied":
                 if self.term_type:
                     (root / "shell-denied").touch()
@@ -45,6 +70,10 @@ async def run(root, app):
         def begin_auth(self, username):
             self.username = username
             return True
+
+        def auth_completed(self):
+            if self.username in requests:
+                requests[self.username].append("auth")
 
         def password_auth_supported(self):
             return self.username in password_users
@@ -78,7 +107,7 @@ async def run(root, app):
             sftp_started.set()
             await asyncio.wait_for(logout_sent.wait(), 10)
             await asyncio.sleep(2)
-        return asyncssh.SFTPServer(ch, chroot=str(files))
+        return FileServer(ch, chroot=str(files))
 
     async def channel(process):
         # No local command execution. Match only the test's fixed messages.
@@ -95,6 +124,20 @@ async def run(root, app):
             process.exit(1)
             return
         process.stdout.write("fixture shell\r\n")
+        if username == "terminal":
+            if app is None:
+                for expected in ("probe", "exit"):
+                    if (await process.stdin.readline()).strip() != expected:
+                        process.exit(1)
+                        return
+                    requests[username].append(expected)
+                    process.stdout.write("ok\\r\\n")
+            else:
+                (root / "terminal-open").touch()
+                while not (root / "logout-now").exists():
+                    await asyncio.sleep(0.1)
+            process.exit(0)
+            return
         if username == "manual":
             (root / username).touch()
             await process.wait_closed()
@@ -127,6 +170,12 @@ async def run(root, app):
             *command, str(root), str(server.get_port()), host_key.get_fingerprint())
         if await probe.wait():
             raise RuntimeError("Launch lifetime test failed")
+        print("Dedicated session requests:", requests)
+        expected = ["auth", "pty", "shell"]
+        if app is None:
+            expected.extend(["probe", "exit"])
+        if requests != {"terminal": expected, "files": ["auth", "sftp"]} or not (root / "listed").exists():
+            raise RuntimeError("Unexpected protocol request or missing directory listing")
 
 
 if __name__ == "__main__":

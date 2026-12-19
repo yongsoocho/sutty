@@ -1074,6 +1074,7 @@ namespace sutty.UI.Views
 
         private async Task EnsureTerminalStartedAsync()
         {
+            if (Session.Info.Mode == SessionMode.SftpOnly) return;
             if (LaunchStartup is { } launch &&
                 (!TerminalSurface.IsRendererReady || launch.Completion.IsCompleted)) return;
             if (IsDetached || Session.State != SessionState.Connected ||

@@ -456,6 +456,7 @@ namespace sutty.UI.Views
                 var draft = new SshConnectionInfo
                 {
                     Host = target.Host, Port = target.Port, Username = target.Username,
+                    Mode = request.Mode, InitialRemotePath = request.InitialRemotePath,
                     AuthMethod = target.AuthMethod, PrivateKeyPath = target.KeyPath,
                     PortForwardings = [.. target.Forwardings], RequiredHostKey = target.RequiredHostKey,
                     SaveProfile = false,
@@ -2632,7 +2633,7 @@ namespace sutty.UI.Views
                 return;
             }
             sutty.Command.HostProfile? savedProfile = null;
-            var startup = launchOwned ? new InteractiveLaunch() : null;
+            var startup = launchOwned && info.Mode != SessionMode.SftpOnly ? new InteractiveLaunch() : null;
             if (startup != null) _interactiveLaunch = startup;
             var tab = MountSessionTab(session, startup);
 
@@ -2646,6 +2647,20 @@ namespace sutty.UI.Views
                 {
                     launchResult = await ConnectInteractiveAsync(session, startup);
                     Environment.ExitCode = LaunchResultCode(launchResult.Value);
+                }
+                else if (launchOwned)
+                {
+                    using var connect = new CancellationTokenSource();
+                    _interactiveConnect = connect;
+                    try
+                    {
+                        await session.ConnectAsync(connect.Token);
+                        if (session.State == SessionState.Connected && session.SftpState == SftpConnectionState.Ready)
+                            Environment.ExitCode = LaunchExit.Success;
+                        else if (Environment.ExitCode == LaunchExit.Cancelled)
+                            launchResult = InteractiveLaunchResult.Cancelled;
+                    }
+                    finally { _interactiveConnect = null; }
                 }
                 else await session.ConnectAsync();
 
@@ -2833,7 +2848,7 @@ namespace sutty.UI.Views
             };
             tab.Tapped += SessionTab_Tapped;
 
-            if (startup != null) _launchTab = tab;
+            if (startup != null || info.Mode == SessionMode.SftpOnly) _launchTab = tab;
             TitleTabs.TabItems.Add(tab);
             TrackShellTabLifetime(tab);
             TitleTabs.SelectedItem = tab;

@@ -175,7 +175,8 @@ public sealed partial class FileTreePanel : UserControl
         {
             InvalidateSessionOperations(clearTransfers: true);
             ClearDirectoryRoot(LocalDirectoryTree);
-            _location = session is null ? new BrowserLocation() : _locations.GetValue(session, _ => new BrowserLocation());
+            _location = session is null ? new BrowserLocation() : _locations.GetValue(session, owner =>
+                new BrowserLocation { RemotePath = owner.Info.InitialRemotePath });
             if (!string.IsNullOrEmpty(_location.LocalPath)) _ = NavigateLocalAsync(_location.LocalPath);
             else if (_localInitialized) ApplyLocalBrowserState();
             _remoteHistory.Clear();
@@ -336,6 +337,9 @@ public sealed partial class FileTreePanel : UserControl
 
     private void OnSftpStateChanged(object? sender, SftpConnectionState state)
     {
+        // Dedicated SFTP publishes Ready immediately before Connected. Load once
+        // from the session event so we don't cancel and repeat the initial listing.
+        if (sender is ISshSession { Info.Mode: SessionMode.SftpOnly }) return;
         if (sender is not ISshSession session || !ReferenceEquals(session, _session)) return;
         DispatcherQueue.TryEnqueue(() =>
         {

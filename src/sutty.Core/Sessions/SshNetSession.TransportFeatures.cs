@@ -215,7 +215,7 @@ public sealed partial class SshNetSession
 
     private ITunnelListener CreateTunnelListener(TunnelDefinition rule)
     {
-        var ssh = _ssh;
+        var ssh = _primary as SshClient;
         if (ssh is not { IsConnected: true })
             throw new InvalidOperationException("SSH session is not connected.");
         ForwardedPort port = rule.Type switch

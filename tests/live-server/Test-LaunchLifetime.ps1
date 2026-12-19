@@ -5,7 +5,7 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $started = @()
 
-function Start-FixtureSession([string]$UserName, [string]$Command) {
+function Start-FixtureSession([string]$UserName, [string]$Command, [string]$Role) {
     $arguments = "-ssh $UserName@127.0.0.1 -P $Port -i `"$Root\identity`""
     if ($Command) {
         $file = Join-Path $Root 'command.txt'
@@ -13,7 +13,14 @@ function Start-FixtureSession([string]$UserName, [string]$Command) {
         $arguments += " -m `"$file`""
     }
     Write-Host "Checking $UserName $Command"
-    $child = Start-Process -FilePath $App -ArgumentList $arguments -PassThru
+    $path = $App
+    if ($Role) {
+        $path = Join-Path $Root "$Role.exe"
+        Copy-Item -LiteralPath $App -Destination $path
+        Set-Content -LiteralPath "$path.role" -Value $Role -Encoding ascii
+        if ($Role -eq 'sftp') { $arguments = '"sftp://files@127.0.0.1:' + $Port + '/한 글/"' }
+    }
+    $child = Start-Process -FilePath $path -ArgumentList $arguments -PassThru
     [void]$child.get_Handle()
     $script:started += $child
     return $child
@@ -70,6 +77,14 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
             }
             if ($action -match '^(Connect once|이번만 연결)$' -and
                 !($controls | Where-Object { $_.Current.Name -eq $Pin })) { continue }
+            if ($Marker -eq 'listed' -and $action -match '^(연결|Connect)$' -and !$button.Current.IsEnabled) {
+                $field = $controls | Where-Object { $_.Current.IsPassword -and !$_.Current.IsOffscreen } |
+                    Select-Object -First 1
+                if (!$field -or !(Test-FixtureControl $Child $window $field)) { continue }
+                $value = [IO.File]::ReadAllText((Join-Path $Root 'challenge'))
+                $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($value)
+                continue
+            }
             if (!$button.Current.IsEnabled -or !(Test-FixtureControl $Child $window $button)) { continue }
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             $lastAction = $action
@@ -89,6 +104,17 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
 }
 
 try {
+    $terminal = Start-FixtureSession terminal '' ssh
+    Wait-FixtureSession $terminal terminal-open
+    $files = Start-FixtureSession files '' sftp
+    Wait-FixtureSession $files listed
+    New-Item -ItemType File -Path (Join-Path $Root 'logout-now') | Out-Null
+    Wait-FixtureSession $terminal '' 0 -ExitOnly
+    $files.Refresh()
+    if ($files.HasExited -or $files.MainWindowHandle -eq [IntPtr]::Zero -or !$files.CloseMainWindow()) {
+        throw 'Independent file window lost'
+    }
+    Wait-FixtureSession $files '' 0 -ExitOnly
     $manual = Start-FixtureSession manual
     Wait-FixtureSession $manual manual
     $logout = Start-FixtureSession logout

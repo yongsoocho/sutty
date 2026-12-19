@@ -20,7 +20,9 @@ public sealed record SuttyLaunchRequest(
     string SavedHostReference = "",
     string ErrorCode = "",
     SshLaunchTarget? Target = null,
-    SshProfileOverrides? Overrides = null)
+    SshProfileOverrides? Overrides = null,
+    SessionMode Mode = SessionMode.Integrated,
+    string InitialRemotePath = "/")
 {
     public static SuttyLaunchRequest Default { get; } = new(SuttyLaunchAction.Default);
 }
@@ -31,7 +33,7 @@ public sealed record SshProfileOverrides(string? Username, int? Port, string? Ke
 public sealed record SshLaunchTarget(string Host, string Username, int Port,
     SshAuthMethod AuthMethod, string KeyPath, string CommandFile, string? RequiredHostKey, IReadOnlyList<SshPortForwardingRule> Forwardings);
 
-public static class SuttyLaunchRequestParser
+public static partial class SuttyLaunchRequestParser
 {
     public static SuttyLaunchRequest Parse(string? arguments)
     {
