@@ -86,6 +86,11 @@ public static partial class SuttyLaunchRequestParser
         string? pin = null;
         var forwards = new List<SshPortForwardingRule>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        // PuTTY reads everything after a leading '@' as one session name, so callers
+        // and shortcuts write `putty.exe @My Session` without quotes. Rejoin only
+        // when no option follows, which keeps `@name -P 2222` an override.
+        if (tokens.Count > 1 && tokens[0].StartsWith('@') && !tokens.Skip(1).Any(t => t.StartsWith('-')))
+            tokens = [string.Join(' ', tokens)];
         for (int i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
@@ -99,8 +104,14 @@ public static partial class SuttyLaunchRequestParser
             }
             if (!token.StartsWith('-'))
             {
-                if (host != null) return Invalid();
-                host = token;
+                if (host == null)
+                {
+                    host = token;
+                    continue;
+                }
+                // PuTTY's documented form is `putty [-ssh] [user@]host [port]`.
+                // A second positional is the port, and only when -P is absent.
+                if (!seen.Add("-P") || !TryPort(token, out port)) return Invalid();
                 continue;
             }
             if (token is "-L" or "-R" or "-D")
@@ -115,6 +126,9 @@ public static partial class SuttyLaunchRequestParser
             }
             if (!seen.Add(token)) return Invalid();
             if (token is "-ssh" or "-t" or "-T" or "-noagent") continue;
+            // Requests for what Sutty already does: SSH-2 only, no agent or X11
+            // forwarding. -C asks for compression, which never changes the endpoint.
+            if (token is "-2" or "-a" or "-x" or "-C") continue;
             if (token == "-agent") { auth = SshAuthMethod.Agent; continue; }
             if (token is not ("-P" or "-l" or "-i" or "-m" or "-hostkey") || ++i == tokens.Count) return Invalid();
             var value = tokens[i];
@@ -123,10 +137,7 @@ public static partial class SuttyLaunchRequestParser
             switch (token)
             {
                 case "-P":
-                    if (!ushort.TryParse(value, System.Globalization.NumberStyles.None,
-                        System.Globalization.CultureInfo.InvariantCulture, out var number) || number == 0)
-                        return Invalid();
-                    port = number;
+                    if (!TryPort(value, out port)) return Invalid();
                     break;
                 case "-l": user = value; break;
                 case "-hostkey":
@@ -172,6 +183,14 @@ public static partial class SuttyLaunchRequestParser
             (IPAddress.TryParse(host, out var ip) && !host.Contains(':') && host != ip.ToString()))
             return Invalid();
         return new(SuttyLaunchAction.OpenSsh, Target: new(host, user ?? "", port, auth, key, commandFile, pin, forwards));
+    }
+
+    private static bool TryPort(string value, out int port)
+    {
+        var valid = ushort.TryParse(value, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) && number != 0;
+        port = valid ? number : 22;
+        return valid;
     }
 
     private static bool ValidLogin(string? user) =>

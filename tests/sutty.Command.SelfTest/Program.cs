@@ -31,6 +31,18 @@ try
         AuthMethod: sutty.Core.Models.SshAuthMethod.Agent }, "SSH IPv6 endpoint");
     Assert(SuttyLaunchRequestParser.Parse("server").Target is { Username: "", Port: 22 },
         "bare host prompts for login");
+    // PuTTY 0.83 section 3.11.1: `putty [-ssh] [user@]host [port]`.
+    Assert(SuttyLaunchRequestParser.Parse("-ssh admin@server 2222").Target is
+        { Host: "server", Username: "admin", Port: 2222 } &&
+        SuttyLaunchRequestParser.Parse("server 2222 -l admin").Target is { Username: "admin", Port: 2222 },
+        "positional port");
+    Assert(SuttyLaunchRequestParser.Parse("-ssh -2 -a -x -C admin@server -P 2222").Target is
+        { Host: "server", Username: "admin", Port: 2222, AuthMethod: sutty.Core.Models.SshAuthMethod.Password,
+          Forwardings.Count: 0 }, "requests for existing defaults");
+    Assert(SuttyLaunchRequestParser.ParseArguments(["@Test", "Server"]) ==
+        SuttyLaunchRequestParser.ParseArguments(["@Test Server"]) &&
+        SuttyLaunchRequestParser.ParseArguments(["@Test", "-P", "2222"]) is
+            { SavedHostReference: "Test", Overrides.Port: 2222 }, "unquoted session name");
     var keyFile = Path.Combine(scratch, "한 글", "test.ppk");
     var exe = Path.Combine(scratch, "putty.exe");
     SuttyLaunchRequest Launch(params string[] arguments) =>
@@ -88,6 +100,8 @@ try
         "host other", "user:secret@host", "a@b@c", "server -agent -noagent", "server -i //host/key",
         "-load test other", "-load a @b", "@test -m file", "-load host -P 0",
         "host -hostkey abc", "host -m file:stream", "host -T",
+        "host 22 2222", "host 22 -P 22", "host -P 22 22", "host 0", "host 65536", "host 2222x",
+        "-load test 22", "@test server -P 22", "host -1", "host -A", "host -X", "host -2 -2",
         "-telnet host", "ssh://host", "host -N", "host -v", "-D 0 host", "host -L 0.0.0.0:8080:web:80",
         "host -L 8080:web:80 -D 8080", "host -R 22:host:0", "[foo]", "host:22", "127.1" })
     {
