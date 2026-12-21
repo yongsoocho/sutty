@@ -46,6 +46,11 @@ try
     Assert(Launch("-ssh", "demo@server", "-P", "2222") is
         { Mode: SessionMode.TerminalOnly, Target: { Username: "demo", Host: "server", Port: 2222 } }, "terminal role");
     Assert(Launch("-l", "demo", "-i", keyFile, "server").Target?.KeyPath == keyFile, "terminal key path");
+    Assert(Launch("server", "-pw", "sentinel") is { ErrorCode: "PASSWORD_OPTION", ArgumentNumber: 2 }, "password option position");
+    Assert(Launch("-P", "65536", "server").ErrorCode == "INVALID_PORT", "invalid SSH port");
+    Assert(Launch("-P").ErrorCode == "OPTION_VALUE", "missing option value");
+    Reject("-sentinel");
+    Assert(Launch("-sentinel").ErrorCode == "UNKNOWN_OPTION", "unknown option");
     Reject();
     Reject("-load", "demo");
     Reject("-m", "file", "server");
@@ -57,6 +62,8 @@ try
         { Mode: SessionMode.SftpOnly, InitialRemotePath: "/한 글 한+/",
           Target: { Username: "demo", Host: "server", Port: 2222 } }, "SFTP URL");
     Assert(Launch("sftp://[::1]").Target is { Host: "::1", Username: "", Port: 22 }, "IPv6 host");
+    Assert(Launch("sftp://u:sentinel@server").ErrorCode == "SFTP_LOGIN", "SFTP credentials");
+    Assert(Launch("sftp://server:0").ErrorCode == "INVALID_PORT", "SFTP port");
     Reject("-ssh", "server");
     Reject("sftp://server", "-pwfile", "sentinel");
     foreach (var invalid in new[] { "ftp://host", "sftp://u:sentinel@server", "sftp://u%3Asentinel@server",
