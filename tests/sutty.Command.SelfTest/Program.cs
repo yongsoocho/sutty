@@ -74,6 +74,21 @@ try
     Reject("@demo");
     Reject("@demo", "server");
     Reject("-load", "demo", "-2");
+    Assert(Launch("server", "-pw", "sentinel") is { ErrorCode: "PASSWORD_OPTION", ArgumentNumber: 2 }, "password option position");
+    Assert(Launch("-P", "65536", "server").ErrorCode == "INVALID_PORT", "invalid SSH port");
+    Assert(Launch("-P").ErrorCode == "OPTION_VALUE", "missing option value");
+    Reject("-sentinel");
+    Assert(Launch("-sentinel").ErrorCode == "UNKNOWN_OPTION", "unknown option");
+    Assert(Launch("server", "0") is { ErrorCode: "INVALID_PORT", ArgumentNumber: 2 } &&
+        Launch("-ssh", "server", "65536") is { ErrorCode: "INVALID_PORT", ArgumentNumber: 3 } &&
+        Launch("server", "port") is { ErrorCode: "INVALID_PORT", ArgumentNumber: 2 },
+        "invalid positional port position");
+    Assert(Launch("server", "22", "-P", "2222") is { ErrorCode: "DUPLICATE_OPTION", ArgumentNumber: 3 } &&
+        Launch("server", "-P", "22", "2222") is { ErrorCode: "DUPLICATE_OPTION", ArgumentNumber: 4 } &&
+        Launch("server", "22", "2222") is { ErrorCode: "DUPLICATE_OPTION", ArgumentNumber: 3 } &&
+        Launch("server", "22", "other") is { ErrorCode: "EXTRA_ARGUMENT", ArgumentNumber: 3 } &&
+        Launch("-P", "0", "server") is { ErrorCode: "INVALID_PORT", ArgumentNumber: 2 },
+        "duplicate port position");
     Reject();
     Reject("-load", "demo");
     Reject("-m", "file", "server");
@@ -85,6 +100,8 @@ try
         { Mode: SessionMode.SftpOnly, InitialRemotePath: "/한 글 한+/",
           Target: { Username: "demo", Host: "server", Port: 2222 } }, "SFTP URL");
     Assert(Launch("sftp://[::1]").Target is { Host: "::1", Username: "", Port: 22 }, "IPv6 host");
+    Assert(Launch("sftp://u:sentinel@server").ErrorCode == "SFTP_LOGIN", "SFTP credentials");
+    Assert(Launch("sftp://server:0").ErrorCode == "INVALID_PORT", "SFTP port");
     Reject("-ssh", "server");
     Reject("-ssh", "-2", "-a", "-x", "-C", "demo@server", "2222");
     Reject("sftp://server", "-pwfile", "sentinel");

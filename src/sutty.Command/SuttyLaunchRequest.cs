@@ -24,6 +24,7 @@ public sealed record SuttyLaunchRequest(
     SessionMode Mode = SessionMode.Integrated,
     string InitialRemotePath = "/")
 {
+    public int ArgumentNumber { get; init; }
     public static SuttyLaunchRequest Default { get; } = new(SuttyLaunchAction.Default);
 }
 
@@ -73,8 +74,8 @@ public static partial class SuttyLaunchRequestParser
         return new SuttyLaunchRequest(SuttyLaunchAction.OpenSavedHost, reference);
     }
 
-    private static SuttyLaunchRequest Invalid() =>
-        new(SuttyLaunchAction.Invalid, ErrorCode: "UNSUPPORTED_ARGUMENTS");
+    private static SuttyLaunchRequest Invalid(string code = "UNSUPPORTED_ARGUMENTS", int number = 0) =>
+        new(SuttyLaunchAction.Invalid, ErrorCode: code) { ArgumentNumber = number };
 
     private static SuttyLaunchRequest ParseSsh(IReadOnlyList<string> tokens)
     {
@@ -97,10 +98,10 @@ public static partial class SuttyLaunchRequestParser
             var token = tokens[i];
             if (token == "-load" || token.StartsWith('@'))
             {
-                if (profile != null || (token == "-load" && ++i == tokens.Count)) return Invalid();
+                if (profile != null || (token == "-load" && ++i == tokens.Count)) return Invalid("PROFILE");
                 profile = token == "-load" ? tokens[i] : token[1..];
                 if (profile.Length is < 1 or > 128 || profile.StartsWith('-') ||
-                    profile != profile.Trim() || profile.Any(char.IsControl)) return Invalid();
+                    profile != profile.Trim() || profile.Any(char.IsControl)) return Invalid("PROFILE");
                 continue;
             }
             if (!token.StartsWith('-'))
@@ -112,7 +113,10 @@ public static partial class SuttyLaunchRequestParser
                 }
                 // PuTTY's documented form is `putty [-ssh] [user@]host [port]`.
                 // A second positional is the port, and only when -P is absent.
-                if (!seen.Add("-P") || !TryPort(token, out port)) return Invalid();
+                if (seen.Contains("-P"))
+                    return Invalid(TryPort(token, out _) ? "DUPLICATE_OPTION" : "EXTRA_ARGUMENT", i + 1);
+                if (!TryPort(token, out port)) return Invalid("INVALID_PORT", i + 1);
+                seen.Add("-P");
                 continue;
             }
             if (token is "-L" or "-R" or "-D")
@@ -121,11 +125,11 @@ public static partial class SuttyLaunchRequestParser
                     ParseForward(token, tokens[i]) is not { } rule ||
                     forwards.Any(f => f.BindPort == rule.BindPort &&
                         (f.Type == SshPortForwardingType.Remote) == (rule.Type == SshPortForwardingType.Remote)))
-                    return Invalid();
+                    return Invalid("FORWARD");
                 forwards.Add(rule);
                 continue;
             }
-            if (!seen.Add(token)) return Invalid();
+            if (!seen.Add(token)) return Invalid("DUPLICATE_OPTION", i + 1);
             if (token is "-ssh" or "-t" or "-T" or "-noagent") continue;
             // Requests for what Sutty already does: SSH-2 only, no agent or X11
             // forwarding. -C asks for compression, which never changes the endpoint.
@@ -134,62 +138,64 @@ public static partial class SuttyLaunchRequestParser
             // `-load "name" -2` states the same request without ambiguity.
             if (token is "-2" or "-a" or "-x" or "-C")
             {
-                if (leadingSession) return Invalid();
+                if (leadingSession) return Invalid("PROFILE", i + 1);
                 continue;
             }
             if (token == "-agent") { auth = SshAuthMethod.Agent; continue; }
-            if (token is not ("-P" or "-l" or "-i" or "-m" or "-hostkey") || ++i == tokens.Count) return Invalid();
+            if (token is not ("-P" or "-l" or "-i" or "-m" or "-hostkey"))
+                return Invalid(token is "-pw" or "-pwfile" or "--password" ? "PASSWORD_OPTION" : "UNKNOWN_OPTION", i + 1);
+            if (++i == tokens.Count) return Invalid("OPTION_VALUE", i);
             var value = tokens[i];
             if (string.IsNullOrWhiteSpace(value) || value.StartsWith('-') || value.Any(char.IsControl))
-                return Invalid();
+                return Invalid("OPTION_VALUE", i);
             switch (token)
             {
                 case "-P":
-                    if (!TryPort(value, out port)) return Invalid();
+                    if (!TryPort(value, out port)) return Invalid("INVALID_PORT", i + 1);
                     break;
                 case "-l": user = value; break;
                 case "-hostkey":
                     if (value.Length != 50 || !value.StartsWith("SHA256:", StringComparison.Ordinal) ||
                         !Convert.TryFromBase64String(value[7..] + "=", new byte[32], out var size) || size != 32)
-                        return Invalid();
+                        return Invalid("HOSTKEY", i + 1);
                     pin = value;
                     break;
                 case "-m":
-                    if (!TryLocalPath(value, out commandFile)) return Invalid();
+                    if (!TryLocalPath(value, out commandFile)) return Invalid("COMMAND_PATH", i + 1);
                     break;
                 case "-i":
-                    if (!TryLocalPath(value, out key)) return Invalid();
+                    if (!TryLocalPath(value, out key)) return Invalid("KEY_PATH", i + 1);
                     auth = SshAuthMethod.PublicKey;
                     break;
             }
         }
         if (seen.Contains("-T") && commandFile.Length == 0 ||
-            commandFile.Length != 0 && (seen.Contains("-t") || forwards.Count != 0)) return Invalid();
-        if (seen.Contains("-agent") && (seen.Contains("-noagent") || key.Length != 0)) return Invalid();
+            commandFile.Length != 0 && (seen.Contains("-t") || forwards.Count != 0)) return Invalid("COMMAND_MODE");
+        if (seen.Contains("-agent") && (seen.Contains("-noagent") || key.Length != 0)) return Invalid("AUTH_CONFLICT");
         if (profile != null)
         {
-            if (host != null || commandFile.Length != 0 || forwards.Count != 0 || !ValidLogin(user)) return Invalid();
+            if (host != null || commandFile.Length != 0 || forwards.Count != 0 || !ValidLogin(user)) return Invalid("PROFILE_CONFLICT");
             bool? agent = seen.Contains("-agent") ? true : seen.Contains("-noagent") ? false : null;
             SshProfileOverrides? changes = null;
             if (user != null || seen.Contains("-P") || key.Length != 0 || agent != null || pin != null)
                 changes = new(user, seen.Contains("-P") ? port : null, seen.Contains("-i") ? key : null, agent, pin);
             return new(SuttyLaunchAction.LoadSshProfile, profile, Overrides: changes);
         }
-        if (host == null) return Invalid();
+        if (host == null) return Invalid("MISSING_HOST");
         int at = host.IndexOf('@');
         if (at >= 0)
         {
-            if (user != null) return Invalid();
+            if (user != null) return Invalid("DUPLICATE_USER");
             user = host[..at];
             host = host[(at + 1)..];
         }
-        if (!ValidLogin(user)) return Invalid();
+        if (!ValidLogin(user)) return Invalid("INVALID_LOGIN");
         if (host.StartsWith('[') && host.EndsWith(']') && host.Contains(':')) host = host[1..^1];
         if (host.Length is 0 or > 253 || host.StartsWith('-') ||
             host.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '[' or ']' or '%' or '/' or '@') ||
             Uri.CheckHostName(host) == UriHostNameType.Unknown ||
             (IPAddress.TryParse(host, out var ip) && !host.Contains(':') && host != ip.ToString()))
-            return Invalid();
+            return Invalid("INVALID_HOST");
         return new(SuttyLaunchAction.OpenSsh, Target: new(host, user ?? "", port, auth, key, commandFile, pin, forwards));
     }
 
