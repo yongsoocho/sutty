@@ -48,6 +48,9 @@ namespace sutty.UI
         // app launches and we create the window in OnLaunched.
         private Window? _window;
 
+        // Held for the life of the process that owns the shared window.
+        private Services.SingleWindowLaunch? _singleWindowHost;
+
         /// <summary>
         /// Initializes the singleton application object.  This is the first line of authored code
         /// executed, and as such is the logical equivalent of main() or WinMain().
@@ -94,12 +97,43 @@ namespace sutty.UI
 
             // Create the main window (its constructor sets the title bar, icon,
             // navigation, etc. — see MainWindow.xaml.cs).
-            var launchRequest = sutty.Command.SuttyLaunchRequestParser.ParseForExecutable(System.Environment.ProcessPath, System.Environment.GetCommandLineArgs()[1..]);
-            _window = new MainWindow(launchRequest);
+            var arguments = System.Environment.GetCommandLineArgs()[1..];
+            var launchRequest = sutty.Command.SuttyLaunchRequestParser.ParseForExecutable(System.Environment.ProcessPath, arguments);
+
+            // Connection requests share one window per Windows user, logon session and
+            // elevation level. The first process owns it. Later ones hand their arguments
+            // to it, wait for their tab to end and exit with that tab's code.
+            var forwardable = Services.SingleWindowLaunch.CanForward(launchRequest);
+            if (forwardable || launchRequest.Action == sutty.Command.SuttyLaunchAction.Default)
+                _singleWindowHost = Services.SingleWindowLaunch.TryBecomeHost();
+            if (_singleWindowHost is null && forwardable)
+            {
+                var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+                _ = System.Threading.Tasks.Task.Run(async () =>
+                {
+                    int? exitCode = null;
+                    try { exitCode = await Services.SingleWindowLaunch.TryForwardAsync(arguments); }
+                    catch (Exception) { /* Fall back to this process's own window. */ }
+                    if (exitCode is { } code)
+                        System.Environment.Exit(code);
+                    // No window took the request: behave exactly as before.
+                    dispatcher.TryEnqueue(() => OpenMainWindow(launchRequest));
+                });
+                return;
+            }
+
+            OpenMainWindow(launchRequest);
+        }
+
+        private void OpenMainWindow(sutty.Command.SuttyLaunchRequest launchRequest)
+        {
+            var window = new MainWindow(launchRequest);
+            _window = window;
 
             // Show the window and give it focus. Without Activate() the window
             // is created but never appears on screen.
-            _window.Activate();
+            window.Activate();
+            _singleWindowHost?.Listen(window.HandleForwardedLaunchAsync);
         }
     }
 }

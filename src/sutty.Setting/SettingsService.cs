@@ -181,6 +181,9 @@ public static class SettingsService
         settings.SettingWindowWidth = Math.Clamp(settings.SettingWindowWidth, 420, 3_840);
         settings.SettingWindowHeight = Math.Clamp(settings.SettingWindowHeight, 480, 2_160);
         settings.RightPanelWidth = Math.Clamp(settings.RightPanelWidth, 300, 800);
+        // Unknown or hand-edited values fall back to the default page.
+        if (settings.RightPanelKind is not ("Files" or "Commands"))
+            settings.RightPanelKind = "";
         settings.RecentPrivateKeyPaths = NormalizeList(settings.RecentPrivateKeyPaths, 12, 2_048);
         settings.RecentConnectionTags = NormalizeList(settings.RecentConnectionTags, 20, 32);
         return settings;

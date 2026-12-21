@@ -20,8 +20,11 @@ public sealed partial class MainWindow
     private bool _autoClosedLastTab;
     private TabViewItem? _launchTab;
 
+    // A tab opened for an external caller closes when its session ends, so the
+    // caller's wait ends with it.
     private bool ShouldAutoClose(TabViewItem tab) =>
-        tab == _launchTab || SettingsService.Current.AutoCloseDisconnectedTabs;
+        tab == _launchTab || _forwardedLaunches.ContainsKey(tab) ||
+        SettingsService.Current.AutoCloseDisconnectedTabs;
 
     private void TrackShellTabLifetime(TabViewItem tab)
     {
@@ -171,6 +174,7 @@ public sealed partial class MainWindow
             try
             {
                 TitleTabs.TabItems.Remove(tab);
+                CompleteForwardedLaunch(tab);
                 if (TitleTabs.TabItems.Count > 0 && (TitleTabs.SelectedItem is null ||
                     !TitleTabs.TabItems.Contains(TitleTabs.SelectedItem)))
                     TitleTabs.SelectedItem = TitleTabs.TabItems[0];

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using sutty.UI.Helpers;
 using System;
 using System.Runtime.CompilerServices;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace sutty.UI.Views;
 
@@ -65,20 +66,46 @@ public sealed partial class TransfersDashboardPanel : UserControl
     private void UpdateIdentity()
     {
         ActiveShellText.Text = _activeWorkspace is { } workspace
-            ? $"Sutty SSH · {workspace.ViewModel.ConnectionIdentity} · {workspace.ViewModel.DisplayName}"
+            ? $"SSH · {workspace.ViewModel.ConnectionIdentity} · {workspace.ViewModel.DisplayName}"
             : _activeLocal is { } local
                 ? $"{local.ConnectionKindText} · {local.DisplayTitle} · {local.ConnectionIdentity}"
                 : Loc.T("이 PC · 로컬 파일", "This PC · local files");
-        var isExternal = _activeLocal?.IsExternalCommand == true;
         BrowserCard.Visibility = Visibility.Visible;
-        ExternalTerminalState.Visibility = isExternal ? Visibility.Visible : Visibility.Collapsed;
-        NoTargetState.Visibility = _activeWorkspace is null && _activeLocal is null ? Visibility.Visible : Visibility.Collapsed;
-        BrowserScopeText.Text = _activeWorkspace is not null
-            ? Loc.T("선택한 Sutty SSH 연결의 원격 파일 · 아래 전송 큐는 모든 탭의 작업을 표시합니다.",
-                "Remote files for the selected Sutty SSH connection · the queue below includes all tabs.")
-            : Loc.T("이 PC의 로컬 파일 · 원격 서버 목록이 아닙니다. 아래 전송 큐는 모든 탭의 작업을 표시합니다.",
-                "Local files on this PC · not a remote server listing. The queue below includes all tabs.");
-        ToolTipService.SetToolTip(ActiveShellText, ActiveShellText.Text);
+        // A Telnet tab browses this PC only. It never offers a remote connection and
+        // never borrows another tab's SSH session for a transfer.
+        ConnectSshButton.Visibility = _activeWorkspace is null && _activeLocal?.IsTelnet != true
+            ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(ActiveShellText, ActiveShellText.Text + "\n" + (_activeWorkspace is not null
+            ? Loc.T("선택한 SSH 연결의 원격 파일입니다. 아래 전송 큐는 모든 탭의 작업을 표시합니다.",
+                "Remote files for the selected SSH connection. The queue below includes all tabs.")
+            : _activeLocal?.IsTelnet == true
+            ? Loc.T("이 PC의 로컬 파일입니다. Telnet 탭에서는 파일을 전송하지 않습니다.",
+                "Local files on this PC. A Telnet tab does not transfer files.")
+            : Loc.T("이 PC의 로컬 파일입니다. 아래 전송 큐는 모든 탭의 작업을 표시합니다.",
+                "Local files on this PC. The queue below includes all tabs.")));
+    }
+
+    // The queue accepts a drag only from the selected SSH tab's own file lists.
+    private void Queue_DragOver(object sender, DragEventArgs e)
+    {
+        if (_activeWorkspace?.FileTree is not { } files ||
+            !files.TryDescribeQueueDrop(e.DataView, out var caption)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = caption;
+        e.Handled = true;
+    }
+
+    private async void Queue_Drop(object sender, DragEventArgs e)
+    {
+        if (_activeWorkspace?.FileTree is not { } files) return;
+        e.Handled = true;
+        var deferral = e.GetDeferral();
+        try
+        {
+            await files.AcceptQueueDropAsync(e.DataView);
+            TransferQueue.RefreshFromStore();
+        }
+        finally { deferral.Complete(); }
     }
 
     private void Dashboard_Loaded(object sender, RoutedEventArgs e)

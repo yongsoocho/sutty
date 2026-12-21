@@ -196,6 +196,79 @@ public sealed partial class FileTreePanel
             ? payload : null;
     }
 
+    /// <summary>
+    /// Whether a drag from this panel's own lists can be queued now, and the session and
+    /// folder it would go to. Local items upload to the current remote folder and remote
+    /// items download to the current local folder. Anything else is refused, including
+    /// a drag from another tab, a closed connection or an unknown folder.
+    /// </summary>
+    public bool TryDescribeQueueDrop(DataPackageView data, out string caption)
+    {
+        caption = "";
+        if (!_isAvailable || _sftp is null || _session is not { } session || LoadingRing.IsActive ||
+            RootNodes.Count == 0 || _browserDrag is not { } payload || payload.SessionVersion != _sessionVersion)
+            return false;
+        var target = $"{session.Info.Username}@{session.Info.Host}";
+        if (data.Contains(LocalDragFormat) && payload.LocalItems.Count > 0)
+        {
+            caption = Loc.T($"{target}:{_currentPath}에 업로드", $"Upload to {target}:{_currentPath}");
+            return true;
+        }
+        if (data.Contains(RemoteDragFormat) && payload.RemoteItems.Count > 0 && !LocalBrowser.IsLoading &&
+            !string.IsNullOrWhiteSpace(LocalBrowser.CurrentPath))
+        {
+            caption = Loc.T($"{target} → {LocalBrowser.CurrentPath}에 다운로드",
+                $"Download from {target} to {LocalBrowser.CurrentPath}");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Queues a drop described by <see cref="TryDescribeQueueDrop"/>. Sources are only copied.</summary>
+    public async Task AcceptQueueDropAsync(DataPackageView data)
+    {
+        if (!TryDescribeQueueDrop(data, out _)) return;
+        // Pin both folders at drop time, before awaiting data or a collision dialog.
+        var remoteDirectory = _currentPath;
+        var localDirectory = LocalBrowser.CurrentPath;
+        try
+        {
+            if (data.Contains(LocalDragFormat))
+            {
+                var payload = await ReadBrowserDragAsync(data, LocalDragFormat);
+                if (payload is { LocalItems.Count: > 0 })
+                    await QueueLocalUploadsAsync(payload.LocalItems, remoteDirectory);
+            }
+            else
+            {
+                var payload = await ReadBrowserDragAsync(data, RemoteDragFormat);
+                if (payload is { RemoteItems.Count: > 0 })
+                    await QueueRemoteDownloadsAsync(payload.RemoteItems, localDirectory);
+            }
+        }
+        catch (Exception error)
+        {
+            ShowOperationError(Loc.T("드롭한 항목을 전송 큐에 등록할 수 없습니다",
+                "Could not queue the dropped items"), error);
+        }
+    }
+
+    private void TransferQueue_DragOver(object sender, DragEventArgs e)
+    {
+        if (!TryDescribeQueueDrop(e.DataView, out var caption)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = caption;
+        e.Handled = true;
+    }
+
+    private async void TransferQueue_Drop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        var deferral = e.GetDeferral();
+        try { await AcceptQueueDropAsync(e.DataView); }
+        finally { deferral.Complete(); }
+    }
+
     private bool CanAcceptLocalUpload(DataPackageView data) => _isAvailable && !LoadingRing.IsActive && _sftp is not null &&
         RootNodes.Count > 0 && (data.Contains(StandardDataFormats.StorageItems) ||
             data.Contains(LocalDragFormat) && _browserDrag is { LocalItems.Count: > 0 } payload && payload.SessionVersion == _sessionVersion);

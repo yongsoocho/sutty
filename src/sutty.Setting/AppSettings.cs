@@ -119,6 +119,15 @@ public sealed class AppSettings
     /// <summary>오른쪽 패널 폭 (스플리터 드래그로 조절, 논리 px).</summary>
     public int RightPanelWidth { get; set; } = 316;
 
+    /// <summary>The right panel was open when the window last closed.</summary>
+    public bool RightPanelOpen { get; set; } = true;
+
+    /// <summary>
+    /// Last tool shown in the right panel: "Files" or "Commands". Empty means the
+    /// default page. Only the panel is restored. No command runs and no connection opens because of this value.
+    /// </summary>
+    public string RightPanelKind { get; set; } = "";
+
     /// <summary>Remember local tabs and Saved Host ids for the next launch.</summary>
     public bool RestoreWorkspaceOnStartup { get; set; } = true;
 

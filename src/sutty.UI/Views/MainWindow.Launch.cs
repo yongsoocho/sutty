@@ -116,9 +116,19 @@ public sealed partial class MainWindow
     /// alone: no SSH session, SFTP channel or tunnel is created and nothing is typed
     /// on the user's behalf, including the optional username hint.
     /// </summary>
-    private async Task OpenTelnetLaunchAsync(sutty.Command.TelnetLaunchTarget target)
+    private async Task OpenTelnetLaunchAsync(
+        sutty.Command.TelnetLaunchTarget target,
+        bool launchOwned = true,
+        Action<TerminalState>? observe = null)
     {
-        Environment.ExitCode = LaunchExit.Cancelled;
+        // A request forwarded from another process reports through `observe` and
+        // leaves this process's own exit code alone.
+        void Exit(int code)
+        {
+            if (launchOwned) Environment.ExitCode = code;
+        }
+
+        Exit(LaunchExit.Cancelled);
         var endpoint = (target.Host.Contains(':') ? $"[{target.Host}]" : target.Host) + ":" + target.Port;
         if (!await ConfirmTelnetPlaintextAsync(endpoint) || _windowClosing) return;
 
@@ -126,22 +136,23 @@ public sealed partial class MainWindow
         var opened = false;
         terminal.TerminalStateChanged += (_, state) =>
         {
+            observe?.Invoke(state);
             // The exit code reports whether the session was reached. A later remote
             // close is the normal end of a session that did open.
             if (state == TerminalState.Open)
             {
                 opened = true;
-                Environment.ExitCode = LaunchExit.Success;
+                Exit(LaunchExit.Success);
             }
             else if (state == TerminalState.Failed && !opened)
-                Environment.ExitCode = LaunchExit.Connection;
+                Exit(LaunchExit.Connection);
             // Closed before it ever opened: the user closed the tab while it was connecting.
             else if (state == TerminalState.Closed && !opened)
-                Environment.ExitCode = LaunchExit.Cancelled;
+                Exit(LaunchExit.Cancelled);
         };
-        Environment.ExitCode = LaunchExit.Connection;
+        Exit(LaunchExit.Connection);
         await OpenLocalTerminalTabAsync(
-            createView: () => new LocalTerminalView(terminal, endpoint), launchOwned: true);
+            createView: () => new LocalTerminalView(terminal, endpoint), launchOwned: launchOwned);
     }
 
     private async Task<bool> ConfirmTelnetPlaintextAsync(string endpoint)

@@ -108,7 +108,7 @@ namespace sutty.UI.Views
             ApplyTerminalSettings();
             ActualThemeChanged += SessionView_ActualThemeChanged;
 
-            TitleText.Text = $"Sutty SSH · {user}@{SshRouteDisplay.FormatEndpoint(Session.Info.Host, Session.Info.Port)} · {Session.Info.Title}";
+            TitleText.Text = $"SSH · {user}@{SshRouteDisplay.FormatEndpoint(Session.Info.Host, Session.Info.Port)} · {Session.Info.Title}";
             ToolTipService.SetToolTip(TitleText, TitleText.Text);
             UpdateRouteDisplay();
             UpdatePrompt();

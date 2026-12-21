@@ -116,6 +116,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
+                CompleteForwardedLaunches();
                 if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
                     chat.Close();
                 StopTrackingShellTabs();
@@ -175,7 +176,11 @@ namespace sutty.UI.Views
                     if (_launchRequest.Action is sutty.Command.SuttyLaunchAction.OpenSsh or
                         sutty.Command.SuttyLaunchAction.LoadSshProfile)
                         Environment.ExitCode = LaunchExit.Cancelled;
-                    await HandleLaunchRequestAsync(_launchRequest);
+                    // Requests forwarded from later launches wait until this window's
+                    // own request has opened its tab.
+                    await _launchGate.WaitAsync();
+                    try { await HandleLaunchRequestAsync(_launchRequest); }
+                    finally { _launchGate.Release(); }
                 }
             }
             catch (Exception error)
@@ -191,7 +196,11 @@ namespace sutty.UI.Views
                         (_launchRequest.Action == sutty.Command.SuttyLaunchAction.OpenSavedHost && !_launchedSavedSsh))
                     {
                         await OpenLocalTerminalTabAsync();
-                        SelectNavigationItem("Home");
+                        // The first tab applied the saved panel state. Show the default
+                        // page only when that state is "open, default page".
+                        if (SettingsService.Current.RightPanelOpen &&
+                            SettingsService.Current.RightPanelKind.Length == 0)
+                            SelectNavigationItem("Home");
                     }
                     else
                     {
@@ -390,9 +399,9 @@ namespace sutty.UI.Views
             Tunnels = [.. profile.Tunnels],
         };
 
-        private async Task OpenLaunchDraftAsync(SshConnectionInfo draft, string commandFile)
+        private async Task OpenLaunchDraftAsync(SshConnectionInfo draft, string commandFile, bool launchOwned = true)
         {
-            Environment.ExitCode = LaunchExit.Cancelled;
+            if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
             if (draft.Username.Length == 0)
             {
                 var login = new TextBox { Header = Helpers.Loc.T("사용자 이름", "Username") };
@@ -412,7 +421,7 @@ namespace sutty.UI.Views
                 if (commandFile.Length != 0)
                     await RunLaunchFileAsync(draft, commandFile);
                 else if (draft.TryAgentBeforePassword || await ConfirmRouteCredentialsAsync(draft))
-                    await OpenSessionTabAsync(draft, launchOwned: true);
+                    await OpenSessionTabAsync(draft, launchOwned);
             }
             finally { draft.ClearTransientSecrets(); }
         }
@@ -632,6 +641,11 @@ namespace sutty.UI.Views
                 SettingsService.Save();
             };
 
+            _panelStateSaveTimer = DispatcherQueue.CreateTimer();
+            _panelStateSaveTimer.Interval = TimeSpan.FromMilliseconds(600);
+            _panelStateSaveTimer.IsRepeating = false;
+            _panelStateSaveTimer.Tick += (_, _) => SaveRightPanelState();
+
             RightPanelHost.SizeChanged += (_, _) =>
             {
                 if (_updatingDetailsLayout || _isBottomDetailsPane ||
@@ -647,9 +661,63 @@ namespace sutty.UI.Views
             };
         }
 
+        // ── 오른쪽 패널 열림 여부와 종류: 다음 실행 때 패널만 복원 ──
+
+        private Microsoft.UI.Dispatching.DispatcherQueueTimer? _panelStateSaveTimer;
+        private bool _rightPanelStateApplied;
+
+        /// <summary>
+        /// Applies the saved panel state once, when the first tab exists. Until then the
+        /// constructor's default page must not be recorded over the saved value. Only the
+        /// panel is restored: no command runs and no connection opens here.
+        /// </summary>
+        private void ApplyStartupRightPanelState()
+        {
+            if (_rightPanelStateApplied || _windowClosing) return;
+            _rightPanelStateApplied = true;
+            var settings = SettingsService.Current;
+            if (!settings.RightPanelOpen)
+            {
+                ActivateSelectedSession();
+                UpdateSessionArea();
+            }
+            else if (settings.RightPanelKind == "Files") SelectNavigationItem("Transfers");
+            else if (settings.RightPanelKind == "Commands") SelectNavigationItem("Commands");
+        }
+
+        private void QueueRightPanelState()
+        {
+            // Show and hide run in pairs during navigation. Only the settled state is saved.
+            if (!_rightPanelStateApplied || _windowClosing || _panelStateSaveTimer is null) return;
+            _panelStateSaveTimer.Stop();
+            _panelStateSaveTimer.Start();
+        }
+
+        private void SaveRightPanelState()
+        {
+            if (!_rightPanelStateApplied) return;
+            var open = RightPanelHost.Visibility == Visibility.Visible;
+            var kind = !open ? SettingsService.Current.RightPanelKind : RightPanel.Content switch
+            {
+                TransfersDashboardPanel => "Files",
+                CommandsDashboardPanel => "Commands",
+                _ => "",
+            };
+            if (SettingsService.Current.RightPanelOpen == open && SettingsService.Current.RightPanelKind == kind)
+                return;
+            SettingsService.Current.RightPanelOpen = open;
+            SettingsService.Current.RightPanelKind = kind;
+            SettingsService.Save();
+        }
+
         // 창을 닫는 순간 디바운스 대기 중이던 폭을 놓치지 않게 즉시 저장
         private void FlushRightPanelWidth()
         {
+            if (_panelStateSaveTimer is { IsRunning: true })
+            {
+                _panelStateSaveTimer.Stop();
+                SaveRightPanelState();
+            }
             if (_panelWidthSaveTimer is { IsRunning: true })
             {
                 _panelWidthSaveTimer.Stop();
@@ -664,6 +732,7 @@ namespace sutty.UI.Views
             ChatActions.Visibility = RightPanel.Content is ChatWorkspace ? Visibility.Visible : Visibility.Collapsed;
             UpdateDetailsPaneWidth();
             _navigation.SetDetailsPaneOpen(true);
+            QueueRightPanelState();
         }
 
         private void UpdateDetailsPaneWidth()
@@ -717,6 +786,7 @@ namespace sutty.UI.Views
             ShellRow.Height = new GridLength(1, GridUnitType.Star);
             RightPanel.Content = null;
             _navigation.SetDetailsPaneOpen(false);
+            QueueRightPanelState();
         }
 
         private void CloseDetailsPane_Click(object sender, RoutedEventArgs e)
@@ -2229,7 +2299,13 @@ namespace sutty.UI.Views
             if ((TitleTabs.SelectedItem as TabViewItem)?.DataContext is LocalTerminalView local)
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-                try { await local.RunExternalCommandDetailedAsync(command, timeout.Token); }
+                try
+                {
+                    // `local` is the tab selected at the click. A Telnet tab receives the
+                    // line and one Enter, with no output markers typed into the peer.
+                    if (local.IsTelnet) await local.SendCommandLineAsync(command, timeout.Token);
+                    else await local.RunExternalCommandDetailedAsync(command, timeout.Token);
+                }
                 catch (OperationCanceledException) { /* The selected shell closed. */ }
                 catch (Exception error)
                 {
@@ -2526,8 +2602,7 @@ namespace sutty.UI.Views
             };
             var metadata = new TextBlock
             {
-                // A Telnet tab keeps its protocol and plaintext state visible in the header.
-                Text = view.IsTelnet ? view.ConnectionKindText : Environment.MachineName,
+                Text = view.IsTelnet ? "Telnet" : Environment.MachineName,
                 FontSize = 11,
                 Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint"),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -2574,6 +2649,7 @@ namespace sutty.UI.Views
             TitleTabs.SelectedItem = tab;
             SwitchSelectedSession();
             UpdateSessionArea();
+            ApplyStartupRightPanelState();
             await view.StartAsync();
             QueueWorkspaceSnapshot();
             return true;
@@ -2900,6 +2976,7 @@ namespace sutty.UI.Views
             TitleTabs.SelectedItem = tab;
             SwitchSelectedSession();
             UpdateSessionArea();
+            ApplyStartupRightPanelState();
             QueueWorkspaceSnapshot();
             return tab;
         }
