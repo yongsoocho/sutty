@@ -87,6 +87,12 @@ public static partial class SuttyLaunchRequestParser
         string? pin = null;
         var forwards = new List<SshPortForwardingRule>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        // PuTTY reads everything after a leading '@' as one session name, so callers
+        // and shortcuts write `putty.exe @My Session` without quotes. Rejoin only
+        // when no option follows, which keeps `@name -P 2222` an override.
+        var leadingSession = tokens.Count > 1 && tokens[0].StartsWith('@');
+        if (leadingSession && !tokens.Skip(1).Any(t => t.StartsWith('-')))
+            tokens = [string.Join(' ', tokens)];
         for (int i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
@@ -100,8 +106,17 @@ public static partial class SuttyLaunchRequestParser
             }
             if (!token.StartsWith('-'))
             {
-                if (host != null) return Invalid("EXTRA_ARGUMENT", i + 1);
-                host = token;
+                if (host == null)
+                {
+                    host = token;
+                    continue;
+                }
+                // PuTTY's documented form is `putty [-ssh] [user@]host [port]`.
+                // A second positional is the port, and only when -P is absent.
+                if (seen.Contains("-P"))
+                    return Invalid(TryPort(token, out _) ? "DUPLICATE_OPTION" : "EXTRA_ARGUMENT", i + 1);
+                if (!TryPort(token, out port)) return Invalid("INVALID_PORT", i + 1);
+                seen.Add("-P");
                 continue;
             }
             if (token is "-L" or "-R" or "-D")
@@ -116,6 +131,16 @@ public static partial class SuttyLaunchRequestParser
             }
             if (!seen.Add(token)) return Invalid("DUPLICATE_OPTION", i + 1);
             if (token is "-ssh" or "-t" or "-T" or "-noagent") continue;
+            // Requests for what Sutty already does: SSH-2 only, no agent or X11
+            // forwarding. -C asks for compression, which never changes the endpoint.
+            // After a leading '@' PuTTY would look up `name -2` as a whole. Dropping
+            // the option here could select a different saved session, so reject it.
+            // `-load "name" -2` states the same request without ambiguity.
+            if (token is "-2" or "-a" or "-x" or "-C")
+            {
+                if (leadingSession) return Invalid("PROFILE", i + 1);
+                continue;
+            }
             if (token == "-agent") { auth = SshAuthMethod.Agent; continue; }
             if (token is not ("-P" or "-l" or "-i" or "-m" or "-hostkey"))
                 return Invalid(token is "-pw" or "-pwfile" or "--password" ? "PASSWORD_OPTION" : "UNKNOWN_OPTION", i + 1);
@@ -126,10 +151,7 @@ public static partial class SuttyLaunchRequestParser
             switch (token)
             {
                 case "-P":
-                    if (!ushort.TryParse(value, System.Globalization.NumberStyles.None,
-                        System.Globalization.CultureInfo.InvariantCulture, out var number) || number == 0)
-                        return Invalid("INVALID_PORT", i + 1);
-                    port = number;
+                    if (!TryPort(value, out port)) return Invalid("INVALID_PORT", i + 1);
                     break;
                 case "-l": user = value; break;
                 case "-hostkey":
@@ -175,6 +197,14 @@ public static partial class SuttyLaunchRequestParser
             (IPAddress.TryParse(host, out var ip) && !host.Contains(':') && host != ip.ToString()))
             return Invalid("INVALID_HOST");
         return new(SuttyLaunchAction.OpenSsh, Target: new(host, user ?? "", port, auth, key, commandFile, pin, forwards));
+    }
+
+    private static bool TryPort(string value, out int port)
+    {
+        var valid = ushort.TryParse(value, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) && number != 0;
+        port = valid ? number : 22;
+        return valid;
     }
 
     private static bool ValidLogin(string? user) =>
