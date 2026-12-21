@@ -152,7 +152,31 @@ async def run(root, app):
         if username == "slow-sftp":
             logout_sent.set()
 
-    async with asyncssh.listen(
+    # A plain TCP peer for Telnet launches. It sends one banner without any option
+    # negotiation, so every byte it receives was typed by the client on its own.
+    telnet = {"connections": 0, "received": b""}
+
+    async def telnet_session(reader, writer):
+        telnet["connections"] += 1
+        index = telnet["connections"]
+        try:
+            writer.write(b"fixture telnet\r\nlogin: ")
+            await writer.drain()
+            (root / f"telnet-open-{index}").touch()
+            try:
+                telnet["received"] += await asyncio.wait_for(reader.read(256), 3)
+            except asyncio.TimeoutError:
+                pass
+        except OSError:
+            pass
+        finally:
+            # Ending the session from the remote side must end the caller's window.
+            writer.close()
+
+    telnet_server = await asyncio.start_server(telnet_session, "127.0.0.1", 0)
+    telnet_port = telnet_server.sockets[0].getsockname()[1]
+
+    async with telnet_server, asyncssh.listen(
         "127.0.0.1", 0, server_factory=Server, server_host_keys=[host_key],
     ) as server:
         if app is None:
@@ -166,8 +190,10 @@ async def run(root, app):
             command = [
                 "powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-File", str(test), str(app),
             ]
-        probe = await asyncio.create_subprocess_exec(
-            *command, str(root), str(server.get_port()), host_key.get_fingerprint())
+        arguments = [str(root), str(server.get_port()), host_key.get_fingerprint()]
+        if app is not None:
+            arguments.append(str(telnet_port))
+        probe = await asyncio.create_subprocess_exec(*command, *arguments)
         if await probe.wait():
             raise RuntimeError("Launch lifetime test failed")
         print("Dedicated session requests:", requests)
@@ -176,6 +202,12 @@ async def run(root, app):
             expected.extend(["probe", "exit"])
         if requests != {"terminal": expected, "files": ["auth", "sftp"]} or not (root / "listed").exists():
             raise RuntimeError("Unexpected protocol request or missing directory listing")
+        if app is not None:
+            print("Telnet connections:", telnet["connections"], "unprompted bytes:", len(telnet["received"]))
+            # Rejected and declined launches never connect. The two accepted ones
+            # connect once each and send nothing the user did not type.
+            if telnet["connections"] != 2 or telnet["received"]:
+                raise RuntimeError("Unexpected Telnet connection count or unprompted input")
 
 
 if __name__ == "__main__":

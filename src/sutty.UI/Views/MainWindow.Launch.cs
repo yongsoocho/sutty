@@ -135,9 +135,13 @@ public sealed partial class MainWindow
             }
             else if (state == TerminalState.Failed && !opened)
                 Environment.ExitCode = LaunchExit.Connection;
+            // Closed before it ever opened: the user closed the tab while it was connecting.
+            else if (state == TerminalState.Closed && !opened)
+                Environment.ExitCode = LaunchExit.Cancelled;
         };
         Environment.ExitCode = LaunchExit.Connection;
-        await OpenLocalTerminalTabAsync(createView: () => new LocalTerminalView(terminal, endpoint));
+        await OpenLocalTerminalTabAsync(
+            createView: () => new LocalTerminalView(terminal, endpoint), launchOwned: true);
     }
 
     private async Task<bool> ConfirmTelnetPlaintextAsync(string endpoint)

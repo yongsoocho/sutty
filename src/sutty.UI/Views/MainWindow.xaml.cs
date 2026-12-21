@@ -456,6 +456,7 @@ namespace sutty.UI.Views
                     "INVALID_QUOTES" => Helpers.Loc.T("따옴표가 닫혔는지 확인하세요.", "Check for unmatched quotes."),
                     "INVALID_HOST_REFERENCE" => Helpers.Loc.T("--host 뒤에 저장된 이름이나 ID를 1~128자로 입력하세요.", "Supply a saved name or ID of 1–128 characters after --host."),
                     "INVALID_ROLE" => Helpers.Loc.T("실행 파일 경로와 .role 파일의 읽기 권한 및 내용(ssh, sftp 또는 telnet)을 확인하세요.", "Check the executable path and .role file permissions and contents (ssh, sftp or telnet)."),
+                    "TELNET_PROFILE" => Helpers.Loc.T("Telnet과 저장 세션(-load 또는 @이름)은 함께 지정할 수 없습니다. 둘 중 하나만 남기세요. Telnet은 호스트와 포트를 직접 지정합니다.", "Telnet and a saved session (-load or @name) cannot be combined. Keep only one. Telnet takes the host and port directly."),
                     "TELNET_URI" => Helpers.Loc.T("Telnet 주소는 telnet://host[:port]/ 형식만 사용하세요. 사용자 이름, 비밀번호, 경로, ? 및 # 뒤의 값은 제거하세요. IPv6 주소는 대괄호로 감싸세요.", "Use only telnet://host[:port]/. Remove any username, password, path, query or fragment. Put an IPv6 address in brackets."),
                     "TERMINAL_ONLY" => Helpers.Loc.T("SSH 전용 실행은 호스트에 직접 연결해야 합니다. -load, -m, 포트 전달은 사용할 수 없습니다.", "SSH-only launch requires a direct host without -load, -m or forwarding."),
                     "SFTP_FORMAT" => Helpers.Loc.T("SFTP 주소 한 개만 전달하세요. 예: sftp://user@host:22/path", "Pass one SFTP URL, e.g. sftp://user@host:22/path"),
@@ -2490,7 +2491,8 @@ namespace sutty.UI.Views
             LocalTerminalLaunchPlan? launchPlan = null,
             long? commandHistoryId = null,
             LocalShellKind shellKind = LocalShellKind.PowerShell,
-            Func<LocalTerminalView>? createView = null)
+            Func<LocalTerminalView>? createView = null,
+            bool launchOwned = false)
         {
             if (TitleTabs.TabItems.Count >= MaxSessions)
             {
@@ -2565,6 +2567,9 @@ namespace sutty.UI.Views
             tab.Tapped += SessionTab_Tapped;
 
             TitleTabs.TabItems.Add(tab);
+            // Set before the terminal starts: when the caller's only tab ends or is
+            // closed, the window closes instead of falling back to a local shell.
+            if (launchOwned) _launchTab = tab;
             TrackShellTabLifetime(tab);
             TitleTabs.SelectedItem = tab;
             SwitchSelectedSession();

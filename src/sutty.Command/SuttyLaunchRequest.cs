@@ -74,7 +74,7 @@ public static partial class SuttyLaunchRequestParser
         {
             reference = tokens[0]["--host=".Length..];
         }
-        else return tokens.Any(IsTelnetMarker) ? ParseTelnet(tokens) : ParseSsh(tokens);
+        else return NamesTelnet(tokens) ? ParseTelnet(tokens) : ParseSsh(tokens);
 
         reference = reference.Trim();
         if (reference.Length is < 1 or > 128 || reference.Any(char.IsControl))

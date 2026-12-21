@@ -136,10 +136,12 @@ internal static class TelnetLaunchTests
             Rejects("PASSWORD_OPTION", 3, "-telnet", "console.example", "-pw", "sentinel");
             Rejects("PASSWORD_OPTION", 2, "-telnet", "-pwfile", "sentinel", "console.example");
             Rejects("PASSWORD_OPTION", 2, "telnet://console.example/", "--password", "sentinel");
-            Rejects("PROFILE_CONFLICT", 2, "-telnet", "-load", "sentinel");
-            Rejects("PROFILE_CONFLICT", 1, "-load", "sentinel", "-telnet");
-            Rejects("PROFILE_CONFLICT", 1, "@sentinel", "-telnet");
-            Rejects("PROFILE_CONFLICT", 1, "@sentinel", "telnet://console.example/");
+            Rejects("TELNET_PROFILE", 2, "-telnet", "-load", "sentinel");
+            Rejects("TELNET_PROFILE", 1, "-load", "sentinel", "-telnet");
+            Rejects("TELNET_PROFILE", 1, "-load", "sentinel", "telnet://console.example/");
+            Rejects("TELNET_PROFILE", 2, "telnet://console.example/", "-load", "sentinel");
+            Rejects("TELNET_PROFILE", 1, "@sentinel", "-telnet");
+            Rejects("TELNET_PROFILE", 1, "@sentinel", "-P", "2323", "telnet://console.example/");
             foreach (var option in new[] { "-ssh", "-i", "-m", "-agent", "-noagent", "-hostkey", "-L", "-R", "-D",
                 "-t", "-T", "-2", "-C", "-raw", "-rlogin", "-serial", "-p", "-N", "-v" })
             {
@@ -156,6 +158,37 @@ internal static class TelnetLaunchTests
                 "port 23 alone keeps the SSH reading");
         assert(SuttyLaunchRequestParser.Parse("-telnet \"console.example\" 2323").Telnet ==
             new TelnetLaunchTarget("console.example", 2323, ""), "single string launch");
+        // Text consumed by another option is that option's value, never the protocol.
+        foreach (var name in new[] { "telnet://console.example", "TELNET://console.example:2323/", "-telnet" })
+        {
+            if (name != "-telnet")
+            {
+                assert(Launch("-load", name) is
+                    { Action: SuttyLaunchAction.LoadSshProfile, SavedHostReference: var loaded, Telnet: null } &&
+                    loaded == name, "a saved session may be named like a Telnet address");
+                assert(Launch("-load", name, "-P", "2222") is
+                    { Action: SuttyLaunchAction.LoadSshProfile, Overrides.Port: 2222, Telnet: null },
+                    "a saved session named like a Telnet address keeps its overrides");
+                assert(Launch("@" + name).Action == SuttyLaunchAction.LoadSshProfile,
+                    "a leading session name may look like a Telnet address");
+            }
+            assert(Launch("@Lab", name) is
+                { Action: SuttyLaunchAction.LoadSshProfile, SavedHostReference: var joined, Telnet: null } &&
+                joined == "Lab " + name || name == "-telnet", "a leading session name runs to its last word");
+        }
+        foreach (var value in new[] { "telnet://console.example/", "-telnet" })
+        {
+            assert(Launch("console.example", "-l", value) is { Telnet: null } &&
+                Launch("console.example", "-P", value) is { Action: SuttyLaunchAction.Invalid, Telnet: null } &&
+                Launch("console.example", "-i", value) is { Telnet: null } &&
+                Launch("console.example", "-L", value) is { Action: SuttyLaunchAction.Invalid, ErrorCode: "FORWARD" },
+                "an SSH option value never selects Telnet");
+        }
+        assert(Launch("-load", "demo", "-telnet") is { ErrorCode: "TELNET_PROFILE", ArgumentNumber: 1 } &&
+            Launch("-load", "telnet://console.example", "-telnet") is { ErrorCode: "TELNET_PROFILE", ArgumentNumber: 1 } &&
+            Launch("-load", "telnet://console.example", "telnet://console.example") is
+                { ErrorCode: "TELNET_PROFILE", ArgumentNumber: 1 },
+            "a saved session and Telnet together are rejected");
         assert(Launch("--host", "telnet://console.example/") is
             { Action: SuttyLaunchAction.OpenSavedHost, Telnet: null }, "--host stays a saved host reference");
 
@@ -169,8 +202,8 @@ internal static class TelnetLaunchTests
         Rejects("UNKNOWN_OPTION", 1, "-ssh", "console.example");
         Rejects("INVALID_HOST", 1, "sftp://console.example/");
         Rejects("INVALID_HOST", 1, "ssh://console.example/");
-        Rejects("PROFILE_CONFLICT", 1, "-load", "sentinel");
-        Rejects("PROFILE_CONFLICT", 1, "@sentinel");
+        Rejects("TELNET_PROFILE", 1, "-load", "sentinel");
+        Rejects("TELNET_PROFILE", 1, "@sentinel");
 
         // The existing roles keep their scope.
         File.WriteAllText(exe + ".role", "ssh");

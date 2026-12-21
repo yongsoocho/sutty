@@ -1,4 +1,4 @@
-﻿param([string]$App, [string]$Root, [int]$Port, [string]$Pin)
+﻿param([string]$App, [string]$Root, [int]$Port, [string]$Pin, [int]$TelnetPort)
 # Called by loopback_launch.py with a temporary server and identity.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
@@ -103,6 +103,67 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
     throw "Timeout after $lastAction for PID $($Child.Id)"
 }
 
+function Start-TelnetLaunch([string]$Arguments) {
+    Write-Host "Checking Telnet launch: $Arguments"
+    $child = Start-Process -FilePath $App -ArgumentList $Arguments -PassThru
+    [void]$child.get_Handle()
+    $script:started += $child
+    return $child
+}
+
+function Get-TelnetConnectionCount {
+    return @(Get-ChildItem -LiteralPath $Root -Filter 'telnet-open-*').Count
+}
+
+# Answers the plaintext warning with the named button, or requires that no warning
+# appears when $Button is empty, then checks the exit code.
+function Wait-TelnetLaunch($Child, [string]$Button, [int]$Expected, [int]$Seconds = 60) {
+    $deadline = [datetime]::UtcNow.AddSeconds($Seconds)
+    $answered = $false
+    while ([datetime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+        $Child.Refresh()
+        if ($Child.HasExited) {
+            if ($Child.ExitCode -ne $Expected) { throw "Unexpected Telnet exit $($Child.ExitCode), expected $Expected" }
+            if ($Button -and !$answered) { throw 'The plaintext warning was never shown' }
+            Write-Host "Pass Telnet exit $Expected"
+            return
+        }
+        if ($answered -or $Child.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+        try {
+            $window = [System.Windows.Automation.AutomationElement]::FromHandle($Child.MainWindowHandle)
+            if (!(Test-FixtureControl $Child $window $window)) { continue }
+            $controls = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.Condition]::TrueCondition)
+            if (!($controls | Where-Object { $_.Current.Name -match '^(Telnet is not encrypted|Telnet은 암호화되지 않습니다)$' })) { continue }
+            if (!$Button) { throw 'The plaintext warning was shown again after it was accepted' }
+            $target = $controls | Where-Object {
+                $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and
+                $_.Current.Name -match $Button -and !$_.Current.IsOffscreen
+            } | Select-Object -First 1
+            if (!$target -or !$target.Current.IsEnabled -or !(Test-FixtureControl $Child $window $target)) { continue }
+            # Nothing may have reached the network while the warning is still open.
+            $before = Get-TelnetConnectionCount
+            $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $answered = $true
+            $script:telnetBeforeAnswer = $before
+        }
+        catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [System.Windows.Automation.ElementNotAvailableException] -or
+                $cause -is [System.Runtime.InteropServices.COMException]) { continue }
+            throw
+        }
+    }
+    throw "Timeout waiting for Telnet launch PID $($Child.Id)"
+}
+
+function Assert-TelnetConnections([int]$Expected, [string]$Step) {
+    $count = Get-TelnetConnectionCount
+    if ($count -ne $Expected) { throw "Telnet connections after ${Step}: $count, expected $Expected" }
+    Write-Host "Pass Telnet connections after ${Step}: $count"
+}
+
 try {
     $terminal = Start-FixtureSession terminal '' ssh
     Wait-FixtureSession $terminal terminal-open
@@ -133,6 +194,26 @@ try {
     Wait-FixtureSession (Start-FixtureSession command success) '' 0 -ResultDialog
     Wait-FixtureSession (Start-FixtureSession command failure) '' 7 -ResultDialog
     Wait-FixtureSession (Start-FixtureSession command timeout) '' 4 90 -ResultDialog
+
+    if ($TelnetPort) {
+        $telnet = "-telnet 127.0.0.1 $TelnetPort"
+        # Rejected arguments end with exit code 2 before any socket exists.
+        Wait-FixtureSession (Start-TelnetLaunch '-telnet 127.0.0.1 0') '' 2
+        Wait-FixtureSession (Start-TelnetLaunch "-telnet 127.0.0.1 $TelnetPort $TelnetPort") '' 2
+        Wait-FixtureSession (Start-TelnetLaunch "-load fixture $telnet") '' 2
+        Assert-TelnetConnections 0 'rejected arguments'
+        # Declining the first-use warning connects nothing and exits with code 3.
+        Wait-TelnetLaunch (Start-TelnetLaunch $telnet) '^(취소|Cancel)$' 3
+        Assert-TelnetConnections 0 'declined warning'
+        # Accepting it opens exactly one connection, and only after the answer. The
+        # fixture ends the session, which closes the caller's window with exit code 0.
+        Wait-TelnetLaunch (Start-TelnetLaunch $telnet) '^(이해했으며 연결|I understand, connect)$' 0
+        if ($script:telnetBeforeAnswer -ne 0) { throw 'Telnet connected before the warning was answered' }
+        Assert-TelnetConnections 1 'accepted warning'
+        # The acceptance is remembered. The address form reaches the same endpoint.
+        Wait-TelnetLaunch (Start-TelnetLaunch "telnet://127.0.0.1:$TelnetPort/") '' 0
+        Assert-TelnetConnections 2 'remembered acceptance'
+    }
 }
 finally {
     foreach ($child in $started) {

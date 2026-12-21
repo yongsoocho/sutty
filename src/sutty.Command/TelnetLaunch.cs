@@ -7,9 +7,21 @@ public static partial class SuttyLaunchRequestParser
     private const string TelnetScheme = "telnet://";
 
     // Telnet is opened only when the caller names it. A port number, including 23,
-    // never selects the protocol.
-    private static bool IsTelnetMarker(string token) =>
-        token == "-telnet" || token.StartsWith(TelnetScheme, StringComparison.OrdinalIgnoreCase);
+    // never selects the protocol. Neither does text that another option consumes:
+    // a saved session may be named `telnet://console.example`, and a leading '@'
+    // without options is one session name to its last word.
+    private static bool NamesTelnet(IReadOnlyList<string> tokens)
+    {
+        if (tokens[0].StartsWith('@') && !tokens.Skip(1).Any(t => t.StartsWith('-'))) return false;
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            var token = tokens[i];
+            if (token is "-load" or "-P" or "-l" or "-i" or "-m" or "-hostkey" or "-L" or "-R" or "-D") i++;
+            else if (token == "-telnet" || token.StartsWith(TelnetScheme, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// <c>[-telnet] [user@]host [port]</c>, <c>-P port</c>, <c>-l user</c> and
@@ -25,7 +37,7 @@ public static partial class SuttyLaunchRequestParser
         for (int i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
-            if (token == "-load" || token.StartsWith('@')) return Invalid("PROFILE_CONFLICT", i + 1);
+            if (token == "-load" || token.StartsWith('@')) return Invalid("TELNET_PROFILE", i + 1);
             if (!token.StartsWith('-'))
             {
                 if (host == null)
