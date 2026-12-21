@@ -136,7 +136,7 @@ try
         "host -hostkey abc", "host -m file:stream", "host -T",
         "host 22 2222", "host 22 -P 22", "host -P 22 22", "host 0", "host 65536", "host 2222x",
         "-load test 22", "@test server -P 22", "host -1", "host -A", "host -X", "host -2 -2",
-        "-telnet host", "ssh://host", "host -N", "host -v", "-D 0 host", "host -L 0.0.0.0:8080:web:80",
+        "ssh://host", "host -N", "host -v", "-D 0 host", "host -L 0.0.0.0:8080:web:80",
         "host -L 8080:web:80 -D 8080", "host -R 22:host:0", "[foo]", "host:22", "127.1" })
     {
         var rejected = SuttyLaunchRequestParser.Parse(invalid);
@@ -197,6 +197,7 @@ try
     LauncherStoreSelfTests.Run(Assert, scratch);
     BastionConnectionTests.Run(Assert, scratch);
     PersonalHostRouteTests.Run(Assert, scratch);
+    TelnetLaunchTests.Run(Assert, scratch);
 
     HostHistoryStore.SetPinned(
         "legacy.example",

@@ -9,6 +9,7 @@ public enum SuttyLaunchAction
     OpenSavedHost,
     OpenSsh,
     LoadSshProfile,
+    OpenTelnet,
     ShowHelp,
     ShowVersion,
     Invalid,
@@ -25,11 +26,18 @@ public sealed record SuttyLaunchRequest(
     string InitialRemotePath = "/")
 {
     public int ArgumentNumber { get; init; }
+    public TelnetLaunchTarget? Telnet { get; init; }
     public static SuttyLaunchRequest Default { get; } = new(SuttyLaunchAction.Default);
 }
 
 public sealed record SshProfileOverrides(string? Username, int? Port, string? KeyPath,
     bool? UseAgent, string? RequiredHostKey);
+
+/// <summary>
+/// One plaintext endpoint. The username is only a hint for display: it is never
+/// sent, typed or stored on the caller's behalf.
+/// </summary>
+public sealed record TelnetLaunchTarget(string Host, int Port, string UsernameHint);
 
 public sealed record SshLaunchTarget(string Host, string Username, int Port,
     SshAuthMethod AuthMethod, string KeyPath, string CommandFile, string? RequiredHostKey, IReadOnlyList<SshPortForwardingRule> Forwardings);
@@ -66,7 +74,7 @@ public static partial class SuttyLaunchRequestParser
         {
             reference = tokens[0]["--host=".Length..];
         }
-        else return ParseSsh(tokens);
+        else return tokens.Any(IsTelnetMarker) ? ParseTelnet(tokens) : ParseSsh(tokens);
 
         reference = reference.Trim();
         if (reference.Length is < 1 or > 128 || reference.Any(char.IsControl))
@@ -190,13 +198,17 @@ public static partial class SuttyLaunchRequestParser
             host = host[(at + 1)..];
         }
         if (!ValidLogin(user)) return Invalid("INVALID_LOGIN");
+        if (!TryHost(ref host)) return Invalid("INVALID_HOST");
+        return new(SuttyLaunchAction.OpenSsh, Target: new(host, user ?? "", port, auth, key, commandFile, pin, forwards));
+    }
+
+    private static bool TryHost(ref string host)
+    {
         if (host.StartsWith('[') && host.EndsWith(']') && host.Contains(':')) host = host[1..^1];
-        if (host.Length is 0 or > 253 || host.StartsWith('-') ||
+        return !(host.Length is 0 or > 253 || host.StartsWith('-') ||
             host.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '[' or ']' or '%' or '/' or '@') ||
             Uri.CheckHostName(host) == UriHostNameType.Unknown ||
-            (IPAddress.TryParse(host, out var ip) && !host.Contains(':') && host != ip.ToString()))
-            return Invalid("INVALID_HOST");
-        return new(SuttyLaunchAction.OpenSsh, Target: new(host, user ?? "", port, auth, key, commandFile, pin, forwards));
+            (IPAddress.TryParse(host, out var ip) && !host.Contains(':') && host != ip.ToString()));
     }
 
     private static bool TryPort(string value, out int port)
