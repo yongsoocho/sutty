@@ -17,6 +17,7 @@ public static partial class SuttyLaunchRequestParser
             {
                 "ssh" => ParseTerminal(args),
                 "sftp" => ParseSftp(args),
+                "telnet" => ParseTelnet(args),
                 _ => Invalid("INVALID_ROLE"),
             };
         }

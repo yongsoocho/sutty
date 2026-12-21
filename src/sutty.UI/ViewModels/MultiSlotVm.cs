@@ -51,7 +51,7 @@ public sealed class MultiSlotVm : ObservableObject
 
     public bool HasSession => View is not null || LocalView is not null;
     public bool IsEmpty => !HasSession;
-    public bool CanBroadcast => BroadcastCommandExecution.CanSelectTarget(
+    public bool CanBroadcast => LocalView is not { AllowsBroadcast: false } && BroadcastCommandExecution.CanSelectTarget(
         View?.Session.State, LocalView?.Terminal.TerminalState);
     public BroadcastCommandMode ExecutionMode => LocalView is not null
         ? BroadcastCommandMode.TerminalInput : BroadcastCommandMode.SshExec;
@@ -68,6 +68,8 @@ public sealed class MultiSlotVm : ObservableObject
         : CanBroadcast
         ? Loc.T("독립 SSH 명령 실행 · 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다.",
             "Independent SSH execution · terminal cd, environment and sudo state are not shared.")
+        : LocalView is { AllowsBroadcast: false }
+            ? Loc.T("Telnet 탭에는 명령 일괄 전송을 사용할 수 없습니다.", "Batch commands are unavailable on Telnet tabs.")
         : View is not null
             ? Loc.T("원래 Sutty SSH 호스트에 연결한 뒤 선택하세요.", "Connect the original Sutty SSH host before selecting it.")
             : Loc.T("실행 중인 터미널 탭을 선택하세요.", "Select a running terminal tab.");

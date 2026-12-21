@@ -28,6 +28,7 @@ public sealed partial class LocalTerminalView : UserControl
 
     private readonly object _terminalOutputGate = new();
     private readonly LocalTerminalLaunchPlan? _launchPlan;
+    private readonly string? _telnetEndpoint;
     private readonly ILocalWorkingDirectoryTerminal? _workingDirectorySource;
     private string _lastNotifiedWorkingDirectory = string.Empty;
     private readonly Queue<byte[]> _terminalOutputQueue = new();
@@ -75,12 +76,24 @@ public sealed partial class LocalTerminalView : UserControl
     {
     }
 
+    /// <summary>
+    /// One plaintext Telnet connection shown with the same renderer. The endpoint is
+    /// display text only. Like a direct command tab it is opened once, never
+    /// restored and never reconnected.
+    /// </summary>
+    public LocalTerminalView(TelnetTerminal terminal, string endpoint)
+        : this(terminal, null, LocalShellKind.PowerShell, endpoint)
+    {
+    }
+
     private LocalTerminalView(
         IInteractiveTerminal terminal,
         LocalTerminalLaunchPlan? launchPlan,
-        LocalShellKind shellKind = LocalShellKind.PowerShell)
+        LocalShellKind shellKind = LocalShellKind.PowerShell,
+        string? telnetEndpoint = null)
     {
         Terminal = terminal ?? throw new ArgumentNullException(nameof(terminal));
+        _telnetEndpoint = telnetEndpoint;
         _shellLifetime.ObserveTerminal(Terminal.TerminalState);
         _workingDirectorySource = terminal as ILocalWorkingDirectoryTerminal;
         _launchPlan = launchPlan;
@@ -127,23 +140,34 @@ public sealed partial class LocalTerminalView : UserControl
     public event EventHandler<string>? WorkingDirectoryChanged;
 
     public LocalShellKind ShellKind { get; }
-    public string DisplayTitle => _launchPlan?.LaunchTitle ??
+    public string DisplayTitle => _telnetEndpoint ?? _launchPlan?.LaunchTitle ??
         (ShellKind == LocalShellKind.CommandPrompt ? "CMD" : "PowerShell");
 
-    /// <summary>An external program owns this terminal; it is not a Sutty SSH session.</summary>
-    public bool IsExternalCommand => _launchPlan is not null;
-    public string ConnectionKindText => _launchPlan?.Kind == LocalTerminalLaunchKind.OpenSsh
+    /// <summary>A plaintext Telnet connection. It has no SFTP, tunnels or batch commands.</summary>
+    public bool IsTelnet => _telnetEndpoint is not null;
+
+    /// <summary>
+    /// This terminal is not a local shell and not a Sutty SSH session: an external
+    /// program or a Telnet connection owns it.
+    /// </summary>
+    public bool IsExternalCommand => _launchPlan is not null || IsTelnet;
+
+    /// <summary>Batch commands type into the foreground program. Never into a Telnet peer.</summary>
+    public bool AllowsBroadcast => !IsTelnet;
+    public string ConnectionKindText => IsTelnet
+        ? Loc.T("Telnet · 평문 · 터미널 전용", "Telnet · plaintext · terminal only")
+        : _launchPlan?.Kind == LocalTerminalLaunchKind.OpenSsh
         ? Loc.T("외부 SSH · 터미널 전용", "External SSH · terminal only")
         : IsExternalCommand
             ? Loc.T("외부 명령 · 터미널 전용", "External command · terminal only")
             : Loc.T("로컬 PC", "Local PC");
-    public string ConnectionIdentity => $"{Environment.UserName}@{Environment.MachineName}";
+    public string ConnectionIdentity => _telnetEndpoint ?? $"{Environment.UserName}@{Environment.MachineName}";
 
     /// <summary>
     /// Direct command tabs intentionally are not restored: their owner can use
     /// the bounded local history or a favorite to explicitly run them again.
     /// </summary>
-    public bool CanRestoreWorkspace => _launchPlan is null;
+    public bool CanRestoreWorkspace => !IsExternalCommand;
 
     /// <summary>Return keyboard focus to the active local shell.</summary>
     public void FocusTerminal() => TerminalSurface.FocusTerminal();
@@ -168,7 +192,7 @@ public sealed partial class LocalTerminalView : UserControl
         var copyLabel = Loc.T("마지막 출력 복사", "Copy last output");
         AutomationProperties.SetName(CopyOutputButton, copyLabel);
         ToolTipService.SetToolTip(CopyOutputButton, copyLabel);
-        if (_launchPlan is null)
+        if (!IsExternalCommand)
         {
             TitleText.Text = DisplayTitle;
             SubtitleText.Text = Loc.T(
@@ -180,13 +204,18 @@ public sealed partial class LocalTerminalView : UserControl
         }
         else
         {
-            TitleText.Text = _launchPlan.LaunchTitle;
+            TitleText.Text = DisplayTitle;
             SubtitleText.Text = ConnectionKindText;
-            AutomationProperties.SetName(TerminalSurface, Loc.T(
+            AutomationProperties.SetName(TerminalSurface, IsTelnet
+                ? Loc.T("Telnet 터미널 · 평문 연결", "Telnet terminal · plaintext connection")
+                : Loc.T(
                 "외부 프로그램 터미널 · 원격 파일과 터널 미통합",
                 "External program terminal · remote files and tunnels are not integrated"));
         }
-        ToolTipService.SetToolTip(SubtitleText, IsExternalCommand
+        ToolTipService.SetToolTip(SubtitleText, IsTelnet
+            ? Loc.T("암호화되지 않은 Telnet 연결입니다. 입력과 출력이 네트워크에 평문으로 전달됩니다. SFTP, 터널, 명령 일괄 전송은 사용할 수 없습니다.",
+                "This Telnet connection is not encrypted. Input and output cross the network in plaintext. SFTP, tunnels and batch commands are unavailable.")
+            : IsExternalCommand
             ? Loc.T("외부 프로그램 실행 탭입니다. 원격 SFTP와 터널은 연결되지 않습니다. 호스트를 가져오거나 저장한 호스트로 Sutty SSH에 연결하세요.",
                 "This tab runs an external program. Remote SFTP and tunnels are not connected. Import a host or connect to a saved host with Sutty SSH.")
             : SubtitleText.Text);
@@ -396,7 +425,7 @@ public sealed partial class LocalTerminalView : UserControl
         // Tab selection can reload this view after a process exits or fails.
         // A saved command is one explicit launch, so reloading must preserve its
         // final output instead of silently starting another connection.
-        if (_launchPlan is not null && Interlocked.Exchange(ref _directLaunchAttempted, 1) != 0)
+        if (IsExternalCommand && Interlocked.Exchange(ref _directLaunchAttempted, 1) != 0)
             return;
 
         _requestedTerminalSize = TerminalSurface.ViewportSize;
@@ -467,6 +496,8 @@ public sealed partial class LocalTerminalView : UserControl
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        if (!AllowsBroadcast)
+            throw new InvalidOperationException("Batch commands are unavailable on this terminal.");
         using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             _lifetimeCancellation.Token,
             cancellationToken);
@@ -653,16 +684,17 @@ public sealed partial class LocalTerminalView : UserControl
     private void UpdateTerminalStatus(TerminalState state)
     {
         if (Volatile.Read(ref _closed) != 0) return;
+        var transport = IsTelnet ? "TELNET" : "CONPTY";
         var (pillLabel, statusLabel, resourceKey) = state switch
         {
             TerminalState.Opening =>
-                ("STARTING", Loc.T("CONPTY · 시작 중", "CONPTY · starting"), "StatusAmber"),
+                ("STARTING", Loc.T($"{transport} · 시작 중", $"{transport} · starting"), "StatusAmber"),
             TerminalState.Open =>
-                ("RUNNING", $"CONPTY {_requestedTerminalSize.Columns}\u00D7{_requestedTerminalSize.Rows}", "StatusGreen"),
+                ("RUNNING", $"{transport} {_requestedTerminalSize.Columns}\u00D7{_requestedTerminalSize.Rows}", "StatusGreen"),
             TerminalState.Failed =>
-                ("FAILED", Loc.T("CONPTY · 오류", "CONPTY · error"), "StatusRed"),
+                ("FAILED", Loc.T($"{transport} · 오류", $"{transport} · error"), "StatusRed"),
             _ =>
-                ("CLOSED", Loc.T("CONPTY · 닫힘", "CONPTY · closed"), "StatusIdle"),
+                ("CLOSED", Loc.T($"{transport} · 닫힘", $"{transport} · closed"), "StatusIdle"),
         };
 
         var foreground = ThemeResources.Brush(this, resourceKey);

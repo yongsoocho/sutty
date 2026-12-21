@@ -435,8 +435,8 @@ namespace sutty.UI.Views
                 await ShowLaunchDialogAsync(
                     Helpers.Loc.T("Sutty 명령줄", "Sutty command line"),
                     Helpers.Loc.T(
-                        "저장 Host 열기:\n\nsutty.exe --host <저장 Host ID 또는 정확한 이름>\n\n버전 확인:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [port | -P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\n-C는 호환을 위해 허용하며 압축을 켜지 않습니다.\n\n비밀번호와 개인키 암호는 명령줄 인자로 받지 않습니다.",
-                        "Open a Saved Host:\n\nsutty.exe --host <Saved Host ID or exact name>\n\nShow version:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [port | -P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\n-C is accepted for compatibility and does not enable compression.\n\nPasswords and private-key passphrases are not accepted as command-line arguments."));
+                        "저장 Host 열기:\n\nsutty.exe --host <저장 Host ID 또는 정확한 이름>\n\n버전 확인:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [port | -P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\nsutty.exe -telnet [user@]host [port | -P port] [-l user]\nsutty.exe telnet://host[:port]/\n\nTelnet은 -telnet 또는 telnet:// 주소로 지정한 경우에만 해석합니다. 포트 번호로 프로토콜을 정하지 않습니다. 처음 연결할 때 평문 통신 안내에 동의해야 하며 인자로 생략할 수 없습니다. 로그인 정보는 자동 입력하지 않습니다.\n\n-C는 호환을 위해 허용하며 압축을 켜지 않습니다.\n\n비밀번호와 개인키 암호는 명령줄 인자로 받지 않습니다.",
+                        "Open a Saved Host:\n\nsutty.exe --host <Saved Host ID or exact name>\n\nShow version:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [port | -P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\nsutty.exe -telnet [user@]host [port | -P port] [-l user]\nsutty.exe telnet://host[:port]/\n\nTelnet is read only from -telnet or a telnet:// address. A port number never selects the protocol. The first connection asks you to accept a plaintext warning, which no argument can skip. No login is typed for you.\n\n-C is accepted for compatibility and does not enable compression.\n\nPasswords and private-key passphrases are not accepted as command-line arguments."));
                 return;
             }
 
@@ -455,7 +455,9 @@ namespace sutty.UI.Views
                     "PROFILE_CONFLICT" => Helpers.Loc.T("프로필 사용 시 사용자 이름을 확인하고 별도 호스트, -m, 포트 전달을 제거하세요.", "Check the profile username and remove any separate host, -m or forwarding."),
                     "INVALID_QUOTES" => Helpers.Loc.T("따옴표가 닫혔는지 확인하세요.", "Check for unmatched quotes."),
                     "INVALID_HOST_REFERENCE" => Helpers.Loc.T("--host 뒤에 저장된 이름이나 ID를 1~128자로 입력하세요.", "Supply a saved name or ID of 1–128 characters after --host."),
-                    "INVALID_ROLE" => Helpers.Loc.T("실행 파일 경로와 .role 파일의 읽기 권한 및 내용(ssh 또는 sftp)을 확인하세요.", "Check the executable path and .role file permissions and contents (ssh or sftp)."),
+                    "INVALID_ROLE" => Helpers.Loc.T("실행 파일 경로와 .role 파일의 읽기 권한 및 내용(ssh, sftp 또는 telnet)을 확인하세요.", "Check the executable path and .role file permissions and contents (ssh, sftp or telnet)."),
+                    "TELNET_PROFILE" => Helpers.Loc.T("Telnet과 저장 세션(-load 또는 @이름)은 함께 지정할 수 없습니다. 둘 중 하나만 남기세요. Telnet은 호스트와 포트를 직접 지정합니다.", "Telnet and a saved session (-load or @name) cannot be combined. Keep only one. Telnet takes the host and port directly."),
+                    "TELNET_URI" => Helpers.Loc.T("Telnet 주소는 telnet://host[:port]/ 형식만 사용하세요. 사용자 이름, 비밀번호, 경로, ? 및 # 뒤의 값은 제거하세요. IPv6 주소는 대괄호로 감싸세요.", "Use only telnet://host[:port]/. Remove any username, password, path, query or fragment. Put an IPv6 address in brackets."),
                     "TERMINAL_ONLY" => Helpers.Loc.T("SSH 전용 실행은 호스트에 직접 연결해야 합니다. -load, -m, 포트 전달은 사용할 수 없습니다.", "SSH-only launch requires a direct host without -load, -m or forwarding."),
                     "SFTP_FORMAT" => Helpers.Loc.T("SFTP 주소 한 개만 전달하세요. 예: sftp://user@host:22/path", "Pass one SFTP URL, e.g. sftp://user@host:22/path"),
                     "SFTP_LOGIN" => Helpers.Loc.T("SFTP 주소의 @ 앞에는 사용자 이름만 입력하세요. 비밀번호는 제외하세요.", "Use only a username before @ in the SFTP URL. Omit the password."),
@@ -466,7 +468,7 @@ namespace sutty.UI.Views
                     "OPTION_VALUE" => Helpers.Loc.T("옵션 뒤에 유효한 값이 필요합니다. 공백이 있는 경로는 따옴표로 감싸세요.", "Supply a valid option value. Quote paths containing spaces."),
                     "INVALID_PORT" => Helpers.Loc.T("포트는 1~65535 사이의 정수로 입력하세요.", "Enter a port from 1 to 65535."),
                     "EXTRA_ARGUMENT" => Helpers.Loc.T("호스트 뒤에 불필요한 값이 있습니다. 공백과 따옴표를 확인하세요.", "Unexpected extra argument. Check spacing and quotes."),
-                    "MISSING_HOST" => Helpers.Loc.T("SSH 호스트가 필요합니다. 예: -ssh user@host -P 22", "Provide an SSH host, e.g. -ssh user@host -P 22"),
+                    "MISSING_HOST" => Helpers.Loc.T("호스트가 필요합니다. 예: -ssh user@host -P 22 또는 -telnet host 23", "Provide a host, e.g. -ssh user@host -P 22 or -telnet host 23"),
                     "DUPLICATE_USER" => Helpers.Loc.T("user@host와 -l 중 하나로만 사용자를 지정하세요.", "Use either user@host or -l to specify the user."),
                     "INVALID_LOGIN" => Helpers.Loc.T("사용자 이름에서 공백과 @, :, / 문자를 제거하세요.", "Remove whitespace and @, : or / from the username."),
                     "INVALID_HOST" => Helpers.Loc.T("호스트 이름이나 IP 주소를 확인하세요. SFTP 주소라면 SFTP 전용 실행 파일을 선택하세요.", "Check the hostname or IP. For an SFTP URL, select the SFTP launcher."),
@@ -478,6 +480,12 @@ namespace sutty.UI.Views
                 await ShowLaunchDialogAsync(
                     Helpers.Loc.T("명령줄 확인", "Check command line"),
                     $"{request.ErrorCode}{position}\n\n{reason}\n\nsutty.exe --help");
+                return;
+            }
+
+            if (request.Telnet is { } telnet)
+            {
+                await OpenTelnetLaunchAsync(telnet);
                 return;
             }
 
@@ -2482,7 +2490,9 @@ namespace sutty.UI.Views
         private async Task<bool> OpenLocalTerminalTabAsync(
             LocalTerminalLaunchPlan? launchPlan = null,
             long? commandHistoryId = null,
-            LocalShellKind shellKind = LocalShellKind.PowerShell)
+            LocalShellKind shellKind = LocalShellKind.PowerShell,
+            Func<LocalTerminalView>? createView = null,
+            bool launchOwned = false)
         {
             if (TitleTabs.TabItems.Count >= MaxSessions)
             {
@@ -2499,7 +2509,9 @@ namespace sutty.UI.Views
                 return false;
             }
 
-            var view = launchPlan is null
+            var view = createView is not null
+                ? createView()
+                : launchPlan is null
                 ? new LocalTerminalView(shellKind)
                 : new LocalTerminalView(launchPlan);
             view.AppShortcutRequested += TerminalView_AppShortcutRequested;
@@ -2514,7 +2526,8 @@ namespace sutty.UI.Views
             };
             var metadata = new TextBlock
             {
-                Text = Environment.MachineName,
+                // A Telnet tab keeps its protocol and plaintext state visible in the header.
+                Text = view.IsTelnet ? view.ConnectionKindText : Environment.MachineName,
                 FontSize = 11,
                 Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint"),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -2554,6 +2567,9 @@ namespace sutty.UI.Views
             tab.Tapped += SessionTab_Tapped;
 
             TitleTabs.TabItems.Add(tab);
+            // Set before the terminal starts: when the caller's only tab ends or is
+            // closed, the window closes instead of falling back to a local shell.
+            if (launchOwned) _launchTab = tab;
             TrackShellTabLifetime(tab);
             TitleTabs.SelectedItem = tab;
             SwitchSelectedSession();
