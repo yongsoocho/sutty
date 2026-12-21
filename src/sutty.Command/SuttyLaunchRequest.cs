@@ -89,7 +89,8 @@ public static partial class SuttyLaunchRequestParser
         // PuTTY reads everything after a leading '@' as one session name, so callers
         // and shortcuts write `putty.exe @My Session` without quotes. Rejoin only
         // when no option follows, which keeps `@name -P 2222` an override.
-        if (tokens.Count > 1 && tokens[0].StartsWith('@') && !tokens.Skip(1).Any(t => t.StartsWith('-')))
+        var leadingSession = tokens.Count > 1 && tokens[0].StartsWith('@');
+        if (leadingSession && !tokens.Skip(1).Any(t => t.StartsWith('-')))
             tokens = [string.Join(' ', tokens)];
         for (int i = 0; i < tokens.Count; i++)
         {
@@ -128,7 +129,14 @@ public static partial class SuttyLaunchRequestParser
             if (token is "-ssh" or "-t" or "-T" or "-noagent") continue;
             // Requests for what Sutty already does: SSH-2 only, no agent or X11
             // forwarding. -C asks for compression, which never changes the endpoint.
-            if (token is "-2" or "-a" or "-x" or "-C") continue;
+            // After a leading '@' PuTTY would look up `name -2` as a whole. Dropping
+            // the option here could select a different saved session, so reject it.
+            // `-load "name" -2` states the same request without ambiguity.
+            if (token is "-2" or "-a" or "-x" or "-C")
+            {
+                if (leadingSession) return Invalid();
+                continue;
+            }
             if (token == "-agent") { auth = SshAuthMethod.Agent; continue; }
             if (token is not ("-P" or "-l" or "-i" or "-m" or "-hostkey") || ++i == tokens.Count) return Invalid();
             var value = tokens[i];

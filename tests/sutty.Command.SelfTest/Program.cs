@@ -43,6 +43,16 @@ try
         SuttyLaunchRequestParser.ParseArguments(["@Test Server"]) &&
         SuttyLaunchRequestParser.ParseArguments(["@Test", "-P", "2222"]) is
             { SavedHostReference: "Test", Overrides.Port: 2222 }, "unquoted session name");
+    foreach (var option in new[] { "-2", "-a", "-x", "-C" })
+        Assert(SuttyLaunchRequestParser.ParseArguments(["@Production", option]) is
+            { Action: SuttyLaunchAction.Invalid, SavedHostReference: "" } &&
+            SuttyLaunchRequestParser.ParseArguments(["@Production", "-P", "2222", option]).Action ==
+                SuttyLaunchAction.Invalid &&
+            SuttyLaunchRequestParser.ParseArguments(["@Production " + option]).SavedHostReference ==
+                "Production " + option &&
+            SuttyLaunchRequestParser.ParseArguments(["-load", "Production", option]) is
+                { Action: SuttyLaunchAction.LoadSshProfile, SavedHostReference: "Production", Overrides: null },
+            "leading session name never shortened by " + option);
     var keyFile = Path.Combine(scratch, "한 글", "test.ppk");
     var exe = Path.Combine(scratch, "putty.exe");
     SuttyLaunchRequest Launch(params string[] arguments) =>
@@ -58,6 +68,12 @@ try
     Assert(Launch("-ssh", "demo@server", "-P", "2222") is
         { Mode: SessionMode.TerminalOnly, Target: { Username: "demo", Host: "server", Port: 2222 } }, "terminal role");
     Assert(Launch("-l", "demo", "-i", keyFile, "server").Target?.KeyPath == keyFile, "terminal key path");
+    Assert(Launch("-ssh", "-2", "-a", "-x", "-C", "demo@server", "2222") is
+        { Mode: SessionMode.TerminalOnly, Target: { Username: "demo", Host: "server", Port: 2222 } },
+        "terminal role positional port");
+    Reject("@demo");
+    Reject("@demo", "server");
+    Reject("-load", "demo", "-2");
     Reject();
     Reject("-load", "demo");
     Reject("-m", "file", "server");
@@ -70,6 +86,7 @@ try
           Target: { Username: "demo", Host: "server", Port: 2222 } }, "SFTP URL");
     Assert(Launch("sftp://[::1]").Target is { Host: "::1", Username: "", Port: 22 }, "IPv6 host");
     Reject("-ssh", "server");
+    Reject("-ssh", "-2", "-a", "-x", "-C", "demo@server", "2222");
     Reject("sftp://server", "-pwfile", "sentinel");
     foreach (var invalid in new[] { "ftp://host", "sftp://u:sentinel@server", "sftp://u%3Asentinel@server",
         "sftp://@host", "sftp://host:", "sftp://host:0", "sftp://host:65536", "sftp://host/%00",
