@@ -5,6 +5,7 @@ using sutty.Core.Models;
 using sutty.Core.Sessions;
 using sutty.Core.Security;
 using sutty.Core.Terminal;
+using sutty.Setting;
 using sutty.UI.Helpers;
 using System;
 using System.Diagnostics;
@@ -108,6 +109,61 @@ public sealed partial class MainWindow
 
     private CancellationTokenSource? _launchCancellation;
     private Task? _launchExecution;
+
+    /// <summary>
+    /// Opens one Telnet tab for a validated launch target. Nothing touches the network
+    /// before the plaintext warning is accepted. The connection belongs to its tab
+    /// alone: no SSH session, SFTP channel or tunnel is created and nothing is typed
+    /// on the user's behalf, including the optional username hint.
+    /// </summary>
+    private async Task OpenTelnetLaunchAsync(sutty.Command.TelnetLaunchTarget target)
+    {
+        Environment.ExitCode = LaunchExit.Cancelled;
+        var endpoint = (target.Host.Contains(':') ? $"[{target.Host}]" : target.Host) + ":" + target.Port;
+        if (!await ConfirmTelnetPlaintextAsync(endpoint) || _windowClosing) return;
+
+        var terminal = new TelnetTerminal(target.Host, target.Port);
+        var opened = false;
+        terminal.TerminalStateChanged += (_, state) =>
+        {
+            // The exit code reports whether the session was reached. A later remote
+            // close is the normal end of a session that did open.
+            if (state == TerminalState.Open)
+            {
+                opened = true;
+                Environment.ExitCode = LaunchExit.Success;
+            }
+            else if (state == TerminalState.Failed && !opened)
+                Environment.ExitCode = LaunchExit.Connection;
+        };
+        Environment.ExitCode = LaunchExit.Connection;
+        await OpenLocalTerminalTabAsync(createView: () => new LocalTerminalView(terminal, endpoint));
+    }
+
+    private async Task<bool> ConfirmTelnetPlaintextAsync(string endpoint)
+    {
+        if (SettingsService.Current.TelnetPlaintextAcknowledged) return true;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = Loc.T("Telnet은 암호화되지 않습니다", "Telnet is not encrypted"),
+            Content = new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Text = endpoint + "\n\n" + Loc.T(
+                    "Telnet은 입력한 사용자 이름과 비밀번호를 포함한 모든 내용을 네트워크에 평문으로 보냅니다. 같은 경로에 있는 누구나 읽거나 바꿀 수 있습니다. 신뢰하는 네트워크에서만 사용하세요.\n\n계속하면 이 안내는 다시 표시되지 않습니다.",
+                    "Telnet sends everything in plaintext, including any username and password you type. Anyone on the path can read or change it. Use it only on a network you trust.\n\nIf you continue, this notice is not shown again."),
+            },
+            PrimaryButtonText = Loc.T("이해했으며 연결", "I understand, connect"),
+            CloseButtonText = Loc.T("취소", "Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+        SettingsService.Current.TelnetPlaintextAcknowledged = true;
+        // A failed save only means the warning appears again next time.
+        SettingsService.Save();
+        return true;
+    }
 
     private void ConfigureSshPrompts(SshConnectionInfo info, bool launchOwned)
     {

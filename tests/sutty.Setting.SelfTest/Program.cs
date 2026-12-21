@@ -35,6 +35,7 @@ try
 {
     Assert(new AppSettings().TerminalMode == "Terminal", "fresh terminal default");
     Assert(new AppSettings().AutoCloseDisconnectedTabs, "ended shell tabs close by default");
+    Assert(!new AppSettings().TelnetPlaintextAcknowledged, "the Telnet plaintext warning is shown by default");
     Assert(new AppSettings().TerminalCursorStyle == "bar", "fresh cursor is a thin vertical bar");
     Assert(new AppSettings { TerminalMode = "Repl" }.TerminalMode == "Repl",
         "legacy Repl preference preserved");
@@ -129,6 +130,8 @@ try
     loaded.SftpVerificationMode = "SizeOnly";
     loaded.SftpConflictPolicy = "Rename";
     loaded.AutoCloseDisconnectedTabs = false;
+    Assert(!loaded.TelnetPlaintextAcknowledged, "settings saved before Telnet still show the plaintext warning");
+    loaded.TelnetPlaintextAcknowledged = true;
     var saved = SettingsService.Save(loaded);
     Assert(saved.Succeeded, "atomic setting save");
     Assert(!Directory.EnumerateFiles(scratch, "*.tmp").Any(), "setting temp cleanup");
@@ -147,6 +150,8 @@ try
         "SFTP conflict policy persistence");
     Assert(json["AutoCloseDisconnectedTabs"]?.GetValue<bool>() == false && !SettingsService.Load().AutoCloseDisconnectedTabs,
         "keeping ended tabs is persisted and loaded as false");
+    Assert(json["TelnetPlaintextAcknowledged"]?.GetValue<bool>() == true && SettingsService.Load().TelnetPlaintextAcknowledged,
+        "accepting the Telnet plaintext warning is remembered");
 
     var workspaceTabs = Enumerable.Range(0, 20)
         .Select(index => index % 2 == 0

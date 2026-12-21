@@ -435,8 +435,8 @@ namespace sutty.UI.Views
                 await ShowLaunchDialogAsync(
                     Helpers.Loc.T("Sutty 명령줄", "Sutty command line"),
                     Helpers.Loc.T(
-                        "저장 Host 열기:\n\nsutty.exe --host <저장 Host ID 또는 정확한 이름>\n\n버전 확인:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [port | -P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\nsutty.exe -telnet [user@]host [port | -P port] [-l user]\nsutty.exe telnet://host[:port]/\n\nTelnet은 -telnet 또는 telnet:// 주소로 지정한 경우에만 해석합니다. 포트 번호로 프로토콜을 정하지 않습니다. 이 버전은 Telnet 대상을 확인만 하고 연결하지 않습니다.\n\n-C는 호환을 위해 허용하며 압축을 켜지 않습니다.\n\n비밀번호와 개인키 암호는 명령줄 인자로 받지 않습니다.",
-                        "Open a Saved Host:\n\nsutty.exe --host <Saved Host ID or exact name>\n\nShow version:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [port | -P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\nsutty.exe -telnet [user@]host [port | -P port] [-l user]\nsutty.exe telnet://host[:port]/\n\nTelnet is read only from -telnet or a telnet:// address. A port number never selects the protocol. This version validates a Telnet target and does not connect.\n\n-C is accepted for compatibility and does not enable compression.\n\nPasswords and private-key passphrases are not accepted as command-line arguments."));
+                        "저장 Host 열기:\n\nsutty.exe --host <저장 Host ID 또는 정확한 이름>\n\n버전 확인:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [port | -P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\nsutty.exe -telnet [user@]host [port | -P port] [-l user]\nsutty.exe telnet://host[:port]/\n\nTelnet은 -telnet 또는 telnet:// 주소로 지정한 경우에만 해석합니다. 포트 번호로 프로토콜을 정하지 않습니다. 처음 연결할 때 평문 통신 안내에 동의해야 하며 인자로 생략할 수 없습니다. 로그인 정보는 자동 입력하지 않습니다.\n\n-C는 호환을 위해 허용하며 압축을 켜지 않습니다.\n\n비밀번호와 개인키 암호는 명령줄 인자로 받지 않습니다.",
+                        "Open a Saved Host:\n\nsutty.exe --host <Saved Host ID or exact name>\n\nShow version:\n\nsutty.exe --version\n\nsutty.exe -ssh [user@]host [port | -P port] [-l user] [-i keyfile | -agent] [-hostkey SHA256:…] [-t | -m file]\nsutty.exe -load \"Saved Host\"\n\nsutty.exe -telnet [user@]host [port | -P port] [-l user]\nsutty.exe telnet://host[:port]/\n\nTelnet is read only from -telnet or a telnet:// address. A port number never selects the protocol. The first connection asks you to accept a plaintext warning, which no argument can skip. No login is typed for you.\n\n-C is accepted for compatibility and does not enable compression.\n\nPasswords and private-key passphrases are not accepted as command-line arguments."));
                 return;
             }
 
@@ -482,16 +482,9 @@ namespace sutty.UI.Views
                 return;
             }
 
-            if (request.Action == sutty.Command.SuttyLaunchAction.OpenTelnet)
+            if (request.Telnet is { } telnet)
             {
-                // The arguments are understood, but no tab can carry the session yet.
-                // Fail before any socket exists so a caller never reads this as connected.
-                Environment.ExitCode = LaunchExit.Invalid;
-                await ShowLaunchDialogAsync(
-                    Helpers.Loc.T("Telnet 연결 미지원", "Telnet connection unavailable"),
-                    "TELNET_UNAVAILABLE\n\n" + Helpers.Loc.T(
-                        "Telnet 대상은 올바르지만 이 버전은 Telnet 탭을 열지 않습니다. 연결하지 않았습니다.",
-                        "The Telnet target is valid, but this version does not open Telnet tabs. Nothing was connected."));
+                await OpenTelnetLaunchAsync(telnet);
                 return;
             }
 
@@ -2496,7 +2489,8 @@ namespace sutty.UI.Views
         private async Task<bool> OpenLocalTerminalTabAsync(
             LocalTerminalLaunchPlan? launchPlan = null,
             long? commandHistoryId = null,
-            LocalShellKind shellKind = LocalShellKind.PowerShell)
+            LocalShellKind shellKind = LocalShellKind.PowerShell,
+            Func<LocalTerminalView>? createView = null)
         {
             if (TitleTabs.TabItems.Count >= MaxSessions)
             {
@@ -2513,7 +2507,9 @@ namespace sutty.UI.Views
                 return false;
             }
 
-            var view = launchPlan is null
+            var view = createView is not null
+                ? createView()
+                : launchPlan is null
                 ? new LocalTerminalView(shellKind)
                 : new LocalTerminalView(launchPlan);
             view.AppShortcutRequested += TerminalView_AppShortcutRequested;
@@ -2528,7 +2524,8 @@ namespace sutty.UI.Views
             };
             var metadata = new TextBlock
             {
-                Text = Environment.MachineName,
+                // A Telnet tab keeps its protocol and plaintext state visible in the header.
+                Text = view.IsTelnet ? view.ConnectionKindText : Environment.MachineName,
                 FontSize = 11,
                 Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint"),
                 VerticalAlignment = VerticalAlignment.Center,

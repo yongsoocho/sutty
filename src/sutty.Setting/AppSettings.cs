@@ -32,6 +32,12 @@ public sealed class AppSettings
     /// <summary>Load the user's PowerShell profile in newly opened local terminal tabs.</summary>
     public bool LoadLocalShellProfile { get; set; } = true;
 
+    /// <summary>
+    /// The user has read the plaintext warning shown before the first Telnet connection.
+    /// Only that dialog sets it. No launch argument can.
+    /// </summary>
+    public bool TelnetPlaintextAcknowledged { get; set; }
+
     /// <summary>Close a shell tab after logout/process exit or an established SSH connection ends.</summary>
     public bool AutoCloseDisconnectedTabs { get; set; } = true;
 
