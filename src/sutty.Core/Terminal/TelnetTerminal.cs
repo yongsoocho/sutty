@@ -185,24 +185,45 @@ public sealed class TelnetTerminal : IInteractiveTerminal, IAsyncDisposable
             lost = !connection.Closing.IsCancellationRequested;
         }
 
-        // The remote side ended the session. Retire only this connection. A close or
-        // reopen that already replaced it owns the state from here.
-        if (Interlocked.CompareExchange(ref _connection, null, connection) != connection) return;
-        await connection.Stream.DisposeAsync();
-        if (lost) Fail("Telnet connection was lost.");
-        else SetState(TerminalState.Closed);
+        // The remote side ended the session. Publish the end state under the same
+        // gate that publishes a new connection, and only while this connection is
+        // still the current one. A close or reopen cancels Closing first, so this
+        // wait never holds up the caller that is waiting for the reader.
+        try
+        {
+            await _lifecycleGate.WaitAsync(connection.Closing.Token);
+            try
+            {
+                if (ReferenceEquals(connection, Volatile.Read(ref _connection)))
+                {
+                    Volatile.Write(ref _connection, null);
+                    if (lost) Fail("Telnet connection was lost.");
+                    else SetState(TerminalState.Closed);
+                }
+            }
+            finally { _lifecycleGate.Release(); }
+        }
+        catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException) { }
+        finally
+        {
+            // Release this generation's resources last. However long the stream takes
+            // to close, a newer connection's state is no longer reachable from here.
+            await connection.DisposeAsync();
+        }
     }
 
     private async Task CloseCoreAsync()
     {
-        var connection = Interlocked.Exchange(ref _connection, null);
+        var connection = Volatile.Read(ref _connection);
         if (connection is null) return;
-        connection.Closing.Cancel();
-        await connection.Stream.DisposeAsync();
-        // Bounded: a stream that ignores cancellation must not block the tab closing.
+        Volatile.Write(ref _connection, null);
+        connection.Cancel();
+        // The reader releases the stream and the token source when it ends. Bounded:
+        // a stream that ignores cancellation or closes slowly must not block the tab
+        // closing, so after the wait the stream is closed from here instead.
         if (connection.Reader is { } reader)
             await Task.WhenAny(reader, Task.Delay(TimeSpan.FromSeconds(2)));
-        connection.Closing.Dispose();
+        _ = connection.DisposeAsync().AsTask();
     }
 
     private void Fail(string message)
@@ -252,10 +273,26 @@ public sealed class TelnetTerminal : IInteractiveTerminal, IAsyncDisposable
 
     private sealed class Connection(Stream stream)
     {
+        private int _disposed;
+
         public Stream Stream { get; } = stream;
         public TelnetProtocol Protocol { get; } = new();
         public ArrayBufferWriter<byte> Pending { get; } = new(64);
         public CancellationTokenSource Closing { get; } = new();
         public Task? Reader { get; set; }
+
+        public void Cancel()
+        {
+            try { Closing.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            try { await Stream.DisposeAsync(); }
+            catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException) { }
+            finally { Closing.Dispose(); }
+        }
     }
 }

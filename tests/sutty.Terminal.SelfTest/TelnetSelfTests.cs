@@ -22,6 +22,7 @@ internal static class TelnetSelfTests
         await VerifySilentServerAndRemoteCloseAsync();
         await VerifyFailuresAsync();
         await VerifyIndependentTerminalsAsync();
+        await VerifyReconnectDuringSlowCloseAsync();
         Console.WriteLine("Telnet framing and transport self-tests passed.");
     }
 
@@ -241,6 +242,62 @@ internal static class TelnetSelfTests
             second.TerminalState == TerminalState.Open, "closing one terminal leaves the other running");
     }
 
+    // The previous connection's stream is still closing while a new one opens.
+    // Nothing the old generation does afterwards may change the new session.
+    private static async Task VerifyReconnectDuringSlowCloseAsync()
+    {
+        foreach (var lost in new[] { false, true })
+        {
+            var old = new ScriptedStream();
+            var current = new ScriptedStream();
+            var streams = new Queue<Stream>([old, current]);
+            await using var terminal = new TelnetTerminal(_ => new ValueTask<Stream>(streams.Dequeue()));
+            var states = new List<TerminalState>();
+            var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            terminal.TerminalStateChanged += (_, state) =>
+            {
+                lock (states) states.Add(state);
+                if (state is TerminalState.Closed or TerminalState.Failed) ended.TrySetResult();
+            };
+
+            await terminal.OpenTerminalAsync(new TerminalSize(80, 24));
+            old.HoldDispose();
+            if (lost) old.FailRead(); else old.EndRead();
+            await ended.Task.WaitAsync(Wait);
+            await old.DisposeStarted.WaitAsync(Wait);
+
+            await terminal.OpenTerminalAsync(new TerminalSize(80, 24)).WaitAsync(Wait);
+            Check(terminal.TerminalState == TerminalState.Open, "reopen does not wait for the old stream");
+            old.ReleaseDispose();
+            await old.Disposed.WaitAsync(Wait);
+            await Task.Delay(150);
+
+            Check(terminal.TerminalState == TerminalState.Open && terminal.LastTerminalError == null,
+                "old generation cannot end the new session");
+            await terminal.SendTerminalInputAsync("ok"u8.ToArray());
+            Check(current.Written.SequenceEqual("ok"u8.ToArray()) && old.Written.Length == 0,
+                "input reaches only the new connection");
+            lock (states)
+                Check(states.SequenceEqual((TerminalState[])[TerminalState.Opening, TerminalState.Open,
+                    lost ? TerminalState.Failed : TerminalState.Closed, TerminalState.Opening, TerminalState.Open]),
+                    "each generation reports its own states in order");
+
+            await terminal.CloseTerminalAsync();
+            await current.Disposed.WaitAsync(Wait);
+            Check(terminal.TerminalState == TerminalState.Closed, "new session closes normally");
+        }
+
+        // A local close must not wait indefinitely for a stream that closes slowly.
+        var slow = new ScriptedStream();
+        await using var closing = new TelnetTerminal(_ => new ValueTask<Stream>(slow));
+        await closing.OpenTerminalAsync(new TerminalSize(80, 24));
+        slow.HoldDispose();
+        await closing.CloseTerminalAsync().WaitAsync(Wait);
+        Check(closing.TerminalState == TerminalState.Closed, "close is bounded while the stream is closing");
+        slow.ReleaseDispose();
+        await slow.Disposed.WaitAsync(Wait);
+    }
+
     private static TcpListener Listen()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -275,6 +332,52 @@ internal static class TelnetSelfTests
     private static void Check(bool condition, string description)
     {
         if (!condition) throw new InvalidOperationException("Telnet self-test failed: " + description);
+    }
+
+    /// <summary>In-memory stream whose read result and close timing are driven by the test.</summary>
+    private sealed class ScriptedStream : Stream
+    {
+        private readonly TaskCompletionSource<int> _read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _disposeStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly MemoryStream _written = new();
+        private TaskCompletionSource? _hold;
+
+        public Task DisposeStarted => _disposeStarted.Task;
+        public Task Disposed => _disposed.Task;
+        public byte[] Written { get { lock (_written) return _written.ToArray(); } }
+
+        public void EndRead() => _read.TrySetResult(0);
+        public void FailRead() => _read.TrySetException(new IOException("synthetic read failure"));
+        public void HoldDispose() => _hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void ReleaseDispose() => _hold?.TrySetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
+            await _read.Task.WaitAsync(ct);
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default)
+        {
+            lock (_written) _written.Write(buffer.Span);
+            return ValueTask.CompletedTask;
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            _disposeStarted.TrySetResult();
+            if (_hold is { } hold) await hold.Task;
+            _disposed.TrySetResult();
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class FailingStream : MemoryStream
