@@ -164,6 +164,7 @@ if (OperatingSystem.IsWindows())
 VerifyPackagedRenderer();
 VerifyLocalTerminalLaunchPlans();
 ShellTabLifetimeSelfTests.Run();
+await TelnetSelfTests.RunAsync();
 
 if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
 {
