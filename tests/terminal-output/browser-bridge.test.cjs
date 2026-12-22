@@ -345,7 +345,7 @@ test('unknown response does not send an empty clipboard replacement', { skip: !c
     await f.write('\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
     await f.input('$null = 1\r');
     await f.write('$null = 1\r\n\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
-    assert.equal(await f.copy(), '', 'a confirmed empty response still clears prior output');
+    assert.equal(await f.copy(), '', 'a confirmed empty response passes no text to the host');
   } finally { await f.close(); }
 });
 
@@ -751,3 +751,120 @@ for (const shell of ['PowerShell', 'CommandPrompt']) {
       } finally { await f.close(); }
     });
 }
+
+test('selection gestures, Insert and copy acknowledgements use the clipboard bridge once', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.write('abcdef');
+    const gestures = async mode => f.page.evaluate(mode => {
+      const { terminal, messages } = window.__suttyTest;
+      const screen = document.querySelector('.xterm-screen');
+      const rect = screen.getBoundingClientRect();
+      const mouse = (type, button, column = 0) => screen.dispatchEvent(new MouseEvent(type, {
+        bubbles: true, cancelable: true, button, detail: 1,
+        buttons: type === 'mouseup' ? 0 : button === 2 ? 2 : 1,
+        clientX: rect.left + (column + 0.1) * rect.width / terminal.cols,
+        clientY: rect.top + 5
+      }));
+      const start = messages.length;
+      if (mode === 'drag') {
+        mouse('mousedown', 0);
+        mouse('mousemove', 0, 3);
+        mouse('mouseup', 0, 3);
+      } else if (mode === 'right') {
+        mouse('mousedown', 2);
+        mouse('mouseup', 2);
+        mouse('contextmenu', 2);
+      } else if (mode === 'menu') {
+        mouse('contextmenu', 0);
+        mouse('contextmenu', 2);
+        mouse('mousedown', 2);
+        terminal.textarea.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ContextMenu' }));
+        mouse('contextmenu', 2);
+      } else {
+        for (const repeat of [false, true]) {
+          terminal.textarea.dispatchEvent(new KeyboardEvent('keydown', {
+            bubbles: true, cancelable: true, key: 'Insert', repeat,
+            ctrlKey: mode === 'copy', shiftKey: mode === 'paste'
+          }));
+        }
+      }
+      return messages.slice(start).filter(m => ['copy', 'pasteRequest'].includes(m.type));
+    }, mode);
+    assert.deepEqual(await gestures('copy'), []);
+    for (const mode of ['drag', 'drag', 'copy']) {
+      const copies = await gestures(mode);
+      assert.deepEqual(copies.map(m => m.text), ['abc']);
+    }
+    const toast = f.page.locator('#copy-toast');
+    const id = await f.page.evaluate(() => window.__suttyTest.messages.filter(m => m.type === 'copy').at(-1).id);
+    await f.send({ type: 'copied', id: id - 1 });
+    assert.equal(await toast.isVisible(), false);
+    await f.send({ type: 'copied', id });
+    assert.equal(await toast.isVisible(), true);
+    await toast.waitFor({ state: 'hidden', timeout: 2500 });
+    await f.send({ type: 'copied', id });
+    assert.equal(await toast.isVisible(), false, 'duplicate acknowledgement stays hidden');
+    await gestures('copy');
+    await f.send({ type: 'copied', id: id + 1 });
+    assert.equal(await toast.isVisible(), true);
+    for (const mode of ['right', 'paste']) {
+      assert.deepEqual((await gestures(mode)).map(m => m.type), ['pasteRequest']);
+    }
+    assert.deepEqual(await gestures('menu'), []);
+    await f.write('\x1b[?1000h');
+    assert.deepEqual(await gestures('right'), []);
+    assert.deepEqual(await gestures('drag'), []);
+    await f.send({ type: 'reset' });
+    assert.equal(await toast.isVisible(), false);
+  } finally { await f.close(); }
+});
+
+test('navigation and title events survive clipboard handling', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.write('\x1b]2;user@host:/work/project\x07');
+    const result = await f.page.evaluate(() => {
+      const { terminal, messages } = window.__suttyTest;
+      for (let digit = 1; digit <= 9; digit++) {
+        for (const repeat of [false, true]) {
+          terminal.textarea.dispatchEvent(new KeyboardEvent('keydown', {
+            bubbles: true, cancelable: true, key: String(digit), code: 'Digit' + digit,
+            altKey: true, repeat
+          }));
+        }
+      }
+      return {
+        title: messages.findLast(m => m.type === 'title'),
+        navigation: messages.filter(m => m.type === 'appShortcut' && m.action === 'navigate').map(m => m.number),
+        clipboard: messages.filter(m => ['copy', 'pasteRequest'].includes(m.type))
+      };
+    });
+    assert.equal(result.title.text, 'user@host:/work/project');
+    assert.equal(result.title.directory, '/work/project');
+    assert.deepEqual(result.navigation, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.deepEqual(result.clipboard, []);
+  } finally { await f.close(); }
+});
+
+test('oversize selections never send a prefix or show stale success', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.write('abc');
+    const result = await f.page.evaluate(() => {
+      const { terminal, messages } = window.__suttyTest;
+      terminal.select(0, 0, 3);
+      const limit = 4 * 1024 * 1024;
+      for (const last of ['b', '😀']) {
+        terminal.getSelection = () => 'a'.repeat(limit - 1) + last;
+        terminal.textarea.dispatchEvent(new KeyboardEvent('keydown', {
+          bubbles: true, cancelable: true, key: 'Insert', ctrlKey: true
+        }));
+      }
+      return messages.filter(m => m.type === 'copy').map(m => [m.id, m.text.length, m.text.at(-1)]);
+    });
+    assert.deepEqual(result, [[1, 4 * 1024 * 1024, 'b']]);
+    await f.send({ type: 'copied', id: 1 });
+    assert.match(await f.page.locator('#copy-toast').innerText(), /too large to copy/);
+  } finally { await f.close(); }
+});

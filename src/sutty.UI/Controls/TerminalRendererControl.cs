@@ -28,6 +28,12 @@ public sealed class TerminalRendererControl : UserControl
     private const int MaxBridgeJsonCharacters = 6 * 1024 * 1024;
     private const string VirtualHost = "sutty-terminal.local";
 
+    /// <summary>
+    /// What the copy-output button puts on the clipboard when there is no output to copy
+    /// yet, for example right after connecting. It is only copied, never typed or run.
+    /// </summary>
+    internal const string DefaultOutputCopyText = "echo \"hello world\"";
+
     private readonly WebView2 _webView = new();
     private readonly Queue<byte[]> _pendingWrites = [];
     private int _queuedOutputBytes;
@@ -46,6 +52,8 @@ public sealed class TerminalRendererControl : UserControl
     private long _outputCopyId;
     private StringBuilder? _outputCopy;
     private CancellationTokenSource? _outputCopyCancellation;
+    private bool _pastePending;
+    private long _pasteGeneration;
     private int _closed;
 
     private bool IsClosed => Volatile.Read(ref _closed) != 0;
@@ -57,6 +65,7 @@ public sealed class TerminalRendererControl : UserControl
         IsTabStop = true;
         Content = _webView;
         Loaded += TerminalRendererControl_Loaded;
+        Unloaded += TerminalRendererControl_Unloaded;
         ActualThemeChanged += TerminalRendererControl_ActualThemeChanged;
     }
 
@@ -111,6 +120,7 @@ public sealed class TerminalRendererControl : UserControl
             return;
 
         Loaded -= TerminalRendererControl_Loaded;
+        Unloaded -= TerminalRendererControl_Unloaded;
         ActualThemeChanged -= TerminalRendererControl_ActualThemeChanged;
         _rendererReady = false;
         CancelOutputCopy();
@@ -184,6 +194,7 @@ public sealed class TerminalRendererControl : UserControl
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
         CancelOutputCopy();
+        ++_pasteGeneration; // A paste still reading the clipboard belongs to the old shell.
         _resetPending = true;
         _resetText = notice;
         SendNextWrite();
@@ -242,7 +253,7 @@ public sealed class TerminalRendererControl : UserControl
         if (IsClosed) return;
         if (!_rendererReady || _failed)
         {
-            OutputCopyCompleted?.Invoke(this, false);
+            _ = CopyOutputAsync(++_outputCopyId);
             return;
         }
 
@@ -251,6 +262,33 @@ public sealed class TerminalRendererControl : UserControl
         _copyLatestOutputPending = true;
         _copyWritesRemaining = _pendingWrites.Count + (_inFlightId == 0 ? 0 : 1);
         SendNextWrite();
+    }
+
+    private void TerminalRendererControl_Unloaded(object sender, RoutedEventArgs e)
+    {
+        ++_pasteGeneration;
+        CancelOutputCopy();
+    }
+
+    private async Task CopyOutputAsync(long copyId, string? output = null)
+    {
+        _outputCopy = null;
+        _outputCopyCancellation?.Cancel();
+        using var cancellation = new CancellationTokenSource();
+        _outputCopyCancellation = cancellation;
+        try
+        {
+            var copied = await ClipboardHelper.CopyTextAsync(
+                string.IsNullOrEmpty(output) ? DefaultOutputCopyText : output, allowEmpty: false, cancellation.Token);
+            if (!IsClosed && copyId == _outputCopyId)
+                OutputCopyCompleted?.Invoke(this, copied);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(_outputCopyCancellation, cancellation))
+                _outputCopyCancellation = null;
+        }
     }
 
     private void CancelOutputCopy()
@@ -417,8 +455,13 @@ public sealed class TerminalRendererControl : UserControl
                     break;
 
                 case "copy":
-                    if (message.Text is { Length: <= 4 * 1024 * 1024 })
-                        ClipboardHelper.CopyText(message.Text);
+                    // Tell this terminal only after the clipboard really holds the text.
+                    if (IsLoaded && message.Id > 0 &&
+                        message.Text is { Length: > 0 and <= 4 * 1024 * 1024 } &&
+                        ClipboardHelper.CopyText(message.Text))
+                    {
+                        Post(new TerminalBridgeMessage { Type = "copied", Id = message.Id });
+                    }
                     break;
 
                 case "recordingStopped":
@@ -441,39 +484,30 @@ public sealed class TerminalRendererControl : UserControl
                 case "outputCopyEnd":
                     if (message.Id == _outputCopyId && _outputCopy is not null)
                     {
-                        var textToCopy = _outputCopy.ToString();
-                        _outputCopy = null;
-                        _outputCopyCancellation?.Cancel();
-                        using var cancellation = new CancellationTokenSource();
-                        _outputCopyCancellation = cancellation;
-                        try
-                        {
-                            var copied = await ClipboardHelper.CopyTextAsync(
-                                textToCopy, allowEmpty: true, cancellation.Token);
-                            if (!IsClosed && message.Id == _outputCopyId)
-                                OutputCopyCompleted?.Invoke(this, copied);
-                        }
-                        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-                        finally
-                        {
-                            if (ReferenceEquals(_outputCopyCancellation, cancellation))
-                                _outputCopyCancellation = null;
-                        }
+                        await CopyOutputAsync(message.Id, _outputCopy.ToString());
                     }
                     break;
 
                 case "outputCopyUnavailable":
                     if (message.Id == _outputCopyId)
-                    {
-                        _outputCopy = null;
-                        OutputCopyCompleted?.Invoke(this, false);
-                    }
+                        await CopyOutputAsync(message.Id);
                     break;
 
                 case "pasteRequest":
-                    var text = await ClipboardHelper.GetTextAsync();
-                    if (!IsClosed && !string.IsNullOrEmpty(text) && text.Length <= 4 * 1024 * 1024)
+                    // One paste at a time. The clipboard read is asynchronous: drop the text
+                    // if this terminal was reset or reconnected, closed, or left the screen
+                    // (another tab was selected) before it arrived.
+                    if (_pastePending || !IsLoaded) break;
+                    _pastePending = true;
+                    var pasteGeneration = _pasteGeneration;
+                    string? text;
+                    try { text = await ClipboardHelper.GetTextAsync(); }
+                    finally { _pastePending = false; }
+                    if (!IsClosed && IsLoaded && pasteGeneration == _pasteGeneration &&
+                        !string.IsNullOrEmpty(text) && text.Length <= 4 * 1024 * 1024)
+                    {
                         Post(new TerminalBridgeMessage { Type = "paste", Text = text });
+                    }
                     break;
 
                 case "appShortcut":
