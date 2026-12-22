@@ -28,6 +28,8 @@ internal static class ClipboardHelper
         return false;
     }
 
+    private sealed record CopyFeedback(object? Original);
+
     public static void ShowCopyFeedback(FrameworkElement source, string message, double seconds = 2)
     {
         if (!source.IsLoaded || source.XamlRoot is null)
@@ -37,12 +39,12 @@ internal static class ClipboardHelper
         if (original is ToolTip previous)
         {
             // A second copy can arrive before the first tooltip finishes closing.
-            original = previous.Tag;
+            if (previous.Tag is CopyFeedback feedback) original = feedback.Original;
             previous.IsOpen = false;
         }
         var tooltip = new ToolTip
         {
-            Tag = original,
+            Tag = new CopyFeedback(original),
             PlacementTarget = source,
             IsHitTestVisible = false,
             Content = new TextBlock { Text = message, MaxWidth = 280, TextWrapping = TextWrapping.Wrap },

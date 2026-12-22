@@ -868,3 +868,94 @@ test('oversize selections never send a prefix or show stale success', { skip: !c
     assert.match(await f.page.locator('#copy-toast').innerText(), /too large to copy/);
   } finally { await f.close(); }
 });
+
+function takeClipboardEvents(page) {
+  return page.evaluate(() => {
+    const state = window.__suttyTest;
+    const events = state.messages.slice(state.clipboardCursor ?? 0);
+    state.clipboardCursor = state.messages.length;
+    return events.filter(m => ['copy', 'pasteRequest', 'input', 'binaryInput'].includes(m.type));
+  });
+}
+
+test('Insert and Ctrl+Shift shortcuts preserve multiline text and keep search isolated', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    const press = key => page.keyboard.press(key);
+    const take = () => takeClipboardEvents(page);
+    const sample = '한글\r\n두 줄';
+    await f.write(sample);
+    await page.locator('.xterm-helper-textarea').focus();
+    await press('Control+Insert');
+    assert.equal((await take()).length, 0);
+    const toast = page.locator('#copy-toast');
+    assert.equal(await toast.isVisible(), false);
+    for (const key of ['Control+Insert', 'Control+Shift+c']) {
+      await page.evaluate(() => {
+        const { terminal } = window.__suttyTest;
+        terminal.select(0, 0, terminal.cols + 5);
+      });
+      await press(key);
+      const events = await take();
+      assert.deepEqual(events.map(m => m.type), ['copy']);
+      assert.ok(events[0].text.replaceAll('\r\n', '\n') === sample.replaceAll('\r\n', '\n'));
+      // A failed clipboard write receives no acknowledgement.
+      assert.equal(await toast.isVisible(), false);
+    }
+    await page.evaluate(() => window.__suttyTest.terminal.clearSelection());
+    await press('Control+c');
+    const interrupt = await take();
+    assert.ok(interrupt.length === 1 && interrupt[0].data === '\x03');
+    for (const key of ['Shift+Insert', 'Control+Shift+v']) {
+      const bracketed = key === 'Control+Shift+v';
+      if (bracketed) await f.write('\x1b[?2004h');
+      await press(key);
+      assert.deepEqual((await take()).map(m => m.type), ['pasteRequest']);
+      await f.send({ type: 'paste', text: sample });
+      const input = await take();
+      const plain = sample.replace('\r\n', '\r');
+      assert.deepEqual(input.map(m => m.type), ['input']);
+      assert.ok(input[0].data === (bracketed ? '\x1b[200~' + plain + '\x1b[201~' : plain));
+    }
+    await press('Control+Shift+f');
+    await page.locator('#search-input').evaluate(el => {
+      // Synthetic events avoid touching the machine clipboard in the native input.
+      for (const ctrlKey of [false, true]) {
+        el.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Insert', bubbles: true, cancelable: true, ctrlKey, shiftKey: !ctrlKey
+        }));
+      }
+    });
+    assert.equal((await take()).length, 0);
+  } finally { await f.close(); }
+});
+
+test('mouse reporting forwards plain gestures and allows Shift selection', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    await f.write('abcdef\x1b[?1002h\x1b[?1006h');
+    const box = await page.locator('.xterm-screen').boundingBox();
+    const move = column => page.mouse.move(box.x + box.width * (column + 0.1) / 80, box.y + 5);
+    const drag = async () => {
+      await move(0);
+      await page.mouse.down();
+      await move(3);
+      await page.mouse.up();
+    };
+    const take = () => takeClipboardEvents(page);
+    await drag();
+    const plain = await take();
+    assert.ok(plain.length >= 2 && plain.every(m => m.type === 'input'));
+    await page.mouse.click(box.x + 5, box.y + 5, { button: 'right' });
+    const right = await take();
+    assert.ok(right.length >= 2 && right.every(m => m.type === 'input'));
+    await page.keyboard.down('Shift');
+    await drag();
+    await page.keyboard.up('Shift');
+    const forced = await take();
+    assert.deepEqual(forced.map(m => m.type), ['copy']);
+    assert.ok(forced[0].text === 'abc');
+  } finally { await f.close(); }
+});
