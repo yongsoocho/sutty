@@ -685,16 +685,21 @@ public sealed class TerminalRendererControl : UserControl
     }
 
     /// <summary>
-    /// Paint the loading screen in the terminal's own theme: its background and that theme's
-    /// logo gradient. A terminal theme chosen separately from the application theme therefore
+    /// Paint the terminal area in the terminal's own theme from the first frame: the control,
+    /// the web view's default background, and the loading screen with that theme's logo gradient. A terminal theme chosen separately from the application theme therefore
     /// gets a matching logo, and a theme change while loading is followed.
     /// </summary>
     private void ApplyLoadingTheme(AppSettings settings, TerminalThemePreset preset)
     {
+        // The web view otherwise paints white until its page has loaded, and again while a
+        // tab is being shown. Keep its own background on the terminal color as well.
+        var background = ParseColor(preset.Palette.Background, 0x0A0D10);
+        Background = new SolidColorBrush(background);
+        _webView.DefaultBackgroundColor = background;
         if (_loadingOverlay is not { } overlay)
             return;
 
-        overlay.Background = new SolidColorBrush(ParseColor(preset.Palette.Background, 0x0A0D10));
+        overlay.Background = new SolidColorBrush(background);
         if (overlay.Child is not Microsoft.UI.Xaml.Shapes.Path logo)
             return;
 
