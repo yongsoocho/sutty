@@ -56,6 +56,8 @@ namespace sutty.UI.Views
         private bool _updatingDetailsLayout;
         private string _appIconPath = "";
         private bool _isMultiView;
+        // Horizontal gap between neighbouring session tabs, in DIP. Height, padding and font are unchanged.
+        private static readonly Thickness SessionTabSpacing = new(0, 0, 2, 0);
         private Windows.System.VirtualKey _repeatingKey;
         private int _broadcastInProgress;
         private CancellationTokenSource? _broadcastCancellation;
@@ -2519,51 +2521,6 @@ namespace sutty.UI.Views
             }
         }
 
-        /// <summary>
-        /// Tab name, in order: the name the user gave the connection, the title the
-        /// remote side sets with OSC 0 or 2, then the address. The remote title is
-        /// display text only. It never changes the endpoint or the session identity.
-        /// </summary>
-        private void FollowRemoteTitle(
-            TabViewItem tab, TextBlock label, TerminalRendererControl terminal,
-            string defaultName, string? customName)
-        {
-            void Apply(string? remoteTitle)
-            {
-                var remote = CleanRemoteTitle(remoteTitle);
-                var text = !string.IsNullOrWhiteSpace(customName) ? customName.Trim()
-                    : remote.Length > 0 ? remote
-                    : defaultName;
-                label.Text = text;
-                // The tab trims long names. The tooltip keeps the whole name.
-                ToolTipService.SetToolTip(tab, text);
-            }
-
-            Apply(null);
-            terminal.TitleChanged += (_, remoteTitle) =>
-            {
-                if (DispatcherQueue.HasThreadAccess) Apply(remoteTitle);
-                else DispatcherQueue.TryEnqueue(() => Apply(remoteTitle));
-            };
-        }
-
-        private static string CleanRemoteTitle(string? title)
-        {
-            if (string.IsNullOrEmpty(title)) return "";
-            var text = new System.Text.StringBuilder(Math.Min(title.Length, 256));
-            foreach (var character in title)
-            {
-                if (text.Length == 256) break;
-                if (char.IsControl(character) || char.GetUnicodeCategory(character) is
-                        System.Globalization.UnicodeCategory.Format or
-                        System.Globalization.UnicodeCategory.LineSeparator or
-                        System.Globalization.UnicodeCategory.ParagraphSeparator)
-                    continue;
-                text.Append(character);
-            }
-            return text.ToString().Trim();
-        }
-
         // Ctrl+1..8 select that tab in the current visual order. Ctrl+9 is always the last tab.
         private bool SelectTabWithShortcut(int tabNumber)
         {
@@ -2742,10 +2699,11 @@ namespace sutty.UI.Views
                 Header = header,
                 IsClosable = true,
                 DataContext = view,
+                Margin = SessionTabSpacing,
             };
             tab.Tapped += SessionTab_Tapped;
             if (view.IsTelnet)
-                FollowRemoteTitle(tab, title, view.ChatTerminal, view.DisplayTitle, customName: null);
+                ToolTipService.SetToolTip(tab, view.DisplayTitle);
 
             TitleTabs.TabItems.Add(tab);
             // Set before the terminal starts: when the caller's only tab ends or is
@@ -3064,10 +3022,13 @@ namespace sutty.UI.Views
                 Header = header,
                 IsClosable = true,
                 DataContext = view,
+                Margin = SessionTabSpacing,
             };
             tab.Tapped += SessionTab_Tapped;
-            FollowRemoteTitle(tab, title, view.ChatTerminal,
+            var identity = Helpers.TerminalPathText.TabIdentity(
                 Helpers.SshRouteDisplay.FormatEndpoint(info.Host, info.Port), info.DisplayName);
+            title.Text = identity.Label;
+            ToolTipService.SetToolTip(tab, identity.Tooltip);
 
             if (launchOwned) AdoptLaunchTab(tab);
             TitleTabs.TabItems.Add(tab);
