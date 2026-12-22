@@ -33,7 +33,7 @@ function New-AssetFolder([string]$Name, [hashtable]$Archives, [string[]]$Sums = 
     New-Item -ItemType Directory -Path $folder | Out-Null
     foreach ($archive in $Archives.GetEnumerator()) { New-Zip (Join-Path $folder $archive.Key) $archive.Value }
     if ($Sums.Count -eq 1 -and $Sums[0] -eq 'auto') {
-        $Sums = @(Get-ChildItem -LiteralPath $folder -Filter 'Sutty-*.zip' | ForEach-Object {
+        $Sums = @(Get-ChildItem -LiteralPath $folder -Filter *.zip | Where-Object Name -cmatch '^Sutty-v' | ForEach-Object {
                 "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" })
     }
     if ($Sums.Count) { Set-Content -LiteralPath (Join-Path $folder 'SHA256SUMS.txt') -Value $Sums -Encoding utf8NoBOM }

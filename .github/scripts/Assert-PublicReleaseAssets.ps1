@@ -17,7 +17,7 @@ $expected = (Get-FileHash -LiteralPath $VerifiedExe -Algorithm SHA256).Hash
 $sourceArchive = '(?i)^(Source code.*|sutty-\d[\w.+-]*)\.zip$'
 $archives = @(Get-ChildItem -LiteralPath $folder -File -Filter *.zip | Where-Object Name -notmatch $sourceArchive)
 if ($archives.Count -ne 1) {
-    throw "Expected exactly one Windows app ZIP to publish, found $($archives.Count): $($archives.Name -join ', ')"
+    throw "Expected exactly one Windows app ZIP to publish, found $($archives.Count): $(($archives | ForEach-Object Name) -join ', ')"
 }
 $archive = $archives[0]
 if ($archive.Name -cnotmatch '^Sutty-v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?-single-win-x64\.zip$') {
