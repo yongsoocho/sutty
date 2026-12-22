@@ -129,6 +129,9 @@ namespace sutty.UI.Views
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
             TerminalSurface.RecordingStopped += (_, _) => SetTranscriptState(false, true);
+            // The shell's own title carries its directory. A title without one clears the label.
+            TerminalSurface.TitleChanged += (_, title) =>
+                TerminalPathLabel.Path = Helpers.TerminalPathText.SplitTitle(title).Path;
             TerminalSurface.OutputCopyCompleted += (_, copied) =>
                 ClipboardHelper.ShowCopyFeedback(CopyOutputButton, copied
                     ? Loc.T("마지막 출력을 복사했습니다.", "Last output copied.")
@@ -408,6 +411,8 @@ namespace sutty.UI.Views
 
         private void UpdateTerminalStatus(TerminalState state)
         {
+            // A closed or reconnecting shell has no known directory: clear the old one.
+            if (state != TerminalState.Open) TerminalPathLabel.Path = "";
             var (label, resourceKey) = state switch
             {
                 TerminalState.Opening => (Loc.T("터미널 여는 중", "Opening terminal"), "StatusAmber"),

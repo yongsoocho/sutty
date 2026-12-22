@@ -8,6 +8,7 @@ internal static class ShellStateSelfTests
         InitialStateIsGlobalHome();
         DetailsPaneWidthPreservesUserIntent();
         AcceleratorMapIsStable();
+        TerminalPathLeavesTheTabAndKeepsItsTail();
         PersistedTerminalModeMapsToWorkspaceSection();
         ConnectionPersistenceRequiresSuccessAndConsent();
         SessionSectionsFollowTheActiveWorkspace();
@@ -16,6 +17,42 @@ internal static class ShellStateSelfTests
         InvalidEnumValuesAreRejected();
         ForgettingOnlyClearsTheActiveWorkspace();
         Console.WriteLine("Shell state and navigation self-tests passed.");
+    }
+
+    private static void TerminalPathLeavesTheTabAndKeepsItsTail()
+    {
+        Assert(sutty.UI.Helpers.TerminalPathText.SplitTitle("deploy@web-01: ~/app/releases") ==
+               ("deploy@web-01", "~/app/releases"),
+            "a Debian-style title keeps the host in the tab and moves the directory out");
+        Assert(sutty.UI.Helpers.TerminalPathText.SplitTitle("deploy@web-01:/var/log") ==
+               ("deploy@web-01", "/var/log"),
+            "a title without a space after the colon is split the same way");
+        Assert(sutty.UI.Helpers.TerminalPathText.SplitTitle("root@[2001:db8::1]: /etc") ==
+               ("root@[2001:db8::1]", "/etc"),
+            "colons inside an IPv6 address are not the separator");
+        Assert(sutty.UI.Helpers.TerminalPathText.SplitTitle("vim notes.txt") == ("vim notes.txt", ""),
+            "a program title stays whole and clears the directory");
+        Assert(sutty.UI.Helpers.TerminalPathText.SplitTitle("~/src") == ("", "~/src"),
+            "a title that is only a directory leaves the tab its default name");
+        Assert(sutty.UI.Helpers.TerminalPathText.SplitTitle(null) == ("", "") &&
+               sutty.UI.Helpers.TerminalPathText.SplitTitle("a\u0007b\u200b: /x") == ("ab", "/x"),
+            "missing titles are empty and control characters are removed");
+
+        // One unit per character, so the width is the number of characters that fit.
+        static double Width(string text) => text.Length;
+        const string path = "/srv/www/releases/current";
+        Assert(sutty.UI.Helpers.TerminalPathText.FitTail(path, 40, Width) == path,
+            "a path that fits is shown whole");
+        Assert(sutty.UI.Helpers.TerminalPathText.FitTail(path, 9, Width) == "…/current",
+            "a long path keeps its last directory behind a leading ellipsis");
+        Assert(sutty.UI.Helpers.TerminalPathText.FitTail(path, 1, Width) == "…" &&
+               sutty.UI.Helpers.TerminalPathText.FitTail(path, 0.5, Width) == "…",
+            "no room leaves only the ellipsis");
+        Assert(sutty.UI.Helpers.TerminalPathText.FitTail("", 10, Width) == "" &&
+               sutty.UI.Helpers.TerminalPathText.FitTail(null, 10, Width) == "",
+            "an unknown path is empty");
+        Assert(sutty.UI.Helpers.TerminalPathText.FitTail("/a/😀b", 3, Width) == "…b",
+            "the cut never splits a surrogate pair");
     }
 
     private static void DetailsPaneWidthPreservesUserIntent()

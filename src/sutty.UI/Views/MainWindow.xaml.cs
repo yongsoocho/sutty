@@ -56,6 +56,8 @@ namespace sutty.UI.Views
         private bool _updatingDetailsLayout;
         private string _appIconPath = "";
         private bool _isMultiView;
+        // Horizontal gap between neighbouring session tabs, in DIP. Height, padding and font are unchanged.
+        private static readonly Thickness SessionTabSpacing = new(0, 0, 2, 0);
         private int _broadcastInProgress;
         private CancellationTokenSource? _broadcastCancellation;
         private Task _broadcastCancellationNotification = Task.CompletedTask;
@@ -2504,6 +2506,8 @@ namespace sutty.UI.Views
         /// Tab name, in order: the name the user gave the connection, the title the
         /// remote side sets with OSC 0 or 2, then the address. The remote title is
         /// display text only. It never changes the endpoint or the session identity.
+        /// A directory in that title is not part of the tab name: the terminal's own
+        /// status row shows it.
         /// </summary>
         private void FollowRemoteTitle(
             TabViewItem tab, TextBlock label, TerminalRendererControl terminal,
@@ -2511,7 +2515,7 @@ namespace sutty.UI.Views
         {
             void Apply(string? remoteTitle)
             {
-                var remote = CleanRemoteTitle(remoteTitle);
+                var remote = Helpers.TerminalPathText.SplitTitle(remoteTitle).Name;
                 var text = !string.IsNullOrWhiteSpace(customName) ? customName.Trim()
                     : remote.Length > 0 ? remote
                     : defaultName;
@@ -2526,23 +2530,6 @@ namespace sutty.UI.Views
                 if (DispatcherQueue.HasThreadAccess) Apply(remoteTitle);
                 else DispatcherQueue.TryEnqueue(() => Apply(remoteTitle));
             };
-        }
-
-        private static string CleanRemoteTitle(string? title)
-        {
-            if (string.IsNullOrEmpty(title)) return "";
-            var text = new System.Text.StringBuilder(Math.Min(title.Length, 256));
-            foreach (var character in title)
-            {
-                if (text.Length == 256) break;
-                if (char.IsControl(character) || char.GetUnicodeCategory(character) is
-                        System.Globalization.UnicodeCategory.Format or
-                        System.Globalization.UnicodeCategory.LineSeparator or
-                        System.Globalization.UnicodeCategory.ParagraphSeparator)
-                    continue;
-                text.Append(character);
-            }
-            return text.ToString().Trim();
         }
 
         // Ctrl+1..8 select that tab in the current visual order. Ctrl+9 is always the last tab.
@@ -2723,6 +2710,7 @@ namespace sutty.UI.Views
                 Header = header,
                 IsClosable = true,
                 DataContext = view,
+                Margin = SessionTabSpacing,
             };
             tab.Tapped += SessionTab_Tapped;
             if (view.IsTelnet)
@@ -3045,6 +3033,7 @@ namespace sutty.UI.Views
                 Header = header,
                 IsClosable = true,
                 DataContext = view,
+                Margin = SessionTabSpacing,
             };
             tab.Tapped += SessionTab_Tapped;
             FollowRemoteTitle(tab, title, view.ChatTerminal,
