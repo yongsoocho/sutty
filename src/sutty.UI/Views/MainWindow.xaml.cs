@@ -164,6 +164,7 @@ namespace sutty.UI.Views
 
             _startupWorkspaceHandled = true;
             Root.Loaded -= Root_Loaded;
+            _windowReady.TrySetResult();
             try
             {
                 if (_hostOnly)

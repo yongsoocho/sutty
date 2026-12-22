@@ -76,6 +76,11 @@ public sealed partial class MainWindow
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _idleHostTimer;
 
+    // Completed when the window can show prompts. A request that arrives while the
+    // window is still being created waits for this instead of being turned away.
+    private readonly TaskCompletionSource _windowReady =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     /// <summary>The exit code of the request that is opening, or of this process when none is.</summary>
     private int LaunchExitCode
     {
@@ -132,6 +137,11 @@ public sealed partial class MainWindow
         var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var queued = DispatcherQueue.TryEnqueue(async () =>
         {
+            if (!_windowClosing && Content?.XamlRoot is null)
+            {
+                try { await _windowReady.Task.WaitAsync(TimeSpan.FromSeconds(15)); }
+                catch (TimeoutException) { /* Reported as busy below. */ }
+            }
             if (_windowClosing || Content?.XamlRoot is null)
             {
                 result.TrySetResult(SingleWindowLaunch.Busy);

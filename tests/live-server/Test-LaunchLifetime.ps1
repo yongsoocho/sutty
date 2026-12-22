@@ -27,13 +27,14 @@ function Start-FixtureSession([string]$UserName, [string]$Command, [string]$Role
 }
 
 # Connection launches open as tabs in one shared window. A separate process of the
-# program under test owns it. Only a process started from this test's own
-# executables is accepted, and it is closed with the rest at the end.
+# program under test owns it. Only a process that one of this test's own launches
+# started is accepted, and it is closed with the rest at the end. The parent is
+# compared by process id: the temporary folder can be spelled as a short path, so
+# executable paths do not compare reliably.
 function Get-SharedWindowProcess {
-    $paths = @($App) + @(Get-ChildItem -LiteralPath $Root -Filter '*.exe' -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.FullName })
+    $parents = @($script:started | ForEach-Object { $_.Id })
     $entry = Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%--window-host%'" -ErrorAction SilentlyContinue |
-        Where-Object { $paths -contains $_.ExecutablePath } | Select-Object -First 1
+        Where-Object { $parents -contains [int]$_.ParentProcessId } | Select-Object -First 1
     if (!$entry) { return $null }
     $process = Get-Process -Id $entry.ProcessId -ErrorAction SilentlyContinue
     if ($process -and !($script:started | Where-Object { $_.Id -eq $process.Id })) { $script:started += $process }
