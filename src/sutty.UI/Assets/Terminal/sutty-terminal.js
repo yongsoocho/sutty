@@ -100,6 +100,7 @@
   let copyAnchor = null;
   let copyToastTimer = 0;
   let drag = null;
+  let rightButtonDown = false;
 
   function hideCopyToast() {
     window.clearTimeout(copyToastTimer);
@@ -124,13 +125,6 @@
     copyToast.style.left = Math.round(Math.max(4, Math.min(maxLeft, anchor.x - width / 2))) + 'px';
     copyToast.style.top = Math.round(Math.max(4, Math.min(maxTop, top))) + 'px';
     copyToastTimer = window.setTimeout(hideCopyToast, 1000);
-  }
-
-  function selectionKey() {
-    const position = terminal.hasSelection() ? terminal.getSelectionPosition() : null;
-    return position
-      ? [position.start.x, position.start.y, position.end.x, position.end.y].join(',')
-      : '';
   }
 
   // The top of the selection, in #terminal-root coordinates, for keyboard copies.
@@ -166,13 +160,21 @@
     return terminal.modes.mouseTrackingMode !== 'none';
   }
 
-  // Releasing a left-button drag copies the selection it made. A plain click, a
-  // selection restored by search or a theme change, and a program that reads the
-  // mouse itself (Vim, tmux) do not reach this path with a changed selection.
+  // Releasing a left-button drag copies the selection that drag made, also when it
+  // covers the same cells as before. xterm starts every selecting drag by dropping the
+  // old selection, so a drag made its selection only if the selection was seen empty
+  // while the button was down. xterm's own selection event is not used: it stays silent
+  // when the new range equals the old one. A plain click ends with no selection; a
+  // selection restored by search or a theme change happens outside a drag; and for a
+  // program that reads the mouse itself (Vim, tmux) xterm neither drops nor makes one.
   terminalElement.addEventListener('mousedown', function (event) {
+    rightButtonDown = event.button === 2;
     drag = event.button === 0
-      ? { x: event.clientX, y: event.clientY, before: selectionKey() }
+      ? { x: event.clientX, y: event.clientY, startedEmpty: false }
       : null;
+  }, true);
+  document.addEventListener('mousemove', function () {
+    if (drag && !terminal.hasSelection()) drag.startedEmpty = true;
   }, true);
   document.addEventListener('mouseup', function (event) {
     if (event.button !== 0 || !drag) return;
@@ -183,15 +185,19 @@
     const anchor = { x: event.clientX - root.left, y: event.clientY - root.top };
     // xterm finishes the selection in its own mouseup handler.
     window.setTimeout(function () {
-      if (selectionKey() !== started.before) copySelection(anchor);
+      if (started.startedEmpty) copySelection(anchor);
     }, 0);
   }, true);
 
-  // A right click pastes once through the same host path as Shift+Insert. The default
-  // menu is off, and a program that reads the mouse keeps its own right click.
+  // A right click pastes once through the same host path as Shift+Insert. Only a real
+  // right mouse button does: the menu key and Shift+F10 raise the same event and must
+  // not type the clipboard into the terminal. The default menu is off, and a program
+  // that reads the mouse keeps its own right click.
   terminalElement.addEventListener('contextmenu', function (event) {
     event.preventDefault();
-    if (!mouseOwnedByProgram()) post({ type: 'pasteRequest' });
+    const rightClick = rightButtonDown && event.button === 2;
+    rightButtonDown = false;
+    if (rightClick && !mouseOwnedByProgram()) post({ type: 'pasteRequest' });
   });
   document.addEventListener('visibilitychange', hideCopyToast);
 

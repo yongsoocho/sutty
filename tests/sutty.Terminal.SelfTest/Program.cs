@@ -374,6 +374,7 @@ static void VerifyPackagedRenderer()
 
     Assert(bridge.Contains("rightClickSelectsWord: false", StringComparison.Ordinal) &&
            bridge.Contains("addEventListener('contextmenu'", StringComparison.Ordinal) &&
+           bridge.Contains("rightButtonDown && event.button === 2", StringComparison.Ordinal) &&
            bridge.Contains("if (!event.repeat) post({ type: 'pasteRequest' })", StringComparison.Ordinal) &&
            bridge.Contains("if (!event.repeat) copySelection(selectionAnchor())", StringComparison.Ordinal) &&
            bridge.Contains("case 'copied':", StringComparison.Ordinal),
