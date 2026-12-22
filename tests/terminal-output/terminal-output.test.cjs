@@ -261,3 +261,60 @@ test('an unknown response differs from a confirmed empty command response', asyn
   assert.equal(f.capture.hasSnapshot(), true);
   f.terminal.dispose();
 });
+
+test('SGR 16-color, 256-color and RGB attributes survive every read boundary and reset per channel', async () => {
+  const describe = cell => {
+    const channel = (isDefault, isPalette, isRgb, value) => isDefault ? 'default'
+      : isPalette ? `palette ${value}` : isRgb ? `rgb ${value.toString(16).padStart(6, '0')}` : 'unknown';
+    return channel(cell.isFgDefault(), cell.isFgPalette(), cell.isFgRGB(), cell.getFgColor()) + ' on ' +
+      channel(cell.isBgDefault(), cell.isBgPalette(), cell.isBgRGB(), cell.getBgColor());
+  };
+  // One cell per code: 30-37, 90-97, 40-47 and 100-107, then the issue's three samples.
+  const sixteen = [30, 90, 40, 100].map(base => Array.from({ length: 8 }, (_, index) =>
+    `\x1b[${base + index}mx\x1b[0m`).join('')).join('');
+  const stream = Buffer.from(sixteen + '\r\n' +
+    '\x1b[92;44m16 colors\x1b[0m plain\r\n' +
+    '\x1b[38;5;208;48;5;17m256 colors\x1b[0m plain\r\n' +
+    '\x1b[38;2;12;200;156;48;2;42;32;66mRGB\x1b[39m fg reset\x1b[49m plain\r\n' +
+    'no color codes\r\n$ ');
+  const render = async chunk => {
+    const terminal = new Terminal({ cols: 40, rows: 8, scrollback: 0 });
+    for (let offset = 0; offset < stream.length; offset += chunk) {
+      await new Promise(resolve => terminal.write(new Uint8Array(stream.subarray(offset, offset + chunk)), resolve));
+    }
+    const rows = [];
+    for (let y = 0; y < 6; y += 1) {
+      const line = terminal.buffer.active.getLine(y);
+      const runs = [];
+      for (let x = 0; x < terminal.cols; x += 1) {
+        const cell = line.getCell(x);
+        if (!cell.getChars()) break;
+        const style = describe(cell);
+        if (runs.length && runs.at(-1).style === style) runs.at(-1).text += cell.getChars();
+        else runs.push({ text: cell.getChars(), style });
+      }
+      rows.push(runs.map(run => `${run.text}=${run.style}`));
+    }
+    terminal.dispose();
+    return rows;
+  };
+
+  const whole = await render(stream.length);
+  assert.deepEqual(whole[0], [
+    ...Array.from({ length: 8 }, (_, index) => `x=palette ${index} on default`),
+    ...Array.from({ length: 8 }, (_, index) => `x=palette ${index + 8} on default`),
+    ...Array.from({ length: 8 }, (_, index) => `x=default on palette ${index}`),
+    ...Array.from({ length: 8 }, (_, index) => `x=default on palette ${index + 8}`)
+  ]);
+  assert.deepEqual(whole.slice(1), [
+    ['16 colors=palette 10 on palette 4', ' plain=default on default'],
+    ['256 colors=palette 208 on palette 17', ' plain=default on default'],
+    ['RGB=rgb 0cc89c on rgb 2a2042', ' fg reset=default on rgb 2a2042', ' plain=default on default'],
+    ['no color codes=default on default'],
+    ['$ =default on default']
+  ]);
+  // TCP and SSH channel reads can end inside any escape sequence or parameter.
+  for (const chunk of [1, 2, 3, 5, 7, 11]) {
+    assert.deepEqual(await render(chunk), whole, `${chunk}-byte reads`);
+  }
+});
