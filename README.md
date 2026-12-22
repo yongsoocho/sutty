@@ -4,17 +4,17 @@
 
 <h1 align="center">Sutty</h1>
 
-Sutty brings SSH, SFTP, Telnet and PowerShell together in one Windows app for individuals and small teams.
+Sutty is a free, open-source SSH and SFTP client for Windows. Manage remote servers, transfer files, and run local PowerShell sessions in one window.
 
-**[Download for Windows x64](https://github.com/yongsoocho/sutty/releases/latest)** · [Website & setup guide](https://yongsoocho.github.io/sutty/) · [English documentation](docs/REFERENCE.md#english)
+**[Website](https://yongsoocho.github.io/sutty/)** · **[Download for Windows x64](https://github.com/yongsoocho/sutty/releases/latest)** · [User guide](https://yongsoocho.github.io/sutty/guide.html)
 
 ## Key features
 
-- **Tabbed terminals** — Work with remote SSH sessions and local PowerShell tabs in one window. Connect to legacy devices over Telnet when needed (unencrypted).
-- **Saved hosts** — Organize favorites and reconnect to recent servers. Sign in with a password, a private key, or Windows SSH Agent.
-- **SFTP file transfers** — Browse local and remote folders in two panes, queue transfers, and track progress across sessions.
-- **Commands** — Save frequently used commands and run them on one session or broadcast them to explicitly selected sessions.
-- **SSH tunnels** — Manage local, remote, and dynamic port forwarding from the connected session.
-- **AI Chat** — Open the chat panel alongside your terminal.
+- **Tabbed terminals** — Switch between SSH sessions, local PowerShell, and unencrypted Telnet connections for legacy devices.
+- **Saved hosts** — Bookmark servers and connect with passwords, private keys, or Windows SSH Agent.
+- **SFTP transfers** — Browse local and remote folders side by side, queue transfers, and track progress.
+- **Multi Command** — Save frequently used commands and run them across selected sessions.
+- **SSH tunnels** — Set up local, remote, and dynamic port forwarding.
+- **AI Chat** — Ask questions without leaving your terminal workspace.
 
 [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/yongsoocho/sutty/issues) · [MIT License](LICENSE)
