@@ -322,7 +322,7 @@ namespace sutty.UI.Views
                     CloseButtonText = Helpers.Loc.T("새로 시작", "Start fresh"),
                     DefaultButton = ContentDialogButton.Close,
                 };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                 {
                     WorkspaceStateStore.Clear();
                     return;
@@ -420,7 +420,7 @@ namespace sutty.UI.Views
                     IsPrimaryButtonEnabled = false,
                 };
                 login.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(login.Text);
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
                 draft.Username = login.Text.Trim();
             }
             try
@@ -627,7 +627,7 @@ namespace sutty.UI.Views
                 CloseButtonText = "OK",
                 DefaultButton = ContentDialogButton.Close,
             };
-            await dialog.ShowAsync();
+            await dialog.ShowThemedAsync();
         }
 
         // ── 오른쪽 패널 폭: 스플리터 드래그 → 디바운스 저장 ──
@@ -1115,7 +1115,7 @@ namespace sutty.UI.Views
                     Content = Helpers.Loc.T("저장된 연결 종류를 읽지 못했습니다. 저장소를 확인한 뒤 다시 시도하세요.",
                         "The saved connection type could not be read. Check storage and try again."),
                     CloseButtonText = "OK",
-                }.ShowAsync();
+                }.ShowThemedAsync();
                 return;
             }
             if (host.IsExternalCommand || saved?.IsExternalCommand == true)
@@ -1147,7 +1147,7 @@ namespace sutty.UI.Views
                         Title = Helpers.Loc.T("외부 연결 명령 확인", "Review external connection command"),
                         Content = Helpers.Loc.T("저장한 명령을 실행할 수 없습니다. 프로그램 설치와 PATH, 명령 내용을 확인하세요.\n", "The saved command could not launch. Check the installed program, PATH, and command.\n") + error.Message,
                         CloseButtonText = "OK",
-                    }.ShowAsync();
+                    }.ShowThemedAsync();
                 }
                 return;
             }
@@ -1220,7 +1220,7 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Primary,
                     XamlRoot = Content.XamlRoot,
                 };
-                if (await warning.ShowAsync() != ContentDialogResult.Primary)
+                if (await warning.ShowThemedAsync() != ContentDialogResult.Primary)
                     return;
 
                 SelectNavigationItem("Home");
@@ -1274,7 +1274,7 @@ namespace sutty.UI.Views
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = Content.XamlRoot,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                 return;
 
             // Preserve the fail-closed choice in the editor. The user must either choose
@@ -1318,7 +1318,7 @@ namespace sutty.UI.Views
                 dialog.IsPrimaryButtonEnabled = passwordBox.Password.Length > 0;
             dialog.Opened += (_, _) => passwordBox.Focus(FocusState.Programmatic);
 
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                 return false;
 
             draft.Password = passwordBox.Password;
@@ -2027,7 +2027,7 @@ namespace sutty.UI.Views
                 CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                 return null;
 
             var policy = policyChoices?.SelectedItem is ComboBoxItem { Tag: SftpConflictPolicy selected }
@@ -2142,7 +2142,7 @@ namespace sutty.UI.Views
                     CloseButtonText = "OK",
                     XamlRoot = Content.XamlRoot,
                 };
-                await dialog.ShowAsync();
+                await dialog.ShowThemedAsync();
                 return null;
             }
 
@@ -2224,7 +2224,7 @@ namespace sutty.UI.Views
                 consent.Checked += (_, _) => preview.IsPrimaryButtonEnabled = true;
                 consent.Unchecked += (_, _) => preview.IsPrimaryButtonEnabled = false;
             }
-            if (await preview.ShowAsync() != ContentDialogResult.Primary) return null;
+            if (await preview.ShowThemedAsync() != ContentDialogResult.Primary) return null;
             var terminalInputApproved = terminalInputConsent?.IsChecked == true;
             if (terminalInputCount > 0 && !terminalInputApproved) return null;
 
@@ -2269,7 +2269,7 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Close,
                     XamlRoot = Content.XamlRoot,
                 };
-                if (await confirm.ShowAsync() != ContentDialogResult.Primary)
+                if (await confirm.ShowThemedAsync() != ContentDialogResult.Primary)
                     return null;
             }
 
@@ -2349,7 +2349,7 @@ namespace sutty.UI.Views
                         Content = error.Message,
                         CloseButtonText = "OK",
                         XamlRoot = Content.XamlRoot,
-                    }.ShowAsync();
+                    }.ShowThemedAsync();
                 }
                 return;
             }
@@ -2364,7 +2364,7 @@ namespace sutty.UI.Views
                     CloseButtonText = "OK",
                     XamlRoot = Content.XamlRoot,
                 };
-                await dialog.ShowAsync();
+                await dialog.ShowThemedAsync();
                 return;
             }
             await view.RunExternalCommandAsync(command);
@@ -2637,7 +2637,7 @@ namespace sutty.UI.Views
                     CloseButtonText = "OK",
                     XamlRoot = Content.XamlRoot,
                 };
-                await limitDialog.ShowAsync();
+                await limitDialog.ShowThemedAsync();
                 return false;
             }
 
@@ -2782,7 +2782,7 @@ namespace sutty.UI.Views
                     CloseButtonText = "OK",
                     XamlRoot = Content.XamlRoot,
                 };
-                await limitDialog.ShowAsync();
+                await limitDialog.ShowThemedAsync();
                 info.ClearTransientSecrets();
                 return;
             }
@@ -3065,7 +3065,7 @@ namespace sutty.UI.Views
                         CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
                         DefaultButton = ContentDialogButton.Close,
                     };
-                    if (await confirm.ShowAsync() != ContentDialogResult.Primary || !CanReconnect(sourceView)) return;
+                    if (await confirm.ShowThemedAsync() != ContentDialogResult.Primary || !CanReconnect(sourceView)) return;
                     try
                     {
                         if (sutty.Command.HostProfileStore.GetById(source.Info.SavedHostId) is
@@ -3109,7 +3109,7 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Primary,
                     XamlRoot = Content.XamlRoot,
                 };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary || !CanReconnect(sourceView))
+                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || !CanReconnect(sourceView))
                     return;
 
                 SelectNavigationItem("Home");
@@ -3219,7 +3219,7 @@ namespace sutty.UI.Views
                 XamlRoot = Content.XamlRoot,
             };
 
-            var result = await dialog.ShowAsync();
+            var result = await dialog.ShowThemedAsync();
             if (result == ContentDialogResult.Primary)
                 OpenTroubleshooting();
             else if (result == ContentDialogResult.Secondary)
@@ -3289,7 +3289,7 @@ namespace sutty.UI.Views
                 XamlRoot = Content.XamlRoot,
             };
 
-            var result = await dialog.ShowAsync();
+            var result = await dialog.ShowThemedAsync();
             if (result == ContentDialogResult.Primary)
                 OpenTroubleshooting();
             else if (result == ContentDialogResult.Secondary)
@@ -3605,7 +3605,7 @@ namespace sutty.UI.Views
                     CloseButtonText = "OK",
                     XamlRoot = Content.XamlRoot,
                 };
-                await warning.ShowAsync();
+                await warning.ShowThemedAsync();
                 return null;
             }
         }
@@ -3634,7 +3634,7 @@ namespace sutty.UI.Views
                         CloseButtonText = "OK",
                         XamlRoot = Content.XamlRoot,
                     };
-                    await invalidDialog.ShowAsync();
+                    await invalidDialog.ShowThemedAsync();
                     return false;
                 }
 
@@ -3668,7 +3668,7 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Close,
                     XamlRoot = Content.XamlRoot,
                 };
-                if (await commandDialog.ShowAsync() != ContentDialogResult.Primary)
+                if (await commandDialog.ShowThemedAsync() != ContentDialogResult.Primary)
                     return false;
             }
 
@@ -3704,7 +3704,7 @@ namespace sutty.UI.Views
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = Content.XamlRoot,
             };
-            return await forwardingDialog.ShowAsync() == ContentDialogResult.Primary;
+            return await forwardingDialog.ShowThemedAsync() == ContentDialogResult.Primary;
         }
 
         private static sutty.Command.HostRouteProfile PersistRoute(SshConnectionInfo info) => new()
@@ -3827,7 +3827,7 @@ namespace sutty.UI.Views
                 };
                 using var cancellation = ct.Register(() =>
                     DispatcherQueue.TryEnqueue(dialog.Hide));
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                     return null;
                 ct.ThrowIfCancellationRequested();
                 return readers.Select(read => read()).ToArray();
@@ -3892,7 +3892,7 @@ namespace sutty.UI.Views
                 };
 
                 using var cancellation = ct.Register(() => DispatcherQueue.TryEnqueue(dialog.Hide));
-                return (await dialog.ShowAsync()) switch
+                return (await dialog.ShowThemedAsync()) switch
                 {
                     ContentDialogResult.Primary => HostKeyDecision.TrustAndSave,
                     ContentDialogResult.Secondary => HostKeyDecision.TrustOnce,
@@ -3997,7 +3997,7 @@ namespace sutty.UI.Views
                 using var cancellation = ct.Register(() =>
                     DispatcherQueue.TryEnqueue(dialog.Hide));
 
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                     return HostKeyRotationDecision.Cancelled;
 
                 ct.ThrowIfCancellationRequested();
@@ -4104,7 +4104,7 @@ namespace sutty.UI.Views
                 CloseButtonText = Helpers.Loc.T("지금은 안 함", "Not now"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                 return;
 
             info.DisplayName = string.IsNullOrWhiteSpace(nameBox.Text)

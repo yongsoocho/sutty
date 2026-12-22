@@ -114,6 +114,7 @@ try
     Assert(loaded.TerminalCursorStyle == "bar", "terminal cursor normalization");
     Assert(loaded.TerminalScrollbackLines == 50_000, "terminal scrollback upper bound");
     Assert(!loaded.TerminalCursorBlink, "terminal cursor-blink setting load");
+    Assert(loaded.TerminalContrastCorrection, "settings saved before contrast correction keep it on");
     Assert(loaded.TerminalScreenReaderMode, "terminal accessibility setting load");
     Assert(!loaded.LoadLocalShellProfile, "local shell-profile setting load");
     Assert(loaded.AutoCloseDisconnectedTabs, "legacy settings without the tab-close preference retain the default enabled behavior");
@@ -125,6 +126,7 @@ try
     loaded.TerminalTheme = "AtomOneDark";
     loaded.TerminalCursorStyle = "bar";
     loaded.TerminalScrollbackLines = 12_000;
+    loaded.TerminalContrastCorrection = false;
     loaded.SftpRetryEnabled = true;
     loaded.SftpRetryCount = 3;
     loaded.SftpVerificationMode = "SizeOnly";
@@ -142,6 +144,9 @@ try
     Assert(json["TerminalTheme"]?.GetValue<string>() == "AtomOneDark", "terminal-theme persistence");
     Assert(json["TerminalCursorStyle"]?.GetValue<string>() == "bar", "terminal-cursor persistence");
     Assert(json["TerminalScrollbackLines"]?.GetValue<int>() == 12_000, "terminal-scrollback persistence");
+    Assert(json["TerminalContrastCorrection"]?.GetValue<bool>() == false &&
+           !SettingsService.Load().TerminalContrastCorrection,
+        "original terminal colors are persisted and loaded");
     Assert(json["SftpRetryEnabled"]?.GetValue<bool>() == true, "SFTP retry toggle persistence");
     Assert(json["SftpRetryCount"]?.GetValue<int>() == 3, "SFTP retry count persistence");
     Assert(json["SftpVerificationMode"]?.GetValue<string>() == "SizeOnly",

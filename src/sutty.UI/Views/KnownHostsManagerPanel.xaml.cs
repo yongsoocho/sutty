@@ -171,7 +171,7 @@ public sealed partial class KnownHostsManagerPanel : UserControl
             XamlRoot = XamlRoot,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
             return;
 
         button.IsEnabled = false;

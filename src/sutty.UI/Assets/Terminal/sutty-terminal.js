@@ -33,6 +33,7 @@
     return;
   }
 
+  const readableContrastRatio = 3;
   const terminal = new window.Terminal({
     // The pinned SearchAddon uses xterm's decoration API for matching results.
     allowProposedApi: true,
@@ -43,7 +44,11 @@
     drawBoldTextInBrightColors: true,
     fontFamily: 'Cascadia Mono, Consolas, monospace',
     fontSize: 13,
-    minimumContrastRatio: 1,
+    // Several upstream palettes contain colors that vanish on their own background, such as
+    // Solarized Dark bright black. xterm lifts only text below this ratio while painting;
+    // the palette, the buffer, and copied output keep the original color.
+    // Settings can turn this off, which paints every color exactly as sent.
+    minimumContrastRatio: readableContrastRatio,
     rightClickSelectsWord: true,
     screenReaderMode: false,
     scrollback: 5000,
@@ -55,6 +60,24 @@
   terminal.loadAddon(fitAddon);
   terminal.loadAddon(searchAddon);
   terminal.open(terminalElement);
+  // xterm keeps one corrected color per foreground and background pair and never evicts, so
+  // distinct RGB output would grow it for the whole session. Any entry can be recomputed.
+  function limitContrastCache(cache) {
+    if (!cache) return;
+    const maximumEntries = 4096;
+    const setColor = cache.setColor;
+    const clear = cache.clear;
+    let entries = 0;
+    cache.clear = () => { entries = 0; clear.call(cache); };
+    cache.setColor = (background, foreground, color) => {
+      if (entries >= maximumEntries) cache.clear();
+      entries += 1;
+      setColor.call(cache, background, foreground, color);
+    };
+  }
+  const themeColors = terminal._core?._themeService?.colors;
+  limitContrastCache(themeColors?.contrastCache);
+  limitContrastCache(themeColors?.halfContrastCache);
   const outputCapture = new window.SuttyOutputCapture(terminal);
   outputCapture.onRecordingFull = () => post({ type: 'recordingStopped' });
   window.suttyTranscript = Object.freeze({
@@ -460,6 +483,7 @@
       ? Math.max(100, Math.min(50000, message.scrollback))
       : 5000;
     terminal.options.screenReaderMode = message.screenReaderMode === true;
+    terminal.options.minimumContrastRatio = message.contrastCorrection === false ? 1 : readableContrastRatio;
     terminal.options.theme = theme;
 
     applyTheme(theme);

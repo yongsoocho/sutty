@@ -39,7 +39,7 @@ public sealed partial class SessionView
                     CloseButtonText = Loc.T("취소", "Cancel"),
                     DefaultButton = ContentDialogButton.Close,
                 };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary || IsDetached) return;
+                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || IsDetached) return;
             }
             var text = await TerminalSurface.TranscriptActionAsync(action);
             if (IsDetached) return;
@@ -68,7 +68,7 @@ public sealed partial class SessionView
     private async Task ShowTranscriptNoticeAsync(string message)
     {
         await new ContentDialog { XamlRoot = XamlRoot, Content = message,
-            CloseButtonText = Loc.T("닫기", "Close") }.ShowAsync();
+            CloseButtonText = Loc.T("닫기", "Close") }.ShowThemedAsync();
     }
 
     private async Task SaveTranscriptAsync(string text)
