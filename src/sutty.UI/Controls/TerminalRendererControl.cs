@@ -71,7 +71,7 @@ public sealed class TerminalRendererControl : UserControl
 
     public event EventHandler<byte[]>? InputReceived;
     public event EventHandler<TerminalSize>? TerminalSizeChanged;
-    public event EventHandler<string>? TitleChanged;
+    public event EventHandler<string>? TitlePathChanged;
     public event EventHandler<TerminalAppShortcutRequest>? AppShortcutRequested;
     public event EventHandler? RendererReady;
     public event EventHandler<string>? RendererFailed;
@@ -133,7 +133,7 @@ public sealed class TerminalRendererControl : UserControl
         _resetText = null;
         InputReceived = null;
         TerminalSizeChanged = null;
-        TitleChanged = null;
+        TitlePathChanged = null;
         AppShortcutRequested = null;
         RendererReady = null;
         RendererFailed = null;
@@ -211,6 +211,10 @@ public sealed class TerminalRendererControl : UserControl
 
         var settings = SettingsService.Current;
         var preset = TerminalThemeCatalog.Resolve(settings.TerminalTheme, settings.Theme);
+        // The web view shows this color until the page is ready. Its default is white in every theme.
+        var background = Convert.ToInt32(preset.Palette.Background[1..], 16);
+        _webView.DefaultBackgroundColor = Windows.UI.Color.FromArgb(
+            255, (byte)(background >> 16), (byte)(background >> 8), (byte)background);
         _pendingOptions = new TerminalBridgeMessage
         {
             Type = "options",
@@ -218,6 +222,7 @@ public sealed class TerminalRendererControl : UserControl
             FontSize = Math.Clamp(settings.TerminalFontSize, 8, 32),
             CursorStyle = NormalizeCursorStyle(settings.TerminalCursorStyle),
             CursorBlink = settings.TerminalCursorBlink,
+            ContrastCorrection = settings.TerminalContrastCorrection,
             BackspaceControlH = settings.TerminalBackspaceSendsControlH,
             HomeEndTilde = settings.TerminalHomeEndSendsTilde,
             Scrollback = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000),
@@ -528,7 +533,7 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "title":
                     if (message.Text is { Length: <= 256 })
-                        TitleChanged?.Invoke(this, message.Text);
+                        TitlePathChanged?.Invoke(this, TerminalPathText.ReceivedPath(message.Directory));
                     break;
 
                 case "error":

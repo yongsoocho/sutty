@@ -50,23 +50,11 @@ internal static class TerminalThemeCatalog
             Foreground = definition.Foreground,
             Cursor = definition.Accent,
             CursorAccent = definition.Background,
-            SelectionBackground = Blend(definition.Background, definition.Accent, 0.30),
+            SelectionBackground = ApplicationPalette.TerminalSelection(definition),
             Black = ansi[0], Red = ansi[1], Green = ansi[2], Yellow = ansi[3],
             Blue = ansi[4], Magenta = ansi[5], Cyan = ansi[6], White = ansi[7],
             BrightBlack = ansi[8], BrightRed = ansi[9], BrightGreen = ansi[10], BrightYellow = ansi[11],
             BrightBlue = ansi[12], BrightMagenta = ansi[13], BrightCyan = ansi[14], BrightWhite = ansi[15],
         });
-    }
-
-    private static string Blend(string first, string second, double amount)
-    {
-        var result = "#";
-        for (var offset = 1; offset <= 5; offset += 2)
-        {
-            var a = Convert.ToByte(first.Substring(offset, 2), 16);
-            var b = Convert.ToByte(second.Substring(offset, 2), 16);
-            result += ((byte)Math.Round(a + (b - a) * amount)).ToString("X2");
-        }
-        return result;
     }
 }

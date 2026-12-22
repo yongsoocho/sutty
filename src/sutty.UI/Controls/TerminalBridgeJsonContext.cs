@@ -9,6 +9,7 @@ internal sealed class TerminalBridgeMessage
     public long Id { get; set; }
     public string? Data { get; set; }
     public string? Text { get; set; }
+    public string? Directory { get; set; }
     public int Columns { get; set; }
     public int Rows { get; set; }
     public int PixelWidth { get; set; }
@@ -19,6 +20,7 @@ internal sealed class TerminalBridgeMessage
     public int FontSize { get; set; }
     public string? CursorStyle { get; set; }
     public bool CursorBlink { get; set; }
+    public bool ContrastCorrection { get; set; }
     public bool BackspaceControlH { get; set; }
     public bool HomeEndTilde { get; set; }
     public int Scrollback { get; set; }

@@ -134,7 +134,7 @@ public sealed partial class SessionWorkspaceView
             CloseButtonText = Loc.T("취소", "Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
     }
 
     private async void AddTunnel_Click(object sender, RoutedEventArgs e)
@@ -191,7 +191,7 @@ public sealed partial class SessionWorkspaceView
                 error.Text = Loc.T("주소와 포트(1–65535)를 확인하세요.", "Check the addresses and ports (1–65535).");
             }
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || rule is null || _detached) return;
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || rule is null || _detached) return;
         // Add is intentionally stopped: adding a definition cannot open a public listener.
         await RunTunnelOperationAsync(async () => { await tunnels.AddTunnelAsync(rule, _lifetime.Token); });
     }

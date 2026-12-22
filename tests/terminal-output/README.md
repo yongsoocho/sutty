@@ -24,7 +24,8 @@ The renderer tests also cover split UTF-8/OSC sequences, clipboard message Unico
 boundaries, long output beyond scrollback, soft wrapping, and nested SSH prompts.
 They also check SGR colors: the 16 palette codes, 256-color indexes, 24-bit RGB,
 the `39`/`49`/`0` resets, and reads that end inside an escape sequence. The
-browser bridge case checks the colors the packaged page actually paints.
+browser bridge case checks the colors the packaged page actually paints. Colors at
+3:1 or better against their cell must be exact; only fainter text may be lifted.
 
 For the browser bridge tests, make the Playwright package available to Node.js and
 install its Chromium runtime (or Microsoft Edge on Windows). Then run:

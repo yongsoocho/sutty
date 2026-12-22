@@ -27,7 +27,7 @@ public static class HostImportPreviewDialog
                 Content = Loc.T("원본 필드, 최대 1,000개 항목 제한, 저장소 접근 권한을 확인한 뒤 다시 시도하세요.",
                     "Check the source fields, the 1,000-item limit, and storage permissions, then try again."),
                 CloseButtonText = Loc.T("확인", "OK"),
-            }.ShowAsync();
+            }.ShowThemedAsync();
             return null;
         }
     }
@@ -107,7 +107,7 @@ public static class HostImportPreviewDialog
             list.Children.Add(content);
         }
         selectAdds.IsEnabled = additions.Count > 0;
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return null;
         return DefinitionSharingService.Apply(preview);
     }
 

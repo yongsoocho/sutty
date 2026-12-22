@@ -55,6 +55,13 @@
                             FontSize="9.5"
                             TextTrimming="CharacterEllipsis"
                             Foreground="{ThemeResource TextMuted}" />
+                        <!--  Takes the subtitle's place while the shell reports a directory.  -->
+                        <controls:PathTailText
+                            x:Name="TerminalPathLabel"
+                            FontFamily="Cascadia Mono, Consolas"
+                            FontSize="9.5"
+                            Foreground="{ThemeResource TextMuted}"
+                            Visibility="Collapsed" />
                     </StackPanel>
                     <Border
                         x:Name="StatusPill"

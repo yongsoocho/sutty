@@ -1,6 +1,24 @@
 (function () {
   'use strict';
 
+  function titleMessage(title) {
+    const clean = String(title || '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu, '').trim();
+    const text = clean.slice(0, 256).replace(/[\uD800-\uDBFF]$/, '');
+    // Accept a bare directory or user@host (including bracketed IPv6).
+    // A name alone before ':' could be an application such as vim.
+    const candidate = clean.replace(/^[\w.-]+@(?:[\w.-]+|\[[\da-f:]+\]):\s*/i, '');
+    let directory = /^(?:\/(?!\/)|~(?:\/|$))/.test(candidate) ? candidate : '';
+    if (directory.length > 4096) {
+      directory = '…' + directory.slice(-4095).replace(/^[\uDC00-\uDFFF]/, '');
+    }
+    return { type: 'title', text, directory };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = titleMessage;
+    return;
+  }
+
   const protocolVersion = 1;
   const bridge = window.chrome && window.chrome.webview;
   const terminalRoot = document.getElementById('terminal-root');
@@ -16,6 +34,7 @@
     return;
   }
 
+  const readableContrastRatio = 3;
   const terminal = new window.Terminal({
     // The pinned SearchAddon uses xterm's decoration API for matching results.
     allowProposedApi: true,
@@ -26,8 +45,12 @@
     drawBoldTextInBrightColors: true,
     fontFamily: 'Cascadia Mono, Consolas, monospace',
     fontSize: 13,
-    minimumContrastRatio: 1,
-    // A right click pastes. It must not select a word over the user's selection.
+    // Several upstream palettes contain colors that vanish on their own background, such as
+    // Solarized Dark bright black. xterm lifts only text below this ratio while painting;
+    // the palette, the buffer, and copied output keep the original color.
+    // Settings can turn this off, which paints every color exactly as sent.
+    minimumContrastRatio: readableContrastRatio,
+    // A right click pastes without replacing the current selection.
     rightClickSelectsWord: false,
     screenReaderMode: false,
     scrollback: 5000,
@@ -39,6 +62,24 @@
   terminal.loadAddon(fitAddon);
   terminal.loadAddon(searchAddon);
   terminal.open(terminalElement);
+  // xterm keeps one corrected color per foreground and background pair and never evicts, so
+  // distinct RGB output would grow it for the whole session. Any entry can be recomputed.
+  function limitContrastCache(cache) {
+    if (!cache) return;
+    const maximumEntries = 4096;
+    const setColor = cache.setColor;
+    const clear = cache.clear;
+    let entries = 0;
+    cache.clear = () => { entries = 0; clear.call(cache); };
+    cache.setColor = (background, foreground, color) => {
+      if (entries >= maximumEntries) cache.clear();
+      entries += 1;
+      setColor.call(cache, background, foreground, color);
+    };
+  }
+  const themeColors = terminal._core?._themeService?.colors;
+  limitContrastCache(themeColors?.contrastCache);
+  limitContrastCache(themeColors?.halfContrastCache);
   const outputCapture = new window.SuttyOutputCapture(terminal);
   outputCapture.onRecordingFull = () => post({ type: 'recordingStopped' });
   window.suttyTranscript = Object.freeze({
@@ -109,12 +150,11 @@
     if (copyToast) copyToast.hidden = true;
   }
 
-  // Shown only after the host confirms the clipboard write. It never shows the copied
-  // text, takes no pointer or keyboard input, and does not resize the terminal.
-  function showCopyToast(anchor) {
+  // Never include clipboard content in feedback.
+  function showCopyToast(anchor, message, duration = 1000) {
     if (!copyToast) return;
     window.clearTimeout(copyToastTimer);
-    copyToast.textContent = korean ? '복사되었습니다.' : 'Copied.';
+    copyToast.textContent = message;
     copyToast.hidden = false;
     const width = copyToast.offsetWidth;
     const height = copyToast.offsetHeight;
@@ -124,7 +164,7 @@
     if (top < 4) top = anchor.y + (anchor.height || 0) + 10;
     copyToast.style.left = Math.round(Math.max(4, Math.min(maxLeft, anchor.x - width / 2))) + 'px';
     copyToast.style.top = Math.round(Math.max(4, Math.min(maxTop, top))) + 'px';
-    copyToastTimer = window.setTimeout(hideCopyToast, 1000);
+    copyToastTimer = window.setTimeout(hideCopyToast, duration);
   }
 
   // The top of the selection, in #terminal-root coordinates, for keyboard copies.
@@ -153,8 +193,15 @@
     if (!text) return;
     hideCopyToast();
     copyRequestId += 1;
+    // Keep the host's selection limit. Never acknowledge a truncated copy.
+    if (text.length > 4 * 1024 * 1024) {
+      showCopyToast(anchor, korean
+        ? '복사할 수 있는 크기를 초과했습니다. 선택 범위를 줄여 주세요.'
+        : 'Selection too large to copy. Select less text.', 3000);
+      return;
+    }
     copyAnchor = anchor;
-    post({ type: 'copy', id: copyRequestId, text: text.slice(0, 4 * 1024 * 1024) });
+    post({ type: 'copy', id: copyRequestId, text });
   }
 
   function mouseOwnedByProgram() {
@@ -544,7 +591,7 @@
 
   terminal.onResize(scheduleFit);
   terminal.onTitleChange(function (title) {
-    post({ type: 'title', text: String(title || '').slice(0, 256) });
+    post(titleMessage(title));
   });
 
   function applyOptions(message) {
@@ -567,6 +614,7 @@
       ? Math.max(100, Math.min(50000, message.scrollback))
       : 5000;
     terminal.options.screenReaderMode = message.screenReaderMode === true;
+    terminal.options.minimumContrastRatio = message.contrastCorrection === false ? 1 : readableContrastRatio;
     terminal.options.theme = theme;
 
     applyTheme(theme);
@@ -602,7 +650,7 @@
         case 'copied':
           // The host wrote this request to the clipboard. An older request is stale.
           if (message.id === copyRequestId && copyAnchor) {
-            showCopyToast(copyAnchor);
+            showCopyToast(copyAnchor, korean ? '복사되었습니다.' : 'Copied.');
             copyAnchor = null;
           }
           break;
@@ -614,6 +662,7 @@
           }
           outputCapture.reset();
           terminal.reset();
+          post(titleMessage(''));
           terminal.clear();
           if (typeof message.text === 'string' && message.text.length > 0) {
             terminal.write(message.text.slice(0, 4096));

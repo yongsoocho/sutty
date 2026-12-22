@@ -145,7 +145,7 @@ public sealed partial class HostListPanel : UserControl
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = XamlRoot,
             };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
 
             if (host.IsHistoryEntry)
             {
@@ -212,7 +212,7 @@ public sealed partial class HostListPanel : UserControl
                 Content = new ScrollViewer { Content = fields, MaxHeight = 440 },
                 PrimaryButtonText = Helpers.Loc.T("저장", "Save"), CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
                 DefaultButton = ContentDialogButton.Close };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
             if (!HostProfileStore.UpdateOrganization(original, name.Text, group.Text,
                     tags.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries), environments[environment.SelectedIndex]))
                 await ShowStorageActionErrorAsync();
@@ -236,7 +236,7 @@ public sealed partial class HostListPanel : UserControl
             "Copies connection settings and local key paths. Saved password bindings are not copied.") });
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = Helpers.Loc.T("호스트 복제", "Duplicate host"), Content = content,
             PrimaryButtonText = Helpers.Loc.T("복제", "Duplicate"), CloseButtonText = Helpers.Loc.T("취소", "Cancel"), DefaultButton = ContentDialogButton.Close };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
         try { HostProfileStore.Duplicate(host.ProfileId, name.Text); RefreshFromStore(); }
         catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { await ShowStorageActionErrorAsync(); }
@@ -258,7 +258,7 @@ public sealed partial class HostListPanel : UserControl
                 "A logical name to share. Team members open the imported host and configure their own key/account for this name. The alias is not a password or another PC's credential ID.") });
             var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = Helpers.Loc.T("호스트 인증 별칭", "Host authentication alias"), Content = content,
                 PrimaryButtonText = Helpers.Loc.T("저장", "Save"), CloseButtonText = Helpers.Loc.T("취소", "Cancel"), DefaultButton = ContentDialogButton.Close };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
             HostProfileStore.SetAuthenticationAlias(profile.Id, alias.Text);
             RefreshFromStore();
         }
@@ -277,7 +277,7 @@ public sealed partial class HostListPanel : UserControl
             CloseButtonText = "OK",
             XamlRoot = XamlRoot,
         };
-        await dialog.ShowAsync();
+        await dialog.ShowThemedAsync();
     }
 
     private void LoadFromStore()
