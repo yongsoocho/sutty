@@ -345,7 +345,7 @@ test('unknown response does not send an empty clipboard replacement', { skip: !c
     await f.write('\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
     await f.input('$null = 1\r');
     await f.write('$null = 1\r\n\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
-    assert.equal(await f.copy(), '', 'a confirmed empty response still clears prior output');
+    assert.equal(await f.copy(), '', 'a confirmed empty response passes no text to the host');
   } finally { await f.close(); }
 });
 
@@ -558,7 +558,112 @@ test('search UI contrast is readable for Min Dark and Solarized Light without al
   } finally { await f.close(); }
 });
 
-test('SGR colors render with the selected palette, 256-color and RGB values, then return to the default', { skip: !chromium }, async () => {
+test('SGR colors that match their palette background stay readable without changing the palette or copied text', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    for (const [name, background, foreground, slot, code, color] of [
+      ['Solarized Dark', '#002b36', '#93a1a1', 'brightBlack', 90, '#002b36'],
+      ['Gruvbox Light', '#fbf1c7', '#3c3836', 'black', 30, '#fbf1c7'],
+      ['Rosé Pine Dawn', '#faf4ed', '#575279', 'black', 30, '#f2e9e1'],
+      ['Tomorrow Night Blue', '#002451', '#ffffff', 'brightBlack', 90, '#333333'],
+      ['Min Light', '#ffffff', '#212121', 'blue', 34, '#e0e0e0'],
+      ['Horizon Bright', '#fdf0ed', '#06060c', 'brightCyan', 96, '#6be4e6'],
+      ['Abyss', '#000c18', '#6688cc', 'brightBlack', 90, '#333333']
+    ]) {
+      await f.send({ type: 'options', theme: { background, foreground, cursor: foreground, [slot]: color } });
+      await f.write(`\x1bc\x1b[${code}mfaint\x1b[0m plain`);
+      await f.page.waitForFunction(() => document.querySelector('.xterm-rows')?.textContent.includes('faint plain'));
+      const painted = await f.page.evaluate(slot => {
+        const terminal = window.__suttyTest.terminal;
+        const run = [...document.querySelectorAll('.xterm-rows span')].find(span => span.textContent.includes('faint'));
+        terminal.selectAll();
+        const copied = terminal.getSelection().trim();
+        terminal.clearSelection();
+        return { color: getComputedStyle(run).color, palette: terminal.options.theme[slot], copied };
+      }, slot);
+      assert.ok(contrastRatio(painted.color, background) >= 2.95, `${name} ${slot} is readable: ${painted.color}`);
+      assert.equal(painted.palette, color, `${name} keeps its upstream palette value`);
+      assert.equal(painted.copied, 'faint plain', `${name} copies the original text`);
+    }
+  } finally { await f.close(); }
+});
+
+test('the original color setting paints Min Light, 256-color and RGB text exactly in an open session and keeps copy and concealment', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const theme = { background: '#ffffff', foreground: '#212121', cursor: '#212121', white: '#c7c7c7', brightBlack: '#a1a1a1' };
+    const runs = [['ansi7', theme.white], ['ansi8', theme.brightBlack], ['index229', '#ffffaf'], ['rgb', '#f0f1f2']];
+    await f.send({ type: 'options', theme });
+    await f.write('\x1b[37mansi7\x1b[0m \x1b[90mansi8\x1b[0m \x1b[38;5;229mindex229\x1b[0m ' +
+      '\x1b[38;2;240;241;242mrgb\x1b[0m \x1b[8mconcealed\x1b[0m end');
+    await f.page.waitForFunction(() => document.querySelector('.xterm-rows')?.textContent.includes('end'));
+    const read = () => f.page.evaluate(() => {
+      const terminal = window.__suttyTest.terminal;
+      terminal.selectAll();
+      const copied = terminal.getSelection().trim();
+      terminal.clearSelection();
+      const colors = {};
+      for (const run of document.querySelectorAll('.xterm-rows span')) {
+        colors[run.textContent.trim()] = '#' + getComputedStyle(run).color.match(/\d+/g).slice(0, 3)
+          .map(part => Number(part).toString(16).padStart(2, '0')).join('');
+      }
+      return { colors, copied, painted: document.querySelector('.xterm-rows').textContent };
+    });
+    // Settings changes reach a live terminal as another options message, without new output.
+    const states = [];
+    for (const contrastCorrection of [true, false, true]) {
+      await f.send({ type: 'options', theme, contrastCorrection });
+      await f.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const state = await read();
+      states.push(state);
+      for (const [text, color] of runs) {
+        if (contrastCorrection) {
+          assert.ok(contrastRatio(state.colors[text], theme.background) >= 2.95, `${text} is lifted: ${state.colors[text]}`);
+        } else {
+          assert.equal(state.colors[text], color, `${text} keeps its original color`);
+        }
+      }
+      assert.ok(!state.painted.includes('concealed'), 'SGR 8 text stays hidden');
+    }
+    assert.equal(states[1].copied, states[0].copied, 'copied text does not depend on the setting');
+    assert.deepEqual(states[2], states[0], 'turning correction back on restores the same colors');
+  } finally { await f.close(); }
+});
+
+test('distinct RGB output keeps the contrast cache bounded and its colors correct', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.send({ type: 'options', theme: { background: '#ffffff', foreground: '#212121', cursor: '#212121' } });
+    const entries = () => f.page.evaluate(() => {
+      const colors = window.__suttyTest.terminal._core._themeService.colors;
+      return [colors.contrastCache, colors.halfContrastCache].map(cache =>
+        Object.values(cache._color._data).reduce((total, row) => total + Object.keys(row).length, 0));
+    });
+    let peak = 0;
+    for (const [attributes, cacheIndex] of [['38', 0], ['48', 0], ['2;38', 1]]) {
+      for (let chunk = 0; chunk < 8; chunk += 1) {
+        let output = '';
+        for (let index = 0; index < 1000; index += 1) {
+          const value = chunk * 1000 + index;
+          output += `\x1b[${attributes};2;${value >> 8};${value & 255};${cacheIndex * 90}mx`;
+        }
+        await f.write(output + '\x1b[0m');
+        await f.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const counts = await entries();
+        assert.ok(counts.every(count => count <= 4096), `cache entries stay bounded: ${counts}`);
+        peak = Math.max(peak, counts[cacheIndex]);
+      }
+    }
+    assert.ok(peak > 2000, `the output exercised the cache: ${peak}`);
+    await f.write('\x1bc\x1b[38;2;250;250;250mfaint\x1b[0m');
+    await f.page.waitForFunction(() => document.querySelector('.xterm-rows')?.textContent.includes('faint'));
+    const color = await f.page.evaluate(() => getComputedStyle([...document.querySelectorAll('.xterm-rows span')]
+      .find(span => span.textContent.includes('faint'))).color);
+    assert.ok(contrastRatio(color, '#ffffff') >= 2.95, `text after eviction is still lifted: ${color}`);
+  } finally { await f.close(); }
+});
+
+test('SGR colors render with the selected palette, 256-color and RGB values, lift only unreadable text, then return to the default', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
     const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
@@ -600,10 +705,28 @@ test('SGR colors render with the selected palette, 256-color and RGB values, the
           return `${run.textContent.trim()} ${hex(style.color)} ${hex(style.backgroundColor)}`;
         }));
     });
-    assert.deepEqual(rows[0], ansi.map((color, index) => `${letters[index]} ${color} none`));
-    assert.deepEqual(rows[1], ansi.map((color, index) => `${letters[index]} ${theme.foreground} ${color}`));
-    assert.deepEqual(rows.slice(2), [
-      [`16 colors ${theme.brightGreen} ${theme.blue}`, `plain ${theme.foreground} none`],
+    // A readable color is painted exactly. Only text below 3:1 on its own cell is lifted.
+    const assertPainted = (run, text, foreground, background) => {
+      const [, paintedText, paintedForeground, paintedBackground] = run.match(/^(.*) (#\w{6}) (#\w{6}|none)$/);
+      assert.equal(paintedText, text);
+      assert.equal(paintedBackground, background);
+      const cell = background === 'none' ? theme.background : background;
+      if (contrastRatio(foreground, cell) >= 3) {
+        assert.equal(paintedForeground, foreground, `${text} keeps its original color`);
+      } else {
+        assert.ok(contrastRatio(paintedForeground, cell) >= 2.95, `${text} is lifted to a readable color`);
+      }
+    };
+    assert.equal(rows[0].length, 16);
+    assert.equal(rows[1].length, 16);
+    ansi.forEach((color, index) => {
+      assertPainted(rows[0][index], letters[index], color, 'none');
+      assertPainted(rows[1][index], letters[index], theme.foreground, color);
+    });
+    assert.equal(rows[2].length, 2);
+    assertPainted(rows[2][0], '16 colors', theme.brightGreen, theme.blue);
+    assertPainted(rows[2][1], 'plain', theme.foreground, 'none');
+    assert.deepEqual(rows.slice(3), [
       ['256 colors #ff8700 #00005f', `plain ${theme.foreground} none`],
       ['RGB #0cc89c #2a2042', `fg reset ${theme.foreground} #2a2042`, `plain ${theme.foreground} none`],
       [`no color codes ${theme.foreground} none`],
@@ -628,3 +751,211 @@ for (const shell of ['PowerShell', 'CommandPrompt']) {
       } finally { await f.close(); }
     });
 }
+
+test('selection gestures, Insert and copy acknowledgements use the clipboard bridge once', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.write('abcdef');
+    const gestures = async mode => f.page.evaluate(mode => {
+      const { terminal, messages } = window.__suttyTest;
+      const screen = document.querySelector('.xterm-screen');
+      const rect = screen.getBoundingClientRect();
+      const mouse = (type, button, column = 0) => screen.dispatchEvent(new MouseEvent(type, {
+        bubbles: true, cancelable: true, button, detail: 1,
+        buttons: type === 'mouseup' ? 0 : button === 2 ? 2 : 1,
+        clientX: rect.left + (column + 0.1) * rect.width / terminal.cols,
+        clientY: rect.top + 5
+      }));
+      const start = messages.length;
+      if (mode === 'drag') {
+        mouse('mousedown', 0);
+        mouse('mousemove', 0, 3);
+        mouse('mouseup', 0, 3);
+      } else if (mode === 'right') {
+        mouse('mousedown', 2);
+        mouse('mouseup', 2);
+        mouse('contextmenu', 2);
+      } else if (mode === 'menu') {
+        mouse('contextmenu', 0);
+        mouse('contextmenu', 2);
+        mouse('mousedown', 2);
+        terminal.textarea.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ContextMenu' }));
+        mouse('contextmenu', 2);
+      } else {
+        for (const repeat of [false, true]) {
+          terminal.textarea.dispatchEvent(new KeyboardEvent('keydown', {
+            bubbles: true, cancelable: true, key: 'Insert', repeat,
+            ctrlKey: mode === 'copy', shiftKey: mode === 'paste'
+          }));
+        }
+      }
+      return messages.slice(start).filter(m => ['copy', 'pasteRequest'].includes(m.type));
+    }, mode);
+    assert.deepEqual(await gestures('copy'), []);
+    for (const mode of ['drag', 'drag', 'copy']) {
+      const copies = await gestures(mode);
+      assert.deepEqual(copies.map(m => m.text), ['abc']);
+    }
+    const toast = f.page.locator('#copy-toast');
+    const id = await f.page.evaluate(() => window.__suttyTest.messages.filter(m => m.type === 'copy').at(-1).id);
+    await f.send({ type: 'copied', id: id - 1 });
+    assert.equal(await toast.isVisible(), false);
+    await f.send({ type: 'copied', id });
+    assert.equal(await toast.isVisible(), true);
+    await toast.waitFor({ state: 'hidden', timeout: 2500 });
+    await f.send({ type: 'copied', id });
+    assert.equal(await toast.isVisible(), false, 'duplicate acknowledgement stays hidden');
+    await gestures('copy');
+    await f.send({ type: 'copied', id: id + 1 });
+    assert.equal(await toast.isVisible(), true);
+    for (const mode of ['right', 'paste']) {
+      assert.deepEqual((await gestures(mode)).map(m => m.type), ['pasteRequest']);
+    }
+    assert.deepEqual(await gestures('menu'), []);
+    await f.write('\x1b[?1000h');
+    assert.deepEqual(await gestures('right'), []);
+    assert.deepEqual(await gestures('drag'), []);
+    await f.send({ type: 'reset' });
+    assert.equal(await toast.isVisible(), false);
+  } finally { await f.close(); }
+});
+
+test('navigation and title events survive clipboard handling', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.write('\x1b]2;user@host:/work/project\x07');
+    const result = await f.page.evaluate(() => {
+      const { terminal, messages } = window.__suttyTest;
+      for (let digit = 1; digit <= 9; digit++) {
+        for (const repeat of [false, true]) {
+          terminal.textarea.dispatchEvent(new KeyboardEvent('keydown', {
+            bubbles: true, cancelable: true, key: String(digit), code: 'Digit' + digit,
+            altKey: true, repeat
+          }));
+        }
+      }
+      return {
+        title: messages.findLast(m => m.type === 'title'),
+        navigation: messages.filter(m => m.type === 'appShortcut' && m.action === 'navigate').map(m => m.number),
+        clipboard: messages.filter(m => ['copy', 'pasteRequest'].includes(m.type))
+      };
+    });
+    assert.equal(result.title.text, 'user@host:/work/project');
+    assert.equal(result.title.directory, '/work/project');
+    assert.deepEqual(result.navigation, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.deepEqual(result.clipboard, []);
+  } finally { await f.close(); }
+});
+
+test('oversize selections never send a prefix or show stale success', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.write('abc');
+    const result = await f.page.evaluate(() => {
+      const { terminal, messages } = window.__suttyTest;
+      terminal.select(0, 0, 3);
+      const limit = 4 * 1024 * 1024;
+      for (const last of ['b', '😀']) {
+        terminal.getSelection = () => 'a'.repeat(limit - 1) + last;
+        terminal.textarea.dispatchEvent(new KeyboardEvent('keydown', {
+          bubbles: true, cancelable: true, key: 'Insert', ctrlKey: true
+        }));
+      }
+      return messages.filter(m => m.type === 'copy').map(m => [m.id, m.text.length, m.text.at(-1)]);
+    });
+    assert.deepEqual(result, [[1, 4 * 1024 * 1024, 'b']]);
+    await f.send({ type: 'copied', id: 1 });
+    assert.match(await f.page.locator('#copy-toast').innerText(), /too large to copy/);
+  } finally { await f.close(); }
+});
+
+function takeClipboardEvents(page) {
+  return page.evaluate(() => {
+    const state = window.__suttyTest;
+    const events = state.messages.slice(state.clipboardCursor ?? 0);
+    state.clipboardCursor = state.messages.length;
+    return events.filter(m => ['copy', 'pasteRequest', 'input', 'binaryInput'].includes(m.type));
+  });
+}
+
+test('Insert and Ctrl+Shift shortcuts preserve multiline text and keep search isolated', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    const press = key => page.keyboard.press(key);
+    const take = () => takeClipboardEvents(page);
+    const sample = '한글\r\n두 줄';
+    await f.write(sample);
+    await page.locator('.xterm-helper-textarea').focus();
+    await press('Control+Insert');
+    assert.equal((await take()).length, 0);
+    const toast = page.locator('#copy-toast');
+    assert.equal(await toast.isVisible(), false);
+    for (const key of ['Control+Insert', 'Control+Shift+c']) {
+      await page.evaluate(() => {
+        const { terminal } = window.__suttyTest;
+        terminal.select(0, 0, terminal.cols + 5);
+      });
+      await press(key);
+      const events = await take();
+      assert.deepEqual(events.map(m => m.type), ['copy']);
+      assert.ok(events[0].text.replaceAll('\r\n', '\n') === sample.replaceAll('\r\n', '\n'));
+      // A failed clipboard write receives no acknowledgement.
+      assert.equal(await toast.isVisible(), false);
+    }
+    await page.evaluate(() => window.__suttyTest.terminal.clearSelection());
+    await press('Control+c');
+    const interrupt = await take();
+    assert.ok(interrupt.length === 1 && interrupt[0].data === '\x03');
+    for (const key of ['Shift+Insert', 'Control+Shift+v']) {
+      const bracketed = key === 'Control+Shift+v';
+      if (bracketed) await f.write('\x1b[?2004h');
+      await press(key);
+      assert.deepEqual((await take()).map(m => m.type), ['pasteRequest']);
+      await f.send({ type: 'paste', text: sample });
+      const input = await take();
+      const plain = sample.replace('\r\n', '\r');
+      assert.deepEqual(input.map(m => m.type), ['input']);
+      assert.ok(input[0].data === (bracketed ? '\x1b[200~' + plain + '\x1b[201~' : plain));
+    }
+    await press('Control+Shift+f');
+    await page.locator('#search-input').evaluate(el => {
+      // Synthetic events avoid touching the machine clipboard in the native input.
+      for (const ctrlKey of [false, true]) {
+        el.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Insert', bubbles: true, cancelable: true, ctrlKey, shiftKey: !ctrlKey
+        }));
+      }
+    });
+    assert.equal((await take()).length, 0);
+  } finally { await f.close(); }
+});
+
+test('mouse reporting forwards plain gestures and allows Shift selection', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    await f.write('abcdef\x1b[?1002h\x1b[?1006h');
+    const box = await page.locator('.xterm-screen').boundingBox();
+    const move = column => page.mouse.move(box.x + box.width * (column + 0.1) / 80, box.y + 5);
+    const drag = async () => {
+      await move(0);
+      await page.mouse.down();
+      await move(3);
+      await page.mouse.up();
+    };
+    const take = () => takeClipboardEvents(page);
+    await drag();
+    const plain = await take();
+    assert.ok(plain.length >= 2 && plain.every(m => m.type === 'input'));
+    await page.mouse.click(box.x + 5, box.y + 5, { button: 'right' });
+    const right = await take();
+    assert.ok(right.length >= 2 && right.every(m => m.type === 'input'));
+    await page.keyboard.down('Shift');
+    await drag();
+    await page.keyboard.up('Shift');
+    const forced = await take();
+    assert.deepEqual(forced.map(m => m.type), ['copy']);
+    assert.ok(forced[0].text === 'abc');
+  } finally { await f.close(); }
+});

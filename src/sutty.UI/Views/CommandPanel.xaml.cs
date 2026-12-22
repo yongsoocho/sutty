@@ -198,7 +198,7 @@ namespace sutty.UI.Views
                             "Enter the LV name, size (e.g. 10G) and volume group in order. Values cannot start with a hyphen.")
                         : Loc.T("모든 인수를 한 줄씩 입력하세요.", "Enter a single-line value for each argument."),
                     CloseButtonText = Loc.T("닫기", "Close")
-                }.ShowAsync();
+                }.ShowThemedAsync();
                 return;
             }
             if (vm.Template.Id == LinuxCommands.CreateVolume)
@@ -213,7 +213,7 @@ namespace sutty.UI.Views
                     CloseButtonText = Loc.T("취소", "Cancel"),
                     DefaultButton = ContentDialogButton.Close
                 };
-                if (await confirmation.ShowAsync() != ContentDialogResult.Primary || !IsLoaded) return;
+                if (await confirmation.ShowThemedAsync() != ContentDialogResult.Primary || !IsLoaded) return;
             }
             if (_isBroadcastMode)
             {

@@ -158,7 +158,7 @@ public sealed partial class AssistantPanel : UserControl
             CloseButtonText = T("취소", "Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _closed || !IsLoaded || provider != Selected)
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || _closed || !IsLoaded || provider != Selected)
             throw new OperationCanceledException();
         token.ThrowIfCancellationRequested();
         return true;

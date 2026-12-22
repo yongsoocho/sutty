@@ -25,7 +25,7 @@ public static class ThemeResources
             }
         }
 
-        // 테마 무관 리소스 (StatusGreen 등)
+        // 테마 사전에 없는 앱 공용 리소스
         return (Brush)Application.Current.Resources[key];
     }
 }

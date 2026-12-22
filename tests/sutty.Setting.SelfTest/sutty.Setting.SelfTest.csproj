@@ -37,6 +37,8 @@
              Link="ShellState\ConnectionPersistencePolicy.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\DetailsPaneWidthState.cs"
              Link="ShellState\DetailsPaneWidthState.cs" />
+    <Compile Include="..\..\src\sutty.UI\Helpers\TerminalPathText.cs"
+             Link="ShellState\TerminalPathText.cs" />
     <Compile Include="..\..\src\sutty.Core\Sftp\DirectoryListingLimit.cs"
              Link="Files\DirectoryListingLimit.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\LocalFileBrowserService.cs"

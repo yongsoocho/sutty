@@ -29,6 +29,24 @@ body {
   user-select: none;
 }
 
+.copy-toast {
+  position: absolute;
+  z-index: 30;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: 12px/1.4 "Segoe UI", sans-serif;
+  max-width: calc(100% - 8px);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.copy-toast[hidden] {
+  display: none;
+}
+
 #terminal-root {
   position: relative;
   padding: 10px 12px;

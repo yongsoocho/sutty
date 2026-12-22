@@ -104,8 +104,14 @@ public sealed partial class LocalTerminalView : UserControl
         SizeChanged += (_, args) =>
         {
             StatusPill.Visibility = args.NewSize.Width < 460 ? Visibility.Collapsed : Visibility.Visible;
-            SubtitleText.Visibility = args.NewSize.Width < 360 ? Visibility.Collapsed : Visibility.Visible;
+            UpdateSubtitleLine();
         };
+        // A Telnet shell reports its directory in its title, as an SSH shell does.
+        if (IsTelnet)
+            TerminalSurface.TitlePathChanged += (_, path) =>
+                ShowTerminalPath(Terminal.TerminalState == TerminalState.Open ? path : "");
+        else
+            ShowTerminalPath(WorkingDirectory);
 
         Terminal.TerminalStateChanged += OnTerminalStateChanged;
         Terminal.TerminalDataReceived += OnTerminalDataReceived;
@@ -116,9 +122,7 @@ public sealed partial class LocalTerminalView : UserControl
             AppShortcutRequested?.Invoke(this, request);
         TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
         TerminalSurface.OutputCopyCompleted += (_, copied) =>
-            ClipboardHelper.ShowCopyFeedback(CopyOutputButton, copied
-                ? Loc.T("마지막 출력을 복사했습니다.", "Last output copied.")
-                : Loc.T("클립보드에 복사하지 못했습니다. 다시 눌러 주세요.", "Could not copy to the clipboard. Try again."));
+            ClipboardHelper.ShowCopied(CopyOutputButton, copied);
         TerminalSurface.RendererFailed += (_, message) =>
         {
             TerminalStatusText.Text = Loc.T("터미널 렌더러 오류", "Terminal renderer error");
@@ -252,6 +256,21 @@ public sealed partial class LocalTerminalView : UserControl
         }
     }
 
+    // The directory is at the left of the row that holds the copy button and the size.
+    // An unknown directory clears the label and the description returns.
+    private void ShowTerminalPath(string? path)
+    {
+        TerminalPathLabel.Path = path ?? "";
+        UpdateSubtitleLine();
+    }
+
+    private void UpdateSubtitleLine()
+    {
+        var hasPath = TerminalPathLabel.Path.Length > 0;
+        TerminalPathLabel.Visibility = hasPath ? Visibility.Visible : Visibility.Collapsed;
+        SubtitleText.Visibility = hasPath || ActualWidth < 360 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void OnWorkingDirectoryChanged(object? sender, string path)
     {
         DispatcherQueue.TryEnqueue(() =>
@@ -264,6 +283,7 @@ public sealed partial class LocalTerminalView : UserControl
             if (string.Equals(_lastNotifiedWorkingDirectory, current, StringComparison.Ordinal))
                 return;
             _lastNotifiedWorkingDirectory = current;
+            ShowTerminalPath(Terminal.TerminalState == TerminalState.Open ? current : "");
             WorkingDirectoryChanged?.Invoke(this, current);
         });
     }
@@ -711,6 +731,8 @@ public sealed partial class LocalTerminalView : UserControl
     private void UpdateTerminalStatus(TerminalState state)
     {
         if (Volatile.Read(ref _closed) != 0) return;
+        if (state != TerminalState.Open) ShowTerminalPath("");
+        else if (!IsTelnet) ShowTerminalPath(WorkingDirectory);
         var transport = IsTelnet ? "TELNET" : "CONPTY";
         var (pillLabel, statusLabel, resourceKey) = state switch
         {

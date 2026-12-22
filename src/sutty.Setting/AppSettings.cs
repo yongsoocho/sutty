@@ -23,6 +23,9 @@ public sealed class AppSettings
 
     public bool TerminalCursorBlink { get; set; } = true;
 
+    /// <summary>Lift terminal text below 3:1 contrast while painting. Off paints every color exactly as sent.</summary>
+    public bool TerminalContrastCorrection { get; set; } = true;
+
     /// <summary>Backspace sends Ctrl+H (0x08) instead of DEL (0x7F), for remote systems whose erase key is ^H.</summary>
     public bool TerminalBackspaceSendsControlH { get; set; }
 

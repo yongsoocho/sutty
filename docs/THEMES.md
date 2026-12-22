@@ -1,5 +1,8 @@
 # Theme palettes
 
+See the [palette reference](THEME_PALETTES.md) for every color with previews, and the
+[color audit](THEME_COLOR_AUDIT.md) for before/after pictures and design decisions.
+
 Sutty includes 66 named app and terminal palettes. Alongside familiar VS Code
 families, Sutty offers three original interpretations of app colors. Instagram
 uses a purple-to-pink gradient on dark plum, ChatGPT pairs white with charcoal
@@ -16,7 +19,44 @@ palette, not a reproduction of VS Code's editor syntax or extension behavior.
 Application text, accents and status colors are derived for readable contrast
 against the app's surfaces. Terminal ANSI colors remain independent of that
 derivation, so changing app chrome cannot silently rewrite shell output colors.
+While painting, the terminal lifts text that has less than 3:1 contrast against its
+own cell, because several upstream palettes contain colors that vanish on their own
+background. Other text is painted exactly, and the palette values and copied text
+do not change.
+Text a program hides by matching its background color therefore becomes
+visible; text concealed with SGR 8 stays hidden. Settings → Terminal → **Correct faint
+terminal text colors** turns this off, also in open sessions, and paints every color
+exactly as sent.
 Gradient button text chooses black or white to suit the selected palette.
+
+## Changing colors
+
+| To change | Edit |
+| --- | --- |
+| One theme's base, accent, or ANSI colors | Its `Create(...)` entry in `sutty.Setting/ThemeCatalog.cs` |
+| One theme's gradient | `gradientStart` / `gradientEnd` in that entry; they default to the two accents |
+| One role in one theme | `overrides` in that entry, for example `["SelectionForeground"] = "#E6B450"` |
+| How a role is derived in every theme | `sutty.Setting/ApplicationPalette.cs`, which contains no theme ids |
+| Which role a control state uses | The `StaticResource` alias in `sutty.UI/Styles/Palette.xaml` |
+
+Views use `{ThemeResource Role}` and never a hex value. Open every `ContentDialog` with
+`ShowThemedAsync()`: a dialog does not inherit the window's theme. Give a custom list or combo box
+item style `BasedOn` the WinUI default, or its selection line disappears. Hex values in `Palette.xaml`
+are startup fallbacks for Sutty Dark and Light. Never define a theme role a second
+time outside `ThemeDictionaries`: WinUI resolves the plain entry first, which pins
+that color in every theme.
+
+`sutty.Setting.SelfTest` checks every theme for these rules:
+
+- Text, accents, and states reach 4.5:1 on every app surface.
+- A gradient keeps at least 75% of its weaker stop's chroma throughout, so it has no
+  gray midpoint. If a theme's two accents are nearly complementary, choose another
+  color from that theme as `gradientEnd`.
+- Hovered cards, selections, muted text, and faint text stay visibly apart (OKLab distance).
+- When a selected row and another hovered row have close fills (below 2), the selection line
+  reaches 3:1 on the selected fill. Lists, trees, and combo boxes all draw that line.
+- Icons and tags on a selection tint use `SelectionForeground`, which follows the
+  gradient and stays distinct from the failure red.
 
 | Family | Included choices | Palette reference |
 | --- | --- | --- |

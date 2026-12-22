@@ -4,24 +4,54 @@
 | --- | --- | --- |
 | `Ctrl+1` … `Ctrl+9` | 1–9번째 열린 탭으로 전환 | Switch to open tab 1–9 |
 | `Ctrl+T` | 새 탭 `+` 메뉴 열기 | Open the new-tab `+` menu |
-| `Alt+1` | Home 보조 패널 열기 | Open the Home supporting pane |
-| `Alt+2` | Hosts 보조 패널 열기 | Open the Hosts supporting pane |
-| `Alt+3` | Transfers 보조 패널 열기 | Open the Transfers supporting pane |
-| `Alt+4` | Commands 보조 패널 열기 | Open the Commands supporting pane |
-| `Alt+5` | 전체 페이지 Settings 열기 | Open full-page Settings |
-| `Alt+6` | 선택한 로컬/SSH 터미널로 돌아가기 | Return to the selected local/SSH terminal |
-| `Alt+7` | 선택한 셸 옆이나 아래에 Files 열기 | Open Files beside or below the selected shell |
-| `Alt+8` | 독립 Multi Command 탭 열기 | Open the separate Multi Command tab |
+| `Alt+1` | Home 보조 패널 열기/닫기 | Open or close the Home supporting pane |
+| `Alt+2` | Hosts 보조 패널 열기/닫기 | Open or close the Hosts supporting pane |
+| `Alt+3` | Transfers 보조 패널 열기/닫기 | Open or close the Transfers supporting pane |
+| `Alt+4` | Commands 보조 패널 열기/닫기 | Open or close the Commands supporting pane |
+| `Alt+5` | AI 채팅 보조 패널 열기/닫기 | Open or close the AI Chat supporting pane |
+| `Alt+6` | 독립 Multi Command 탭 열기/닫기 | Open or close the separate Multi Command tab |
+| `Alt+7` | 전체 페이지 Settings 열기/닫기 | Open or close full-page Settings |
+| `Alt+8` | 선택한 로컬/SSH 터미널로 돌아가기 | Return to the selected local/SSH terminal |
+| `Alt+9` | 선택한 셸 옆이나 아래에 Files 열기 | Open Files beside or below the selected shell |
 | `Ctrl+,` | 전체 페이지 Settings 열기 | Open full-page Settings |
 | `Ctrl+Shift+F` | 터미널 출력 검색 | Search terminal output, including in full-screen mode |
 | `Ctrl+F` | 일반 셸에서는 검색, 전체 화면에서는 프로그램에 전달 | Search in the normal shell buffer, or send Ctrl+F to an alternate-screen program |
-| `Ctrl+Insert` | 선택한 입력/터미널 텍스트 복사 | Copy selected input or terminal text |
-| `Shift+Insert` | Commands 입력 또는 현재 터미널에 붙여넣기 | Paste into Commands input or the active terminal |
+| `Ctrl+Insert` | 선택한 입력/터미널 텍스트 복사. 선택이 없으면 무시 | Copy selected input or terminal text; ignored without a selection |
+| `Shift+Insert` | Commands 입력 또는 현재 터미널에 한 번 붙여넣기 | Paste once into Commands input or the active terminal |
+| 터미널 드래그 / Terminal drag | 마우스를 놓으면 선택 영역 복사 | Copy the selection when the mouse button is released |
+| 터미널 우클릭 / Terminal right click | 현재 터미널에 한 번 붙여넣기 | Paste once into the active terminal |
 | `Shift+Enter` | Commands 입력에서 줄바꿈 | Insert a new line in Commands input |
 | `Enter` (Quick Connect) | 입력한 SSH 연결 시작 | Start the entered SSH connection |
 | `Enter` (Commands) | 명령 실행 | Run the command |
 | `Right Arrow` | 입력 끝에서 보이는 제안 적용 | Accept a visible suggestion at the input end |
 | `Tab` | 설정된 경우 보이는 제안 적용 | Accept a visible suggestion when enabled |
+
+`Alt+1` … `Alt+7`은 왼쪽 메뉴의 위에서 아래 순서와 같습니다. 열려 있는 패널의 단축키를 다시
+누르면 그 패널만 닫히고 선택한 터미널로 포커스가 돌아가며, 다른 번호를 누르면 바로 그
+패널로 바뀝니다. 마우스로 연 패널도 같은 단축키로 닫힙니다. 키를 길게 눌러도 한 번만
+동작하고, 탭과 연결은 유지됩니다. 열린 탭이 없으면 돌아갈 터미널이 없으므로 Home이 남습니다.
+
+`Alt+1` … `Alt+7` match the left rail from top to bottom. Pressing the shortcut of the open
+panel again closes only that panel and returns focus to the selected terminal; another number
+switches straight to that panel. A panel opened with the mouse closes the same way. A held key
+acts once, and tabs and connections are kept. With no open tab there is no terminal to return
+to, so Home stays.
+
+### 단축키 번호 변경 / Changed shortcut numbers
+
+v0.4.1까지의 번호에서 다음이 바뀌었습니다. `Alt+1` … `Alt+4`는 그대로입니다. 특히 `Alt+8`은
+이제 Multi Command가 아니라 선택한 터미널로 돌아갑니다.
+
+The numbers changed from v0.4.1 as follows. `Alt+1` … `Alt+4` are unchanged. Note that `Alt+8`
+now returns to the selected terminal instead of opening Multi Command.
+
+| 대상 / Destination | 이전 / Before | 현재 / Now |
+| --- | --- | --- |
+| AI 채팅 / AI Chat | 없음 / none | `Alt+5` |
+| Multi Command | `Alt+8` | `Alt+6` |
+| Settings | `Alt+5` | `Alt+7` |
+| 선택한 터미널 / Selected terminal | `Alt+6` | `Alt+8` |
+| 선택한 셸의 Files / Files of the selected shell | `Alt+7` | `Alt+9` |
 
 Vim, less, tmux가 대체 화면을 쓰는 동안 터미널에 포커스가 있으면 앱의 탭·이동 단축키도 해당 프로그램에 전달됩니다. 터미널 밖의 컨트롤로 포커스를 옮기면 앱 단축키를 쓸 수 있습니다.
 
@@ -37,14 +67,28 @@ emphasized action, followed by **Open saved host**, **Local PowerShell**, **Loca
 새로 시작하면 PowerShell을 열고 마지막 탭을 닫으면 새 PowerShell 탭을 엽니다. Home·Hosts·
 Transfers·Commands는 넓은 창에서 오른쪽, 논리 픽셀 1100 미만 창에서 아래 패널에 엽니다.
 SSH Files·Commands·Tunnels도 좁은 화면에서는 아래에 배치하며 터미널은 계속 보입니다.
-Settings는 전체 페이지로 셸을 가리지만 세션은 계속 실행됩니다. `Alt+6`으로 설정을 나와
+Settings는 전체 페이지로 셸을 가리지만 세션은 계속 실행됩니다. `Alt+8`로 설정을 나와
 터미널로 돌아갑니다. 셸 탭을 바꿔도 선택한 보조 패널은 유지됩니다. 작업 공간 복원은 각 로컬 탭의 PowerShell/CMD 선택을 기억합니다.
 
 A fresh start opens PowerShell, and closing the last tab opens a replacement PowerShell tab.
 Home/Hosts/Transfers/Commands open on the right in wide windows and below the terminal under
 1100 logical pixels. SSH Files/Commands/Tunnels also move below the terminal in narrow layouts.
-Settings covers the shell as a full page while sessions keep running; `Alt+6` returns to the
+Settings covers the shell as a full page while sessions keep running; `Alt+8` returns to the
 terminal. Switching shell tabs preserves the selected supporting pane. Workspace restoration preserves each local tab's PowerShell/CMD choice.
+
+선택 영역이 UTF-16 코드 단위 4,194,304개를 초과하면 기존 클립보드를 유지하고 선택 범위를 줄이도록 안내합니다.
+터미널에서 복사가 실제로 클립보드에 기록되면 ‘복사되었습니다.’ 말풍선이 약 1초 표시됩니다.
+붙여넣기, 빈 선택, 실패에는 표시하지 않습니다. 키를 길게 눌러도 복사와 붙여넣기는 한 번만
+동작하며 Enter를 따로 보내지 않습니다. Vim이나 tmux처럼 마우스를 직접 쓰는 프로그램에서는
+드래그와 우클릭이 그 프로그램으로 전달됩니다. 복사할 출력이 아직 없으면 **마지막 출력 복사**는
+`echo "hello world"`를 클립보드에 넣기만 하고 실행하지 않습니다.
+
+Selections over 4,194,304 UTF-16 code units leave the clipboard unchanged and prompt you to select less text.
+A “Copied.” bubble appears for about one second once a terminal copy has really reached the
+clipboard; it is not shown for a paste, an empty selection, or a failure. A held key copies or
+pastes once, and no Enter is sent. Programs that read the mouse themselves, such as Vim or tmux,
+keep the drag and the right click. With no output to copy yet, **Copy last output** only places
+`echo "hello world"` on the clipboard and does not run it.
 
 `CONPTY` / `PTY` 크기 옆의 클립보드 아이콘은 **마지막 출력 복사**입니다. 오류를 포함한
 마지막 명령의 표시 출력을 복사하며 `Ctrl+Insert`의 선택 영역 복사와는 별도 동작입니다.
@@ -58,15 +102,15 @@ PowerShell/CMD use runtime prompt markers without changing profile files. The te
 PTY processing of tabs, control sequences, and newlines; custom or unmarked SSH command boundaries
 are best effort. Choose among [36 palettes](THEMES.md) in Settings → Appearance.
 
-`Alt+1` … `Alt+8`은 문자 키 위의 상단 숫자열을 사용합니다. 숫자 키패드의 숫자는 이
-단축키에 포함되지 않습니다. `Alt+7`은 SSH에서는 같은 세션의 Files, PowerShell/CMD에서는
+`Alt+1` … `Alt+9`는 문자 키 위의 상단 숫자열을 사용합니다. 숫자 키패드의 숫자는 이
+단축키에 포함되지 않습니다. `Alt+9`는 SSH에서는 같은 세션의 Files, PowerShell/CMD에서는
 프롬프트가 알린 현재 로컬 폴더를 엽니다. 선택한 셸이나 경로가 없으면 안내를 표시하며
-다른 서버를 대신 선택하지 않습니다. `Alt+6`은 선택한 로컬 터미널 탭으로도 돌아갑니다.
+다른 서버를 대신 선택하지 않습니다. `Alt+8`은 선택한 로컬 터미널 탭으로도 돌아갑니다.
 
-`Alt+1` … `Alt+8` use the top number row above the letter keys; numeric-keypad digits are not
-included. `Alt+7` opens the same SSH session's Files or the current local directory reported by
+`Alt+1` … `Alt+9` use the top number row above the letter keys; numeric-keypad digits are not
+included. `Alt+9` opens the same SSH session's Files or the current local directory reported by
 a PowerShell/CMD prompt. Missing shells or unknown paths show an explanation without selecting
-another server. `Alt+6` can also return to the selected local-terminal tab.
+another server. `Alt+8` can also return to the selected local-terminal tab.
 
 사용자에게 보이는 이름은 **Commands**입니다. 기존 설정과 작업 공간 복원 호환성을 위해
 내부 저장값 `Repl`은 유지되며, 사용자가 변경할 필요는 없습니다. Commands에서 현재 줄이

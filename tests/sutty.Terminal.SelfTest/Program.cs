@@ -161,6 +161,7 @@ if (OperatingSystem.IsWindows())
         "vertical aliases are excluded from the Settings font list");
 }
 
+await VerifyDelayedPasteAsync();
 VerifyPackagedRenderer();
 VerifyLocalTerminalLaunchPlans();
 ShellTabLifetimeSelfTests.Run();
@@ -183,6 +184,48 @@ if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
 
 Console.WriteLine("Terminal VT and local ConPTY self-tests passed.");
 return;
+
+static async Task VerifyDelayedPasteAsync()
+{
+    foreach (var transition in new[] { "switch", "return", "reset", "close" })
+    {
+        var a = new TerminalPaste();
+        a.SetActive(true);
+        var oldRead = new TaskCompletionSource<string?>();
+        var newRead = new TaskCompletionSource<string?>();
+        var sent = new List<string>();
+        var oldRequest = a.RequestAsync(() => oldRead.Task, sent.Add);
+
+        if (transition == "reset") a.Invalidate();
+        else a.SetActive(false);
+        if (transition == "return") a.SetActive(true);
+        var target = transition is "switch" or "close" ? new TerminalPaste() : a;
+        target.SetActive(true);
+        if (target != a)
+            await a.RequestAsync(() => throw new Exception("inactive terminal read"), sent.Add);
+
+        var current = target.RequestAsync(() => newRead.Task, sent.Add);
+        oldRead.SetResult("old");
+        await oldRequest;
+        Assert(sent.Count == 0, $"delayed paste discarded after {transition}");
+        await target.RequestAsync(() => throw new Exception("duplicate read"), sent.Add);
+        newRead.SetResult("new");
+        await current;
+        Assert(sent.SequenceEqual(["new"]), $"fresh paste sent once after {transition}");
+    }
+
+    var first = new TerminalPaste();
+    var second = new TerminalPaste();
+    first.SetActive(true);
+    second.SetActive(true);
+    var delayed = new TaskCompletionSource<string?>();
+    var count = 0;
+    var request = first.RequestAsync(() => delayed.Task, _ => count++);
+    second.SetActive(false);
+    delayed.SetResult("text");
+    await request;
+    Assert(count == 1, "another pane cannot cancel the originating terminal's paste");
+}
 
 void Feed(string value) => screen.Feed(Encoding.UTF8.GetBytes(value));
 
@@ -367,10 +410,19 @@ static void VerifyPackagedRenderer()
            bridge.Contains("action = 'settings'", StringComparison.Ordinal) &&
            bridge.Contains("event.preventDefault()", StringComparison.Ordinal) &&
            bridge.Contains("document.addEventListener('keydown', handleAppShortcut, true)", StringComparison.Ordinal) &&
-           bridge.Contains("/^Digit([1-8])$/", StringComparison.Ordinal) &&
-           bridge.Contains("/^Digit([1-9])$/", StringComparison.Ordinal) &&
-           !bridge.Contains("/^Numpad([1-8])$/", StringComparison.Ordinal),
+           bridge.Contains("const navigationMatch = /^Digit([1-9])$/", StringComparison.Ordinal) &&
+           bridge.Contains("const tabMatch = /^Digit([1-9])$/", StringComparison.Ordinal) &&
+           bridge.Contains("if (event.repeat)", StringComparison.Ordinal) &&
+           !bridge.Contains("Numpad", StringComparison.Ordinal),
         "terminal bridge captures documented Alt and Ctrl application shortcuts for all WebView focus targets without intercepting AltGr or numpad input");
+
+    Assert(bridge.Contains("rightClickSelectsWord: false", StringComparison.Ordinal) &&
+           bridge.Contains("addEventListener('contextmenu'", StringComparison.Ordinal) &&
+           bridge.Contains("rightButtonDown && event.button === 2", StringComparison.Ordinal) &&
+           bridge.Contains("if (!event.repeat) post({ type: 'pasteRequest' })", StringComparison.Ordinal) &&
+           bridge.Contains("if (!event.repeat) copySelection(selectionAnchor())", StringComparison.Ordinal) &&
+           bridge.Contains("case 'copied':", StringComparison.Ordinal),
+        "terminal bridge pastes once per key press or right click and shows the copy bubble only after the host confirms");
 
     // Git may materialize text assets with CRLF on Windows. Pin the reviewed content
     // independently of that checkout-only line-ending conversion.

@@ -34,6 +34,12 @@ public sealed class TerminalRendererControl : UserControl
     // page, and its first applied theme. No connection or sign-in is part of that.
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(20);
 
+    /// <summary>
+    /// What the copy-output button puts on the clipboard when there is no output to copy
+    /// yet, for example right after connecting. It is only copied, never typed or run.
+    /// </summary>
+    internal const string DefaultOutputCopyText = "echo \"hello world\"";
+
     private readonly WebView2 _webView = new();
     private readonly Grid _root = new();
     private Border? _loadingOverlay;
@@ -57,7 +63,10 @@ public sealed class TerminalRendererControl : UserControl
     private long _outputCopyId;
     private StringBuilder? _outputCopy;
     private CancellationTokenSource? _outputCopyCancellation;
+    private readonly TerminalPaste _paste = new();
     private int _closed;
+
+    internal void SetPasteActive(bool active) => _paste.SetActive(active && !IsClosed);
 
     private bool IsClosed => Volatile.Read(ref _closed) != 0;
 
@@ -70,12 +79,13 @@ public sealed class TerminalRendererControl : UserControl
         ShowLoadingLogo();
         Content = _root;
         Loaded += TerminalRendererControl_Loaded;
+        Unloaded += TerminalRendererControl_Unloaded;
         ActualThemeChanged += TerminalRendererControl_ActualThemeChanged;
     }
 
     public event EventHandler<byte[]>? InputReceived;
     public event EventHandler<TerminalSize>? TerminalSizeChanged;
-    public event EventHandler<string>? TitleChanged;
+    public event EventHandler<string>? TitlePathChanged;
     public event EventHandler<TerminalAppShortcutRequest>? AppShortcutRequested;
     public event EventHandler? RendererReady;
     public event EventHandler<string>? RendererFailed;
@@ -123,7 +133,9 @@ public sealed class TerminalRendererControl : UserControl
         if (Interlocked.Exchange(ref _closed, 1) != 0)
             return;
 
+        _paste.SetActive(false);
         Loaded -= TerminalRendererControl_Loaded;
+        Unloaded -= TerminalRendererControl_Unloaded;
         ActualThemeChanged -= TerminalRendererControl_ActualThemeChanged;
         _rendererReady = false;
         StopStartupTimer();
@@ -138,7 +150,7 @@ public sealed class TerminalRendererControl : UserControl
         _resetText = null;
         InputReceived = null;
         TerminalSizeChanged = null;
-        TitleChanged = null;
+        TitlePathChanged = null;
         AppShortcutRequested = null;
         RendererReady = null;
         RendererFailed = null;
@@ -199,6 +211,7 @@ public sealed class TerminalRendererControl : UserControl
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
         CancelOutputCopy();
+        _paste.Invalidate(); // A paste still reading the clipboard belongs to the old shell.
         _resetPending = true;
         _resetText = notice;
         SendNextWrite();
@@ -215,6 +228,10 @@ public sealed class TerminalRendererControl : UserControl
 
         var settings = SettingsService.Current;
         var preset = TerminalThemeCatalog.Resolve(settings.TerminalTheme, settings.Theme);
+        // The web view shows this color until the page is ready. Its default is white in every theme.
+        var background = Convert.ToInt32(preset.Palette.Background[1..], 16);
+        _webView.DefaultBackgroundColor = Windows.UI.Color.FromArgb(
+            255, (byte)(background >> 16), (byte)(background >> 8), (byte)background);
         _pendingOptions = new TerminalBridgeMessage
         {
             Type = "options",
@@ -222,6 +239,7 @@ public sealed class TerminalRendererControl : UserControl
             FontSize = Math.Clamp(settings.TerminalFontSize, 8, 32),
             CursorStyle = NormalizeCursorStyle(settings.TerminalCursorStyle),
             CursorBlink = settings.TerminalCursorBlink,
+            ContrastCorrection = settings.TerminalContrastCorrection,
             BackspaceControlH = settings.TerminalBackspaceSendsControlH,
             HomeEndTilde = settings.TerminalHomeEndSendsTilde,
             Scrollback = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000),
@@ -253,7 +271,7 @@ public sealed class TerminalRendererControl : UserControl
         if (IsClosed) return;
         if (!_rendererReady || _failed)
         {
-            OutputCopyCompleted?.Invoke(this, false);
+            _ = CopyOutputAsync(++_outputCopyId);
             return;
         }
 
@@ -262,6 +280,33 @@ public sealed class TerminalRendererControl : UserControl
         _copyLatestOutputPending = true;
         _copyWritesRemaining = _pendingWrites.Count + (_inFlightId == 0 ? 0 : 1);
         SendNextWrite();
+    }
+
+    private void TerminalRendererControl_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _paste.Invalidate();
+        CancelOutputCopy();
+    }
+
+    private async Task CopyOutputAsync(long copyId, string? output = null)
+    {
+        _outputCopy = null;
+        _outputCopyCancellation?.Cancel();
+        using var cancellation = new CancellationTokenSource();
+        _outputCopyCancellation = cancellation;
+        try
+        {
+            var copied = await ClipboardHelper.CopyTextAsync(
+                string.IsNullOrEmpty(output) ? DefaultOutputCopyText : output, allowEmpty: false, cancellation.Token);
+            if (!IsClosed && copyId == _outputCopyId)
+                OutputCopyCompleted?.Invoke(this, copied);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(_outputCopyCancellation, cancellation))
+                _outputCopyCancellation = null;
+        }
     }
 
     private void CancelOutputCopy()
@@ -439,8 +484,13 @@ public sealed class TerminalRendererControl : UserControl
                     break;
 
                 case "copy":
-                    if (message.Text is { Length: <= 4 * 1024 * 1024 })
-                        ClipboardHelper.CopyText(message.Text);
+                    // Tell this terminal only after the clipboard really holds the text.
+                    if (IsLoaded && message.Id > 0 &&
+                        message.Text is { Length: > 0 and <= 4 * 1024 * 1024 } &&
+                        ClipboardHelper.CopyText(message.Text))
+                    {
+                        Post(new TerminalBridgeMessage { Type = "copied", Id = message.Id });
+                    }
                     break;
 
                 case "recordingStopped":
@@ -463,45 +513,28 @@ public sealed class TerminalRendererControl : UserControl
                 case "outputCopyEnd":
                     if (message.Id == _outputCopyId && _outputCopy is not null)
                     {
-                        var textToCopy = _outputCopy.ToString();
-                        _outputCopy = null;
-                        _outputCopyCancellation?.Cancel();
-                        using var cancellation = new CancellationTokenSource();
-                        _outputCopyCancellation = cancellation;
-                        try
-                        {
-                            var copied = await ClipboardHelper.CopyTextAsync(
-                                textToCopy, allowEmpty: true, cancellation.Token);
-                            if (!IsClosed && message.Id == _outputCopyId)
-                                OutputCopyCompleted?.Invoke(this, copied);
-                        }
-                        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-                        finally
-                        {
-                            if (ReferenceEquals(_outputCopyCancellation, cancellation))
-                                _outputCopyCancellation = null;
-                        }
+                        await CopyOutputAsync(message.Id, _outputCopy.ToString());
                     }
                     break;
 
                 case "outputCopyUnavailable":
                     if (message.Id == _outputCopyId)
-                    {
-                        _outputCopy = null;
-                        OutputCopyCompleted?.Invoke(this, false);
-                    }
+                        await CopyOutputAsync(message.Id);
                     break;
 
                 case "pasteRequest":
-                    var text = await ClipboardHelper.GetTextAsync();
-                    if (!IsClosed && !string.IsNullOrEmpty(text) && text.Length <= 4 * 1024 * 1024)
-                        Post(new TerminalBridgeMessage { Type = "paste", Text = text });
+                    if (!IsLoaded) break;
+                    await _paste.RequestAsync(ClipboardHelper.GetTextAsync, text =>
+                    {
+                        if (!IsClosed && IsLoaded)
+                            Post(new TerminalBridgeMessage { Type = "paste", Text = text });
+                    });
                     break;
 
                 case "appShortcut":
                     var shortcut = message.Action switch
                     {
-                        "navigate" when message.Number is >= 1 and <= 8 =>
+                        "navigate" when message.Number is >= 1 and <= 9 =>
                             new TerminalAppShortcutRequest(
                                 TerminalAppShortcutAction.Navigate,
                                 message.Number),
@@ -521,7 +554,7 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "title":
                     if (message.Text is { Length: <= 256 })
-                        TitleChanged?.Invoke(this, message.Text);
+                        TitlePathChanged?.Invoke(this, TerminalPathText.ReceivedPath(message.Directory));
                     break;
 
                 case "error":

@@ -62,7 +62,7 @@ public sealed partial class FileTreePanel
             changesOnly.Click += (_, _) => UpdateRows();
             list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedIndex >= 0;
             UpdateRows();
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || list.SelectedIndex < 0 || !Current()) return;
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || list.SelectedIndex < 0 || !Current()) return;
             var name = visible[list.SelectedIndex].Name;
             var selectedLocal = LocalBrowser.Items.FirstOrDefault(item => item.Name == name);
             var selectedRemote = RemoteItems.FirstOrDefault(item => item.Name == name);

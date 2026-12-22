@@ -28,25 +28,52 @@ internal static class ClipboardHelper
         return false;
     }
 
-    public static void ShowCopyFeedback(FrameworkElement source, string message)
+    private sealed record CopyFeedback(object? Original);
+
+    public static void ShowCopyFeedback(FrameworkElement source, string message, double seconds = 2)
     {
         if (!source.IsLoaded || source.XamlRoot is null)
             return;
 
-        if (ToolTipService.GetToolTip(source) is ToolTip previous)
+        var original = ToolTipService.GetToolTip(source);
+        if (original is ToolTip previous)
+        {
+            // A second copy can arrive before the first tooltip finishes closing.
+            if (previous.Tag is CopyFeedback feedback) original = feedback.Original;
             previous.IsOpen = false;
+        }
         var tooltip = new ToolTip
         {
+            Tag = new CopyFeedback(original),
             PlacementTarget = source,
+            IsHitTestVisible = false,
             Content = new TextBlock { Text = message, MaxWidth = 280, TextWrapping = TextWrapping.Wrap },
         };
         ToolTipService.SetToolTip(source, tooltip);
+        void CloseFeedback(object sender, RoutedEventArgs args) => tooltip.IsOpen = false;
+        source.Unloaded += CloseFeedback;
+        tooltip.Closed += (_, _) =>
+        {
+            source.Unloaded -= CloseFeedback;
+            if (ReferenceEquals(ToolTipService.GetToolTip(source), tooltip))
+                ToolTipService.SetToolTip(source, original);
+        };
         tooltip.IsOpen = true;
         var timer = source.DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.Interval = TimeSpan.FromSeconds(seconds);
         timer.IsRepeating = false;
         timer.Tick += (_, _) => tooltip.IsOpen = false;
         timer.Start();
+    }
+
+    /// <summary>
+    /// The short "copied" bubble beside a copy button. Shown only for a clipboard write
+    /// that succeeded; a failed copy shows nothing.
+    /// </summary>
+    public static void ShowCopied(FrameworkElement source, bool copied)
+    {
+        if (copied)
+            ShowCopyFeedback(source, Loc.T("복사되었습니다.", "Copied."), seconds: 1);
     }
 
     public static bool CopyText(string? text, bool allowEmpty = false)
