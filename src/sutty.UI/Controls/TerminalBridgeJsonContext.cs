@@ -19,6 +19,8 @@ internal sealed class TerminalBridgeMessage
     public int FontSize { get; set; }
     public string? CursorStyle { get; set; }
     public bool CursorBlink { get; set; }
+    public bool BackspaceControlH { get; set; }
+    public bool HomeEndTilde { get; set; }
     public int Scrollback { get; set; }
     public bool ScreenReaderMode { get; set; }
     public string? Language { get; set; }

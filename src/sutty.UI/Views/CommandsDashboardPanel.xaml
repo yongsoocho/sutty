@@ -8,26 +8,7 @@
     xmlns:local="using:sutty.UI.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <Grid Padding="16" Background="{ThemeResource AppBg}">
-            <StackPanel Spacing="3">
-                <TextBlock
-                    FontSize="18"
-                    FontWeight="SemiBold"
-                    Text="{x:Bind h:Loc.T('명령 라이브러리', 'Command library')}" />
-                <TextBlock
-                    Foreground="{ThemeResource TextMuted}"
-                    TextWrapping="Wrap"
-                    Text="{x:Bind h:Loc.T('저장 명령을 선택한 SSH 세션에서 실행합니다.', 'Run saved commands in the selected SSH session.')}" />
-            </StackPanel>
-        </Grid>
-        <local:CommandPanel
-            x:Name="CommandLibrary"
-            Grid.Row="1"
-            Margin="12,8,12,12" />
-    </Grid>
+    <local:CommandPanel
+        x:Name="CommandLibrary"
+        Margin="12,12,12,12" />
 </UserControl>

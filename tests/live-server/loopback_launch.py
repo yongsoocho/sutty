@@ -200,7 +200,10 @@ async def run(root, app):
         expected = ["auth", "pty", "shell"]
         if app is None:
             expected.extend(["probe", "exit"])
-        if requests != {"terminal": expected, "files": ["auth", "sftp"]} or not (root / "listed").exists():
+        # With the app: one SFTP-only launch through a renamed copy, then two through
+        # the plain executable (joining a window, and starting one).
+        files_expected = ["auth", "sftp"] * (1 if app is None else 3)
+        if requests != {"terminal": expected, "files": files_expected} or not (root / "listed").exists():
             raise RuntimeError("Unexpected protocol request or missing directory listing")
         if app is not None:
             print("Telnet connections:", telnet["connections"], "unprompted bytes:", len(telnet["received"]))

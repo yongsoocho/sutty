@@ -31,8 +31,6 @@ public sealed partial class MainWindow
         public const int TerminalFailure = 8;
     }
 
-    private InteractiveLaunch? _interactiveLaunch;
-    private CancellationTokenSource? _interactiveConnect;
 
     private static int LaunchResultCode(InteractiveLaunchResult result) => result switch
     {
@@ -42,28 +40,31 @@ public sealed partial class MainWindow
         _ => LaunchExit.Connection,
     };
 
-    private void EndInteractiveLaunch()
+    // Settles one request's result when its tab or the window goes away.
+    private static void EndInteractiveLaunch(LaunchRun run)
     {
-        if (_interactiveLaunch is not { } launch)
+        if (run.Interactive is not { } launch)
         {
-            if (_interactiveConnect != null)
+            if (run.Connect is { } pending)
             {
-                Environment.ExitCode = LaunchExit.Cancelled;
-                _interactiveConnect.Cancel();
+                run.ExitCode = LaunchExit.Cancelled;
+                pending.Cancel();
             }
             return;
         }
         // Open followed immediately by EOF may have both callbacks queued while
         // ConnectAsync still awaits the optional SFTP handshake.
         launch.Cancel();
-        Environment.ExitCode = LaunchResultCode(launch.Completion.Result);
-        _interactiveConnect?.Cancel();
+        run.ExitCode = LaunchResultCode(launch.Completion.Result);
+        run.Connect?.Cancel();
+        run.Interactive = null;
     }
 
     private async Task<InteractiveLaunchResult> ConnectInteractiveAsync(ISshSession session, InteractiveLaunch launch)
     {
         using var connect = new CancellationTokenSource();
-        _interactiveConnect = connect;
+        var run = _openingRun;
+        if (run != null) run.Connect = connect;
         try
         {
             var connection = session.ConnectAsync(connect.Token);
@@ -74,7 +75,7 @@ public sealed partial class MainWindow
                 launch.ObserveSession(session.State);
             }
             var result = await startup;
-            Environment.ExitCode = LaunchResultCode(result);
+            LaunchExitCode = LaunchResultCode(result);
             if (result != InteractiveLaunchResult.Ready)
             {
                 connect.Cancel();
@@ -104,7 +105,7 @@ public sealed partial class MainWindow
             Debug.WriteLine($"Interactive launch failed: {error.GetType().Name}");
             return await launch.Completion;
         }
-        finally { _interactiveConnect = null; }
+        finally { if (run != null) run.Connect = null; }
     }
 
     private CancellationTokenSource? _launchCancellation;
@@ -118,7 +119,15 @@ public sealed partial class MainWindow
     /// </summary>
     private async Task OpenTelnetLaunchAsync(sutty.Command.TelnetLaunchTarget target)
     {
-        Environment.ExitCode = LaunchExit.Cancelled;
+        // The result belongs to this request alone, also after later requests start.
+        var run = _openingRun;
+        void Exit(int code)
+        {
+            if (run != null) run.ExitCode = code;
+            else Environment.ExitCode = code;
+        }
+
+        Exit(LaunchExit.Cancelled);
         var endpoint = (target.Host.Contains(':') ? $"[{target.Host}]" : target.Host) + ":" + target.Port;
         if (!await ConfirmTelnetPlaintextAsync(endpoint) || _windowClosing) return;
 
@@ -131,17 +140,23 @@ public sealed partial class MainWindow
             if (state == TerminalState.Open)
             {
                 opened = true;
-                Environment.ExitCode = LaunchExit.Success;
+                Exit(LaunchExit.Success);
             }
             else if (state == TerminalState.Failed && !opened)
-                Environment.ExitCode = LaunchExit.Connection;
+                Exit(LaunchExit.Connection);
             // Closed before it ever opened: the user closed the tab while it was connecting.
             else if (state == TerminalState.Closed && !opened)
-                Environment.ExitCode = LaunchExit.Cancelled;
+                Exit(LaunchExit.Cancelled);
         };
-        Environment.ExitCode = LaunchExit.Connection;
+        Exit(LaunchExit.Connection);
         await OpenLocalTerminalTabAsync(
             createView: () => new LocalTerminalView(terminal, endpoint), launchOwned: true);
+
+        // A connection that never opened ends its request now: refused or timed out is
+        // 6, closed while connecting is 3. The tab stays as an ordinary tab so the user
+        // can see what happened. Nothing reconnects on its own.
+        if (!opened && run?.Tab is { } tab && _launchRuns.Remove(tab))
+            run.Complete();
     }
 
     private async Task<bool> ConfirmTelnetPlaintextAsync(string endpoint)
@@ -173,10 +188,12 @@ public sealed partial class MainWindow
     {
         // A declined trust or MFA prompt is reported as a failed handshake by SSH.NET.
         // Preserve the caller's cancellation before the transport unwinds.
+        var run = launchOwned ? _openingRun : null;
         void RecordDecline()
         {
             if (!launchOwned) return;
-            if (_interactiveLaunch is { } launch) launch.Cancel();
+            if (run?.Interactive is { } launch) launch.Cancel();
+            else if (run != null) run.ExitCode = LaunchExit.Cancelled;
             else Environment.ExitCode = LaunchExit.Cancelled;
         }
 
@@ -206,9 +223,9 @@ public sealed partial class MainWindow
         // resolve the selected tab, persist the text or retry after a disconnect.
         try
         {
-            Environment.ExitCode = LaunchExit.Connection;
+            LaunchExitCode = LaunchExit.Connection;
             SshConnectionPreflightValidator.Validate(info);
-            Environment.ExitCode = LaunchExit.FileError;
+            LaunchExitCode = LaunchExit.FileError;
             var bytes = new byte[65537];
             int count;
             await using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
@@ -224,7 +241,7 @@ public sealed partial class MainWindow
                 char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format))
                 throw new InvalidDataException();
 
-            Environment.ExitCode = LaunchExit.Cancelled;
+            LaunchExitCode = LaunchExit.Cancelled;
             var confirm = new TextBox { Header = Loc.T("확인하려면 호스트 이름 입력", "Type the host name to confirm") };
             var content = new StackPanel { Spacing = 10 };
             content.Children.Add(new TextBlock { Text = $"{info.Username}@{info.Host}:{info.Port}", TextWrapping = TextWrapping.Wrap });
@@ -244,23 +261,23 @@ public sealed partial class MainWindow
                 !await ConfirmRouteCredentialsAsync(info) || _windowClosing) return;
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            Environment.ExitCode = LaunchExit.Connection;
+            LaunchExitCode = LaunchExit.Connection;
             _launchCancellation = timeout;
             var execution = ExecuteLaunchCommandAsync(info, command, timeout.Token);
             _launchExecution = execution;
             var (title, output, succeeded) = await execution;
             if (_windowClosing) return;
-            Environment.ExitCode = succeeded ? LaunchExit.Success : LaunchExit.RemoteFailure;
+            LaunchExitCode = succeeded ? LaunchExit.Success : LaunchExit.RemoteFailure;
             await ShowLaunchDialogAsync(title, output.Length <= 16384 ? output : output[..16384] + "…");
         }
         catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
         {
             if (_launchCancellation?.IsCancellationRequested == true)
-                Environment.ExitCode = _windowClosing ? LaunchExit.Cancelled : LaunchExit.Timeout;
+                LaunchExitCode = _windowClosing ? LaunchExit.Cancelled : LaunchExit.Timeout;
             else if (error is OperationCanceledException)
-                Environment.ExitCode = LaunchExit.Cancelled;
+                LaunchExitCode = LaunchExit.Cancelled;
             _launchCancellation = null;
-            if (!_windowClosing && Environment.ExitCode != LaunchExit.Cancelled)
+            if (!_windowClosing && LaunchExitCode != LaunchExit.Cancelled)
                 await ShowLaunchDialogAsync("Sutty", Loc.T(
                     "명령 파일을 읽거나 실행하지 못했습니다. 원격 상태를 확인하세요.",
                     "Could not read or complete the command. Check the remote state before retrying."));
@@ -284,7 +301,7 @@ public sealed partial class MainWindow
             ct.ThrowIfCancellationRequested();
             if (session.State != SessionState.Connected)
                 throw new InvalidOperationException("SSH connection failed.");
-            Environment.ExitCode = LaunchExit.RemoteFailure;
+            LaunchExitCode = LaunchExit.RemoteFailure;
             var result = await session.ExecuteCommandAsync(command, ct);
             ct.ThrowIfCancellationRequested();
             succeeded = result.Succeeded;
