@@ -1,3 +1,4 @@
+using sutty.UI.Helpers;
 using sutty.UI.Services;
 using sutty.UI.ViewModels;
 
@@ -8,6 +9,8 @@ internal static class ShellStateSelfTests
         InitialStateIsGlobalHome();
         DetailsPaneWidthPreservesUserIntent();
         AcceleratorMapIsStable();
+        TerminalPathLeavesTheTabAndKeepsItsTail();
+        SameAcceleratorClosesTheOpenPage();
         PersistedTerminalModeMapsToWorkspaceSection();
         ConnectionPersistenceRequiresSuccessAndConsent();
         SessionSectionsFollowTheActiveWorkspace();
@@ -16,6 +19,45 @@ internal static class ShellStateSelfTests
         InvalidEnumValuesAreRejected();
         ForgettingOnlyClearsTheActiveWorkspace();
         Console.WriteLine("Shell state and navigation self-tests passed.");
+    }
+
+    private static void TerminalPathLeavesTheTabAndKeepsItsTail()
+    {
+        var first = TerminalPathText.TabIdentity("192.168.0.10:22", "  운영 DB 01 ");
+        var second = TerminalPathText.TabIdentity("[2001:db8::1]:22", "운영 DB 01");
+        Assert(first == ("운영 DB 01", "운영 DB 01 · 192.168.0.10:22") &&
+               second == (first.Label, "운영 DB 01 · [2001:db8::1]:22"),
+            "identical custom labels retain distinct destinations in tooltips");
+        Assert(TerminalPathText.TabIdentity("host:22", " ") == ("host:22", "host:22") &&
+               TerminalPathText.TabIdentity("host:23", null) == ("host:23", "host:23"),
+            "unnamed tabs retain the default port");
+        Assert(TerminalPathText.ReceivedPath(null) == "" &&
+               TerminalPathText.ReceivedPath(new string('x', 4097)) == "" &&
+               TerminalPathText.ReceivedPath("/a\u0007b\u200b/😀") == "/ab/😀",
+            "missing and oversized paths clear the label and controls are removed");
+        foreach (var length in new[] { 255, 256, 257, 320, 4096 })
+        {
+            const string tail = "/배포/😀/current";
+            var directory = "/" + new string('a', length - tail.Length - 1) + tail;
+            Assert(TerminalPathText.ReceivedPath(directory) == directory,
+                "the directory has its own limit independent of the title");
+        }
+
+        // One unit per character, so the width is the number of characters that fit.
+        static double Width(string text) => text.Length;
+        const string path = "/srv/www/releases/current";
+        Assert(TerminalPathText.FitTail(path, 40, Width) == path,
+            "a path that fits is shown whole");
+        Assert(TerminalPathText.FitTail(path, 9, Width) == "…/current",
+            "a long path keeps its last directory behind a leading ellipsis");
+        Assert(TerminalPathText.FitTail(path, 1, Width) == "…" &&
+               TerminalPathText.FitTail(path, 0.5, Width) == "…",
+            "no room leaves only the ellipsis");
+        Assert(TerminalPathText.FitTail("", 10, Width) == "" &&
+               TerminalPathText.FitTail(null, 10, Width) == "",
+            "an unknown path is empty");
+        Assert(TerminalPathText.FitTail("/a/😀b", 3, Width) == "…b",
+            "the cut never splits a surrogate pair");
     }
 
     private static void DetailsPaneWidthPreservesUserIntent()
@@ -135,6 +177,8 @@ internal static class ShellStateSelfTests
             AppGlobalPage.Hosts,
             AppGlobalPage.Transfers,
             AppGlobalPage.Commands,
+            AppGlobalPage.Assistant,
+            AppGlobalPage.MultiCommand,
             AppGlobalPage.Settings,
         };
 
@@ -150,23 +194,39 @@ internal static class ShellStateSelfTests
 
         Assert(!NavigationService.TryGetGlobalPageForAccelerator(0, out _),
             "Alt+0 is not a global destination");
-        Assert(!NavigationService.TryGetGlobalPageForAccelerator(6, out _),
-            "Alt+6 is not a global destination");
-        Assert(NavigationService.TryGetGlobalPageForAccelerator(8, out var multi) &&
-               multi == AppGlobalPage.MultiCommand &&
-               NavigationService.GetAcceleratorNumber(multi) == 8,
-            "Alt+8 opens independent Multi Command without changing existing shortcuts");
+        Assert(!NavigationService.TryGetGlobalPageForAccelerator(8, out _) &&
+               !NavigationService.TryGetGlobalPageForAccelerator(9, out _),
+            "Alt+8 and Alt+9 are not global destinations");
 
-        Assert(NavigationService.TryGetSessionSectionForAccelerator(6, out var terminal) &&
+        Assert(NavigationService.TryGetSessionSectionForAccelerator(8, out var terminal) &&
                terminal == SessionWorkspaceSection.Terminal,
-            "Alt+6 maps to the selected SSH Terminal");
-        Assert(NavigationService.TryGetSessionSectionForAccelerator(7, out var files) &&
+            "Alt+8 maps to the selected SSH Terminal");
+        Assert(NavigationService.TryGetSessionSectionForAccelerator(9, out var files) &&
                files == SessionWorkspaceSection.Files,
-            "Alt+7 maps to the selected SSH Files");
-        Assert(!NavigationService.TryGetSessionSectionForAccelerator(5, out _),
-            "Alt+5 is not a session destination");
-        Assert(!NavigationService.TryGetSessionSectionForAccelerator(8, out _),
-            "Alt+8 has no shell destination");
+            "Alt+9 maps to the selected SSH Files");
+        Assert(!NavigationService.TryGetSessionSectionForAccelerator(7, out _),
+            "Alt+7 is not a session destination");
+    }
+
+    private static void SameAcceleratorClosesTheOpenPage()
+    {
+        var shell = new AppShellViewModel();
+        var navigation = new NavigationService(shell);
+
+        navigation.NavigateGlobal(AppGlobalPage.Hosts);
+        Assert(navigation.IsGlobalPageOpen(AppGlobalPage.Hosts),
+            "the page on screen closes on its own shortcut");
+        Assert(!navigation.IsGlobalPageOpen(AppGlobalPage.Transfers),
+            "another shortcut switches pages instead of closing");
+
+        navigation.NavigateGlobal(AppGlobalPage.Transfers);
+        Assert(navigation.IsGlobalPageOpen(AppGlobalPage.Transfers) &&
+               !navigation.IsGlobalPageOpen(AppGlobalPage.Hosts),
+            "switching pages moves the open state with it");
+
+        navigation.ActivateSession(null);
+        Assert(!navigation.IsGlobalPageOpen(AppGlobalPage.Transfers),
+            "a closed page opens again on the next press");
     }
 
     private static void SessionSectionsFollowTheActiveWorkspace()

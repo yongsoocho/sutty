@@ -33,14 +33,29 @@ internal static class ClipboardHelper
         if (!source.IsLoaded || source.XamlRoot is null)
             return;
 
-        if (ToolTipService.GetToolTip(source) is ToolTip previous)
+        var original = ToolTipService.GetToolTip(source);
+        if (original is ToolTip previous)
+        {
+            // A second copy can arrive before the first tooltip finishes closing.
+            original = previous.Tag;
             previous.IsOpen = false;
+        }
         var tooltip = new ToolTip
         {
+            Tag = original,
             PlacementTarget = source,
+            IsHitTestVisible = false,
             Content = new TextBlock { Text = message, MaxWidth = 280, TextWrapping = TextWrapping.Wrap },
         };
         ToolTipService.SetToolTip(source, tooltip);
+        void CloseFeedback(object sender, RoutedEventArgs args) => tooltip.IsOpen = false;
+        source.Unloaded += CloseFeedback;
+        tooltip.Closed += (_, _) =>
+        {
+            source.Unloaded -= CloseFeedback;
+            if (ReferenceEquals(ToolTipService.GetToolTip(source), tooltip))
+                ToolTipService.SetToolTip(source, original);
+        };
         tooltip.IsOpen = true;
         var timer = source.DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(seconds);

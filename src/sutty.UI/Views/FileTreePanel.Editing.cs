@@ -285,7 +285,7 @@ public sealed partial class FileTreePanel
                 var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = Loc.T("서버 파일 반영", "Upload edited file"), Content = body,
                     PrimaryButtonText = conflict ? Loc.T("덮어쓰기 / 다른 이름", "Overwrite / Save as") : Loc.T("반영", "Upload"),
                     SecondaryButtonText = Loc.T("다시 내려받기", "Download again"), CloseButtonText = Loc.T("취소", "Cancel"), DefaultButton = ContentDialogButton.Close };
-                var choice = await dialog.ShowAsync();
+                var choice = await dialog.ShowThemedAsync();
                 ct.ThrowIfCancellationRequested();
                 if (choice == ContentDialogResult.Secondary)
                 {
@@ -364,7 +364,7 @@ public sealed partial class FileTreePanel
             var confirm = new ContentDialog { XamlRoot = XamlRoot, Title = Loc.T("새 편집본 내려받기", "Download a fresh working copy"),
                 Content = Loc.T("현재 편집기에서 저장을 마치세요. 기존 로컬 편집본은 보관하고 새 경로에 내려받습니다.", "Finish saving in your editor. The existing local copy is retained and a fresh copy is downloaded to a new path."),
                 PrimaryButtonText = Loc.T("내려받기", "Download"), CloseButtonText = Loc.T("취소", "Cancel"), DefaultButton = ContentDialogButton.Close };
-            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await confirm.ShowThemedAsync() != ContentDialogResult.Primary) return;
             if (_editsSuspended || !EditConnected(item)) return;
             await DownloadEditCopyAsync(item);
             LaunchEditor(item);
@@ -385,7 +385,7 @@ public sealed partial class FileTreePanel
                 Content = (changed ? Loc.T("서버에 반영하지 않은 변경이 있을 수 있습니다.\n", "There may be changes that have not been uploaded.\n") : "") +
                     Loc.T("편집기를 닫고 저장을 마쳤는지 확인하세요. 로컬 파일은 아래에 보관하며 직접 삭제할 수 있습니다.\n", "Finish saving and close the editor. Local files are retained below; you can remove them yourself.\n") + item.Edit.WorkingDirectory,
                 PrimaryButtonText = Loc.T("보관하고 종료", "Keep copy and finish"), CloseButtonText = Loc.T("취소", "Cancel"), DefaultButton = ContentDialogButton.Close };
-            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await confirm.ShowThemedAsync() != ContentDialogResult.Primary) return;
             _remoteEdits.Remove(item);
             RefreshEditSelection(_remoteEdits.FirstOrDefault());
             if (_remoteEdits.Count == 0) _editTimer?.Stop();

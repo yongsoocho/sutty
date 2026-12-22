@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!--
-    Sutty Deep Field fallback resources. ApplicationPalette supplies contrast-tested
-    roles at startup and on every named-theme switch. Signature gradients are reserved
-    for primary actions and navigation indicators; selection fills stay restrained.
+    Color roles. Only role brushes hold a hex value here, and those values are startup fallbacks
+    that must equal ApplicationPalette for Sutty Dark/Light (self-tested). ThemeManager rewrites
+    them in place on every theme switch. Control keys are aliases, so they follow their role.
+    To restyle a control state, change its ResourceKey. To change a color, edit ThemeCatalog.
+    Signature gradients are reserved for primary actions and selection indicators.
     팔레트 키는 반드시 {ThemeResource ...} 로 참조 (토글 시 자동 갱신).
 -->
 <ResourceDictionary
@@ -20,29 +22,30 @@
             <SolidColorBrush x:Key="CardBg" Color="#12171D" />
             <SolidColorBrush x:Key="ActiveTabBg" Color="#151B22" />
             <SolidColorBrush x:Key="CardBgHover" Color="#161C22" />
-            <SolidColorBrush x:Key="ShellBorder" Color="#1E242B" />
-            <SolidColorBrush x:Key="CardBorder" Color="#242D37" />
+            <SolidColorBrush x:Key="ShellBorder" Color="#20252A" />
+            <SolidColorBrush x:Key="CardBorder" Color="#2B3137" />
             <SolidColorBrush x:Key="InputBg" Color="#0C1015" />
-            <SolidColorBrush x:Key="InputBorder" Color="#232C36" />
+            <SolidColorBrush x:Key="InputBorder" Color="#63676C" />
             <SolidColorBrush x:Key="PillBg" Color="#12171D" />
-            <SolidColorBrush x:Key="SelectionBg" Color="#122334" />
-            <SolidColorBrush x:Key="SelectionBgHover" Color="#13273B" />
-            <SolidColorBrush x:Key="Divider" Color="#171D23" />
-            <SolidColorBrush x:Key="OutputGuide" Color="#1E2830" />
+            <SolidColorBrush x:Key="SelectionBg" Color="#121F2D" />
+            <SolidColorBrush x:Key="SelectionBgHover" Color="#132334" />
+            <SolidColorBrush x:Key="Divider" Color="#1D2227" />
+            <SolidColorBrush x:Key="OutputGuide" Color="#22272C" />
             <SolidColorBrush x:Key="TextPrimary" Color="#E8EDF2" />
-            <SolidColorBrush x:Key="TextMuted" Color="#8C99A8" />
-            <SolidColorBrush x:Key="TextFaint" Color="#6E7C8B" />
-            <SolidColorBrush x:Key="TextPlaceholder" Color="#4F5D6B" />
+            <SolidColorBrush x:Key="TextMuted" Color="#AEB3B7" />
+            <SolidColorBrush x:Key="TextFaint" Color="#8D9195" />
+            <SolidColorBrush x:Key="TextPlaceholder" Color="#8D9195" />
             <SolidColorBrush x:Key="AccentBlue" Color="#2BC7B5" />
             <SolidColorBrush x:Key="AccentTeal" Color="#5BDCCB" />
             <SolidColorBrush x:Key="AccentViolet" Color="#78A9EE" />
+            <SolidColorBrush x:Key="SelectionForeground" Color="#5BDCCB" />
             <SolidColorBrush x:Key="AccentForeground" Color="#000000" />
             <SolidColorBrush x:Key="TerminalBg" Color="#0A0D10" />
             <SolidColorBrush x:Key="TerminalFg" Color="#9FB0C0" />
-            <SolidColorBrush x:Key="StatusGreen" Color="#34C08D" />
-            <SolidColorBrush x:Key="StatusAmber" Color="#E9B44C" />
-            <SolidColorBrush x:Key="StatusRed" Color="#D64848" />
-            <SolidColorBrush x:Key="StatusIdle" Color="#6E7C8B" />
+            <SolidColorBrush x:Key="StatusGreen" Color="#66D9A6" />
+            <SolidColorBrush x:Key="StatusAmber" Color="#F6C76A" />
+            <SolidColorBrush x:Key="StatusRed" Color="#FF7B86" />
+            <SolidColorBrush x:Key="StatusIdle" Color="#8D9195" />
 
             <!--  시그니처 그라디언트  -->
             <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,0">
@@ -54,20 +57,20 @@
                 <GradientStop Offset="1" Color="#14A79C" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="AccentGradientHover" StartPoint="0,0" EndPoint="1,0">
-                <GradientStop Offset="0" Color="#4E9AF0" />
-                <GradientStop Offset="1" Color="#2BC7B5" />
+                <GradientStop Offset="0" Color="#3F86D9" />
+                <GradientStop Offset="1" Color="#27AEA4" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="AccentIndicator" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Offset="0" Color="#2E7CD6" />
                 <GradientStop Offset="1" Color="#14A79C" />
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="AccentTint" Color="#122334" />
+            <StaticResource x:Key="AccentTint" ResourceKey="SelectionBg" />
             <SolidColorBrush x:Key="StatusGreenBg" Color="#111D1C" />
             <SolidColorBrush x:Key="StatusAmberBg" Color="#1D1C17" />
             <SolidColorBrush x:Key="StatusRedBg" Color="#1E1619" />
             <SolidColorBrush x:Key="StatusIdleBg" Color="#12171D" />
             <SolidColorBrush x:Key="ControlAccentFill" Color="#2E7CD6" />
-            <SolidColorBrush x:Key="ControlAccentFillHover" Color="#4E9AF0" />
+            <SolidColorBrush x:Key="ControlAccentFillHover" Color="#3F86D9" />
 
             <!-- Native control states share the same mutable, contrast-tested roles. -->
             <StaticResource x:Key="TextFillColorPrimaryBrush" ResourceKey="TextPrimary" />
@@ -100,7 +103,9 @@
             <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="SelectionBg" />
             <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="SelectionBgHover" />
             <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="AccentIndicator" />
             <StaticResource x:Key="ContentDialogBackground" ResourceKey="PanelBg" />
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="CardBg" />
             <StaticResource x:Key="ContentDialogForeground" ResourceKey="TextPrimary" />
             <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="CardBorder" />
             <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="CardBg" />
@@ -139,26 +144,26 @@
             <StaticResource x:Key="CheckBoxCheckGlyphForegroundIndeterminatePressed" ResourceKey="AccentForeground" />
 
             <!--  TextBox / PasswordBox  -->
-            <SolidColorBrush x:Key="TextControlBackground" Color="#0C1015" />
-            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#12171D" />
-            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#12171D" />
-            <SolidColorBrush x:Key="TextControlBorderBrush" Color="#232C36" />
-            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#2E3A46" />
-            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#2BC7B5" />
-            <SolidColorBrush x:Key="TextControlForeground" Color="#E8EDF2" />
-            <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#E8EDF2" />
-            <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#E8EDF2" />
-            <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#4F5D6B" />
-            <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#4F5D6B" />
-            <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#4F5D6B" />
+            <StaticResource x:Key="TextControlBackground" ResourceKey="InputBg" />
+            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="CardBg" />
+            <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="InputBg" />
+            <StaticResource x:Key="TextControlBorderBrush" ResourceKey="InputBorder" />
+            <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="InputBorder" />
+            <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="TextControlForeground" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="TextPlaceholder" />
+            <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="TextPlaceholder" />
+            <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="TextPlaceholder" />
 
             <!--  ComboBox  -->
-            <SolidColorBrush x:Key="ComboBoxBackground" Color="#0C1015" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#12171D" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#12171D" />
-            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#232C36" />
-            <SolidColorBrush x:Key="ComboBoxForeground" Color="#E8EDF2" />
-            <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#12171D" />
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="InputBg" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="CardBg" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="CardBg" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="InputBorder" />
+            <StaticResource x:Key="ComboBoxForeground" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="CardBg" />
 
             <!--  TabView (세션 탭)  -->
             <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
@@ -167,39 +172,96 @@
             <SolidColorBrush x:Key="TabViewItemBorderBrush" Color="Transparent" />
             <SolidColorBrush x:Key="TabViewSelectedItemBorderBrush" Color="Transparent" />
             <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
-            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#0A0D10" />
-            <SolidColorBrush x:Key="TabViewItemHeaderDragBackground" Color="#0A0D10" />
-            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#12171D" />
-            <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#8C99A8" />
-            <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#E8EDF2" />
-            <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#B9C4CF" />
-            <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#8C99A8" />
-            <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#2BC7B5" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="ActiveTabBg" />
+            <StaticResource x:Key="TabViewItemHeaderDragBackground" ResourceKey="ActiveTabBg" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="PillBg" />
+            <StaticResource x:Key="TabViewItemHeaderForeground" ResourceKey="TextMuted" />
+            <StaticResource x:Key="TabViewItemHeaderForegroundSelected" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TabViewItemHeaderForegroundPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TabViewItemIconForeground" ResourceKey="TextMuted" />
+            <StaticResource x:Key="TabViewItemIconForegroundSelected" ResourceKey="AccentBlue" />
             <SolidColorBrush x:Key="TabViewItemSeparator" Color="Transparent" />
             <SolidColorBrush x:Key="TabViewButtonBackground" Color="Transparent" />
-            <SolidColorBrush x:Key="TabViewButtonBackgroundPointerOver" Color="#161C22" />
-            <SolidColorBrush x:Key="TabViewButtonBackgroundPressed" Color="#12171D" />
-            <SolidColorBrush x:Key="TabViewButtonForeground" Color="#8C99A8" />
-            <SolidColorBrush x:Key="TabViewButtonForegroundPointerOver" Color="#E8EDF2" />
-            <SolidColorBrush x:Key="TabViewButtonForegroundPressed" Color="#5BDCCB" />
+            <StaticResource x:Key="TabViewButtonBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="TabViewButtonBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="TabViewButtonForeground" ResourceKey="TextMuted" />
+            <StaticResource x:Key="TabViewButtonForegroundPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TabViewButtonForegroundPressed" ResourceKey="AccentTeal" />
 
             <!--  NavigationView (왼쪽 레일): 선택 표시 = 세로 그라디언트 바 + 밝은 틸 아이콘  -->
-            <LinearGradientBrush x:Key="NavigationViewSelectionIndicatorForeground" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Offset="0" Color="#2E7CD6" />
-                <GradientStop Offset="1" Color="#14A79C" />
-            </LinearGradientBrush>
-            <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="#5BDCCB" />
-            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="#5BDCCB" />
-            <SolidColorBrush x:Key="NavigationViewItemForeground" Color="#6E7C8B" />
-            <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="#B9C4CF" />
+            <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="SelectionForeground" />
+            <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver" ResourceKey="SelectionForeground" />
+            <StaticResource x:Key="NavigationViewItemForeground" ResourceKey="TextFaint" />
+            <StaticResource x:Key="NavigationViewItemForegroundPointerOver" ResourceKey="TextPrimary" />
             <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewItemBackground" Color="Transparent" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="#161C22" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundPressed" Color="#12171D" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#122334" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#13273B" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#122334" />
+            <StaticResource x:Key="NavigationViewItemBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionBgHover" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
+
+            <!--  Primary buttons, including the default button of every ContentDialog, carry the signature gradient  -->
+            <StaticResource x:Key="AccentButtonBackground" ResourceKey="AccentGradient" />
+            <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="AccentGradientHover" />
+            <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="AccentGradient" />
+            <StaticResource x:Key="AccentButtonForeground" ResourceKey="AccentForeground" />
+            <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="AccentForeground" />
+            <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="AccentForeground" />
+
+            <!--  ToggleButton: a checked toggle is a selection, not a second primary action  -->
+            <StaticResource x:Key="ToggleButtonBackground" ResourceKey="CardBg" />
+            <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="ToggleButtonForeground" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SelectionBgHover" />
+            <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="AccentBlue" />
+
+            <!--  ListView / TreeView rows  -->
+            <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionBgHover" />
+            <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelected" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionBgHover" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ListViewItemSelectionIndicatorBrush" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="ListViewItemSelectionIndicatorPointerOverBrush" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="ListViewItemSelectionIndicatorPressedBrush" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="TreeViewItemSelectionIndicatorForeground" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="TreeViewItemSelectionIndicatorForegroundPointerOver" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="TreeViewItemSelectionIndicatorForegroundPressed" ResourceKey="AccentIndicator" />
+
+            <!--  Links, menus, expanders, and suggestion lists  -->
+            <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="HyperlinkButtonBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="HyperlinkButtonBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="MenuFlyoutItemBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="MenuFlyoutSeparatorBackground" ResourceKey="Divider" />
+            <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="CardBg" />
+            <StaticResource x:Key="ExpanderHeaderForeground" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="CardBorder" />
+            <StaticResource x:Key="ExpanderContentBackground" ResourceKey="PanelBg" />
+            <StaticResource x:Key="ExpanderContentBorderBrush" ResourceKey="CardBorder" />
+            <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="CardBg" />
+            <StaticResource x:Key="AutoSuggestBoxSuggestionsListBorderBrush" ResourceKey="CardBorder" />
         </ResourceDictionary>
 
         <!--  ═══════════ LIGHT (1c Deep Field Light) ═══════════  -->
@@ -210,55 +272,56 @@
             <SolidColorBrush x:Key="RailBg" Color="#E4E9EE" />
             <SolidColorBrush x:Key="CardBg" Color="#FFFFFF" />
             <SolidColorBrush x:Key="ActiveTabBg" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="CardBgHover" Color="#D9E0E7" />
-            <SolidColorBrush x:Key="ShellBorder" Color="#D8DEE5" />
-            <SolidColorBrush x:Key="CardBorder" Color="#D8DEE5" />
+            <SolidColorBrush x:Key="CardBgHover" Color="#E4E9EE" />
+            <SolidColorBrush x:Key="ShellBorder" Color="#E4E5E7" />
+            <SolidColorBrush x:Key="CardBorder" Color="#D7D9DC" />
             <SolidColorBrush x:Key="InputBg" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="InputBorder" Color="#D2D9E0" />
+            <SolidColorBrush x:Key="InputBorder" Color="#848587" />
             <SolidColorBrush x:Key="PillBg" Color="#EDF0F3" />
             <SolidColorBrush x:Key="SelectionBg" Color="#D5DFEB" />
             <SolidColorBrush x:Key="SelectionBgHover" Color="#CDDAE9" />
-            <SolidColorBrush x:Key="Divider" Color="#E6EAEF" />
-            <SolidColorBrush x:Key="OutputGuide" Color="#E1E6EB" />
+            <SolidColorBrush x:Key="Divider" Color="#E7E9EA" />
+            <SolidColorBrush x:Key="OutputGuide" Color="#E2E4E5" />
             <SolidColorBrush x:Key="TextPrimary" Color="#1C2530" />
-            <SolidColorBrush x:Key="TextMuted" Color="#5A6875" />
-            <SolidColorBrush x:Key="TextFaint" Color="#93A0AC" />
-            <SolidColorBrush x:Key="TextPlaceholder" Color="#93A0AC" />
-            <SolidColorBrush x:Key="AccentBlue" Color="#0FA396" />
-            <SolidColorBrush x:Key="AccentTeal" Color="#0B7C72" />
-            <SolidColorBrush x:Key="AccentViolet" Color="#2570C8" />
+            <SolidColorBrush x:Key="TextMuted" Color="#4F565E" />
+            <SolidColorBrush x:Key="TextFaint" Color="#5C5F65" />
+            <SolidColorBrush x:Key="TextPlaceholder" Color="#5C5F65" />
+            <SolidColorBrush x:Key="AccentBlue" Color="#0A6A62" />
+            <SolidColorBrush x:Key="AccentTeal" Color="#096A62" />
+            <SolidColorBrush x:Key="AccentViolet" Color="#1F5FAA" />
+            <SolidColorBrush x:Key="SelectionForeground" Color="#096A62" />
             <SolidColorBrush x:Key="AccentForeground" Color="#FFFFFF" />
             <SolidColorBrush x:Key="TerminalBg" Color="#FFFFFF" />
             <SolidColorBrush x:Key="TerminalFg" Color="#48545F" />
-            <SolidColorBrush x:Key="StatusGreen" Color="#18A876" />
-            <SolidColorBrush x:Key="StatusAmber" Color="#D89B2E" />
-            <SolidColorBrush x:Key="StatusRed" Color="#D64848" />
-            <SolidColorBrush x:Key="StatusIdle" Color="#93A0AC" />
+            <SolidColorBrush x:Key="StatusGreen" Color="#156C46" />
+            <SolidColorBrush x:Key="StatusAmber" Color="#815600" />
+            <SolidColorBrush x:Key="StatusRed" Color="#B91E29" />
+            <SolidColorBrush x:Key="StatusIdle" Color="#5C5F65" />
 
             <!--  시그니처 그라디언트 (라이트)  -->
             <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,0">
                 <GradientStop Offset="0" Color="#2570C8" />
-                <GradientStop Offset="1" Color="#0FA396" />
+                <GradientStop Offset="1" Color="#0B7C72" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="AppLogoGradient" StartPoint="0.08,1" EndPoint="0.92,0">
                 <GradientStop Offset="0" Color="#2570C8" />
-                <GradientStop Offset="1" Color="#0FA396" />
+                <GradientStop Offset="1" Color="#0B7C72" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="AccentGradientHover" StartPoint="0,0" EndPoint="1,0">
-                <GradientStop Offset="0" Color="#2E7CD6" />
-                <GradientStop Offset="1" Color="#14A79C" />
+                <GradientStop Offset="0" Color="#2267B8" />
+                <GradientStop Offset="1" Color="#0A7269" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="AccentIndicator" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Offset="0" Color="#2570C8" />
-                <GradientStop Offset="1" Color="#0FA396" />
+                <GradientStop Offset="1" Color="#0B7C72" />
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="AccentTint" Color="#D5DFEB" />
+            <StaticResource x:Key="AccentTint" ResourceKey="SelectionBg" />
             <SolidColorBrush x:Key="StatusGreenBg" Color="#EDF4F1" />
             <SolidColorBrush x:Key="StatusAmberBg" Color="#F7F3EB" />
-            <SolidColorBrush x:Key="StatusRedBg" Color="#FBEDF0" />
+            <SolidColorBrush x:Key="StatusRedBg" Color="#FBEDEE" />
             <SolidColorBrush x:Key="StatusIdleBg" Color="#EDF0F3" />
             <SolidColorBrush x:Key="ControlAccentFill" Color="#2570C8" />
-            <SolidColorBrush x:Key="ControlAccentFillHover" Color="#2E7CD6" />
+            <SolidColorBrush x:Key="ControlAccentFillHover" Color="#2267B8" />
 
             <!-- Native control states share the same mutable, contrast-tested roles. -->
             <StaticResource x:Key="TextFillColorPrimaryBrush" ResourceKey="TextPrimary" />
@@ -291,7 +354,9 @@
             <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="SelectionBg" />
             <StaticResource x:Key="ComboBoxItemBackgroundSelectedPointerOver" ResourceKey="SelectionBgHover" />
             <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="AccentIndicator" />
             <StaticResource x:Key="ContentDialogBackground" ResourceKey="PanelBg" />
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="CardBg" />
             <StaticResource x:Key="ContentDialogForeground" ResourceKey="TextPrimary" />
             <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="CardBorder" />
             <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="CardBg" />
@@ -330,26 +395,26 @@
             <StaticResource x:Key="CheckBoxCheckGlyphForegroundIndeterminatePressed" ResourceKey="AccentForeground" />
 
             <!--  TextBox / PasswordBox  -->
-            <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="TextControlBorderBrush" Color="#D2D9E0" />
-            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#C4CDD6" />
-            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#0FA396" />
-            <SolidColorBrush x:Key="TextControlForeground" Color="#1C2530" />
-            <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#1C2530" />
-            <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#1C2530" />
-            <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#93A0AC" />
-            <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#93A0AC" />
-            <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#93A0AC" />
+            <StaticResource x:Key="TextControlBackground" ResourceKey="InputBg" />
+            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="CardBg" />
+            <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="InputBg" />
+            <StaticResource x:Key="TextControlBorderBrush" ResourceKey="InputBorder" />
+            <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="InputBorder" />
+            <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="TextControlForeground" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="TextPlaceholder" />
+            <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="TextPlaceholder" />
+            <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="TextPlaceholder" />
 
             <!--  ComboBox  -->
-            <SolidColorBrush x:Key="ComboBoxBackground" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#F7F9FA" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#F7F9FA" />
-            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#D2D9E0" />
-            <SolidColorBrush x:Key="ComboBoxForeground" Color="#1C2530" />
-            <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FFFFFF" />
+            <StaticResource x:Key="ComboBoxBackground" ResourceKey="InputBg" />
+            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="CardBg" />
+            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="CardBg" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="InputBorder" />
+            <StaticResource x:Key="ComboBoxForeground" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="CardBg" />
 
             <!--  TabView  -->
             <SolidColorBrush x:Key="TabViewBackground" Color="Transparent" />
@@ -357,47 +422,104 @@
             <SolidColorBrush x:Key="TabViewItemBorderBrush" Color="Transparent" />
             <SolidColorBrush x:Key="TabViewSelectedItemBorderBrush" Color="Transparent" />
             <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
-            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="TabViewItemHeaderDragBackground" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#E4E9EE" />
-            <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#5A6875" />
-            <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#1C2530" />
-            <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#48545F" />
-            <SolidColorBrush x:Key="TabViewItemIconForeground" Color="#5A6875" />
-            <SolidColorBrush x:Key="TabViewItemIconForegroundSelected" Color="#0FA396" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundSelected" ResourceKey="ActiveTabBg" />
+            <StaticResource x:Key="TabViewItemHeaderDragBackground" ResourceKey="ActiveTabBg" />
+            <StaticResource x:Key="TabViewItemHeaderBackgroundPointerOver" ResourceKey="PillBg" />
+            <StaticResource x:Key="TabViewItemHeaderForeground" ResourceKey="TextMuted" />
+            <StaticResource x:Key="TabViewItemHeaderForegroundSelected" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TabViewItemHeaderForegroundPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TabViewItemIconForeground" ResourceKey="TextMuted" />
+            <StaticResource x:Key="TabViewItemIconForegroundSelected" ResourceKey="AccentBlue" />
             <SolidColorBrush x:Key="TabViewItemSeparator" Color="Transparent" />
             <SolidColorBrush x:Key="TabViewButtonBackground" Color="Transparent" />
-            <SolidColorBrush x:Key="TabViewButtonBackgroundPointerOver" Color="#D9E0E7" />
-            <SolidColorBrush x:Key="TabViewButtonBackgroundPressed" Color="#EDF0F3" />
-            <SolidColorBrush x:Key="TabViewButtonForeground" Color="#5A6875" />
-            <SolidColorBrush x:Key="TabViewButtonForegroundPointerOver" Color="#1C2530" />
-            <SolidColorBrush x:Key="TabViewButtonForegroundPressed" Color="#0B7C72" />
+            <StaticResource x:Key="TabViewButtonBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="TabViewButtonBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="TabViewButtonForeground" ResourceKey="TextMuted" />
+            <StaticResource x:Key="TabViewButtonForegroundPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="TabViewButtonForegroundPressed" ResourceKey="AccentTeal" />
 
             <!--  NavigationView  -->
-            <LinearGradientBrush x:Key="NavigationViewSelectionIndicatorForeground" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Offset="0" Color="#2570C8" />
-                <GradientStop Offset="1" Color="#0FA396" />
-            </LinearGradientBrush>
-            <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="#0B7C72" />
-            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="#0B7C72" />
-            <SolidColorBrush x:Key="NavigationViewItemForeground" Color="#93A0AC" />
-            <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="#48545F" />
+            <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="SelectionForeground" />
+            <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver" ResourceKey="SelectionForeground" />
+            <StaticResource x:Key="NavigationViewItemForeground" ResourceKey="TextFaint" />
+            <StaticResource x:Key="NavigationViewItemForegroundPointerOver" ResourceKey="TextPrimary" />
             <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
             <SolidColorBrush x:Key="NavigationViewItemBackground" Color="Transparent" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="#D9E0E7" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundPressed" Color="#EDF0F3" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#D5DFEB" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#CDDAE9" />
-            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#D5DFEB" />
+            <StaticResource x:Key="NavigationViewItemBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionBgHover" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
+
+            <!--  Primary buttons, including the default button of every ContentDialog, carry the signature gradient  -->
+            <StaticResource x:Key="AccentButtonBackground" ResourceKey="AccentGradient" />
+            <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="AccentGradientHover" />
+            <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="AccentGradient" />
+            <StaticResource x:Key="AccentButtonForeground" ResourceKey="AccentForeground" />
+            <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="AccentForeground" />
+            <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="AccentForeground" />
+
+            <!--  ToggleButton: a checked toggle is a selection, not a second primary action  -->
+            <StaticResource x:Key="ToggleButtonBackground" ResourceKey="CardBg" />
+            <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="ToggleButtonForeground" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SelectionBgHover" />
+            <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="AccentBlue" />
+
+            <!--  ListView / TreeView rows  -->
+            <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionBgHover" />
+            <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelected" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionBgHover" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
+            <StaticResource x:Key="ListViewItemSelectionIndicatorBrush" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="ListViewItemSelectionIndicatorPointerOverBrush" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="ListViewItemSelectionIndicatorPressedBrush" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="TreeViewItemSelectionIndicatorForeground" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="TreeViewItemSelectionIndicatorForegroundPointerOver" ResourceKey="AccentIndicator" />
+            <StaticResource x:Key="TreeViewItemSelectionIndicatorForegroundPressed" ResourceKey="AccentIndicator" />
+
+            <!--  Links, menus, expanders, and suggestion lists  -->
+            <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="AccentBlue" />
+            <StaticResource x:Key="HyperlinkButtonBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="HyperlinkButtonBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="CardBgHover" />
+            <StaticResource x:Key="MenuFlyoutItemBackgroundPressed" ResourceKey="PillBg" />
+            <StaticResource x:Key="MenuFlyoutSeparatorBackground" ResourceKey="Divider" />
+            <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="CardBg" />
+            <StaticResource x:Key="ExpanderHeaderForeground" ResourceKey="TextPrimary" />
+            <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="CardBorder" />
+            <StaticResource x:Key="ExpanderContentBackground" ResourceKey="PanelBg" />
+            <StaticResource x:Key="ExpanderContentBorderBrush" ResourceKey="CardBorder" />
+            <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="CardBg" />
+            <StaticResource x:Key="AutoSuggestBoxSuggestionsListBorderBrush" ResourceKey="CardBorder" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
-    <!--  ===== 테마 무관 상태 색 (디자인 원본) =====  -->
-    <SolidColorBrush x:Key="StatusGreen" Color="#34C08D" />
-    <SolidColorBrush x:Key="StatusAmber" Color="#E9B44C" />
-    <SolidColorBrush x:Key="StatusRed" Color="#D64848" />
-    <SolidColorBrush x:Key="StatusIdle" Color="#6E7C8B" />
+    <!--
+        Never repeat a theme-dictionary key at this level. WinUI resolves plain entries before
+        ThemeDictionaries, so a duplicate silently pins that color in every theme.
+        테마 사전에 있는 키를 여기서 다시 정의하면 모든 테마에서 그 색으로 고정됩니다.
+    -->
 
     <!--  ===== 공용 스타일 =====  -->
     <Style x:Key="SectionHeader" TargetType="TextBlock">
