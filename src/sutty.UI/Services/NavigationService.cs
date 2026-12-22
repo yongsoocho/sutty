@@ -72,7 +72,17 @@ public sealed class NavigationService
 
     public void SetDetailsPaneOpen(bool isOpen) => _shell.IsDetailsPaneOpen = isOpen;
 
-    /// <summary>Stable Alt+number mapping; it never depends on visual menu order.</summary>
+    /// <summary>
+    /// True while <paramref name="page"/> is the global page on screen, however it was opened.
+    /// The same Alt+number then closes it instead of opening it again.
+    /// </summary>
+    public bool IsGlobalPageOpen(AppGlobalPage page) =>
+        _shell.Mode == AppShellMode.Global && _shell.GlobalPage == page;
+
+    /// <summary>
+    /// Alt+1 to Alt+7 follow the left rail from top to bottom. Keep this list in the
+    /// order of the navigation items in MainWindow.xaml.
+    /// </summary>
     public static bool TryGetGlobalPageForAccelerator(
         int number,
         out AppGlobalPage page)
@@ -83,11 +93,12 @@ public sealed class NavigationService
             2 => AppGlobalPage.Hosts,
             3 => AppGlobalPage.Transfers,
             4 => AppGlobalPage.Commands,
-            5 => AppGlobalPage.Settings,
-            8 => AppGlobalPage.MultiCommand,
+            5 => AppGlobalPage.Assistant,
+            6 => AppGlobalPage.MultiCommand,
+            7 => AppGlobalPage.Settings,
             _ => default,
         };
-        return number is >= 1 and <= 5 or 8;
+        return number is >= 1 and <= 7;
     }
 
     public static int GetAcceleratorNumber(AppGlobalPage page) => page switch
@@ -96,22 +107,23 @@ public sealed class NavigationService
         AppGlobalPage.Hosts => 2,
         AppGlobalPage.Transfers => 3,
         AppGlobalPage.Commands => 4,
-        AppGlobalPage.Settings => 5,
-        AppGlobalPage.MultiCommand => 8,
+        AppGlobalPage.Assistant => 5,
+        AppGlobalPage.MultiCommand => 6,
+        AppGlobalPage.Settings => 7,
         _ => throw new ArgumentOutOfRangeException(nameof(page)),
     };
 
-    /// <summary>Stable selected-SSH-workspace destinations for Alt+6 and Alt+7.</summary>
+    /// <summary>Stable selected-SSH-workspace destinations for Alt+8 and Alt+9.</summary>
     public static bool TryGetSessionSectionForAccelerator(
         int number,
         out SessionWorkspaceSection section)
     {
         section = number switch
         {
-            6 => SessionWorkspaceSection.Terminal,
-            7 => SessionWorkspaceSection.Files,
+            8 => SessionWorkspaceSection.Terminal,
+            9 => SessionWorkspaceSection.Files,
             _ => default,
         };
-        return number is 6 or 7;
+        return number is 8 or 9;
     }
 }

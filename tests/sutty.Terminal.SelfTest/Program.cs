@@ -367,9 +367,10 @@ static void VerifyPackagedRenderer()
            bridge.Contains("action = 'settings'", StringComparison.Ordinal) &&
            bridge.Contains("event.preventDefault()", StringComparison.Ordinal) &&
            bridge.Contains("document.addEventListener('keydown', handleAppShortcut, true)", StringComparison.Ordinal) &&
-           bridge.Contains("/^Digit([1-8])$/", StringComparison.Ordinal) &&
-           bridge.Contains("/^Digit([1-9])$/", StringComparison.Ordinal) &&
-           !bridge.Contains("/^Numpad([1-8])$/", StringComparison.Ordinal),
+           bridge.Contains("const navigationMatch = /^Digit([1-9])$/", StringComparison.Ordinal) &&
+           bridge.Contains("const tabMatch = /^Digit([1-9])$/", StringComparison.Ordinal) &&
+           bridge.Contains("if (event.repeat)", StringComparison.Ordinal) &&
+           !bridge.Contains("Numpad", StringComparison.Ordinal),
         "terminal bridge captures documented Alt and Ctrl application shortcuts for all WebView focus targets without intercepting AltGr or numpad input");
 
     // Git may materialize text assets with CRLF on Windows. Pin the reviewed content
