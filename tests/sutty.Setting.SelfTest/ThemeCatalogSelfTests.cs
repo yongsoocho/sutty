@@ -147,6 +147,12 @@ internal static class ThemeCatalogSelfTests
                  { ("rail", palette.RailTop), ("panel", colors["PanelBg"]), ("drop-down", colors["CardBg"]) })
             AssertApart(colors["SelectionBg"], surface, 2.5, $"selection on {name}");
         AssertApart(colors["SelectionBgHover"], colors["SelectionBg"], .5, "hovered selection");
+        // Some palettes leave little room between a selected row and another hovered row. The selection
+        // line then tells them apart, so it must be visible on the selection fill.
+        if (ColorContrast.Difference(colors["SelectionBg"], colors["CardBgHover"]) < 2)
+            foreach (var fill in new[] { "SelectionBg", "SelectionBgHover" })
+                foreach (var stop in new[] { "GradientStart", "GradientEnd" })
+                    AssertContrast(colors[stop], colors[fill], 3, $"{preset.Name} selection line {stop} on {fill}");
         AssertApart(colors["TextMuted"], colors["TextFaint"], ApplicationPalette.MinimumTextStepDifference, "muted and faint text");
         AssertApart(colors["TextPrimary"], colors["TextMuted"], ApplicationPalette.MinimumTextStepDifference, "primary and muted text");
         AssertApart(colors["SelectionForeground"], colors["StatusRed"], 8, "selected icon and failure red");
@@ -245,6 +251,15 @@ internal static class ThemeCatalogSelfTests
                 Assert(string.Equals(color, expected, StringComparison.OrdinalIgnoreCase),
                     $"native {name} {key} fallback {color} matches the derived {expected}");
             }
+            // The selection line carries the difference between selected and hovered rows in close palettes.
+            foreach (var key in new[]
+                     {
+                         "ListViewItemSelectionIndicatorBrush", "ListViewItemSelectionIndicatorPointerOverBrush",
+                         "TreeViewItemSelectionIndicatorForeground", "TreeViewItemSelectionIndicatorForegroundPointerOver",
+                         "ComboBoxItemPillFillBrush",
+                     })
+                Assert(resources.TryGetValue(key, out var line) && (string?)line.Attribute("ResourceKey") == "AccentIndicator",
+                    $"native {name} {key} draws the theme's selection line");
             foreach (var key in new[] { "AccentGradient", "AppLogoGradient", "AccentGradientHover", "AccentIndicator" })
                 Assert(resources.TryGetValue(key, out var resource) && resource.Name == ui + "LinearGradientBrush" &&
                        resource.Elements(ui + "GradientStop").Count() == 2, $"native {name} mutable {key} gradient");

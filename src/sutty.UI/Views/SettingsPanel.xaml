@@ -299,6 +299,13 @@
                                     </StackPanel>
                                 </Grid>
                                 <ToggleSwitch
+                                    x:Name="ContrastCorrectionToggle"
+                                    Header="{x:Bind h:Loc.T('흐린 터미널 글자색 보정', 'Correct faint terminal text colors')}"
+                                    OffContent="{x:Bind h:Loc.T('원본 색상 그대로 표시', 'Show original colors')}"
+                                    OnContent="{x:Bind h:Loc.T('읽기 쉽게 보정 (기본)', 'Readable colors (default)')}"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('배경과 비슷해 읽기 어려운 글자만 화면에서 조정합니다. 복사한 내용은 바뀌지 않습니다.', 'Adjusts only text that is too close to its background, and only on screen. Copied text does not change.')}"
+                                    Toggled="TerminalAppearanceToggle_Toggled" />
+                                <ToggleSwitch
                                     x:Name="CursorBlinkToggle"
                                     Header="{x:Bind h:Loc.T('터미널 커서 깜박임', 'Blinking terminal cursor')}"
                                     Toggled="TerminalAppearanceToggle_Toggled" />

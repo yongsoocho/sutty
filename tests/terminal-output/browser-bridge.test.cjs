@@ -588,6 +588,81 @@ test('SGR colors that match their palette background stay readable without chang
   } finally { await f.close(); }
 });
 
+test('the original color setting paints Min Light, 256-color and RGB text exactly in an open session and keeps copy and concealment', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const theme = { background: '#ffffff', foreground: '#212121', cursor: '#212121', white: '#c7c7c7', brightBlack: '#a1a1a1' };
+    const runs = [['ansi7', theme.white], ['ansi8', theme.brightBlack], ['index229', '#ffffaf'], ['rgb', '#f0f1f2']];
+    await f.send({ type: 'options', theme });
+    await f.write('\x1b[37mansi7\x1b[0m \x1b[90mansi8\x1b[0m \x1b[38;5;229mindex229\x1b[0m ' +
+      '\x1b[38;2;240;241;242mrgb\x1b[0m \x1b[8mconcealed\x1b[0m end');
+    await f.page.waitForFunction(() => document.querySelector('.xterm-rows')?.textContent.includes('end'));
+    const read = () => f.page.evaluate(() => {
+      const terminal = window.__suttyTest.terminal;
+      terminal.selectAll();
+      const copied = terminal.getSelection().trim();
+      terminal.clearSelection();
+      const colors = {};
+      for (const run of document.querySelectorAll('.xterm-rows span')) {
+        colors[run.textContent.trim()] = '#' + getComputedStyle(run).color.match(/\d+/g).slice(0, 3)
+          .map(part => Number(part).toString(16).padStart(2, '0')).join('');
+      }
+      return { colors, copied, painted: document.querySelector('.xterm-rows').textContent };
+    });
+    // Settings changes reach a live terminal as another options message, without new output.
+    const states = [];
+    for (const contrastCorrection of [true, false, true]) {
+      await f.send({ type: 'options', theme, contrastCorrection });
+      await f.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const state = await read();
+      states.push(state);
+      for (const [text, color] of runs) {
+        if (contrastCorrection) {
+          assert.ok(contrastRatio(state.colors[text], theme.background) >= 2.95, `${text} is lifted: ${state.colors[text]}`);
+        } else {
+          assert.equal(state.colors[text], color, `${text} keeps its original color`);
+        }
+      }
+      assert.ok(!state.painted.includes('concealed'), 'SGR 8 text stays hidden');
+    }
+    assert.equal(states[1].copied, states[0].copied, 'copied text does not depend on the setting');
+    assert.deepEqual(states[2], states[0], 'turning correction back on restores the same colors');
+  } finally { await f.close(); }
+});
+
+test('distinct RGB output keeps the contrast cache bounded and its colors correct', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.send({ type: 'options', theme: { background: '#ffffff', foreground: '#212121', cursor: '#212121' } });
+    const entries = () => f.page.evaluate(() => {
+      const colors = window.__suttyTest.terminal._core._themeService.colors;
+      return [colors.contrastCache, colors.halfContrastCache].map(cache =>
+        Object.values(cache._color._data).reduce((total, row) => total + Object.keys(row).length, 0));
+    });
+    let peak = 0;
+    for (const [attributes, cacheIndex] of [['38', 0], ['48', 0], ['2;38', 1]]) {
+      for (let chunk = 0; chunk < 8; chunk += 1) {
+        let output = '';
+        for (let index = 0; index < 1000; index += 1) {
+          const value = chunk * 1000 + index;
+          output += `\x1b[${attributes};2;${value >> 8};${value & 255};${cacheIndex * 90}mx`;
+        }
+        await f.write(output + '\x1b[0m');
+        await f.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const counts = await entries();
+        assert.ok(counts.every(count => count <= 4096), `cache entries stay bounded: ${counts}`);
+        peak = Math.max(peak, counts[cacheIndex]);
+      }
+    }
+    assert.ok(peak > 2000, `the output exercised the cache: ${peak}`);
+    await f.write('\x1bc\x1b[38;2;250;250;250mfaint\x1b[0m');
+    await f.page.waitForFunction(() => document.querySelector('.xterm-rows')?.textContent.includes('faint'));
+    const color = await f.page.evaluate(() => getComputedStyle([...document.querySelectorAll('.xterm-rows span')]
+      .find(span => span.textContent.includes('faint'))).color);
+    assert.ok(contrastRatio(color, '#ffffff') >= 2.95, `text after eviction is still lifted: ${color}`);
+  } finally { await f.close(); }
+});
+
 test('SGR colors render with the selected palette, 256-color and RGB values, lift only unreadable text, then return to the default', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

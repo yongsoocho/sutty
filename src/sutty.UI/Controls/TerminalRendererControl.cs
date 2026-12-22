@@ -207,6 +207,7 @@ public sealed class TerminalRendererControl : UserControl
             FontSize = Math.Clamp(settings.TerminalFontSize, 8, 32),
             CursorStyle = NormalizeCursorStyle(settings.TerminalCursorStyle),
             CursorBlink = settings.TerminalCursorBlink,
+            ContrastCorrection = settings.TerminalContrastCorrection,
             BackspaceControlH = settings.TerminalBackspaceSendsControlH,
             HomeEndTilde = settings.TerminalHomeEndSendsTilde,
             Scrollback = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000),
