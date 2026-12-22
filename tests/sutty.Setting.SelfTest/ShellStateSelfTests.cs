@@ -8,6 +8,7 @@ internal static class ShellStateSelfTests
         InitialStateIsGlobalHome();
         DetailsPaneWidthPreservesUserIntent();
         AcceleratorMapIsStable();
+        SameAcceleratorClosesTheOpenPage();
         PersistedTerminalModeMapsToWorkspaceSection();
         ConnectionPersistenceRequiresSuccessAndConsent();
         SessionSectionsFollowTheActiveWorkspace();
@@ -135,6 +136,8 @@ internal static class ShellStateSelfTests
             AppGlobalPage.Hosts,
             AppGlobalPage.Transfers,
             AppGlobalPage.Commands,
+            AppGlobalPage.Assistant,
+            AppGlobalPage.MultiCommand,
             AppGlobalPage.Settings,
         };
 
@@ -150,23 +153,39 @@ internal static class ShellStateSelfTests
 
         Assert(!NavigationService.TryGetGlobalPageForAccelerator(0, out _),
             "Alt+0 is not a global destination");
-        Assert(!NavigationService.TryGetGlobalPageForAccelerator(6, out _),
-            "Alt+6 is not a global destination");
-        Assert(NavigationService.TryGetGlobalPageForAccelerator(8, out var multi) &&
-               multi == AppGlobalPage.MultiCommand &&
-               NavigationService.GetAcceleratorNumber(multi) == 8,
-            "Alt+8 opens independent Multi Command without changing existing shortcuts");
+        Assert(!NavigationService.TryGetGlobalPageForAccelerator(8, out _) &&
+               !NavigationService.TryGetGlobalPageForAccelerator(9, out _),
+            "Alt+8 and Alt+9 are not global destinations");
 
-        Assert(NavigationService.TryGetSessionSectionForAccelerator(6, out var terminal) &&
+        Assert(NavigationService.TryGetSessionSectionForAccelerator(8, out var terminal) &&
                terminal == SessionWorkspaceSection.Terminal,
-            "Alt+6 maps to the selected SSH Terminal");
-        Assert(NavigationService.TryGetSessionSectionForAccelerator(7, out var files) &&
+            "Alt+8 maps to the selected SSH Terminal");
+        Assert(NavigationService.TryGetSessionSectionForAccelerator(9, out var files) &&
                files == SessionWorkspaceSection.Files,
-            "Alt+7 maps to the selected SSH Files");
-        Assert(!NavigationService.TryGetSessionSectionForAccelerator(5, out _),
-            "Alt+5 is not a session destination");
-        Assert(!NavigationService.TryGetSessionSectionForAccelerator(8, out _),
-            "Alt+8 has no shell destination");
+            "Alt+9 maps to the selected SSH Files");
+        Assert(!NavigationService.TryGetSessionSectionForAccelerator(7, out _),
+            "Alt+7 is not a session destination");
+    }
+
+    private static void SameAcceleratorClosesTheOpenPage()
+    {
+        var shell = new AppShellViewModel();
+        var navigation = new NavigationService(shell);
+
+        navigation.NavigateGlobal(AppGlobalPage.Hosts);
+        Assert(navigation.IsGlobalPageOpen(AppGlobalPage.Hosts),
+            "the page on screen closes on its own shortcut");
+        Assert(!navigation.IsGlobalPageOpen(AppGlobalPage.Transfers),
+            "another shortcut switches pages instead of closing");
+
+        navigation.NavigateGlobal(AppGlobalPage.Transfers);
+        Assert(navigation.IsGlobalPageOpen(AppGlobalPage.Transfers) &&
+               !navigation.IsGlobalPageOpen(AppGlobalPage.Hosts),
+            "switching pages moves the open state with it");
+
+        navigation.ActivateSession(null);
+        Assert(!navigation.IsGlobalPageOpen(AppGlobalPage.Transfers),
+            "a closed page opens again on the next press");
     }
 
     private static void SessionSectionsFollowTheActiveWorkspace()

@@ -48,6 +48,10 @@
                 Key="Number8"
                 Modifiers="Menu"
                 Invoked="NavigationKeyboardAccelerator_Invoked" />
+            <KeyboardAccelerator
+                Key="Number9"
+                Modifiers="Menu"
+                Invoked="NavigationKeyboardAccelerator_Invoked" />
         </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
             <RowDefinition x:Name="ShellRow" Height="*" />
@@ -115,6 +119,7 @@
                 OpenPaneLength="48"
                 PaneDisplayMode="LeftCompact"
                 SelectionChanged="LeftNav_SelectionChanged">
+                <!--  Alt+1 to Alt+7 follow these items from top to bottom (NavigationService).  -->
                 <NavigationView.MenuItems>
                     <NavigationViewItem
                         AutomationProperties.Name="{x:Bind h:Loc.T('홈', 'Home')}"
@@ -166,7 +171,7 @@
                         Content="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Assistant"
-                        ToolTipService.ToolTip="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}">
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Alt+5 · AI 채팅', 'Alt+5 · AI Chat')}">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE8BD;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
@@ -177,7 +182,7 @@
                         Content="Multi Command"
                         Style="{StaticResource CompactRailItem}"
                         Tag="MultiCommand"
-                        ToolTipService.ToolTip="Alt+8 · Multi Command">
+                        ToolTipService.ToolTip="Alt+6 · Multi Command">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE8F1;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
@@ -188,7 +193,7 @@
                         Content="Settings"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Settings"
-                        ToolTipService.ToolTip="Alt+5 · Settings">
+                        ToolTipService.ToolTip="Alt+7 · Settings">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE713;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
