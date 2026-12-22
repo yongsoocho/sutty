@@ -410,6 +410,10 @@ jobs:
         shell: pwsh
         run: .\.github\scripts\Assert-ReleaseArtifactClean.ps1 -ArtifactPath .\artifacts\release-win-x64
 
+      - name: Report the x64 folder package size
+        shell: pwsh
+        run: .\.github\scripts\Measure-PublishSize.ps1 -Path .\artifacts\release-win-x64 -Label 'x64 folder'
+
       - name: Upload verified unsigned artifact
         uses: actions/upload-artifact@v4
         with:
@@ -448,6 +452,10 @@ jobs:
         shell: pwsh
         run: .\.github\scripts\Publish-SingleFile.ps1
 
+      - name: Report the x64 single-file package size
+        shell: pwsh
+        run: .\.github\scripts\Measure-PublishSize.ps1 -Path .\artifacts\single-win-x64\sutty.exe -Label 'x64 single file'
+
       - uses: actions/upload-artifact@v4
         with:
           name: sutty-single-win-x64-unsigned
@@ -470,3 +478,96 @@ jobs:
           & $python -m pip install --disable-pip-version-check asyncssh==2.24.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/live-server/loopback_launch.py .\artifacts\single-win-x64\sutty.exe
+
+  # TEMPORARY (#86): same commit, SDK and runner; only the publish options differ.
+  size-experiment:
+    name: Size experiment (temporary)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore locked dependencies
+        run: >-
+          dotnet restore .\sutty.slnx
+          --locked-mode
+          -p:Platform=x64
+          -p:Configuration=Release
+          -p:PublishReadyToRun=false
+          -p:PublishTrimmed=false
+
+      - name: Publish the variants and measure them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = New-Item -ItemType Directory -Force -Path .\artifacts\experiment
+          $common = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '--no-restore',
+              '-p:Platform=x64', '-p:GenerateAppxPackageOnBuild=false', '-p:AppxPackageSigningEnabled=false',
+              '-p:PublishReadyToRun=false', '-p:PublishTrimmed=false', '-p:DebugSymbols=false', '-p:DebugType=None')
+          $single = @('-p:WindowsPackageType=None', '-p:WindowsAppSDKSelfContained=true', '-p:PublishSingleFile=true',
+              '-p:ProjectPriFileName=resources.pri', '-p:AutoIncludeCopyToPublishDirectoryItems=false',
+              '-p:IncludeAllContentForSelfExtract=true', '-p:IncludeNativeLibrariesForSelfExtract=true')
+          $variants = [ordered]@{
+              'folder' = @()
+              'single' = $single
+              'single-compressed' = $single + '-p:EnableCompressionInSingleFile=true'
+          }
+          foreach ($name in $variants.Keys) {
+              $out = Join-Path $root.FullName $name
+              & dotnet publish .\src\sutty.UI\sutty.UI.csproj @common @($variants[$name]) --output $out
+              if ($LASTEXITCODE) { throw "publish $name failed" }
+              $target = if ($name -like 'single*') { Join-Path $out 'sutty.exe' } else { $out }
+              .\.github\scripts\Measure-PublishSize.ps1 -Path $target -Label $name
+          }
+
+          function Measure-Start([string]$Exe, [string]$ExtractDirectory) {
+              $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $ExtractDirectory
+              $watch = [Diagnostics.Stopwatch]::StartNew()
+              $process = Start-Process -FilePath $Exe -ArgumentList '--version' -PassThru -WorkingDirectory $env:SystemRoot
+              try {
+                  while ($watch.Elapsed.TotalSeconds -lt 90) {
+                      $process.Refresh()
+                      if ($process.HasExited) { throw "Premature exit $($process.ExitCode)" }
+                      if ($process.MainWindowHandle -ne [IntPtr]::Zero) { return [int]$watch.ElapsedMilliseconds }
+                      Start-Sleep -Milliseconds 10
+                  }
+                  throw 'No window.'
+              } finally {
+                  if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+                  $process.Dispose()
+              }
+          }
+          function Get-Median([int[]]$Values) { ($Values | Sort-Object)[[int][Math]::Floor($Values.Count / 2)] }
+          $rows = @('### Startup: process start to first window (`--version`), 5 runs', '',
+              '| Variant | First start (fresh extraction) median ms | Runs | Repeat start median ms | Runs |',
+              '| --- | ---: | --- | ---: | --- |')
+          # Interleave the variants so runner noise is shared between them.
+          $first = @{}; $repeat = @{}
+          foreach ($name in $variants.Keys) { $first[$name] = @(); $repeat[$name] = @() }
+          $warm = @{}
+          foreach ($round in 1..5) {
+              foreach ($name in $variants.Keys) {
+                  $exe = Join-Path $root.FullName "$name\sutty.exe"
+                  $fresh = Join-Path $env:RUNNER_TEMP ("x-" + [guid]::NewGuid())
+                  $first[$name] += Measure-Start $exe $fresh
+                  if (!$warm[$name]) { $warm[$name] = $fresh }
+              }
+          }
+          foreach ($round in 1..5) {
+              foreach ($name in $variants.Keys) {
+                  $repeat[$name] += Measure-Start (Join-Path $root.FullName "$name\sutty.exe") $warm[$name]
+              }
+          }
+          foreach ($name in $variants.Keys) {
+              $rows += "| $name | $(Get-Median $first[$name]) | $($first[$name] -join ', ') | $(Get-Median $repeat[$name]) | $($repeat[$name] -join ', ') |"
+          }
+          $text = $rows -join [Environment]::NewLine
+          Write-Host $text
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $text -Encoding utf8NoBOM
