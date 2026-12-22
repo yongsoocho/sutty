@@ -50,7 +50,8 @@ foreach ($name in $names) {
 }
 
 function Measure-Start([string]$Exe, [string]$ExtractDirectory) {
-    $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $ExtractDirectory
+    if ($ExtractDirectory) { $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $ExtractDirectory }
+    else { Remove-Item Env:DOTNET_BUNDLE_EXTRACT_BASE_DIR -ErrorAction SilentlyContinue }
     $began = [datetime]::Now
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process -FilePath $Exe -ArgumentList '--version' -PassThru -WorkingDirectory $env:SystemRoot
@@ -61,9 +62,9 @@ function Measure-Start([string]$Exe, [string]$ExtractDirectory) {
             if ($process.HasExited) {
                 Start-Sleep -Seconds 3
                 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $began.AddSeconds(-2) } -ErrorAction SilentlyContinue |
-                    Where-Object { $_.ProviderName -in '.NET Runtime', 'Application Error' } | Select-Object -First 2 |
-                    ForEach-Object { Write-Host (($_.Message -split "`n" | Select-Object -First 25) -join "`n") }
-                throw "Premature exit $($process.ExitCode) from $Exe"
+                    Where-Object { $_.ProviderName -eq '.NET Runtime' } | Select-Object -First 1 |
+                    ForEach-Object { Write-Host (($_.Message -split "`n" | Select-Object -First 12) -join "`n") }
+                throw "Premature exit $($process.ExitCode)"
             }
             if ($process.MainWindowHandle -ne [IntPtr]::Zero) { return [int]$watch.ElapsedMilliseconds }
             Start-Sleep -Milliseconds 10
@@ -75,20 +76,40 @@ function Measure-Start([string]$Exe, [string]$ExtractDirectory) {
     }
 }
 function Get-Median($Values) { if ($Values.Count) { (@($Values) | Sort-Object)[[int][Math]::Floor($Values.Count / 2)] } }
-$first = @{}; $repeat = @{}; $warm = @{}; $broken = @{}
+# Run each package from its own folder outside the build tree, as a user would after unzipping.
+$run = @{}
+foreach ($name in $names) {
+    $folder = Join-Path $env:RUNNER_TEMP "run-$name"
+    if ($name -like '*single*') {
+        $null = New-Item -ItemType Directory -Force -Path $folder
+        Copy-Item -LiteralPath (Join-Path $root.FullName "$name\sutty.exe") -Destination $folder
+    } else { Copy-Item -LiteralPath (Join-Path $root.FullName $name) -Destination $folder -Recurse }
+    $run[$name] = Join-Path $folder 'sutty.exe'
+}
+$extracted = Join-Path ([IO.Path]::GetTempPath()) '.net\sutty'
+foreach ($probe in 'in place, default extraction', 'copied, custom extraction') {
+    $result = try {
+        if ($probe -like 'in place*') { Measure-Start (Join-Path $root.FullName 'opt-single\sutty.exe') '' }
+        else { Measure-Start $run['opt-single'] (Join-Path $env:RUNNER_TEMP 'x-probe') }
+    } catch { "$_" }
+    Write-Host "PROBE opt-single ${probe}: $result"
+}
+$first = @{}; $repeat = @{}; $broken = @{}
 foreach ($name in $names) { $first[$name] = @(); $repeat[$name] = @() }
 # Interleave the variants so runner noise is shared between them.
 foreach ($pass in 'first', 'repeat') {
     foreach ($round in 1..5) {
         foreach ($name in $names) {
             if ($broken[$name]) { continue }
-            $exe = Join-Path $root.FullName "$name\sutty.exe"
             try {
                 if ($pass -eq 'first') {
-                    $fresh = Join-Path $env:RUNNER_TEMP ('x-' + [guid]::NewGuid())
-                    $first[$name] += Measure-Start $exe $fresh
-                    $warm[$name] = $fresh
-                } else { $repeat[$name] += Measure-Start $exe $warm[$name] }
+                    # A first start of a single file has to extract its content again.
+                    if (Test-Path -LiteralPath $extracted) { Remove-Item -LiteralPath $extracted -Recurse -Force }
+                    $first[$name] += Measure-Start $run[$name] ''
+                } else {
+                    if ($round -eq 1) { $null = Measure-Start $run[$name] '' }
+                    $repeat[$name] += Measure-Start $run[$name] ''
+                }
             } catch { $broken[$name] = "$_"; Write-Host "::warning::$name $_" }
         }
     }
@@ -113,7 +134,7 @@ try {
     if (!$exit) {
         .\.github\scripts\Measure-PublishSize.ps1 -Path (Join-Path $out 'sutty.exe') -Label 'trim-single' -JsonPath (Join-Path $root.FullName 'trim.json')
         $json = Get-Content -LiteralPath (Join-Path $root.FullName 'trim.json') -Raw | ConvertFrom-Json
-        $launch = try { "window after $(Measure-Start (Join-Path $out 'sutty.exe') (Join-Path $env:RUNNER_TEMP 'x-trim')) ms" } catch { "launch failed: $_" }
+        $launch = try { "window after $(Measure-Start (Join-Path $out 'sutty.exe') '') ms" } catch { "launch failed: $_" }
         $rows += "Trimmed single file: ZIP $('{0:N0}' -f $json.zipBytes), on disk $('{0:N0}' -f $json.diskBytes); $launch"
     }
 } catch { $rows += @('', "Trimming experiment did not complete: $_") }
