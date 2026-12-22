@@ -30,11 +30,16 @@ public sealed class TerminalRendererControl : UserControl
     private const int MaxQueuedOutputBytes = 4 * 1024 * 1024;
     private const int MaxBridgeJsonCharacters = 6 * 1024 * 1024;
     private const string VirtualHost = "sutty-terminal.local";
+    // Only the packaged page's own start-up is timed: creating the web view, loading the
+    // page, and its first applied theme. No connection or sign-in is part of that.
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(20);
 
     private readonly WebView2 _webView = new();
     private readonly Grid _root = new();
     private Border? _loadingOverlay;
     private Storyboard? _loadingPulse;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _startupTimer;
+    private bool _started;
     private readonly Queue<byte[]> _pendingWrites = [];
     private int _queuedOutputBytes;
     private int _inFlightBytes;
@@ -121,6 +126,7 @@ public sealed class TerminalRendererControl : UserControl
         Loaded -= TerminalRendererControl_Loaded;
         ActualThemeChanged -= TerminalRendererControl_ActualThemeChanged;
         _rendererReady = false;
+        StopStartupTimer();
         RemoveLoadingLogo();
         CancelOutputCopy();
         _pendingWrites.Clear();
@@ -295,6 +301,7 @@ public sealed class TerminalRendererControl : UserControl
             return;
 
         _initializing = true;
+        StartStartupTimer();
         try
         {
             var assetFolder = Path.Combine(AppContext.BaseDirectory, "Assets", "Terminal");
@@ -306,9 +313,9 @@ public sealed class TerminalRendererControl : UserControl
             var dataFolder = Path.Combine(Environment.GetFolderPath(
                 Environment.SpecialFolder.LocalApplicationData), "sutty", "WebView2");
             var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, dataFolder, null);
-            if (IsClosed) return;
+            if (IsClosed || _failed) return;
             await _webView.EnsureCoreWebView2Async(environment);
-            if (IsClosed) return;
+            if (IsClosed || _failed) return;
             var core = _webView.CoreWebView2 ??
                 throw new InvalidOperationException("WebView2 initialization returned no CoreWebView2 instance.");
 
@@ -376,6 +383,9 @@ public sealed class TerminalRendererControl : UserControl
                 TerminalBridgeJsonContext.Default.TerminalBridgeMessage);
             if (message is null || message.Version != ProtocolVersion)
                 return;
+            // A page that answers after start-up was given up stays given up.
+            if (_failed)
+                return;
 
             switch (message.Type)
             {
@@ -389,6 +399,8 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "optionsApplied":
                     // The page now paints the selected theme, so the terminal can be shown.
+                    _started = true;
+                    StopStartupTimer();
                     RemoveLoadingLogo();
                     break;
 
@@ -513,8 +525,15 @@ public sealed class TerminalRendererControl : UserControl
                     break;
 
                 case "error":
-                    if (!string.IsNullOrWhiteSpace(message.Text))
-                        RendererFailed?.Invoke(this, message.Text[..Math.Min(message.Text.Length, 2048)]);
+                    if (string.IsNullOrWhiteSpace(message.Text))
+                        break;
+                    var text = message.Text[..Math.Min(message.Text.Length, 2048)];
+                    // Before the first theme is applied nothing can be shown, so the error
+                    // ends start-up. Later errors are reported and the terminal keeps running.
+                    if (_started)
+                        RendererFailed?.Invoke(this, text);
+                    else
+                        Fail(text);
                     break;
             }
         }
@@ -615,11 +634,49 @@ public sealed class TerminalRendererControl : UserControl
 
         _failed = true;
         _rendererReady = false;
+        StopStartupTimer();
         RemoveLoadingLogo();
         CancelOutputCopy();
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
         RendererFailed?.Invoke(this, message);
+    }
+
+    private void StartStartupTimer()
+    {
+        if (_started || _startupTimer is not null)
+            return;
+
+        _startupTimer = DispatcherQueue.CreateTimer();
+        _startupTimer.Interval = StartupTimeout;
+        _startupTimer.IsRepeating = false;
+        _startupTimer.Tick += StartupTimer_Tick;
+        _startupTimer.Start();
+    }
+
+    private void StopStartupTimer()
+    {
+        if (_startupTimer is not { } timer)
+            return;
+
+        _startupTimer = null;
+        timer.Tick -= StartupTimer_Tick;
+        timer.Stop();
+    }
+
+    private void StartupTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        // A tick queued just before the timer was stopped belongs to no start-up.
+        if (!ReferenceEquals(sender, _startupTimer))
+            return;
+
+        StopStartupTimer();
+        if (_started)
+            return;
+
+        Fail(Loc.T(
+            "터미널 화면을 준비하지 못했습니다. 탭을 닫고 다시 열어 주세요.",
+            "The terminal view did not start. Close the tab and open it again."));
     }
 
     /// <summary>
