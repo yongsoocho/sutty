@@ -88,6 +88,14 @@ jobs:
         shell: pwsh
         run: .\tests\pull-request-contract\Assert-PullRequestContract.Tests.ps1
 
+      - name: Test single-file bundle guard
+        shell: pwsh
+        run: .\tests\single-file-bundle\Assert-SingleFileBundle.Tests.ps1
+
+      - name: Test public release asset guard
+        shell: pwsh
+        run: .\tests\public-release-assets\Assert-PublicReleaseAssets.Tests.ps1
+
       - name: Test product-scope guard
         shell: pwsh
         run: .\tests\product-scope\Assert-ProductScope.Tests.ps1
@@ -410,6 +418,10 @@ jobs:
         shell: pwsh
         run: .\.github\scripts\Assert-ReleaseArtifactClean.ps1 -ArtifactPath .\artifacts\release-win-x64
 
+      - name: Report the x64 folder package size
+        shell: pwsh
+        run: .\.github\scripts\Measure-PublishSize.ps1 -Path .\artifacts\release-win-x64 -Label 'x64 folder'
+
       - name: Upload verified unsigned artifact
         uses: actions/upload-artifact@v4
         with:
@@ -448,6 +460,10 @@ jobs:
         shell: pwsh
         run: .\.github\scripts\Publish-SingleFile.ps1
 
+      - name: Report the x64 single-file package size
+        shell: pwsh
+        run: .\.github\scripts\Measure-PublishSize.ps1 -Path .\artifacts\single-win-x64\sutty.exe -Label 'x64 single file'
+
       - uses: actions/upload-artifact@v4
         with:
           name: sutty-single-win-x64-unsigned
@@ -470,3 +486,8 @@ jobs:
           & $python -m pip install --disable-pip-version-check asyncssh==2.24.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/live-server/loopback_launch.py .\artifacts\single-win-x64\sutty.exe
+
+      # The folder package extracts nothing. A single file unpacks its content on first start.
+      - name: Report the space this build extracts at run time
+        shell: pwsh
+        run: .\.github\scripts\Measure-ExtractedSize.ps1 -Exe .\artifacts\single-win-x64\sutty.exe
