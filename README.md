@@ -6,6 +6,15 @@
 
 Sutty brings SSH, SFTP, Telnet and PowerShell together in one Windows app for individuals and small teams.
 
-Sutty는 SSH 접속, SFTP 파일 전송, Telnet과 PowerShell을 한 창에서 사용할 수 있는 Windows용 오픈소스 앱입니다.
+**[Download for Windows x64](https://github.com/yongsoocho/sutty/releases/latest)** · [Website & setup guide](https://yongsoocho.github.io/sutty/) · [English documentation](docs/REFERENCE.md#english)
 
-**[홈페이지 · Guide](https://yongsoocho.github.io/sutty/)** · [Windows x64 다운로드](https://github.com/yongsoocho/sutty/releases/latest) · [상세 문서](docs/REFERENCE.md) · [기여하기](CONTRIBUTING.md) · [MIT](LICENSE)
+## Key features
+
+- **Tabbed terminals** — Work with remote SSH sessions and local PowerShell tabs in one window. Connect to legacy devices over Telnet when needed (unencrypted).
+- **Saved hosts** — Organize favorites and reconnect to recent servers. Sign in with a password, a private key, or Windows SSH Agent.
+- **SFTP file transfers** — Browse local and remote folders in two panes, queue transfers, and track progress across sessions.
+- **Commands** — Save frequently used commands and run them on one session or broadcast them to explicitly selected sessions.
+- **SSH tunnels** — Manage local, remote, and dynamic port forwarding from the connected session.
+- **AI Chat** — Open the chat panel alongside your terminal.
+
+[Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/yongsoocho/sutty/issues) · [MIT License](LICENSE)
