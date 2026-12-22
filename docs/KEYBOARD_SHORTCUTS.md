@@ -35,6 +35,22 @@ switches straight to that panel. A panel opened with the mouse closes the same w
 acts once, and tabs and connections are kept. With no open tab there is no terminal to return
 to, so Home stays.
 
+### 단축키 번호 변경 / Changed shortcut numbers
+
+v0.4.1까지의 번호에서 다음이 바뀌었습니다. `Alt+1` … `Alt+4`는 그대로입니다. 특히 `Alt+8`은
+이제 Multi Command가 아니라 선택한 터미널로 돌아갑니다.
+
+The numbers changed from v0.4.1 as follows. `Alt+1` … `Alt+4` are unchanged. Note that `Alt+8`
+now returns to the selected terminal instead of opening Multi Command.
+
+| 대상 / Destination | 이전 / Before | 현재 / Now |
+| --- | --- | --- |
+| AI 채팅 / AI Chat | 없음 / none | `Alt+5` |
+| Multi Command | `Alt+8` | `Alt+6` |
+| Settings | `Alt+5` | `Alt+7` |
+| 선택한 터미널 / Selected terminal | `Alt+6` | `Alt+8` |
+| 선택한 셸의 Files / Files of the selected shell | `Alt+7` | `Alt+9` |
+
 Vim, less, tmux가 대체 화면을 쓰는 동안 터미널에 포커스가 있으면 앱의 탭·이동 단축키도 해당 프로그램에 전달됩니다. 터미널 밖의 컨트롤로 포커스를 옮기면 앱 단축키를 쓸 수 있습니다.
 
 While a focused terminal uses the alternate screen, Vim, less and tmux receive the tab and navigation keystrokes. Move focus to an app control to use the app shortcuts.
