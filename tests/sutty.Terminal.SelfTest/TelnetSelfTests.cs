@@ -18,6 +18,7 @@ internal static class TelnetSelfTests
     {
         Console.WriteLine("Verifying Telnet framing and transport...");
         VerifyProtocol();
+        VerifyColorSequencesPassThrough();
         await VerifyBannerNegotiationAndInputAsync();
         await VerifySilentServerAndRemoteCloseAsync();
         await VerifyFailuresAsync();
@@ -327,6 +328,36 @@ internal static class TelnetSelfTests
         try { await action(); }
         catch (T) { return true; }
         return false;
+    }
+
+    private static void VerifyColorSequencesPassThrough()
+    {
+        // SGR colours are ordinary terminal data to Telnet. They must reach the renderer
+        // byte for byte, whatever the TCP read boundary and with commands in between.
+        var colors = Encoding.ASCII.GetBytes(
+            "\u001b[92;44m16 colors\u001b[0m plain\r\n" +
+            "\u001b[38;5;208;48;5;17m256 colors\u001b[0m plain\r\n" +
+            "\u001b[38;2;12;200;156;48;2;42;32;66mRGB\u001b[39m fg reset\u001b[49m plain\r\n" +
+            "no color codes\r\n$ ");
+        var wire = new List<byte>();
+        for (int i = 0; i < colors.Length; i++)
+        {
+            // A NOP or GA command after every byte also lands inside each escape sequence.
+            wire.Add(colors[i]);
+            wire.AddRange((byte[])[Iac, (byte)(i % 2 == 0 ? 241 : 249)]);
+        }
+
+        foreach (var chunk in new[] { wire.Count, 1, 2, 3, 5, 7 })
+        {
+            var protocol = new TelnetProtocol();
+            var data = new ArrayBufferWriter<byte>();
+            var replies = new ArrayBufferWriter<byte>();
+            var bytes = wire.ToArray();
+            for (int i = 0; i < bytes.Length; i += chunk)
+                protocol.Receive(bytes.AsSpan(i, Math.Min(chunk, bytes.Length - i)), data, replies);
+            Check(data.WrittenSpan.SequenceEqual(colors), $"colour sequences unchanged with {chunk}-byte reads");
+            Check(replies.WrittenCount == 0, $"colour output needs no reply with {chunk}-byte reads");
+        }
     }
 
     private static void Check(bool condition, string description)
