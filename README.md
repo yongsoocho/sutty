@@ -4,7 +4,7 @@
 
 <h1 align="center">Sutty</h1>
 
-<p align="center"><strong>A local-first SSH/SFTP operations workspace for Windows.</strong></p>
+<p align="center"><strong>SSH, SFTP and local terminals in one Windows workspace.</strong></p>
 
 <p align="center">
   <a href="#english">English</a> · <a href="#한국어">한국어</a>
@@ -14,7 +14,28 @@
 
 > **1.0 이전 버전입니다.** Windows ZIP은 서명되지 않았습니다. 중요한 시스템에 사용하기 전에 현재 한계를 확인하세요.
 
-> [Latest release / 최신 공개본](https://github.com/yongsoocho/sutty/releases/latest) · [v0.3.0 notes and installation / 변경 사항과 설치](docs/releases/v0.3.0.md)
+> [Download for Windows x64 / Windows 다운로드](https://github.com/yongsoocho/sutty/releases/latest) · [v0.4.1](https://github.com/yongsoocho/sutty/releases/tag/v0.4.1) · [Launcher guide / 실행 옵션](docs/MIGRATION.md#ssh-launch)
+
+### Quick start · 빠른 시작 (v0.4.1)
+
+1. On Windows 11 24H2 or later, install WebView2 Runtime if needed.<br>
+   Windows 11 24H2 이상에서 WebView2 Runtime이 설치되어 있는지 확인하세요.
+2. Download the **single-win-x64.zip** asset and compare its SHA-256 hash with `SHA256SUMS.txt`.<br>
+   릴리스에서 **single-win-x64.zip**으로 끝나는 파일을 받고 SHA-256 해시를 `SHA256SUMS.txt`와 비교하세요.
+3. Extract to a new folder. Open `sutty.exe` or run one example from PowerShell in that folder. Replace the example host and user.<br>
+   새 폴더에 압축을 풀고 `sutty.exe`를 실행하세요. 또는 해당 폴더에서 아래 예시의 서버와 사용자명을 바꿔 PowerShell로 실행하세요.
+
+```powershell
+.\sutty.exe -ssh demo@server.example -P 2222
+.\sutty.exe "sftp://demo@server.example:2222/"
+.\sutty.exe -telnet console.example 23
+```
+
+**Prefer SSH.** Telnet sends credentials and commands in plaintext. It requires confirmation and provides no SFTP or tunneling.<br>
+**SSH 사용을 권장합니다.** Telnet은 계정 정보와 명령을 평문으로 전송합니다. 연결 전 확인이 필요하며 SFTP와 터널링은 지원하지 않습니다.
+
+The sections below describe `main`. Some changes may be newer than the release.<br>
+아래 기능 설명은 `main` 기준이며 배포본 이후 변경 사항이 포함될 수 있습니다.
 
 ## English
 
@@ -63,7 +84,7 @@ Commands includes 28 Linux templates for processes, storage, LVM, networking, se
 - A compact per-panel transfer queue with queued/running state, an explicit `0%`–`100%` value, progress bar, speed, ETA, cancellation, and atomic admission of the full selection (10,000 retained jobs per user, one worker per Files pane). Transfers support resumable deterministic partial files, persisted non-secret checkpoints, configurable transient-failure retries, and user-selectable final-size or SHA-256 verification (safe SHA-256 by default).
 - Safe file-transfer staging. Uploads use a remote temporary name and preserve an existing destination during promotion; downloads use an adjacent local temporary file. Multi supports 1→N upload and N→1 download for explicitly checked sessions, with per-server progress/results, deterministic local isolation, and failed/incomplete-target-only retry. A credential-free atomic job queue restores incomplete single and Multi transfers after restart.
 - Per-attempt connection history with explicit individual deletion plus explicit Saved Host profiles, duplication without credentials, groups, environments, favorites, and search in SQLite.
-- [SSH launcher and portable rename guide](docs/MIGRATION.md#ssh-launch) covers supported options, rollback, and pending live checks. From the next release the only public Windows download is the x64 single-file ZIP: extract it into a new folder and run `sutty.exe`. It is unsigned, needs WebView2 Runtime, and on first start unpacks about 176 MB into a per-user folder. If you use an earlier regular ZIP, keep all of its files together and do not move its `sutty.exe` out on its own. Clean Windows startup and live server use of the single file are not yet verified.
+- [SSH launcher and portable rename guide](docs/MIGRATION.md#ssh-launch) covers supported options, rollback, and pending live checks. For v0.4.1, use the x64 single-file ZIP: extract it into a new folder and run `sutty.exe`. It is unsigned, needs WebView2 Runtime, and on first start unpacks about 176 MB into a per-user folder. If you use an earlier regular ZIP, keep all of its files together and do not move its `sutty.exe` out on its own. Clean Windows startup and live server use of the single file are not yet verified.
 - Credential-free Saved Host launcher: `sutty.exe --host <id or exact name>` opens an existing profile while rejecting password/passphrase arguments; `sutty.exe --version` reports the Alpha build.
 - Opt-in local credential storage using a per-user Windows-protected AES-256-GCM vault; SQLite and settings contain only opaque credential references.
 - Up to 16 mixed local/SSH tabs and a separate **Multi Command** destination (`Alt+6`). The fixed 3×3 grid shows up to nine tabs per page and scrolls horizontally in narrow windows. Previous and Next appear when two pages are needed. Select page checks eligible sessions on the current page. Changing pages clears selection and keeps session results. Local/external targets require separate, default-off advanced input approval for every run. New sessions start unchecked; exact-target/command and additional PROD confirmation remain required.
@@ -92,7 +113,7 @@ The detailed current-state mapping is in [Requirements Traceability](docs/REQUIR
 
 ### Explicitly unsupported scope
 
-Sutty does not support FTP, FTPS, Telnet, Serial, RDP, VNC, X11 forwarding, cloud accounts or sync, Team Vault/RBAC/SSO, terminal collaboration, mobile, macOS, or Linux applications. These are not hidden Alpha features. Small-team sharing is credential-free and file-based; accounts, shared credentials, central administration, and live collaboration are outside the local-first product boundary.
+Sutty does not support FTP, FTPS, Serial, RDP, VNC, X11 forwarding, cloud accounts or sync, Team Vault/RBAC/SSO, terminal collaboration, mobile, macOS, or Linux applications. These are not hidden Alpha features. Small-team sharing is credential-free and file-based; accounts, shared credentials, central administration, and live collaboration are outside the local-first product boundary.
 
 ### Trust, credentials, and local data
 
@@ -229,7 +250,7 @@ Multi Command는 중앙에 3×3 세션 그리드를 표시하고 오른쪽에 �
 - 대기·실행 상태, 명시적인 `0%`–`100%` 숫자, 진행 막대, 속도, ETA, 취소를 제공하는 전송 큐. 다중 선택을 한 번에 저장하며 사용자별 10,000개 작업을 보관하고 Files 패널당 한 작업씩 전송합니다. 결정적인 partial 파일, 비밀정보 없는 영속 체크포인트, 설정 가능한 일시 오류 재시도, 사용자가 선택하는 최종 크기 또는 SHA-256 검증(기본값은 안전한 SHA-256)으로 전송을 재개할 수 있습니다.
 - 안전한 파일 전송 준비 단계. 업로드는 원격 임시 이름을 사용하고 기존 대상을 보존한 채 승격하며, 다운로드는 같은 로컬 디렉터리의 임시 파일을 사용합니다. Multi는 명시적으로 체크한 세션의 1→N 업로드와 N→1 다운로드, 서버별 진행률·결과, 결정적인 로컬 경로 분리, 실패·미완료 대상만 재시도를 지원합니다. 자격증명 없는 atomic job queue가 재실행 후 Single·Multi 미완료 전송을 복원합니다.
 - SQLite 기반 개별 삭제 가능한 접속 시도 기록과 명시적인 저장 호스트·자격증명 없는 복제·그룹·환경·즐겨찾기·검색
-- [SSH 실행 및 파일명 변경 안내](docs/MIGRATION.md#ssh-launch)에서 지원 옵션과 복원 절차를 확인하세요. 다음 릴리스부터 공개 Windows 다운로드는 x64 단일 파일 ZIP 하나입니다. 새 폴더에 풀고 `sutty.exe`를 실행하세요. 서명되지 않았고 WebView2 Runtime이 필요하며, 처음 실행할 때 사용자별 폴더에 약 176MB를 풉니다. 이전 일반 ZIP을 쓰고 있다면 파일을 모두 함께 두고, 그 안의 `sutty.exe`만 따로 옮기지 마세요. 단일 파일의 새 Windows 환경 시작과 실제 서버 사용은 아직 검증되지 않았습니다.
+- [SSH 실행 및 파일명 변경 안내](docs/MIGRATION.md#ssh-launch)에서 지원 옵션과 복원 절차를 확인하세요. v0.4.1은 x64 단일 파일 ZIP을 사용하세요. 새 폴더에 풀고 `sutty.exe`를 실행하세요. 서명되지 않았고 WebView2 Runtime이 필요하며, 처음 실행할 때 사용자별 폴더에 약 176MB를 풉니다. 이전 일반 ZIP을 쓰고 있다면 파일을 모두 함께 두고, 그 안의 `sutty.exe`만 따로 옮기지 마세요. 단일 파일의 새 Windows 환경 시작과 실제 서버 사용은 아직 검증되지 않았습니다.
 - 자격증명 없는 저장 Host 실행: `sutty.exe --host <ID 또는 정확한 이름>`으로 기존 프로필을 열며 비밀번호·키 암호 인자는 거부하고, `sutty.exe --version`으로 Alpha 버전을 확인
 - Windows 사용자별 보호와 AES-256-GCM을 사용하는 선택형 로컬 자격증명 보관소. SQLite와 설정에는 불투명 참조만 저장
 - 로컬/SSH 혼합 최대 16개 탭과 독립 **Multi Command** 화면(`Alt+6`). 고정 3×3 그리드는 페이지당 최대 9개 탭을 표시하며 좁은 창에서는 가로로 스크롤합니다. 두 페이지가 필요하면 이전·다음 버튼을 표시합니다. 현재 페이지 선택은 이 페이지의 선택 가능한 세션을 모두 체크합니다. 페이지를 바꾸면 대상 선택을 해제하고 세션별 결과는 유지합니다. 로컬·외부 입력에는 매 실행마다 기본 해제된 별도 승인이 필요합니다. 새 세션은 미선택이며 대상·명령 확인과 PROD 추가 확인은 유지합니다.
@@ -259,7 +280,7 @@ Multi Command는 중앙에 3×3 세션 그리드를 표시하고 오른쪽에 �
 
 ### 명시적 미지원 범위
 
-Sutty는 FTP, FTPS, Telnet, Serial, RDP, VNC, X11 포워딩, 클라우드 계정·동기화, Team Vault/RBAC/SSO, 터미널 협업, 모바일, macOS, Linux 앱을 지원하지 않습니다. 숨겨진 Alpha 기능이 아닙니다. 소규모 팀 공유는 자격증명 없는 파일 기반이며, 계정·공유 자격증명·중앙 관리·실시간 협업은 로컬 우선 제품 경계 밖입니다.
+Sutty는 FTP, FTPS, Serial, RDP, VNC, X11 포워딩, 클라우드 계정·동기화, Team Vault/RBAC/SSO, 터미널 협업, 모바일, macOS, Linux 앱을 지원하지 않습니다. 숨겨진 Alpha 기능이 아닙니다. 소규모 팀 공유는 자격증명 없는 파일 기반이며, 계정·공유 자격증명·중앙 관리·실시간 협업은 로컬 우선 제품 경계 밖입니다.
 
 ### 신뢰, 자격 증명, 로컬 데이터
 
