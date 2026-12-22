@@ -15,32 +15,26 @@ $shapes = [ordered]@{
     'single-compressed' = $single + '-p:EnableCompressionInSingleFile=true'
 }
 $names = @()
+# Every variant starts from a clean tree. A single-file publish that reuses the
+# intermediate output of a folder publish produces an EXE that cannot start WinUI.
 function Publish-Variant([string]$Name, [string[]]$Options) {
+    git clean -xfdq -- src tests
+    & dotnet restore .\sutty.slnx @restore -p:PublishTrimmed=false @($Options | Where-Object { $_ -like '*SuttySizeBaseline*' }) | Select-Object -Last 1 | Write-Host
+    if ($LASTEXITCODE) { throw "restore $Name failed" }
+    git checkout -- .
     $out = Join-Path $root.FullName $Name
     & dotnet publish $project @common @Options --output $out | Select-Object -Last 3 | Write-Host
     if ($LASTEXITCODE) { throw "publish $Name failed" }
     $target = if ($Name -like '*single*') { Join-Path $out 'sutty.exe' } else { $out }
     .\.github\scripts\Measure-PublishSize.ps1 -Path $target -Label $Name -JsonPath (Join-Path $root.FullName "$Name.json")
 }
-
-& dotnet restore .\sutty.slnx @restore -p:PublishTrimmed=false -p:SuttySizeBaseline=true
-if ($LASTEXITCODE) { throw 'baseline restore failed' }
-Write-Host "Baseline lock file differs from the commit: $([bool](git status --porcelain -- '*packages.lock.json'))"
-git checkout -- .
-foreach ($shape in $shapes.Keys) {
-    Publish-Variant "base-$shape" (@($shapes[$shape]) + '-p:PublishTrimmed=false' + '-p:SuttySizeBaseline=true')
-    $names += "base-$shape"
-}
-
-& dotnet restore .\sutty.slnx @restore -p:PublishTrimmed=false
-if ($LASTEXITCODE) { throw 'optimized restore failed' }
-Write-Host '=====LOCK BEGIN====='
-Get-Content -LiteralPath .\src\sutty.UI\packages.lock.json -Raw | Write-Host
-Write-Host '=====LOCK END====='
-git status --porcelain | Write-Host
-foreach ($shape in $shapes.Keys) {
-    Publish-Variant "opt-$shape" (@($shapes[$shape]) + '-p:PublishTrimmed=false')
-    $names += "opt-$shape"
+foreach ($set in 'base', 'opt') {
+    foreach ($shape in $shapes.Keys) {
+        $options = @($shapes[$shape]) + '-p:PublishTrimmed=false'
+        if ($set -eq 'base') { $options += '-p:SuttySizeBaseline=true' }
+        Publish-Variant "$set-$shape" $options
+        $names += "$set-$shape"
+    }
 }
 
 $rows = @('### Size comparison', '', '| Variant | ZIP bytes | On-disk bytes | Files |', '| --- | ---: | ---: | ---: |')
@@ -122,6 +116,7 @@ foreach ($name in $names) {
 
 # Trimming, kept apart from the rest: it needs its own restore.
 try {
+    git clean -xfdq -- src tests
     & dotnet restore $project -r win-x64 -p:Platform=x64 -p:Configuration=Release -p:PublishReadyToRun=false -p:PublishTrimmed=true --force-evaluate
     if ($LASTEXITCODE) { throw 'trim restore failed' }
     $log = Join-Path $root.FullName 'trim.log'
