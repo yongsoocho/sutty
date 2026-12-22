@@ -1,5 +1,8 @@
 # Theme palettes
 
+See the [palette reference](THEME_PALETTES.md) for every color with previews, and the
+[color audit](THEME_COLOR_AUDIT.md) for before/after pictures and design decisions.
+
 Sutty includes 66 named app and terminal palettes. Alongside familiar VS Code
 families, Sutty offers three original interpretations of app colors. Instagram
 uses a purple-to-pink gradient on dark plum, ChatGPT pairs white with charcoal
@@ -16,6 +19,12 @@ palette, not a reproduction of VS Code's editor syntax or extension behavior.
 Application text, accents and status colors are derived for readable contrast
 against the app's surfaces. Terminal ANSI colors remain independent of that
 derivation, so changing app chrome cannot silently rewrite shell output colors.
+While painting, the terminal lifts text that has less than 3:1 contrast against its
+own cell, because several upstream palettes contain colors that vanish on their own
+background. Other text is painted exactly, and the palette values and copied text
+do not change.
+Text a program hides by matching its background color therefore becomes
+visible; text concealed with SGR 8 stays hidden.
 Gradient button text chooses black or white to suit the selected palette.
 
 ## Changing colors

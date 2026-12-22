@@ -25,7 +25,10 @@
     drawBoldTextInBrightColors: true,
     fontFamily: 'Cascadia Mono, Consolas, monospace',
     fontSize: 13,
-    minimumContrastRatio: 1,
+    // Several upstream palettes contain colors that vanish on their own background, such as
+    // Solarized Dark bright black. xterm lifts only text below this ratio while painting;
+    // the palette, the buffer, and copied output keep the original color.
+    minimumContrastRatio: 3,
     rightClickSelectsWord: true,
     screenReaderMode: false,
     scrollback: 5000,

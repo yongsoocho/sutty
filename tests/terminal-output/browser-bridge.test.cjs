@@ -558,7 +558,37 @@ test('search UI contrast is readable for Min Dark and Solarized Light without al
   } finally { await f.close(); }
 });
 
-test('SGR colors render with the selected palette, 256-color and RGB values, then return to the default', { skip: !chromium }, async () => {
+test('SGR colors that match their palette background stay readable without changing the palette or copied text', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    for (const [name, background, foreground, slot, code, color] of [
+      ['Solarized Dark', '#002b36', '#93a1a1', 'brightBlack', 90, '#002b36'],
+      ['Gruvbox Light', '#fbf1c7', '#3c3836', 'black', 30, '#fbf1c7'],
+      ['Rosé Pine Dawn', '#faf4ed', '#575279', 'black', 30, '#f2e9e1'],
+      ['Tomorrow Night Blue', '#002451', '#ffffff', 'brightBlack', 90, '#333333'],
+      ['Min Light', '#ffffff', '#212121', 'blue', 34, '#e0e0e0'],
+      ['Horizon Bright', '#fdf0ed', '#06060c', 'brightCyan', 96, '#6be4e6'],
+      ['Abyss', '#000c18', '#6688cc', 'brightBlack', 90, '#333333']
+    ]) {
+      await f.send({ type: 'options', theme: { background, foreground, cursor: foreground, [slot]: color } });
+      await f.write(`\x1bc\x1b[${code}mfaint\x1b[0m plain`);
+      await f.page.waitForFunction(() => document.querySelector('.xterm-rows')?.textContent.includes('faint plain'));
+      const painted = await f.page.evaluate(slot => {
+        const terminal = window.__suttyTest.terminal;
+        const run = [...document.querySelectorAll('.xterm-rows span')].find(span => span.textContent.includes('faint'));
+        terminal.selectAll();
+        const copied = terminal.getSelection().trim();
+        terminal.clearSelection();
+        return { color: getComputedStyle(run).color, palette: terminal.options.theme[slot], copied };
+      }, slot);
+      assert.ok(contrastRatio(painted.color, background) >= 2.95, `${name} ${slot} is readable: ${painted.color}`);
+      assert.equal(painted.palette, color, `${name} keeps its upstream palette value`);
+      assert.equal(painted.copied, 'faint plain', `${name} copies the original text`);
+    }
+  } finally { await f.close(); }
+});
+
+test('SGR colors render with the selected palette, 256-color and RGB values, lift only unreadable text, then return to the default', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
     const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
@@ -600,10 +630,28 @@ test('SGR colors render with the selected palette, 256-color and RGB values, the
           return `${run.textContent.trim()} ${hex(style.color)} ${hex(style.backgroundColor)}`;
         }));
     });
-    assert.deepEqual(rows[0], ansi.map((color, index) => `${letters[index]} ${color} none`));
-    assert.deepEqual(rows[1], ansi.map((color, index) => `${letters[index]} ${theme.foreground} ${color}`));
-    assert.deepEqual(rows.slice(2), [
-      [`16 colors ${theme.brightGreen} ${theme.blue}`, `plain ${theme.foreground} none`],
+    // A readable color is painted exactly. Only text below 3:1 on its own cell is lifted.
+    const assertPainted = (run, text, foreground, background) => {
+      const [, paintedText, paintedForeground, paintedBackground] = run.match(/^(.*) (#\w{6}) (#\w{6}|none)$/);
+      assert.equal(paintedText, text);
+      assert.equal(paintedBackground, background);
+      const cell = background === 'none' ? theme.background : background;
+      if (contrastRatio(foreground, cell) >= 3) {
+        assert.equal(paintedForeground, foreground, `${text} keeps its original color`);
+      } else {
+        assert.ok(contrastRatio(paintedForeground, cell) >= 2.95, `${text} is lifted to a readable color`);
+      }
+    };
+    assert.equal(rows[0].length, 16);
+    assert.equal(rows[1].length, 16);
+    ansi.forEach((color, index) => {
+      assertPainted(rows[0][index], letters[index], color, 'none');
+      assertPainted(rows[1][index], letters[index], theme.foreground, color);
+    });
+    assert.equal(rows[2].length, 2);
+    assertPainted(rows[2][0], '16 colors', theme.brightGreen, theme.blue);
+    assertPainted(rows[2][1], 'plain', theme.foreground, 'none');
+    assert.deepEqual(rows.slice(3), [
       ['256 colors #ff8700 #00005f', `plain ${theme.foreground} none`],
       ['RGB #0cc89c #2a2042', `fg reset ${theme.foreground} #2a2042`, `plain ${theme.foreground} none`],
       [`no color codes ${theme.foreground} none`],
