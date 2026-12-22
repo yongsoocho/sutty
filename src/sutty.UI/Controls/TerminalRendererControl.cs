@@ -224,8 +224,7 @@ public sealed class TerminalRendererControl : UserControl
             OutputShell = OutputShell,
             Theme = preset.Palette,
         };
-        if (_loadingOverlay is { } overlay)
-            overlay.Background = TerminalBackgroundBrush(preset.Palette.Background);
+        ApplyLoadingTheme(settings, preset);
 
         if (_rendererReady)
             Post(_pendingOptions);
@@ -636,18 +635,17 @@ public sealed class TerminalRendererControl : UserControl
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // The shared vector path of Assets/sutty.svg, filled with the theme's logo gradient.
+        // The shared vector path of Assets/sutty.svg. Its colors come from ApplyLoadingTheme.
         if (Application.Current.Resources.TryGetValue("AppLogo", out var style) && style is Style logoStyle)
             logo.Style = logoStyle;
 
-        var settings = SettingsService.Current;
         _loadingOverlay = new Border
         {
-            Background = TerminalBackgroundBrush(
-                TerminalThemeCatalog.Resolve(settings.TerminalTheme, settings.Theme).Palette.Background),
             IsHitTestVisible = false,
             Child = logo,
         };
+        var settings = SettingsService.Current;
+        ApplyLoadingTheme(settings, TerminalThemeCatalog.Resolve(settings.TerminalTheme, settings.Theme));
         AutomationProperties.SetAccessibilityView(
             _loadingOverlay, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         _root.Children.Add(_loadingOverlay);
@@ -686,14 +684,48 @@ public sealed class TerminalRendererControl : UserControl
         _root.Children.Remove(overlay);
     }
 
-    private static SolidColorBrush TerminalBackgroundBrush(string? hex)
+    /// <summary>
+    /// Paint the loading screen in the terminal's own theme: its background and that theme's
+    /// logo gradient. A terminal theme chosen separately from the application theme therefore
+    /// gets a matching logo, and a theme change while loading is followed.
+    /// </summary>
+    private void ApplyLoadingTheme(AppSettings settings, TerminalThemePreset preset)
+    {
+        if (_loadingOverlay is not { } overlay)
+            return;
+
+        overlay.Background = new SolidColorBrush(ParseColor(preset.Palette.Background, 0x0A0D10));
+        if (overlay.Child is not Microsoft.UI.Xaml.Shapes.Path logo)
+            return;
+
+        var colors = ThemeManager.Find(
+            ThemeCatalog.ResolveTerminal(settings.TerminalTheme, settings.Theme).Name).Colors;
+        var gradient = new LinearGradientBrush
+        {
+            // Same direction as the gradient in Assets/sutty.svg.
+            StartPoint = new Windows.Foundation.Point(0.08, 1),
+            EndPoint = new Windows.Foundation.Point(0.92, 0),
+        };
+        gradient.GradientStops.Add(new GradientStop
+        {
+            Offset = 0,
+            Color = ParseColor(colors.GetValueOrDefault("GradientStart"), 0x2E7CD6),
+        });
+        gradient.GradientStops.Add(new GradientStop
+        {
+            Offset = 1,
+            Color = ParseColor(colors.GetValueOrDefault("GradientEnd"), 0x14A79C),
+        });
+        logo.Fill = gradient;
+    }
+
+    private static Windows.UI.Color ParseColor(string? hex, uint fallback)
     {
         var value = hex is { Length: 7 } && hex[0] == '#' &&
             uint.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var rgb)
             ? rgb
-            : 0x0A0D10u;
-        return new SolidColorBrush(Windows.UI.Color.FromArgb(
-            255, (byte)(value >> 16), (byte)(value >> 8), (byte)value));
+            : fallback;
+        return Windows.UI.Color.FromArgb(255, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
     }
 
     private static string BuildFontFamily(string? fontFamily)
