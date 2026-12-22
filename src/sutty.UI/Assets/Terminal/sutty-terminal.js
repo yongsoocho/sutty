@@ -10,6 +10,7 @@
   const searchPrevious = document.getElementById('search-previous');
   const searchNext = document.getElementById('search-next');
   const searchClose = document.getElementById('search-close');
+  const copyToast = document.getElementById('copy-toast');
 
   if (!bridge || !terminalElement || !window.Terminal || !window.FitAddon || !window.SearchAddon) {
     return;
@@ -26,7 +27,8 @@
     fontFamily: 'Cascadia Mono, Consolas, monospace',
     fontSize: 13,
     minimumContrastRatio: 1,
-    rightClickSelectsWord: true,
+    // A right click pastes. It must not select a word over the user's selection.
+    rightClickSelectsWord: false,
     screenReaderMode: false,
     scrollback: 5000,
     smoothScrollDuration: 0,
@@ -91,6 +93,107 @@
   function post(message) {
     bridge.postMessage(Object.assign({ version: protocolVersion }, message));
   }
+
+  // ── Selection copy, paste, and the "copied" bubble ──
+  let korean = false;
+  let copyRequestId = 0;
+  let copyAnchor = null;
+  let copyToastTimer = 0;
+  let drag = null;
+
+  function hideCopyToast() {
+    window.clearTimeout(copyToastTimer);
+    copyToastTimer = 0;
+    copyAnchor = null;
+    if (copyToast) copyToast.hidden = true;
+  }
+
+  // Shown only after the host confirms the clipboard write. It never shows the copied
+  // text, takes no pointer or keyboard input, and does not resize the terminal.
+  function showCopyToast(anchor) {
+    if (!copyToast) return;
+    window.clearTimeout(copyToastTimer);
+    copyToast.textContent = korean ? '복사되었습니다.' : 'Copied.';
+    copyToast.hidden = false;
+    const width = copyToast.offsetWidth;
+    const height = copyToast.offsetHeight;
+    const maxLeft = Math.max(4, terminalRoot.clientWidth - width - 4);
+    const maxTop = Math.max(4, terminalRoot.clientHeight - height - 4);
+    let top = anchor.y - height - 10;
+    if (top < 4) top = anchor.y + (anchor.height || 0) + 10;
+    copyToast.style.left = Math.round(Math.max(4, Math.min(maxLeft, anchor.x - width / 2))) + 'px';
+    copyToast.style.top = Math.round(Math.max(4, Math.min(maxTop, top))) + 'px';
+    copyToastTimer = window.setTimeout(hideCopyToast, 1000);
+  }
+
+  function selectionKey() {
+    const position = terminal.hasSelection() ? terminal.getSelectionPosition() : null;
+    return position
+      ? [position.start.x, position.start.y, position.end.x, position.end.y].join(',')
+      : '';
+  }
+
+  // The top of the selection, in #terminal-root coordinates, for keyboard copies.
+  function selectionAnchor() {
+    const root = terminalRoot.getBoundingClientRect();
+    const screenElement = terminalElement.querySelector('.xterm-screen');
+    const position = terminal.getSelectionPosition();
+    if (!screenElement || !position) {
+      return { x: root.width / 2, y: root.height / 2 };
+    }
+    const screen = screenElement.getBoundingClientRect();
+    const row = Math.max(0, Math.min(terminal.rows - 1,
+      position.start.y - terminal.buffer.active.viewportY));
+    const column = Math.max(0, Math.min(terminal.cols,
+      position.start.y === position.end.y ? (position.start.x + position.end.x) / 2 : position.start.x));
+    return {
+      x: screen.left - root.left + column * screen.width / terminal.cols,
+      y: screen.top - root.top + row * screen.height / terminal.rows,
+      height: screen.height / terminal.rows
+    };
+  }
+
+  // Copies the current selection once. An empty selection leaves the clipboard alone.
+  function copySelection(anchor) {
+    const text = terminal.hasSelection() ? terminal.getSelection() : '';
+    if (!text) return;
+    copyRequestId += 1;
+    copyAnchor = anchor;
+    post({ type: 'copy', id: copyRequestId, text: text.slice(0, 4 * 1024 * 1024) });
+  }
+
+  function mouseOwnedByProgram() {
+    return terminal.modes.mouseTrackingMode !== 'none';
+  }
+
+  // Releasing a left-button drag copies the selection it made. A plain click, a
+  // selection restored by search or a theme change, and a program that reads the
+  // mouse itself (Vim, tmux) do not reach this path with a changed selection.
+  terminalElement.addEventListener('mousedown', function (event) {
+    drag = event.button === 0
+      ? { x: event.clientX, y: event.clientY, before: selectionKey() }
+      : null;
+  }, true);
+  document.addEventListener('mouseup', function (event) {
+    if (event.button !== 0 || !drag) return;
+    const started = drag;
+    drag = null;
+    if (Math.abs(event.clientX - started.x) + Math.abs(event.clientY - started.y) < 4) return;
+    const root = terminalRoot.getBoundingClientRect();
+    const anchor = { x: event.clientX - root.left, y: event.clientY - root.top };
+    // xterm finishes the selection in its own mouseup handler.
+    window.setTimeout(function () {
+      if (selectionKey() !== started.before) copySelection(anchor);
+    }, 0);
+  }, true);
+
+  // A right click pastes once through the same host path as Shift+Insert. The default
+  // menu is off, and a program that reads the mouse keeps its own right click.
+  terminalElement.addEventListener('contextmenu', function (event) {
+    event.preventDefault();
+    if (!mouseOwnedByProgram()) post({ type: 'pasteRequest' });
+  });
+  document.addEventListener('visibilitychange', hideCopyToast);
 
   function reportError(error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -383,17 +486,19 @@
       return false;
     }
 
+    // A held key is consumed but acts once: no repeated copies and no repeated pastes.
+    // Ctrl+Insert without a selection does nothing.
     if ((event.ctrlKey && event.key === 'Insert') ||
         (event.ctrlKey && event.shiftKey && key === 'c' && terminal.hasSelection())) {
       event.preventDefault();
-      post({ type: 'copy', text: terminal.getSelection().slice(0, 4 * 1024 * 1024) });
+      if (!event.repeat) copySelection(selectionAnchor());
       return false;
     }
 
     if ((event.shiftKey && event.key === 'Insert') ||
         (event.ctrlKey && event.shiftKey && key === 'v')) {
       event.preventDefault();
-      post({ type: 'pasteRequest' });
+      if (!event.repeat) post({ type: 'pasteRequest' });
       return false;
     }
 
@@ -442,7 +547,7 @@
 
     applyTheme(theme);
 
-    const korean = message.language === 'ko';
+    korean = message.language === 'ko';
     searchInput.placeholder = korean ? '터미널 출력 검색' : 'Search terminal output';
     searchElement.setAttribute('aria-label', korean ? '터미널 출력 검색' : 'Search terminal output');
     searchPrevious.setAttribute('aria-label', korean ? '이전 일치 항목' : 'Previous match');
@@ -470,7 +575,14 @@
           });
           break;
         }
+        case 'copied':
+          // The host wrote this request to the clipboard. An older request is stale.
+          if (message.id === copyRequestId && copyAnchor) {
+            showCopyToast(copyAnchor);
+          }
+          break;
         case 'reset':
+          hideCopyToast();
           if (outputCapture.recording) {
             outputCapture.stopRecording();
             post({ type: 'recordingStopped' });

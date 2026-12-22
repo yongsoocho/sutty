@@ -372,6 +372,13 @@ static void VerifyPackagedRenderer()
            !bridge.Contains("/^Numpad([1-8])$/", StringComparison.Ordinal),
         "terminal bridge captures documented Alt and Ctrl application shortcuts for all WebView focus targets without intercepting AltGr or numpad input");
 
+    Assert(bridge.Contains("rightClickSelectsWord: false", StringComparison.Ordinal) &&
+           bridge.Contains("addEventListener('contextmenu'", StringComparison.Ordinal) &&
+           bridge.Contains("if (!event.repeat) post({ type: 'pasteRequest' })", StringComparison.Ordinal) &&
+           bridge.Contains("if (!event.repeat) copySelection(selectionAnchor())", StringComparison.Ordinal) &&
+           bridge.Contains("case 'copied':", StringComparison.Ordinal),
+        "terminal bridge pastes once per key press or right click and shows the copy bubble only after the host confirms");
+
     // Git may materialize text assets with CRLF on Windows. Pin the reviewed content
     // independently of that checkout-only line-ending conversion.
     var normalizedXterm = File.ReadAllText(xtermPath).Replace("\r\n", "\n", StringComparison.Ordinal);

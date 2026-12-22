@@ -28,7 +28,7 @@ internal static class ClipboardHelper
         return false;
     }
 
-    public static void ShowCopyFeedback(FrameworkElement source, string message)
+    public static void ShowCopyFeedback(FrameworkElement source, string message, double seconds = 2)
     {
         if (!source.IsLoaded || source.XamlRoot is null)
             return;
@@ -43,10 +43,20 @@ internal static class ClipboardHelper
         ToolTipService.SetToolTip(source, tooltip);
         tooltip.IsOpen = true;
         var timer = source.DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.Interval = TimeSpan.FromSeconds(seconds);
         timer.IsRepeating = false;
         timer.Tick += (_, _) => tooltip.IsOpen = false;
         timer.Start();
+    }
+
+    /// <summary>
+    /// The short "copied" bubble beside a copy button. Shown only for a clipboard write
+    /// that succeeded; a failed copy shows nothing.
+    /// </summary>
+    public static void ShowCopied(FrameworkElement source, bool copied)
+    {
+        if (copied)
+            ShowCopyFeedback(source, Loc.T("복사되었습니다.", "Copied."), seconds: 1);
     }
 
     public static bool CopyText(string? text, bool allowEmpty = false)

@@ -130,9 +130,7 @@ namespace sutty.UI.Views
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
             TerminalSurface.RecordingStopped += (_, _) => SetTranscriptState(false, true);
             TerminalSurface.OutputCopyCompleted += (_, copied) =>
-                ClipboardHelper.ShowCopyFeedback(CopyOutputButton, copied
-                    ? Loc.T("마지막 출력을 복사했습니다.", "Last output copied.")
-                    : Loc.T("클립보드에 복사하지 못했습니다. 다시 눌러 주세요.", "Could not copy to the clipboard. Try again."));
+                ClipboardHelper.ShowCopied(CopyOutputButton, copied);
             TerminalSurface.RendererReady += (_, _) =>
             {
                 if (LaunchStartup is null || IsDetached) return;
