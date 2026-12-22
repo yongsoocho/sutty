@@ -1,3 +1,4 @@
+using sutty.Core.Diagnostics;
 using sutty.Core.Models;
 using sutty.Core.Security;
 using sutty.Core.Sessions;
@@ -6,6 +7,46 @@ using sutty.Core.Terminal;
 
 internal static class LoopbackLaunchTests
 {
+    // A real Linux sshd, restricted to one fixed exec response. The desktop
+    // fixture separately checks the interactive PTY and process lifetime.
+    public static async Task RunOpenSshAsync(string root, string username, int port, string pin)
+    {
+        await ProbeAsync("테스트 키.pem", pin, null);
+        await ProbeAsync("ubuntu", pin, null);
+        await ProbeAsync("rejected", pin, ConnectionDiagnosticErrorCodes.AuthenticationFailed);
+        await ProbeAsync("ubuntu", "SHA256:" + new string('A', 43), ConnectionDiagnosticErrorCodes.HostKeyRejected);
+
+        async Task ProbeAsync(string identity, string requiredPin, string? expectedError)
+        {
+            var session = new SshNetSession(new SshConnectionInfo
+            {
+                Host = "127.0.0.1", Port = port, Username = username, Mode = SessionMode.TerminalOnly,
+                AuthMethod = SshAuthMethod.PublicKey, PrivateKeyPath = Path.Combine(root, identity),
+                RequiredHostKey = requiredPin,
+                HostKeyPromptAsync = (key, _) => Task.FromResult(key.PresentedKey.Sha256Fingerprint == pin
+                    ? HostKeyDecision.TrustOnce : HostKeyDecision.Cancel),
+            }, new KnownHostsStore(Path.Combine(root, "known-hosts.json")));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try
+            {
+                await session.ConnectAsync(timeout.Token);
+                if (expectedError != null)
+                {
+                    Check(session.State == SessionState.Failed && session.LastDiagnostic?.ErrorCode == expectedError &&
+                          session.NegotiatedInfo == null, $"Expected {expectedError}, got {session.LastDiagnostic?.ErrorCode}");
+                    Console.WriteLine($"OpenSSH rejection passed: {expectedError}");
+                    return;
+                }
+                Check(session.State == SessionState.Connected && session.NegotiatedInfo?.HostKeySha256Fingerprint == pin,
+                    $"Direct OpenSSH connection failed: {session.LastDiagnostic?.ErrorCode}");
+                var reply = await session.ExecuteCommandAsync("sutty-probe", timeout.Token);
+                Check(reply.Succeeded && reply.StandardOutput.Trim() == "sutty-ready", "OpenSSH exec response");
+                Console.WriteLine($"Direct OpenSSH key and exec passed: {identity}");
+            }
+            finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+        }
+    }
+
     public static async Task RunAsync(string root, int port, string pin)
     {
         await TestDedicatedSessionsAsync(root, port, pin);

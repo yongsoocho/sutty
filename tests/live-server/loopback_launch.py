@@ -13,6 +13,12 @@ async def run(root, app):
     host_key = asyncssh.generate_private_key("ssh-ed25519")
     client = asyncssh.generate_private_key("ssh-ed25519")
     client.write_private_key(root / "identity")
+    direct_key = None
+    direct_shells = 0
+    if app is not None:
+        rsa = asyncssh.generate_private_key("ssh-rsa", key_size=2048)
+        rsa.write_private_key(root / "테스트 키.pem", "pkcs1-pem")
+        direct_key = rsa.convert_to_public()
     # This tree must not expose the test key or the server's observation files.
     files = root / "files"
     files.mkdir()
@@ -94,6 +100,10 @@ async def run(root, app):
             return True
 
         def validate_public_key(self, username, key):
+            if username == "ec2-user":
+                if key == client.convert_to_public():
+                    (root / "direct-rejected").touch()
+                return direct_key is not None and key == direct_key
             if username in password_users or username == "interactive-fallback":
                 (root / ("attempt-" + username)).touch()
             return username in allowed_users and key == client.convert_to_public()
@@ -110,6 +120,7 @@ async def run(root, app):
         return FileServer(ch, chroot=str(files))
 
     async def channel(process):
+        nonlocal direct_shells
         # No local command execution. Match only the test's fixed messages.
         if process.command is not None:
             command = process.command.strip()
@@ -120,6 +131,16 @@ async def run(root, app):
             process.exit(0 if command == "success" else 19)
             return
         username = process.get_extra_info("username")
+        if username == "ec2-user":
+            if process.term_type != "xterm-256color":
+                process.exit(1)
+                return
+            direct_shells += 1
+            (root / f"direct-shell-{direct_shells}").touch()
+            process.stdout.write("direct fixture shell\r\n")
+            await asyncio.sleep(1)
+            process.exit(0)
+            return
         if username not in shell_users or not process.term_type:
             process.exit(1)
             return
@@ -206,6 +227,8 @@ async def run(root, app):
         if requests != {"terminal": expected, "files": files_expected} or not (root / "listed").exists():
             raise RuntimeError("Unexpected protocol request or missing directory listing")
         if app is not None:
+            if direct_shells != 2:
+                raise RuntimeError("Expected exactly one direct SSH shell per executable")
             print("Telnet connections:", telnet["connections"], "unprompted bytes:", len(telnet["received"]))
             # Rejected and declined launches never connect. The two accepted ones
             # connect once each and send nothing the user did not type.

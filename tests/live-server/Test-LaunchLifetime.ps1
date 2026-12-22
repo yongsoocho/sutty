@@ -5,15 +5,16 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $started = @()
 
-function Start-FixtureSession([string]$UserName, [string]$Command, [string]$Role) {
-    $arguments = "-ssh $UserName@127.0.0.1 -P $Port -i `"$Root\identity`""
+function Start-FixtureSession([string]$UserName, [string]$Command, [string]$Role,
+                              [string]$Executable = $App, [string]$Identity = 'identity') {
+    $arguments = "-ssh $UserName@127.0.0.1 -P $Port -i `"$Root\$Identity`""
     if ($Command) {
         $file = Join-Path $Root 'command.txt'
         Set-Content -LiteralPath $file -Value $Command -Encoding ascii
         $arguments += " -m `"$file`""
     }
     Write-Host "Checking $UserName $Command"
-    $path = $App
+    $path = $Executable
     if ($Role) {
         $path = Join-Path $Root "$Role.exe"
         Copy-Item -LiteralPath $App -Destination $path
@@ -213,6 +214,29 @@ function Assert-TelnetConnections([int]$Expected, [string]$Step) {
 }
 
 try {
+    # No role files. Both names must reach a real PTY with the same PEM and arguments.
+    $renamed = Join-Path $Root 'putty.exe'
+    Copy-Item -LiteralPath $App -Destination $renamed
+    if ((Get-FileHash -LiteralPath $renamed).Hash -ne (Get-FileHash -LiteralPath $App).Hash) {
+        throw 'Renamed executable differs from the candidate'
+    }
+    $index = 0
+    foreach ($candidate in $App, $renamed) {
+        if (Test-Path -LiteralPath "$candidate.role") { throw 'Unexpected role file for direct SSH' }
+        $index++
+        $direct = Start-FixtureSession ec2-user -Executable $candidate -Identity '테스트 키.pem'
+        Wait-FixtureSession $direct '' 0 60
+        if (!(Test-Path -LiteralPath (Join-Path $Root "direct-shell-$index"))) {
+            throw 'No authenticated direct SSH PTY observed for this executable'
+        }
+        Write-Host "Direct SSH PEM and PTY passed for $(Split-Path -Leaf $candidate)"
+    }
+    # The ordinary fixture identity is valid for other users but not this one.
+    Wait-FixtureSession (Start-FixtureSession ec2-user -Executable $renamed) '' 6 60
+    if (!(Test-Path -LiteralPath (Join-Path $Root 'direct-rejected'))) {
+        throw 'Renamed launch did not present the unregistered key'
+    }
+
     $terminal = Start-FixtureSession terminal '' ssh
     Wait-FixtureSession $terminal terminal-open
     # Every launch is a tab in the shared window and has no window of its own. Each
