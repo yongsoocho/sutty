@@ -63,7 +63,7 @@
   <!-- Sutty has no Windows ML, Windows AI or Widgets feature. Leaving these parts of the
        Windows App SDK out removes onnxruntime.dll and DirectML.dll from every package (#86).
        Keep each version equal to the one Microsoft.WindowsAppSDK resolves in packages.lock.json. -->
-  <ItemGroup Condition="'$(SuttySizeBaseline)' != 'true'">
+  <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.3.4" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.1.74" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.0.5" ExcludeAssets="all" />

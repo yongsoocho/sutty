@@ -479,21 +479,3 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/live-server/loopback_launch.py .\artifacts\single-win-x64\sutty.exe
 
-  # TEMPORARY (#86): same commit, SDK and runner; only the publish options differ.
-  size-experiment:
-    name: Size experiment (temporary)
-    runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
-
-      - name: Publish the variants and measure them
-        shell: pwsh
-        run: .\.github\scripts\Temp-SizeExperiment.ps1
