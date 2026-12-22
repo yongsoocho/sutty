@@ -331,10 +331,14 @@
     const fullScreenProgram = terminal.buffer.active.type === 'alternate' &&
       terminalElement.contains(event.target);
     if (!fullScreenProgram && event.altKey && !event.ctrlKey && !event.shiftKey) {
-      const navigationMatch = /^Digit([1-8])$/.exec(event.code);
+      const navigationMatch = /^Digit([1-9])$/.exec(event.code);
       if (navigationMatch) {
         event.preventDefault();
         event.stopPropagation();
+        // The same key opens and closes a panel, so a held key must act only once.
+        if (event.repeat) {
+          return true;
+        }
         post({ type: 'appShortcut', action: 'navigate', number: Number(navigationMatch[1]) });
         return true;
       }

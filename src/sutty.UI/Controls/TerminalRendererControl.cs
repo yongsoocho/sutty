@@ -474,7 +474,7 @@ public sealed class TerminalRendererControl : UserControl
                 case "appShortcut":
                     var shortcut = message.Action switch
                     {
-                        "navigate" when message.Number is >= 1 and <= 8 =>
+                        "navigate" when message.Number is >= 1 and <= 9 =>
                             new TerminalAppShortcutRequest(
                                 TerminalAppShortcutAction.Navigate,
                                 message.Number),

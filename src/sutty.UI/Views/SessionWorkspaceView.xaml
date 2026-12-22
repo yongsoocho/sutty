@@ -54,7 +54,7 @@
                         AutomationProperties.Name="{x:Bind h:Loc.T('세션 터미널', 'Session terminal')}"
                         Click="TerminalButton_Click"
                         Content="{x:Bind h:Loc.T('터미널', 'Terminal')}"
-                        ToolTipService.ToolTip="Alt+6" />
+                        ToolTipService.ToolTip="Alt+8" />
                     <ToggleButton
                         x:Name="FilesButton"
                         MinHeight="34"
@@ -62,7 +62,7 @@
                         AutomationProperties.Name="{x:Bind h:Loc.T('세션 파일', 'Session files')}"
                         Click="FilesButton_Click"
                         Content="{x:Bind h:Loc.T('파일', 'Files')}"
-                        ToolTipService.ToolTip="Alt+7" />
+                        ToolTipService.ToolTip="Alt+9" />
                     <ToggleButton
                         x:Name="CommandsButton"
                         MinHeight="34"

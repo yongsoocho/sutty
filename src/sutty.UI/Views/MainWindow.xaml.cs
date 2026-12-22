@@ -58,6 +58,7 @@ namespace sutty.UI.Views
         private bool _isMultiView;
         // Horizontal gap between neighbouring session tabs, in DIP. Height, padding and font are unchanged.
         private static readonly Thickness SessionTabSpacing = new(0, 0, 2, 0);
+        private Windows.System.VirtualKey _repeatingKey;
         private int _broadcastInProgress;
         private CancellationTokenSource? _broadcastCancellation;
         private Task _broadcastCancellationNotification = Task.CompletedTask;
@@ -815,7 +816,13 @@ namespace sutty.UI.Views
             QueueRightPanelState();
         }
 
-        private void CloseDetailsPane_Click(object sender, RoutedEventArgs e)
+        private void CloseDetailsPane_Click(object sender, RoutedEventArgs e) => CloseGlobalPage();
+
+        /// <summary>
+        /// Leaves the open global page for the selected tab and gives its terminal the
+        /// keyboard. Tabs and their connections are not touched.
+        /// </summary>
+        private void CloseGlobalPage()
         {
             ActivateSelectedSession();
             UpdateSessionArea();
@@ -2391,6 +2398,9 @@ namespace sutty.UI.Views
             var controlDown = IsKeyDown(Windows.System.VirtualKey.Control);
             var altDown = IsKeyDown(Windows.System.VirtualKey.Menu);
             var shortcutNumber = ShortcutNumber(e.Key);
+            // This runs before the Alt+number accelerator of the same key press. A held key
+            // must not open and close a panel over and over.
+            _repeatingKey = e.KeyStatus.WasKeyDown ? e.Key : Windows.System.VirtualKey.None;
 
             if (controlDown && !altDown && !IsKeyDown(Windows.System.VirtualKey.Shift) &&
                 !TerminalRendererHasFocus())
@@ -2427,7 +2437,7 @@ namespace sutty.UI.Views
         {
             if (TerminalRendererHasFocus()) return;
             args.Handled = true;
-            if (ShortcutNumber(sender.Key) is not int navigationNumber)
+            if (_repeatingKey == sender.Key || ShortcutNumber(sender.Key) is not int navigationNumber)
                 return;
 
             NavigateWithAccelerator(navigationNumber);
@@ -2438,6 +2448,15 @@ namespace sutty.UI.Views
 
             if (NavigationService.TryGetGlobalPageForAccelerator(navigationNumber, out var page))
             {
+                // The same shortcut closes the page it opened, judged by what is on screen
+                // now: a page opened with the mouse closes the same way. Without an open
+                // tab there is no terminal to return to and Home stays.
+                if (_navigation.IsGlobalPageOpen(page))
+                {
+                    CloseGlobalPage();
+                    return;
+                }
+
                 SelectNavigationItem(page.ToString());
                 if (page == AppGlobalPage.Hosts)
                     DispatcherQueue.TryEnqueue(() =>
@@ -2459,9 +2478,9 @@ namespace sutty.UI.Views
                 return;
             }
 
-            // Alt+6 still returns to a selected local terminal. Alt+7 is deliberately
+            // Alt+8 still returns to a selected local terminal. Alt+9 is deliberately
             // consumed for local tabs because there is no remote filesystem.
-            if (navigationNumber == 6 && TitleTabs.SelectedItem is TabViewItem)
+            if (navigationNumber == 8 && TitleTabs.SelectedItem is TabViewItem)
             {
                 ActivateSelectedSession();
                 UpdateSessionArea();
