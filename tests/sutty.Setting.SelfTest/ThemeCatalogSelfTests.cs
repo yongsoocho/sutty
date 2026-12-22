@@ -11,7 +11,8 @@ internal static class ThemeCatalogSelfTests
         Assert(catalog.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == catalog.Count,
             "unique application theme names");
         VerifyContrastReferenceValues();
-        VerifyNativeResourceCoverage(catalog[0]);
+        VerifyNativeResourceCoverage(catalog);
+        VerifyViewsUseColorRoles();
 
         foreach (var preset in catalog)
         {
@@ -77,7 +78,7 @@ internal static class ThemeCatalogSelfTests
             "StatusGreenBg", "StatusAmberBg", "StatusRedBg", "StatusIdleBg",
         ];
         string[] textKeys = ["TextPrimary", "TextMuted", "TextFaint", "TextPlaceholder"];
-        string[] accentKeys = ["AccentBlue", "AccentTeal", "AccentViolet", "StatusGreen", "StatusAmber", "StatusRed", "StatusIdle"];
+        string[] accentKeys = ["AccentBlue", "AccentTeal", "AccentViolet", "SelectionForeground", "StatusGreen", "StatusAmber", "StatusRed", "StatusIdle"];
         string[] controlKeys =
         [
             "CardBorder", "ShellBorder", "InputBorder", "Divider", "OutputGuide", "TerminalBg", "TerminalFg",
@@ -108,6 +109,7 @@ internal static class ThemeCatalogSelfTests
         AssertContrast(colors["AccentForeground"], colors["ControlAccentFillHover"], 4.5, $"{preset.Name} hovered checked control glyph");
         VerifyGradient(colors, "GradientStart", "GradientEnd", preset.Name);
         VerifyGradient(colors, "GradientHoverStart", "GradientHoverEnd", preset.Name);
+        VerifyVisibleSteps(preset, palette);
 
         Assert(colors["TerminalBg"].Equals(preset.Background, StringComparison.OrdinalIgnoreCase) &&
                colors["TerminalFg"].Equals(preset.Foreground, StringComparison.OrdinalIgnoreCase),
@@ -126,6 +128,77 @@ internal static class ThemeCatalogSelfTests
             var background = ColorContrast.Mix(colors[startKey], colors[endKey], step / 20d);
             AssertContrast(colors["AccentForeground"], background, 4.5, $"{theme} {startKey} gradient sample {step}");
         }
+
+        // Near-complementary stops meet in a gray, muddy middle. Neutral themes are gray on purpose.
+        var weakest = Math.Min(ColorContrast.Chroma(colors[startKey]), ColorContrast.Chroma(colors[endKey]));
+        if (weakest < .02) return;
+        var middle = Enumerable.Range(0, 21)
+            .Min(step => ColorContrast.Chroma(ColorContrast.Mix(colors[startKey], colors[endKey], step / 20d)));
+        Assert(middle >= weakest * .75,
+            $"{theme} {startKey} gradient keeps its color through the middle ({middle / weakest:F2} >= 0.75); " +
+            "pick a gradientEnd closer in hue in ThemeCatalog");
+    }
+
+    private static void VerifyVisibleSteps(ThemeDefinition preset, ApplicationPalette palette)
+    {
+        var colors = palette.Colors;
+        AssertApart(colors["CardBgHover"], colors["CardBg"], 2, "hovered card");
+        foreach (var (name, surface) in new[]
+                 { ("rail", palette.RailTop), ("panel", colors["PanelBg"]), ("drop-down", colors["CardBg"]) })
+            AssertApart(colors["SelectionBg"], surface, 2.5, $"selection on {name}");
+        AssertApart(colors["SelectionBgHover"], colors["SelectionBg"], .5, "hovered selection");
+        // Some palettes leave little room between a selected row and another hovered row. The selection
+        // line then tells them apart, so it must be visible on the selection fill.
+        if (ColorContrast.Difference(colors["SelectionBg"], colors["CardBgHover"]) < 2)
+            foreach (var fill in new[] { "SelectionBg", "SelectionBgHover" })
+                foreach (var stop in new[] { "GradientStart", "GradientEnd" })
+                    AssertContrast(colors[stop], colors[fill], 3, $"{preset.Name} selection line {stop} on {fill}");
+        AssertApart(colors["TextMuted"], colors["TextFaint"], ApplicationPalette.MinimumTextStepDifference, "muted and faint text");
+        AssertApart(colors["TextPrimary"], colors["TextMuted"], ApplicationPalette.MinimumTextStepDifference, "primary and muted text");
+        AssertApart(colors["SelectionForeground"], colors["StatusRed"], 8, "selected icon and failure red");
+        if (!preset.IsDark)
+            AssertApart(colors["AppBg"], colors["PanelBg"], ApplicationPalette.MinimumShellDifference, "shell and panel");
+
+        // A strong tint may cost contrast only when the source foreground has none to spare.
+        var selection = ApplicationPalette.TerminalSelection(preset);
+        var available = ColorContrast.Ratio(preset.Foreground, preset.Background);
+        AssertContrast(preset.Foreground, selection, available >= 5 ? 4.5 : available * .75, $"{preset.Name} selected terminal text");
+        AssertApart(selection, preset.Background, 2.5, "terminal selection");
+
+        void AssertApart(string first, string second, double minimum, string name)
+        {
+            var difference = ColorContrast.Difference(first, second);
+            Assert(difference >= minimum, $"{preset.Name} {name} are visibly apart ({difference:F2} >= {minimum:F1})");
+        }
+    }
+
+    // Colors in views must come from roles, or a theme switch cannot reach them.
+    private static void VerifyViewsUseColorRoles()
+    {
+        var ui = Path.Combine(FindRepositoryRoot(), "src", "sutty.UI");
+        foreach (var file in new[] { "Views", "Controls" }
+                     .SelectMany(folder => Directory.GetFiles(Path.Combine(ui, folder), "*.xaml", SearchOption.AllDirectories)))
+        {
+            var literal = XDocument.Load(file).Descendants().Attributes()
+                .FirstOrDefault(attribute => attribute.Value.Length is 4 or 5 or 7 or 9 && attribute.Value[0] == '#' &&
+                                             attribute.Value.Skip(1).All(Uri.IsHexDigit));
+            Assert(literal is null, $"{Path.GetFileName(file)} uses color roles, not {literal}");
+
+            // An item style without the WinUI base falls back to an older template that draws no selection line.
+            foreach (var list in XDocument.Load(file).Descendants()
+                         .Where(element => element.Name.LocalName is "ListView" or "ComboBox" &&
+                                           (string?)element.Attribute("SelectionMode") != "None"))
+                foreach (var style in list.Elements().Where(element => element.Name.LocalName.EndsWith(".ItemContainerStyle"))
+                             .Elements().Where(element => element.Name.LocalName == "Style"))
+                    Assert(((string?)style.Attribute("BasedOn"))?.Contains($"Default{(string?)style.Attribute("TargetType")}Style") == true,
+                        $"{Path.GetFileName(file)} {(string?)style.Attribute("TargetType")} style keeps the WinUI selection line");
+        }
+
+        // A dialog opens in its own popup and does not inherit the window's theme.
+        foreach (var file in Directory.GetFiles(Path.Combine(ui, "Views"), "*.cs")
+                     .Where(file => Path.GetFileName(file) != "ThemedDialogExtensions.cs"))
+            Assert(!File.ReadAllText(file).Contains(".ShowAsync()", StringComparison.Ordinal),
+                $"{Path.GetFileName(file)} opens dialogs with ShowThemedAsync");
     }
 
     private static void VerifyContrastReferenceValues()
@@ -136,11 +209,15 @@ internal static class ThemeCatalogSelfTests
             "identical colors reference contrast");
         Assert(Math.Abs(ColorContrast.Ratio("#777777", "#FFFFFF") - 4.478089) < 0.000001,
             "sRGB gamma correction reference contrast");
+        Assert(Math.Abs(ColorContrast.Difference("#000000", "#FFFFFF") - 100) < 0.001 &&
+               ColorContrast.Difference("#777777", "#777777") == 0, "OKLab black, white, and identical distances");
+        Assert(ColorContrast.Chroma("#777777") < 0.001 && Math.Abs(ColorContrast.Chroma("#FF0000") - 0.2577) < 0.001,
+            "OKLab gray and red reference chroma");
         Assert(ColorContrast.Mix("#000000", "#FFFFFF", 0.5).Equals("#808080", StringComparison.OrdinalIgnoreCase),
             "sRGB gradient interpolation reference color");
     }
 
-    private static void VerifyNativeResourceCoverage(ThemeDefinition preset)
+    private static void VerifyNativeResourceCoverage(IReadOnlyList<ThemeDefinition> catalog)
     {
         XNamespace ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -149,8 +226,13 @@ internal static class ThemeCatalogSelfTests
         var dictionaries = document.Descendants(ui + "ResourceDictionary")
             .Where(element => (string?)element.Attribute(xaml + "Key") is "Dark" or "Light").ToArray();
         Assert(dictionaries.Length == 2, "native dark/light theme dictionaries exist");
+        // WinUI resolves plain dictionary entries before ThemeDictionaries. A repeated key would pin
+        // one color in every theme while the derived palette still looks correct.
+        var pinned = document.Root!.Elements().Select(element => (string?)element.Attribute(xaml + "Key")).OfType<string>()
+            .Intersect(dictionaries.Elements().Select(element => (string?)element.Attribute(xaml + "Key")).OfType<string>()).ToArray();
+        Assert(pinned.Length == 0, $"no theme role is pinned outside the theme dictionaries: {string.Join(", ", pinned)}");
         string[] gradientRoles = ["GradientStart", "GradientEnd", "GradientHoverStart", "GradientHoverEnd"];
-        var roles = ApplicationPalette.Create(preset).Colors.Keys.Except(gradientRoles).ToArray();
+        var roles = ApplicationPalette.Create(catalog[0]).Colors.Keys.Except(gradientRoles).ToArray();
         var keySets = new List<string[]>();
         foreach (var dictionary in dictionaries)
         {
@@ -166,10 +248,34 @@ internal static class ThemeCatalogSelfTests
             foreach (var alias in keyed.Where(element => element.Name == ui + "StaticResource"))
             {
                 var target = (string?)alias.Attribute("ResourceKey");
-                Assert(target is not null && resources.ContainsKey(target),
-                    $"native {name} alias {alias.Attribute(xaml + "Key")?.Value} points to a defined role");
+                Assert(target is not null && resources.TryGetValue(target, out var role) && role.IsBefore(alias) &&
+                       role.Name != ui + "StaticResource",
+                    $"native {name} alias {alias.Attribute(xaml + "Key")?.Value} points directly to an earlier role");
             }
-            foreach (var key in new[] { "AccentGradient", "AppLogoGradient", "AccentGradientHover", "AccentIndicator", "NavigationViewSelectionIndicatorForeground" })
+
+            // Startup fallbacks must match the palette that replaces them, and only roles may own a color.
+            var theme = catalog.Single(candidate => candidate.Name == name);
+            var palette = ApplicationPalette.Create(theme);
+            foreach (var brush in keyed.Where(element => element.Name == ui + "SolidColorBrush"))
+            {
+                var key = (string)brush.Attribute(xaml + "Key")!;
+                var color = (string?)brush.Attribute("Color");
+                if (color == "Transparent") continue;
+                var expected = key == "RailBg" ? palette.RailTop : palette.Colors.GetValueOrDefault(key);
+                Assert(expected is not null, $"native {name} {key} aliases a role instead of owning {color}");
+                Assert(string.Equals(color, expected, StringComparison.OrdinalIgnoreCase),
+                    $"native {name} {key} fallback {color} matches the derived {expected}");
+            }
+            // The selection line carries the difference between selected and hovered rows in close palettes.
+            foreach (var key in new[]
+                     {
+                         "ListViewItemSelectionIndicatorBrush", "ListViewItemSelectionIndicatorPointerOverBrush",
+                         "TreeViewItemSelectionIndicatorForeground", "TreeViewItemSelectionIndicatorForegroundPointerOver",
+                         "ComboBoxItemPillFillBrush",
+                     })
+                Assert(resources.TryGetValue(key, out var line) && (string?)line.Attribute("ResourceKey") == "AccentIndicator",
+                    $"native {name} {key} draws the theme's selection line");
+            foreach (var key in new[] { "AccentGradient", "AppLogoGradient", "AccentGradientHover", "AccentIndicator" })
                 Assert(resources.TryGetValue(key, out var resource) && resource.Name == ui + "LinearGradientBrush" &&
                        resource.Elements(ui + "GradientStop").Count() == 2, $"native {name} mutable {key} gradient");
         }

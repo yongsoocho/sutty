@@ -284,7 +284,7 @@ public sealed partial class HomePanel
         SaveBastionButton.IsEnabled = false;
         try
         {
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
             profile.DisplayName = name.Text.Trim();
             var saved = HostProfileStore.Save(profile);
             RefreshSavedBastions(saved.Id);

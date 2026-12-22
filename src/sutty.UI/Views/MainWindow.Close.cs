@@ -63,7 +63,7 @@ public sealed partial class MainWindow
                 CloseButtonText = Loc.T("계속 작업", "Keep working"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            return accepted = await dialog.ShowAsync() == ContentDialogResult.Primary;
+            return accepted = await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
         }
         catch (Exception)
         {

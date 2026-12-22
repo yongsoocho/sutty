@@ -28,7 +28,7 @@ public sealed partial class MainWindow
             XamlRoot = Content.XamlRoot, Title = Loc.T("접속 경로를 확인하세요", "Review the connection route"),
             Content = Loc.T("호스트 메뉴에서 허용된 경로와 경유 서버를 다시 선택하세요.", "Select an available route and gateway in the host menu.") + "\n" + error.Message,
             CloseButtonText = Loc.T("닫기", "Close"),
-        }.ShowAsync();
+        }.ShowThemedAsync();
     }
 
     private async Task ChoosePersonalRouteAsync(HostInfoModel host)
@@ -61,7 +61,7 @@ public sealed partial class MainWindow
                 IsPrimaryButtonEnabled = picker.SelectedIndex >= 0, IsSecondaryButtonEnabled = picker.SelectedIndex >= 0,
             };
             picker.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = dialog.IsSecondaryButtonEnabled = picker.SelectedIndex >= 0;
-            var result = await dialog.ShowAsync();
+            var result = await dialog.ShowThemedAsync();
             if (picker.SelectedItem is not ComboBoxItem { Tag: PersonalRouteChoice choice }) return;
             if (result == ContentDialogResult.Secondary) PersonalHostRouteStore.Save(saved.Id, choice);
             if (result == ContentDialogResult.Primary) await OpenHistoryDraftAsync(host, once: choice);
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         }
         try
         {
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return false;
             foreach (var field in fields) field.Apply(field.Box.Password);
             return true;
         }

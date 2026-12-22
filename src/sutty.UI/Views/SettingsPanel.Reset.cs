@@ -107,7 +107,7 @@ public sealed partial class SettingsPanel
             CloseButtonText = Loc.T("아니오", "No"),
             DefaultButton = ContentDialogButton.Close,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
     }
 
     private void SetResetInProgress(bool value)

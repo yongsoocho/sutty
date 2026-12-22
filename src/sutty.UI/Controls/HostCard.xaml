@@ -62,7 +62,7 @@
                         <TextBlock
                             FontSize="10"
                             FontFamily="Cascadia Mono, Consolas"
-                            Foreground="{ThemeResource AccentTeal}"
+                            Foreground="{ThemeResource SelectionForeground}"
                             Text="{x:Bind Host.CountText}" />
                     </Border>
                     <Button
@@ -114,7 +114,7 @@
                             CornerRadius="8">
                             <TextBlock
                                 FontSize="9.5"
-                                Foreground="{ThemeResource AccentTeal}"
+                                Foreground="{ThemeResource SelectionForeground}"
                                 Text="{Binding}" />
                         </Border>
                     </DataTemplate>

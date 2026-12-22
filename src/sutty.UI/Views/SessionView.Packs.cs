@@ -44,7 +44,7 @@ public sealed partial class SessionView
                         Content = new ScrollViewer { MaxHeight = 300, Content = new TextBlock
                             { Text = body, TextWrapping = TextWrapping.Wrap } },
                         PrimaryButtonText = accept, CloseButtonText = Loc.T("취소", "Cancel")
-                    }.ShowAsync() == ContentDialogResult.Primary && !IsDetached;
+                    }.ShowThemedAsync() == ContentDialogResult.Primary && !IsDetached;
 
                 async Task Review(CommandPack pack, string source)
                 {
@@ -101,7 +101,7 @@ public sealed partial class SessionView
                 }
                 search.TextChanged += (_, _) => Render();
                 Render();
-                var result = await dialog.ShowAsync();
+                var result = await dialog.ShowThemedAsync();
                 if (IsDetached) return;
                 if (action != null) await action();
                 else if (result == ContentDialogResult.Primary)

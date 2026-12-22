@@ -38,7 +38,7 @@
                 <TextBlock
                     x:Name="CountText"
                     FontSize="11"
-                    Foreground="{ThemeResource AccentTeal}" />
+                    Foreground="{ThemeResource SelectionForeground}" />
             </Border>
             <TextBlock
                 VerticalAlignment="Center"

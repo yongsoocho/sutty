@@ -177,7 +177,7 @@ public sealed partial class MainWindow
             CloseButtonText = Loc.T("취소", "Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return false;
         SettingsService.Current.TelnetPlaintextAcknowledged = true;
         // A failed save only means the warning appears again next time.
         SettingsService.Save();
@@ -257,7 +257,7 @@ public sealed partial class MainWindow
                 IsPrimaryButtonEnabled = false, DefaultButton = ContentDialogButton.Close,
             };
             confirm.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = confirm.Text == info.Host;
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || confirm.Text != info.Host ||
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || confirm.Text != info.Host ||
                 !await ConfirmRouteCredentialsAsync(info) || _windowClosing) return;
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
