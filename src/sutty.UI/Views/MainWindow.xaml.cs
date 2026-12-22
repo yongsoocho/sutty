@@ -56,6 +56,7 @@ namespace sutty.UI.Views
         private bool _updatingDetailsLayout;
         private string _appIconPath = "";
         private bool _isMultiView;
+        private TerminalRendererControl? _pasteTarget;
         // Horizontal gap between neighbouring session tabs, in DIP. Height, padding and font are unchanged.
         private static readonly Thickness SessionTabSpacing = new(0, 0, 2, 0);
         private Windows.System.VirtualKey _repeatingKey;
@@ -4286,6 +4287,16 @@ namespace sutty.UI.Views
             FullPageOverlay.Visibility = fullPage ? Visibility.Visible : Visibility.Collapsed;
             SessionHost.Visibility = _shellState.IsSessionContentVisible ? Visibility.Visible : Visibility.Collapsed;
             MultiGrid.Visibility = _isMultiView ? Visibility.Visible : Visibility.Collapsed;
+
+            // A tab can be reselected before WinUI delivers Unloaded.
+            var target = ActiveTerminal();
+            if (!ReferenceEquals(_pasteTarget, target))
+            {
+                _pasteTarget?.SetPasteActive(false);
+                _pasteTarget = target;
+                _pasteTarget?.SetPasteActive(true);
+            }
+
             NoSessionState.Visibility = _shellState.IsSessionContentVisible && TitleTabs.SelectedItem is null
                 ? Visibility.Visible
                 : Visibility.Collapsed;

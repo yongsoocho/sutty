@@ -217,19 +217,19 @@
   // program that reads the mouse itself (Vim, tmux) xterm neither drops nor makes one.
   terminalElement.addEventListener('mousedown', function (event) {
     rightButtonDown = event.button === 2 && !mouseOwnedByProgram();
-    drag = event.button === 0 && !mouseOwnedByProgram()
-      ? { x: event.clientX, y: event.clientY, startedEmpty: false }
+    drag = event.button === 0 && (!mouseOwnedByProgram() || event.shiftKey)
+      ? { x: event.clientX, y: event.clientY, forced: event.shiftKey, startedEmpty: false }
       : null;
   }, true);
   document.addEventListener('mousemove', function () {
-    if (drag && !terminal.hasSelection()) drag.startedEmpty = true;
+    if (drag && !drag.startedEmpty && !terminal.hasSelection()) drag.startedEmpty = true;
   }, true);
   document.addEventListener('mouseup', function (event) {
     if (event.button === 2) {
       // Windows dispatches contextmenu just after mouseup.
       window.setTimeout(function () { rightButtonDown = false; }, 0);
     }
-    if (event.button !== 0 || !drag || mouseOwnedByProgram()) {
+    if (event.button !== 0 || !drag || (!drag.forced && mouseOwnedByProgram())) {
       drag = null;
       return;
     }

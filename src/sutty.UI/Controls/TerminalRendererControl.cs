@@ -52,9 +52,10 @@ public sealed class TerminalRendererControl : UserControl
     private long _outputCopyId;
     private StringBuilder? _outputCopy;
     private CancellationTokenSource? _outputCopyCancellation;
-    private bool _pastePending;
-    private long _pasteGeneration;
+    private readonly TerminalPaste _paste = new();
     private int _closed;
+
+    internal void SetPasteActive(bool active) => _paste.SetActive(active && !IsClosed);
 
     private bool IsClosed => Volatile.Read(ref _closed) != 0;
 
@@ -119,6 +120,7 @@ public sealed class TerminalRendererControl : UserControl
         if (Interlocked.Exchange(ref _closed, 1) != 0)
             return;
 
+        _paste.SetActive(false);
         Loaded -= TerminalRendererControl_Loaded;
         Unloaded -= TerminalRendererControl_Unloaded;
         ActualThemeChanged -= TerminalRendererControl_ActualThemeChanged;
@@ -194,7 +196,7 @@ public sealed class TerminalRendererControl : UserControl
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
         CancelOutputCopy();
-        ++_pasteGeneration; // A paste still reading the clipboard belongs to the old shell.
+        _paste.Invalidate(); // A paste still reading the clipboard belongs to the old shell.
         _resetPending = true;
         _resetText = notice;
         SendNextWrite();
@@ -266,7 +268,7 @@ public sealed class TerminalRendererControl : UserControl
 
     private void TerminalRendererControl_Unloaded(object sender, RoutedEventArgs e)
     {
-        ++_pasteGeneration;
+        _paste.Invalidate();
         CancelOutputCopy();
     }
 
@@ -494,20 +496,12 @@ public sealed class TerminalRendererControl : UserControl
                     break;
 
                 case "pasteRequest":
-                    // One paste at a time. The clipboard read is asynchronous: drop the text
-                    // if this terminal was reset or reconnected, closed, or left the screen
-                    // (another tab was selected) before it arrived.
-                    if (_pastePending || !IsLoaded) break;
-                    _pastePending = true;
-                    var pasteGeneration = _pasteGeneration;
-                    string? text;
-                    try { text = await ClipboardHelper.GetTextAsync(); }
-                    finally { _pastePending = false; }
-                    if (!IsClosed && IsLoaded && pasteGeneration == _pasteGeneration &&
-                        !string.IsNullOrEmpty(text) && text.Length <= 4 * 1024 * 1024)
+                    if (!IsLoaded) break;
+                    await _paste.RequestAsync(ClipboardHelper.GetTextAsync, text =>
                     {
-                        Post(new TerminalBridgeMessage { Type = "paste", Text = text });
-                    }
+                        if (!IsClosed && IsLoaded)
+                            Post(new TerminalBridgeMessage { Type = "paste", Text = text });
+                    });
                     break;
 
                 case "appShortcut":
