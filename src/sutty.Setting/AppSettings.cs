@@ -23,6 +23,12 @@ public sealed class AppSettings
 
     public bool TerminalCursorBlink { get; set; } = true;
 
+    /// <summary>Backspace sends Ctrl+H (0x08) instead of DEL (0x7F), for remote systems whose erase key is ^H.</summary>
+    public bool TerminalBackspaceSendsControlH { get; set; }
+
+    /// <summary>Home and End send ESC[1~ and ESC[4~ instead of the xterm sequences.</summary>
+    public bool TerminalHomeEndSendsTilde { get; set; }
+
     /// <summary>Bounded xterm scrollback retained per live terminal.</summary>
     public int TerminalScrollbackLines { get; set; } = 5_000;
 

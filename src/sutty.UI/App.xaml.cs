@@ -133,7 +133,13 @@ namespace sutty.UI
             // Show the window and give it focus. Without Activate() the window
             // is created but never appears on screen.
             window.Activate();
-            _singleWindowHost?.Listen(window.HandleForwardedLaunchAsync);
+            if (_singleWindowHost is { } host)
+            {
+                host.Listen(window.HandleForwardedLaunchAsync);
+                // Runs after the window's own Closed handler has decided every waiting
+                // caller's result. Give those replies time to leave before the process ends.
+                window.Closed += (_, _) => host.Drain(TimeSpan.FromSeconds(2));
+            }
         }
     }
 }

@@ -114,6 +114,24 @@ try
     File.Delete(exe + ".role");
     Assert(Launch("server").Mode == SessionMode.Integrated, "role removal restores normal CLI");
 
+    // Without a .role file an sftp:// address is recognised on its own.
+    Assert(Launch("sftp://demo@192.0.2.10:13000") is
+        { Mode: SessionMode.SftpOnly, InitialRemotePath: "/",
+          Target: { Username: "demo", Host: "192.0.2.10", Port: 13000, CommandFile: "" } }, "integrated SFTP URL");
+    Assert(Launch("SFTP://192.0.2.10/var/log/") is
+        { Mode: SessionMode.SftpOnly, InitialRemotePath: "/var/log/",
+          Target: { Username: "", Host: "192.0.2.10", Port: 22 } }, "integrated SFTP URL default port and path");
+    Assert(Launch("sftp://192.0.2.10:0").ErrorCode == "INVALID_PORT", "integrated SFTP URL port");
+    Assert(Launch("sftp://192.0.2.10", "-P", "22").ErrorCode == "SFTP_FORMAT", "integrated SFTP URL extra argument");
+    Reject("sftp://192.0.2.10", "-pw", "sentinel");
+    Reject("sftp://192.0.2.10/?sentinel");
+    // Only the first argument selects SFTP. Elsewhere the text keeps its old meaning.
+    Assert(Launch("-load", "sftp://name") is
+        { Action: SuttyLaunchAction.LoadSshProfile, SavedHostReference: "sftp://name" }, "SFTP-like session name");
+    Reject("-ssh", "sftp://demo@192.0.2.10");
+    Assert(Launch("demo@192.0.2.10", "-P", "13000") is
+        { Mode: SessionMode.Integrated, Target: { Username: "demo", Port: 13000 } }, "SSH arguments unchanged");
+
     var keyed = SuttyLaunchRequestParser.ParseArguments(["-i", keyFile, "server", "-l", "admin", "-noagent"]);
     Assert(keyed.Target?.KeyPath == keyFile && keyed.Target.Username == "admin", "single argv key path");
     Assert(SuttyLaunchRequestParser.Parse("-load \"Test Server\"") ==

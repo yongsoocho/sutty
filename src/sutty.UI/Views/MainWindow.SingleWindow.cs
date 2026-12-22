@@ -29,6 +29,7 @@ public sealed partial class MainWindow
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public volatile bool Opened;
         public volatile bool Failed;
+        public TabViewItem? Tab;
 
         public void Observe(TerminalState state)
         {
@@ -36,10 +37,40 @@ public sealed partial class MainWindow
             else if (state == TerminalState.Failed) Failed = true;
         }
 
+        public void Observe(SessionState state)
+        {
+            if (state == SessionState.Connected) Opened = true;
+            else if (state == SessionState.Failed) Failed = true;
+        }
+
         public int Code => Opened ? LaunchExit.Success : Failed ? LaunchExit.Connection : LaunchExit.Cancelled;
     }
 
     private readonly Dictionary<TabViewItem, ForwardedLaunch> _forwardedLaunches = [];
+
+    // The request whose tab is being opened. Set only while it holds the launch gate.
+    private ForwardedLaunch? _openingForwardedLaunch;
+
+    /// <summary>
+    /// Ties the tab being created to the forwarded request that asked for it, from the
+    /// moment the tab exists. A session that connects and ends at once is still seen.
+    /// </summary>
+    private void AdoptForwardedTab(TabViewItem tab)
+    {
+        if (_openingForwardedLaunch is not { Tab: null } launch) return;
+        launch.Tab = tab;
+        _forwardedLaunches[tab] = launch;
+        if (tab.DataContext is SessionView view)
+        {
+            view.Session.StateChanged += (_, state) => launch.Observe(state);
+            launch.Observe(view.Session.State);
+        }
+        else if (tab.DataContext is LocalTerminalView local)
+        {
+            local.Terminal.TerminalStateChanged += (_, state) => launch.Observe(state);
+            launch.Observe(local.Terminal.TerminalState);
+        }
+    }
 
     // One launch at a time opens its prompts and its tab, so a request is never
     // matched to another request's tab. This window's own startup launch holds it too.
@@ -52,7 +83,15 @@ public sealed partial class MainWindow
         var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var queued = DispatcherQueue.TryEnqueue(async () =>
         {
-            try { result.TrySetResult(await OpenForwardedLaunchAsync(executablePath, arguments, acknowledge)); }
+            try
+            {
+                var exit = await OpenForwardedLaunchAsync(executablePath, arguments, acknowledge);
+                // The result is delivered off the UI thread, so it still reaches the
+                // caller while this window is closing.
+                _ = exit.ContinueWith(
+                    done => result.TrySetResult(done.IsCompletedSuccessfully ? done.Result : LaunchExit.Connection),
+                    TaskScheduler.Default);
+            }
             catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
             {
                 Debug.WriteLine($"Forwarded launch failed: {error.GetType().Name}");
@@ -63,48 +102,44 @@ public sealed partial class MainWindow
         return result.Task;
     }
 
-    private async Task<int> OpenForwardedLaunchAsync(
+    /// <summary>Opens the tab and returns the task that completes with the caller's exit code.</summary>
+    private async Task<Task<int>> OpenForwardedLaunchAsync(
         string executablePath, string[] arguments, Func<Task<bool>> acknowledge)
     {
-        if (_windowClosing || Content?.XamlRoot is null) return SingleWindowLaunch.Declined;
+        var declined = Task.FromResult(SingleWindowLaunch.Declined);
+        if (_windowClosing || Content?.XamlRoot is null) return declined;
         // Same validation as a normal start, with the caller's own executable role.
         var request = sutty.Command.SuttyLaunchRequestParser.ParseForExecutable(executablePath, arguments);
-        if (!SingleWindowLaunch.CanForward(request)) return SingleWindowLaunch.Declined;
+        if (!SingleWindowLaunch.CanForward(request)) return declined;
 
         var launch = new ForwardedLaunch();
         await _launchGate.WaitAsync();
         try
         {
-            if (_windowClosing) return SingleWindowLaunch.Declined;
+            if (_windowClosing) return declined;
             var open = PrepareForwardedLaunch(request, launch);
             // Anything this window cannot resolve is shown by the caller's own process.
-            if (open is null || !await acknowledge()) return SingleWindowLaunch.Declined;
+            if (open is null || !await acknowledge()) return declined;
 
             BringWindowToFront();
-            var before = TitleTabs.TabItems.OfType<TabViewItem>().ToHashSet();
+            _openingForwardedLaunch = launch;
             try { await open(); }
             catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
             {
                 // For example another dialog was already open in this window.
                 Debug.WriteLine($"Forwarded launch did not open: {error.GetType().Name}");
             }
+            finally { _openingForwardedLaunch = null; }
 
-            var tab = TitleTabs.TabItems.OfType<TabViewItem>().FirstOrDefault(item => !before.Contains(item));
-            if (tab is null) return launch.Code; // Cancelled, refused or failed before a tab existed.
-            if (tab.DataContext is SessionView view)
-            {
-                // A failed SSH tab stays for the user to review or reconnect.
-                if (view.Session.State != SessionState.Connected) return LaunchExit.Connection;
-                launch.Opened = true;
-            }
-            else if (tab.DataContext is LocalTerminalView local)
-            {
-                launch.Observe(local.Terminal.TerminalState);
-            }
-            _forwardedLaunches[tab] = launch;
+            // Cancelled, refused or failed before a tab existed.
+            if (launch.Tab is not { } tab) return Task.FromResult(launch.Code);
+            // An SSH tab that never connected stays for the user to review or reconnect.
+            // Its caller is released now with the connection-failure code.
+            if (!launch.Opened && tab.DataContext is SessionView && _forwardedLaunches.Remove(tab))
+                return Task.FromResult(LaunchExit.Connection);
+            return launch.Exit.Task;
         }
         finally { _launchGate.Release(); }
-        return await launch.Exit.Task;
     }
 
     /// <summary>

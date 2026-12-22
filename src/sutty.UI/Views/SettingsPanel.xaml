@@ -303,6 +303,16 @@
                                     Header="{x:Bind h:Loc.T('터미널 커서 깜박임', 'Blinking terminal cursor')}"
                                     Toggled="TerminalAppearanceToggle_Toggled" />
                                 <ToggleSwitch
+                                    x:Name="BackspaceControlHToggle"
+                                    Header="{x:Bind h:Loc.T('Backspace를 Ctrl+H로 보내기', 'Backspace sends Ctrl+H')}"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('Backspace가 한 글자를 지우지 않고 공백이나 ^?를 남기는 서버에서 켜세요. 기본값은 DEL(0x7F)입니다.', 'Turn on for servers where Backspace leaves a space or ^? instead of erasing. The default is DEL (0x7F).')}"
+                                    Toggled="TerminalAppearanceToggle_Toggled" />
+                                <ToggleSwitch
+                                    x:Name="HomeEndTildeToggle"
+                                    Header="{x:Bind h:Loc.T('Home·End를 VT220 방식으로 보내기', 'Home and End send VT220 sequences')}"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('Home·End가 줄의 처음과 끝으로 이동하지 않는 서버에서 켜세요.', 'Turn on for servers where Home and End do not move to the start and end of the line.')}"
+                                    Toggled="TerminalAppearanceToggle_Toggled" />
+                                <ToggleSwitch
                                     x:Name="ScreenReaderToggle"
                                     Header="{x:Bind h:Loc.T('화면 읽기 프로그램 모드', 'Screen reader mode')}"
                                     Toggled="TerminalAppearanceToggle_Toggled" />

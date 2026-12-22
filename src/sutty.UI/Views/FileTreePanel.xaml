@@ -78,48 +78,56 @@
                                  AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}"
                                  FontFamily="Cascadia Mono, Consolas" FontSize="14"
                                  KeyDown="LocalPathBox_KeyDown" />
-                        <controls:WrapPanel Spacing="5">
-                            <Button Width="30" x:Name="LocalParentButton" Padding="0"
+                        <!--  One row, never wrapped: back, forward, parent, refresh, Explorer.  -->
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button x:Name="LocalBackButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" IsEnabled="False"
+                                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 뒤로', 'Local back')}"
+                                    Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
+                                    Click="LocalBack_Click" CornerRadius="6"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 뒤로', 'Local back')}">
+                                <FontIcon FontSize="12" Glyph="&#xE72B;" />
+                            </Button>
+                            <Button x:Name="LocalForwardButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" IsEnabled="False"
+                                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 앞으로', 'Local forward')}"
+                                    Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
+                                    Click="LocalForward_Click" CornerRadius="6"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 앞으로', 'Local forward')}">
+                                <FontIcon FontSize="12" Glyph="&#xE72A;" />
+                            </Button>
+                            <Button x:Name="LocalParentButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('로컬 상위 폴더', 'Local parent folder')}"
                                     Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
                                     Click="LocalParent_Click" CornerRadius="6"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('상위 폴더', 'Parent folder')}">
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 상위 폴더', 'Local parent folder')}">
                                 <FontIcon FontSize="12" Glyph="&#xE74A;" />
                             </Button>
-                            <Button Width="30" Padding="0"
-                                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 경로 열기', 'Open local path')}"
-                                    Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
-                                    Click="LocalGoPath_Click" CornerRadius="6"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('경로 열기', 'Open path')}">
-                                <FontIcon FontSize="12" Glyph="&#xE72A;" />
-                            </Button>
-                            <Button Width="30" Padding="0"
+                            <Button Width="30" Height="30" Padding="0" VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('로컬 새로 고침', 'Refresh local folder')}"
                                     Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
                                     Click="LocalRefresh_Click" CornerRadius="6"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('새로 고침', 'Refresh')}">
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 새로 고침', 'Refresh local folder')}">
                                 <FontIcon FontSize="12" Glyph="&#xE72C;" />
                             </Button>
-                            <Button Width="30" Padding="0"
-                                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 선택', 'Choose local folder')}"
+                            <Button x:Name="LocalExplorerButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}"
                                     Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
-                                    Click="ChooseLocalFolder_Click" CornerRadius="6"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('폴더 선택…', 'Choose folder…')}">
-                                <FontIcon FontSize="12" Glyph="&#xE8B7;" />
+                                    Click="LocalOpenExplorer_Click" CornerRadius="6"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}">
+                                <FontIcon FontSize="12" Glyph="&#xE8DA;" />
                             </Button>
-                        </controls:WrapPanel>
+                        </StackPanel>
                     </StackPanel>
 
                     <controls:WrapPanel Grid.Row="2" Spacing="3">
-                        <Button x:Name="LocalBackButton" Width="28" Padding="0" IsEnabled="False" Click="LocalBack_Click"
-                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 뒤로', 'Local back')}"
-                                ToolTipService.ToolTip="{x:Bind h:Loc.T('뒤로', 'Back')}"><FontIcon FontSize="11" Glyph="&#xE72B;" /></Button>
-                        <Button x:Name="LocalForwardButton" Width="28" Padding="0" IsEnabled="False" Click="LocalForward_Click"
-                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 앞으로', 'Local forward')}"
-                                ToolTipService.ToolTip="{x:Bind h:Loc.T('앞으로', 'Forward')}"><FontIcon FontSize="11" Glyph="&#xE72A;" /></Button>
+                        <Button Width="28" Padding="0" Click="LocalGoPath_Click"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 경로 열기', 'Open local path')}"
+                                ToolTipService.ToolTip="{x:Bind h:Loc.T('입력한 경로 열기', 'Open the typed path')}"><FontIcon FontSize="11" Glyph="&#xE751;" /></Button>
+                        <Button Width="28" Padding="0" Click="ChooseLocalFolder_Click"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 선택', 'Choose local folder')}"
+                                ToolTipService.ToolTip="{x:Bind h:Loc.T('폴더 선택…', 'Choose folder…')}"><FontIcon FontSize="12" Glyph="&#xE8B7;" /></Button>
                         <Button x:Name="LocalFoldersButton" Width="28" Padding="0" Click="LocalFolders_Click"
-                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 즐겨찾기 및 탐색기', 'Local favorites and Explorer')}"
-                                ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 즐겨찾기 및 탐색기', 'Local favorites and Explorer')}"><FontIcon FontSize="12" Glyph="&#xE734;" /></Button>
+                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 즐겨찾기', 'Local favorites')}"
+                                ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 즐겨찾기', 'Local favorites')}"><FontIcon FontSize="12" Glyph="&#xE734;" /></Button>
                         <ComboBox x:Name="LocalSortBox" Width="96" MinHeight="28" Padding="7,3" FontSize="10" SelectedIndex="0"
                                   SelectionChanged="LocalSort_Changed" AutomationProperties.Name="{x:Bind h:Loc.T('로컬 정렬 기준', 'Local sort by')}">
                             <ComboBoxItem Content="{x:Bind h:Loc.T('이름', 'Name')}" />

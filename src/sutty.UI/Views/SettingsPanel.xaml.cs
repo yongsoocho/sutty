@@ -133,6 +133,8 @@ namespace sutty.UI.Views
                 PopulateTerminalAppearanceChoices(settings);
                 ScrollbackBox.Value = settings.TerminalScrollbackLines;
                 CursorBlinkToggle.IsOn = settings.TerminalCursorBlink;
+                BackspaceControlHToggle.IsOn = settings.TerminalBackspaceSendsControlH;
+                HomeEndTildeToggle.IsOn = settings.TerminalHomeEndSendsTilde;
                 ScreenReaderToggle.IsOn = settings.TerminalScreenReaderMode;
                 LoadShellProfileToggle.IsOn = settings.LoadLocalShellProfile;
                 AutoCloseDisconnectedTabsToggle.IsOn = settings.AutoCloseDisconnectedTabs;
@@ -385,6 +387,8 @@ namespace sutty.UI.Views
                 return;
 
             SettingsService.Current.TerminalCursorBlink = CursorBlinkToggle.IsOn;
+            SettingsService.Current.TerminalBackspaceSendsControlH = BackspaceControlHToggle.IsOn;
+            SettingsService.Current.TerminalHomeEndSendsTilde = HomeEndTildeToggle.IsOn;
             SettingsService.Current.TerminalScreenReaderMode = ScreenReaderToggle.IsOn;
             SettingsService.Current.LoadLocalShellProfile = LoadShellProfileToggle.IsOn;
             CommitChangesNow(SettingChangeKind.TerminalAppearance);

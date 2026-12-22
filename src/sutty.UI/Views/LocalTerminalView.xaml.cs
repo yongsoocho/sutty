@@ -668,22 +668,22 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _terminalResizeInProgress = true;
+        var refused = 0;
         try
         {
             while (Volatile.Read(ref _closed) == 0 &&
                    Terminal.TerminalState == TerminalState.Open)
             {
                 var pending = _requestedTerminalSize;
-                if (!await Terminal.ResizeTerminalAsync(
-                        pending,
-                        _lifetimeCancellation.Token))
-                {
-                    break;
-                }
+                var applied = await Terminal.ResizeTerminalAsync(
+                    pending,
+                    _lifetimeCancellation.Token);
 
-                UpdateTerminalStatus(Terminal.TerminalState);
+                if (applied) UpdateTerminalStatus(Terminal.TerminalState);
 
-                if (pending == _requestedTerminalSize)
+                // A refused resize must not discard a newer size that arrived while
+                // it was pending. Give up only after repeated refusals.
+                if (pending == _requestedTerminalSize || (!applied && ++refused >= 3))
                     break;
             }
         }

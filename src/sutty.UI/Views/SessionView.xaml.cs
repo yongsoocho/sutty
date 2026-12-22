@@ -1209,20 +1209,22 @@ namespace sutty.UI.Views
             if (IsDetached || _terminalResizeInProgress)
                 return;
             _terminalResizeInProgress = true;
+            var refused = 0;
 
             try
             {
                 while (!IsDetached && Session.TerminalState == TerminalState.Open)
                 {
                     var pending = _requestedTerminalSize;
-                    if (!await Session.ResizeTerminalAsync(pending, _lifetimeToken))
-                        break;
+                    var applied = await Session.ResizeTerminalAsync(pending, _lifetimeToken);
 
                     if (IsDetached) break;
 
-                    UpdateTerminalStatus(Session.TerminalState);
+                    if (applied) UpdateTerminalStatus(Session.TerminalState);
 
-                    if (pending == _requestedTerminalSize)
+                    // A refused resize must not discard a newer size that arrived
+                    // while it was pending. Give up only after repeated refusals.
+                    if (pending == _requestedTerminalSize || (!applied && ++refused >= 3))
                         break;
                 }
             }

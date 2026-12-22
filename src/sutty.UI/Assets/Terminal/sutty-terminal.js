@@ -54,7 +54,27 @@
   // a shell-owned shape override in xterm even after its options are updated.
   terminal.parser.registerCsiHandler({ intermediates: ' ', final: 'q' }, () => true);
 
+  // Blinking follows Settings as well. Full-screen programs send DECRST 12 when they
+  // exit, which otherwise leaves the cursor steady for the rest of the session.
+  let cursorBlink = true;
+  let backspaceControlH = false;
+  let homeEndTilde = false;
+  function keepCursorBlink(params) {
+    if (!params.some(value => value === 12)) {
+      return false;
+    }
+    if (params.length === 1) {
+      return true;
+    }
+    // Other modes share the sequence: let xterm apply them, then restore the setting.
+    queueMicrotask(() => { terminal.options.cursorBlink = cursorBlink; });
+    return false;
+  }
+  terminal.parser.registerCsiHandler({ prefix: '?', final: 'h' }, keepCursorBlink);
+  terminal.parser.registerCsiHandler({ prefix: '?', final: 'l' }, keepCursorBlink);
+
   let fitTimer = 0;
+  let settleTimer = 0;
   let lastColumns = 0;
   let lastRows = 0;
   let lastPixelWidth = 0;
@@ -122,6 +142,10 @@
         pixelWidth: pixelWidth,
         pixelHeight: pixelHeight
       });
+      // A side panel can finish its layout after the last observed size. Measure once
+      // more so the remote side always ends at the final size. Unchanged sizes post nothing.
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(fitAndReport, 250);
     } catch (error) {
       reportError(error);
     }
@@ -281,11 +305,14 @@
   }
 
   function handleAppShortcut(event) {
-    if (composing(event) ||
-        (terminal.buffer.active.type === 'alternate' && terminalElement.contains(event.target))) {
+    if (composing(event)) {
       return false;
     }
-    if (event.altKey && !event.ctrlKey && !event.shiftKey) {
+    // Full-screen programs keep their own keys, except tab selection: Ctrl+1..9
+    // switches tabs in every screen mode, as it does in a browser.
+    const fullScreenProgram = terminal.buffer.active.type === 'alternate' &&
+      terminalElement.contains(event.target);
+    if (!fullScreenProgram && event.altKey && !event.ctrlKey && !event.shiftKey) {
       const navigationMatch = /^Digit([1-8])$/.exec(event.code);
       if (navigationMatch) {
         event.preventDefault();
@@ -295,13 +322,15 @@
       }
     }
 
-    if (event.ctrlKey && !event.altKey && !event.shiftKey) {
+    if (event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
       const tabMatch = /^Digit([1-9])$/.exec(event.code);
       let action = null;
       let number = 0;
       if (tabMatch) {
         action = 'selectTab';
         number = Number(tabMatch[1]);
+      } else if (fullScreenProgram) {
+        return false;
       } else if (event.code === 'KeyT') {
         action = 'newTab';
       } else if (event.code === 'Comma') {
@@ -326,6 +355,24 @@
   terminal.attachCustomKeyEventHandler(function (event) {
     if (event.type !== 'keydown' || composing(event)) {
       return true;
+    }
+
+    // Optional key codes for remote systems that expect them. Off by default.
+    if (!event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+      let sequence = null;
+      if (backspaceControlH && event.key === 'Backspace') {
+        sequence = '\x08';
+      } else if (homeEndTilde && event.key === 'Home') {
+        sequence = '\x1b[1~';
+      } else if (homeEndTilde && event.key === 'End') {
+        sequence = '\x1b[4~';
+      }
+      if (sequence) {
+        event.preventDefault();
+        outputCapture.input(sequence);
+        post({ type: 'input', data: sequence });
+        return false;
+      }
     }
 
     const key = event.key.toLowerCase();
@@ -383,7 +430,10 @@
     terminal.options.cursorStyle = ['block', 'bar', 'underline'].includes(message.cursorStyle)
       ? message.cursorStyle
       : 'bar';
-    terminal.options.cursorBlink = message.cursorBlink !== false;
+    cursorBlink = message.cursorBlink !== false;
+    terminal.options.cursorBlink = cursorBlink;
+    backspaceControlH = message.backspaceControlH === true;
+    homeEndTilde = message.homeEndTilde === true;
     terminal.options.scrollback = Number.isInteger(message.scrollback)
       ? Math.max(100, Math.min(50000, message.scrollback))
       : 5000;

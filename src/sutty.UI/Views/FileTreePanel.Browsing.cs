@@ -89,6 +89,14 @@ public sealed partial class FileTreePanel
         if (_remoteHistory.ForwardPath is { } path) await NavigateRemoteCoreAsync(path, 1);
     }
 
+    private async void LocalOpenExplorer_Click(object sender, RoutedEventArgs e)
+    {
+        var path = LocalBrowser.CurrentPath;
+        if (LocalBrowser.IsLoading || string.IsNullOrEmpty(path)) return;
+        try { await LocalFolderLauncher.OpenAsync(path); }
+        catch (Exception error) { ShowOperationError(Loc.T("폴더를 열 수 없습니다", "Could not open folder"), error); }
+    }
+
     private void LocalFolders_Click(object sender, RoutedEventArgs e)
     {
         var path = LocalBrowser.CurrentPath;

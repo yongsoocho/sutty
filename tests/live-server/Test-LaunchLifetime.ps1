@@ -33,7 +33,10 @@ function Test-FixtureControl($Child, $Window, $Control) {
         $Window.Current.ProcessId -eq $Child.Id -and $Control.Current.ProcessId -eq $Child.Id
 }
 
-function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seconds = 30, [switch]$ResultDialog, [switch]$ExitOnly) {
+function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seconds = 30, [switch]$ResultDialog, [switch]$ExitOnly, $Owner) {
+    # A later launch opens as a tab in the first window and has no window of its own.
+    # Its prompts are answered in the window of $Owner, the process that owns that window.
+    if (!$Owner) { $Owner = $Child }
     $deadline = [datetime]::UtcNow.AddSeconds($Seconds)
     $lastAction = 'startup'
     while ([datetime]::UtcNow -lt $deadline) {
@@ -51,10 +54,11 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
         # A fast logout can destroy the automation tree before HasExited changes.
         if ($ExitOnly -or $lastAction -eq 'OK' -or
             (!$ResultDialog -and $lastAction -match '^(Connect once|이번만 연결)$')) { continue }
-        if ($Child.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+        $Owner.Refresh()
+        if ($Owner.HasExited -or $Owner.MainWindowHandle -eq [IntPtr]::Zero) { continue }
         try {
-            $window = [System.Windows.Automation.AutomationElement]::FromHandle($Child.MainWindowHandle)
-            if (!(Test-FixtureControl $Child $window $window)) { continue }
+            $window = [System.Windows.Automation.AutomationElement]::FromHandle($Owner.MainWindowHandle)
+            if (!(Test-FixtureControl $Owner $window $window)) { continue }
             $controls = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                 [System.Windows.Automation.Condition]::TrueCondition)
             $buttons = $controls | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button }
@@ -72,7 +76,7 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
                     $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit -and
                     $_.Current.Name -match 'host name|호스트 이름'
                 } | Select-Object -First 1
-                if (!$edit -or !(Test-FixtureControl $Child $window $edit)) { continue }
+                if (!$edit -or !(Test-FixtureControl $Owner $window $edit)) { continue }
                 $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('127.0.0.1')
             }
             if ($action -match '^(Connect once|이번만 연결)$' -and
@@ -80,12 +84,12 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
             if ($Marker -eq 'listed' -and $action -match '^(연결|Connect)$' -and !$button.Current.IsEnabled) {
                 $field = $controls | Where-Object { $_.Current.IsPassword -and !$_.Current.IsOffscreen } |
                     Select-Object -First 1
-                if (!$field -or !(Test-FixtureControl $Child $window $field)) { continue }
+                if (!$field -or !(Test-FixtureControl $Owner $window $field)) { continue }
                 $value = [IO.File]::ReadAllText((Join-Path $Root 'challenge'))
                 $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($value)
                 continue
             }
-            if (!$button.Current.IsEnabled -or !(Test-FixtureControl $Child $window $button)) { continue }
+            if (!$button.Current.IsEnabled -or !(Test-FixtureControl $Owner $window $button)) { continue }
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             $lastAction = $action
         }
@@ -167,22 +171,33 @@ function Assert-TelnetConnections([int]$Expected, [string]$Step) {
 try {
     $terminal = Start-FixtureSession terminal '' ssh
     Wait-FixtureSession $terminal terminal-open
+    # A second launch joins the first window as a new tab. Its process has no window
+    # and stays until its own tab ends.
     $files = Start-FixtureSession files '' sftp
-    Wait-FixtureSession $files listed
-    New-Item -ItemType File -Path (Join-Path $Root 'logout-now') | Out-Null
-    Wait-FixtureSession $terminal '' 0 -ExitOnly
+    Wait-FixtureSession $files listed -Owner $terminal
     $files.Refresh()
-    if ($files.HasExited -or $files.MainWindowHandle -eq [IntPtr]::Zero -or !$files.CloseMainWindow()) {
-        throw 'Independent file window lost'
+    if ($files.HasExited -or $files.MainWindowHandle -ne [IntPtr]::Zero) {
+        throw 'The second launch did not join the first window'
+    }
+    # The first tab ends. The window stays for the tab that is still open.
+    New-Item -ItemType File -Path (Join-Path $Root 'logout-now') | Out-Null
+    Start-Sleep -Seconds 3
+    $terminal.Refresh()
+    $files.Refresh()
+    if ($files.HasExited) { throw 'A tab ending in the shared window ended another launch' }
+    if ($terminal.HasExited -or $terminal.MainWindowHandle -eq [IntPtr]::Zero -or !$terminal.CloseMainWindow()) {
+        throw 'Shared window lost'
     }
     Wait-FixtureSession $files '' 0 -ExitOnly
+    Wait-FixtureSession $terminal '' 0 -ExitOnly
     $manual = Start-FixtureSession manual
     Wait-FixtureSession $manual manual
+    # A session that logs out at once ends only its own launch, with exit code 0.
     $logout = Start-FixtureSession logout
-    Wait-FixtureSession $logout '' 0
+    Wait-FixtureSession $logout '' 0 -Owner $manual
     if (!(Test-Path -LiteralPath (Join-Path $Root logout))) { throw 'Logout was not observed' }
     $manual.Refresh()
-    if ($manual.HasExited -or $manual.MainWindowHandle -eq [IntPtr]::Zero -or !$manual.CloseMainWindow()) { throw 'Independent window lost' }
+    if ($manual.HasExited -or $manual.MainWindowHandle -eq [IntPtr]::Zero -or !$manual.CloseMainWindow()) { throw 'Shared window lost' }
     Wait-FixtureSession $manual '' 0 -ExitOnly
     foreach ($case in 'pty-denied', 'shell-denied', 'rapid', 'slow-sftp') {
         $code = if ($case.EndsWith('-denied')) { 8 } else { 0 }

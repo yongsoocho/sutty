@@ -399,9 +399,14 @@ namespace sutty.UI.Views
             Tunnels = [.. profile.Tunnels],
         };
 
+        // Drafts that came from another process's launch arguments. Like this window's
+        // own launch, they are never offered for saving.
+        private readonly HashSet<SshConnectionInfo> _externalDrafts = [];
+
         private async Task OpenLaunchDraftAsync(SshConnectionInfo draft, string commandFile, bool launchOwned = true)
         {
             if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
+            else _externalDrafts.Add(draft);
             if (draft.Username.Length == 0)
             {
                 var login = new TextBox { Header = Helpers.Loc.T("사용자 이름", "Username") };
@@ -423,7 +428,11 @@ namespace sutty.UI.Views
                 else if (draft.TryAgentBeforePassword || await ConfirmRouteCredentialsAsync(draft))
                     await OpenSessionTabAsync(draft, launchOwned);
             }
-            finally { draft.ClearTransientSecrets(); }
+            finally
+            {
+                _externalDrafts.Remove(draft);
+                draft.ClearTransientSecrets();
+            }
         }
 
         private async Task HandleLaunchRequestAsync(sutty.Command.SuttyLaunchRequest request)
@@ -480,7 +489,7 @@ namespace sutty.UI.Views
                     "MISSING_HOST" => Helpers.Loc.T("호스트가 필요합니다. 예: -ssh user@host -P 22 또는 -telnet host 23", "Provide a host, e.g. -ssh user@host -P 22 or -telnet host 23"),
                     "DUPLICATE_USER" => Helpers.Loc.T("user@host와 -l 중 하나로만 사용자를 지정하세요.", "Use either user@host or -l to specify the user."),
                     "INVALID_LOGIN" => Helpers.Loc.T("사용자 이름에서 공백과 @, :, / 문자를 제거하세요.", "Remove whitespace and @, : or / from the username."),
-                    "INVALID_HOST" => Helpers.Loc.T("호스트 이름이나 IP 주소를 확인하세요. SFTP 주소라면 SFTP 전용 실행 파일을 선택하세요.", "Check the hostname or IP. For an SFTP URL, select the SFTP launcher."),
+                    "INVALID_HOST" => Helpers.Loc.T("호스트 이름이나 IP 주소를 확인하세요. SFTP 주소는 sftp://user@host:port/ 형식으로 맨 앞에 하나만 입력하세요.", "Check the hostname or IP. Pass an SFTP address alone, first on the line, as sftp://user@host:port/."),
                     _ => Helpers.Loc.T("프로필, 인증, 명령 파일 및 포트 전달 옵션의 값과 조합을 확인하세요.", "Check profile, authentication, command file and forwarding options for invalid values or conflicts."),
                 };
                 var position = request.ArgumentNumber > 0
@@ -2476,15 +2485,71 @@ namespace sutty.UI.Views
             }
         }
 
+        /// <summary>
+        /// Tab name, in order: the name the user gave the connection, the title the
+        /// remote side sets with OSC 0 or 2, then the address. The remote title is
+        /// display text only. It never changes the endpoint or the session identity.
+        /// </summary>
+        private void FollowRemoteTitle(
+            TabViewItem tab, TextBlock label, TerminalRendererControl terminal,
+            string defaultName, string? customName)
+        {
+            void Apply(string? remoteTitle)
+            {
+                var remote = CleanRemoteTitle(remoteTitle);
+                var text = !string.IsNullOrWhiteSpace(customName) ? customName.Trim()
+                    : remote.Length > 0 ? remote
+                    : defaultName;
+                label.Text = text;
+                // The tab trims long names. The tooltip keeps the whole name.
+                ToolTipService.SetToolTip(tab, text);
+            }
+
+            Apply(null);
+            terminal.TitleChanged += (_, remoteTitle) =>
+            {
+                if (DispatcherQueue.HasThreadAccess) Apply(remoteTitle);
+                else DispatcherQueue.TryEnqueue(() => Apply(remoteTitle));
+            };
+        }
+
+        private static string CleanRemoteTitle(string? title)
+        {
+            if (string.IsNullOrEmpty(title)) return "";
+            var text = new System.Text.StringBuilder(Math.Min(title.Length, 256));
+            foreach (var character in title)
+            {
+                if (text.Length == 256) break;
+                if (char.IsControl(character) || char.GetUnicodeCategory(character) is
+                        System.Globalization.UnicodeCategory.Format or
+                        System.Globalization.UnicodeCategory.LineSeparator or
+                        System.Globalization.UnicodeCategory.ParagraphSeparator)
+                    continue;
+                text.Append(character);
+            }
+            return text.ToString().Trim();
+        }
+
+        // Ctrl+1..8 select that tab in the current visual order. Ctrl+9 is always the last tab.
         private bool SelectTabWithShortcut(int tabNumber)
         {
-            var index = tabNumber - 1;
+            var index = tabNumber == 9 ? TitleTabs.TabItems.Count - 1 : tabNumber - 1;
             if (index < 0 || index >= TitleTabs.TabItems.Count)
                 return false;
 
-            TitleTabs.SelectedItem = TitleTabs.TabItems[index];
-            SwitchSelectedSession();
-            UpdateSessionArea();
+            if (!ReferenceEquals(TitleTabs.SelectedItem, TitleTabs.TabItems[index]))
+            {
+                TitleTabs.SelectedItem = TitleTabs.TabItems[index];
+                SwitchSelectedSession();
+                UpdateSessionArea();
+            }
+            // The next key typed belongs to the tab just selected.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (TitleTabs.SelectedItem is not TabViewItem selected) return;
+                if (selected.DataContext is LocalTerminalView local) local.FocusTerminal();
+                else if (selected.DataContext is SessionView session) session.FocusTerminal();
+            });
             return true;
         }
 
@@ -2602,20 +2667,25 @@ namespace sutty.UI.Views
             };
             var metadata = new TextBlock
             {
-                Text = view.IsTelnet ? "Telnet" : Environment.MachineName,
+                // A Telnet tab shows its address only. The protocol is in the tab's own header.
+                Text = view.IsTelnet ? "" : Environment.MachineName,
+                Visibility = view.IsTelnet ? Visibility.Collapsed : Visibility.Visible,
                 FontSize = 11,
                 Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint"),
                 VerticalAlignment = VerticalAlignment.Center,
             };
             var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             header.Children.Add(dot);
-            header.Children.Add(new TextBlock
+            var title = new TextBlock
             {
                 Text = view.DisplayTitle,
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
-            });
+                MaxWidth = 240,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            header.Children.Add(title);
             header.Children.Add(metadata);
 
             void UpdateStatusDot(TerminalState state) =>
@@ -2640,8 +2710,11 @@ namespace sutty.UI.Views
                 DataContext = view,
             };
             tab.Tapped += SessionTab_Tapped;
+            if (view.IsTelnet)
+                FollowRemoteTitle(tab, title, view.ChatTerminal, view.DisplayTitle, customName: null);
 
             TitleTabs.TabItems.Add(tab);
+            if (!launchOwned && view.IsTelnet) AdoptForwardedTab(tab);
             // Set before the terminal starts: when the caller's only tab ends or is
             // closed, the window closes instead of falling back to a local shell.
             if (launchOwned) _launchTab = tab;
@@ -2806,7 +2879,7 @@ namespace sutty.UI.Views
                     if (info.RequiredHostKey == null && ConnectionPersistencePolicy.ShouldOfferSave(
                             outcome,
                             info.SaveProfile,
-                            info.SavedHostId, launchOwned))
+                            info.SavedHostId, launchOwned || _externalDrafts.Contains(info)))
                     {
                         await OfferSaveAfterSuccessAsync(info);
                     }
@@ -2914,26 +2987,16 @@ namespace sutty.UI.Views
             };
             var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             header.Children.Add(dot);
-            header.Children.Add(new TextBlock
+            // Address only. The user, route and protocol are in the tab's own header.
+            var title = new TextBlock
             {
-                Text = info.Title,
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
-            });
-            if (!string.IsNullOrWhiteSpace(info.Username))
-            {
-                var metadata = new TextBlock
-                {
-                    Text = info.Username,
-                    FontSize = 11,
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                metadata.ActualThemeChanged += (_, _) =>
-                    metadata.Foreground = Helpers.ThemeResources.Brush(Root, "TextFaint");
-                header.Children.Add(metadata);
-            }
+                MaxWidth = 240,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            header.Children.Add(title);
 
             void UpdateStatusDot(SessionState state) =>
                 dot.Fill = Helpers.ThemeResources.Brush(Root, state switch
@@ -2969,9 +3032,14 @@ namespace sutty.UI.Views
                 DataContext = view,
             };
             tab.Tapped += SessionTab_Tapped;
+            FollowRemoteTitle(tab, title, view.ChatTerminal,
+                Helpers.SshRouteDisplay.FormatEndpoint(info.Host, info.Port), info.DisplayName);
 
-            if (startup != null || info.Mode == SessionMode.SftpOnly) _launchTab = tab;
+            // A request forwarded from another process never takes over this window's own launch tab.
+            if (startup != null || (info.Mode == SessionMode.SftpOnly && _openingForwardedLaunch is null))
+                _launchTab = tab;
             TitleTabs.TabItems.Add(tab);
+            if (startup == null) AdoptForwardedTab(tab);
             TrackShellTabLifetime(tab);
             TitleTabs.SelectedItem = tab;
             SwitchSelectedSession();

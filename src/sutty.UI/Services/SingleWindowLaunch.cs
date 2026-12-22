@@ -1,6 +1,7 @@
 using Microsoft.Win32.SafeHandles;
 using sutty.Command;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -39,6 +40,7 @@ public sealed class SingleWindowLaunch : IDisposable
     private readonly Mutex _owner;
     private readonly string _pipeName;
     private readonly CancellationTokenSource _stop = new();
+    private readonly List<Task> _serving = [];
 
     private SingleWindowLaunch(Mutex owner, string pipeName)
     {
@@ -146,6 +148,20 @@ public sealed class SingleWindowLaunch : IDisposable
         }
     }
 
+    /// <summary>
+    /// Stops accepting and waits briefly for results already decided to reach their
+    /// callers. Call when the window has closed, before the process ends. Must not be
+    /// called while a result still depends on the calling thread.
+    /// </summary>
+    public void Drain(TimeSpan timeout)
+    {
+        _stop.Cancel();
+        Task[] pending;
+        lock (_serving) pending = [.. _serving];
+        try { Task.WaitAll(pending, timeout); }
+        catch (AggregateException) { /* Each request already handled its own failure. */ }
+    }
+
     public void Dispose()
     {
         _stop.Cancel();
@@ -185,7 +201,10 @@ public sealed class SingleWindowLaunch : IDisposable
                 catch (OperationCanceledException) { return; }
                 continue;
             }
-            _ = ServeAsync(pipe, handler);
+            var serving = ServeAsync(pipe, handler);
+            lock (_serving) _serving.Add(serving);
+            _ = serving.ContinueWith(done => { lock (_serving) _serving.Remove(done); },
+                TaskScheduler.Default);
         }
     }
 
