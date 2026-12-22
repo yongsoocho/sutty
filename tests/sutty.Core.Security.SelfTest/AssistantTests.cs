@@ -113,6 +113,25 @@ internal static class AssistantTests
         try { await pending; throw new Exception("Cancellation ignored"); }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         Check(delayed.Calls == 2);
+        // A failed local request is reported as it is. It is never sent to a cloud provider instead.
+        foreach (var provider in new[] { AiProvider.Ollama, AiProvider.LmStudio })
+        {
+            var refused = new Handler((request, _) =>
+            {
+                Check(request.RequestUri!.IsLoopback);
+                throw new HttpRequestException("refused");
+            });
+            using var local = new HttpClient(refused);
+            await Expect(AssistantFailure.Offline, () => AiAssistantClient.SendAsync(local, TimeSpan.FromSeconds(5), provider, "unit", question, "", false, default));
+            Check(refused.Calls == 1);
+            try
+            {
+                await AiAssistantClient.ListModelsAsync(local, provider, "", false, default);
+                throw new Exception("Model listing succeeded");
+            }
+            catch (HttpRequestException) { }
+            Check(refused.Calls == 2);
+        }
         Console.WriteLine("Assistant provider, consent, limits, errors and cancellation checks passed.");
     }
 
