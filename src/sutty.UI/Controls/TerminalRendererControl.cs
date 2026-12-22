@@ -286,6 +286,9 @@ public sealed class TerminalRendererControl : UserControl
     {
         _paste.Invalidate();
         CancelOutputCopy();
+        // A tab that is not shown may start slowly, which is no fault of the renderer.
+        // The start-up limit only runs while the control is shown and starts over on return.
+        StopStartupTimer();
     }
 
     private async Task CopyOutputAsync(long copyId, string? output = null)
@@ -336,6 +339,9 @@ public sealed class TerminalRendererControl : UserControl
     private async void TerminalRendererControl_Loaded(object sender, RoutedEventArgs e)
     {
         if (IsClosed) return;
+        // Also restarts the limit for a start-up that was interrupted by leaving the tab.
+        if (!_failed)
+            StartStartupTimer();
         if (_rendererReady)
         {
             FocusTerminal();
@@ -346,7 +352,6 @@ public sealed class TerminalRendererControl : UserControl
             return;
 
         _initializing = true;
-        StartStartupTimer();
         try
         {
             var assetFolder = Path.Combine(AppContext.BaseDirectory, "Assets", "Terminal");
