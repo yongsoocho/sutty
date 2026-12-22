@@ -90,9 +90,11 @@ namespace sutty.UI.Views
         {
         }
 
-        public MainWindow(sutty.Command.SuttyLaunchRequest? launchRequest)
+        public MainWindow(sutty.Command.SuttyLaunchRequest? launchRequest, bool hostOnly = false)
         {
             _launchRequest = launchRequest ?? sutty.Command.SuttyLaunchRequest.Default;
+            _hostOnly = hostOnly;
+            _launchWindow = hostOnly || _launchRequest.Action != sutty.Command.SuttyLaunchAction.Default;
             _navigation = new NavigationService(_shellState);
             ViewModel = new sutty.UI.ViewModels.MainViewModel();
             InitializeComponent();
@@ -116,7 +118,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
-                CompleteForwardedLaunches();
+                CompleteLaunchRuns();
                 if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
                     chat.Close();
                 StopTrackingShellTabs();
@@ -164,7 +166,14 @@ namespace sutty.UI.Views
             Root.Loaded -= Root_Loaded;
             try
             {
-                if (_launchRequest.Action == sutty.Command.SuttyLaunchAction.Default)
+                if (_hostOnly)
+                {
+                    // This window only receives requests from other launches. It keeps
+                    // no workspace of its own and leaves when nothing is asked of it.
+                    _suppressWorkspacePersistence = true;
+                    StartIdleHostTimer();
+                }
+                else if (_launchRequest.Action == sutty.Command.SuttyLaunchAction.Default)
                 {
                     await RestoreWorkspaceAsync();
                 }
@@ -173,14 +182,8 @@ namespace sutty.UI.Views
                     // An explicit process launch must not replace the normal window's
                     // persisted workspace when multiple Sutty instances are open.
                     _suppressWorkspacePersistence = true;
-                    if (_launchRequest.Action is sutty.Command.SuttyLaunchAction.OpenSsh or
-                        sutty.Command.SuttyLaunchAction.LoadSshProfile)
-                        Environment.ExitCode = LaunchExit.Cancelled;
-                    // Requests forwarded from later launches wait until this window's
-                    // own request has opened its tab.
-                    await _launchGate.WaitAsync();
-                    try { await HandleLaunchRequestAsync(_launchRequest); }
-                    finally { _launchGate.Release(); }
+                    // This process's own request: its result is the process exit code.
+                    await RunLaunchAsync(new LaunchRun(local: true), _launchRequest);
                 }
             }
             catch (Exception error)
@@ -190,7 +193,7 @@ namespace sutty.UI.Views
             }
             finally
             {
-                if (!_windowClosing && !_autoClosedLastTab && TitleTabs.TabItems.Count == 0)
+                if (!_hostOnly && !_windowClosing && !_autoClosedLastTab && TitleTabs.TabItems.Count == 0)
                 {
                     if (_launchRequest.Action == sutty.Command.SuttyLaunchAction.Default ||
                         (_launchRequest.Action == sutty.Command.SuttyLaunchAction.OpenSavedHost && !_launchedSavedSsh))
@@ -399,14 +402,9 @@ namespace sutty.UI.Views
             Tunnels = [.. profile.Tunnels],
         };
 
-        // Drafts that came from another process's launch arguments. Like this window's
-        // own launch, they are never offered for saving.
-        private readonly HashSet<SshConnectionInfo> _externalDrafts = [];
-
-        private async Task OpenLaunchDraftAsync(SshConnectionInfo draft, string commandFile, bool launchOwned = true)
+        private async Task OpenLaunchDraftAsync(SshConnectionInfo draft, string commandFile)
         {
-            if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
-            else _externalDrafts.Add(draft);
+            LaunchExitCode = LaunchExit.Cancelled;
             if (draft.Username.Length == 0)
             {
                 var login = new TextBox { Header = Helpers.Loc.T("사용자 이름", "Username") };
@@ -426,13 +424,9 @@ namespace sutty.UI.Views
                 if (commandFile.Length != 0)
                     await RunLaunchFileAsync(draft, commandFile);
                 else if (draft.TryAgentBeforePassword || await ConfirmRouteCredentialsAsync(draft))
-                    await OpenSessionTabAsync(draft, launchOwned);
+                    await OpenSessionTabAsync(draft, launchOwned: true);
             }
-            finally
-            {
-                _externalDrafts.Remove(draft);
-                draft.ClearTransientSecrets();
-            }
+            finally { draft.ClearTransientSecrets(); }
         }
 
         private async Task HandleLaunchRequestAsync(sutty.Command.SuttyLaunchRequest request)
@@ -460,7 +454,7 @@ namespace sutty.UI.Views
 
             if (request.Action == sutty.Command.SuttyLaunchAction.Invalid)
             {
-                Environment.ExitCode = LaunchExit.Invalid;
+                LaunchExitCode = LaunchExit.Invalid;
                 var reason = request.ErrorCode switch
                 {
                     "PROFILE" => Helpers.Loc.T("프로필 이름을 한 번만 지정하세요. 길이는 1~128자입니다.", "Specify one profile name of 1–128 characters."),
@@ -527,7 +521,7 @@ namespace sutty.UI.Views
 
             try
             {
-                if (sshOnly) Environment.ExitCode = LaunchExit.Connection;
+                if (sshOnly) LaunchExitCode = LaunchExit.Connection;
                 var profile = ResolveLaunchProfile(request.SavedHostReference, sshOnly, out var ambiguous);
                 if (sshOnly)
                 {
@@ -547,7 +541,7 @@ namespace sutty.UI.Views
                 }
                 if (profile is null)
                 {
-                    if (sshOnly) Environment.ExitCode = LaunchExit.Invalid;
+                    if (sshOnly) LaunchExitCode = LaunchExit.Invalid;
                     await ShowLaunchDialogAsync(
                         Helpers.Loc.T("저장 Host를 찾을 수 없음", "Saved Host not found"),
                         ambiguous
@@ -562,18 +556,18 @@ namespace sutty.UI.Views
 
                 if (sshOnly && profile.IsExternalCommand)
                 {
-                    Environment.ExitCode = LaunchExit.Invalid;
+                    LaunchExitCode = LaunchExit.Invalid;
                     await ShowLaunchDialogAsync("Sutty", Helpers.Loc.T(
                         "SSH 저장 Host만 사용할 수 있습니다.", "Only saved SSH profiles can be loaded."));
                     return;
                 }
                 _launchedSavedSsh = !profile.IsExternalCommand;
-                if (_launchedSavedSsh) Environment.ExitCode = LaunchExit.Connection;
+                if (_launchedSavedSsh) LaunchExitCode = LaunchExit.Connection;
                 await OpenHistoryDraftAsync(CreateHostInfo(profile), launchOwned: _launchedSavedSsh);
             }
             catch (InvalidDataException)
             {
-                Environment.ExitCode = LaunchExit.Invalid;
+                LaunchExitCode = LaunchExit.Invalid;
                 await ShowLaunchDialogAsync("Sutty", Helpers.Loc.T(
                     "저장 세션 이름이 중복되거나 지원하지 않는 설정 또는 옵션이 있습니다.",
                     "Ambiguous saved session or unsupported settings or overrides."));
@@ -712,6 +706,24 @@ namespace sutty.UI.Views
                 CommandsDashboardPanel => "Commands",
                 _ => "",
             };
+            // An SSH tab can show the same tools in its own side pane, for example
+            // after a saved command ran. That is an open panel too.
+            if (!open && !_isMultiView && _shellState.Mode == AppShellMode.Session &&
+                TitleTabs.SelectedItem is TabViewItem { DataContext: SessionView selectedSession } &&
+                _sessionWorkspaces.TryGetValue(selectedSession, out var selectedWorkspace))
+            {
+                var sessionKind = selectedWorkspace.CurrentSection switch
+                {
+                    SessionWorkspaceSection.Files => "Files",
+                    SessionWorkspaceSection.Commands => "Commands",
+                    _ => null,
+                };
+                if (sessionKind is not null)
+                {
+                    open = true;
+                    kind = sessionKind;
+                }
+            }
             if (SettingsService.Current.RightPanelOpen == open && SettingsService.Current.RightPanelKind == kind)
                 return;
             SettingsService.Current.RightPanelOpen = open;
@@ -722,6 +734,8 @@ namespace sutty.UI.Views
         // 창을 닫는 순간 디바운스 대기 중이던 폭을 놓치지 않게 즉시 저장
         private void FlushRightPanelWidth()
         {
+            // Closing right after a change must not lose it to the debounce. The close
+            // request flushes before any tab is torn down, so this is the state on screen.
             if (_panelStateSaveTimer is { IsRunning: true })
             {
                 _panelStateSaveTimer.Stop();
@@ -1165,7 +1179,7 @@ namespace sutty.UI.Views
                     }
                     if (draft.SaveProfile == false)
                     {
-                        if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
+                        if (launchOwned) LaunchExitCode = LaunchExit.Cancelled;
                         if (await ConfirmRouteCredentialsAsync(draft) &&
                             (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft, launchOwned);
                         return;
@@ -1208,7 +1222,7 @@ namespace sutty.UI.Views
             // History cards execute a connection instead of returning to the editor.
             // Secrets never live in SQLite, so request only a missing password in place.
             draft.SaveProfile = false;
-            if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
+            if (launchOwned) LaunchExitCode = LaunchExit.Cancelled;
             if (draft.AuthMethod == SshAuthMethod.Password &&
                 string.IsNullOrEmpty(draft.Password) &&
                 !await PromptForHistoryPasswordAsync(draft))
@@ -2714,10 +2728,9 @@ namespace sutty.UI.Views
                 FollowRemoteTitle(tab, title, view.ChatTerminal, view.DisplayTitle, customName: null);
 
             TitleTabs.TabItems.Add(tab);
-            if (!launchOwned && view.IsTelnet) AdoptForwardedTab(tab);
             // Set before the terminal starts: when the caller's only tab ends or is
             // closed, the window closes instead of falling back to a local shell.
-            if (launchOwned) _launchTab = tab;
+            if (launchOwned) AdoptLaunchTab(tab);
             TrackShellTabLifetime(tab);
             TitleTabs.SelectedItem = tab;
             SwitchSelectedSession();
@@ -2778,7 +2791,7 @@ namespace sutty.UI.Views
 
         private async Task OpenSessionTabAsync(SshConnectionInfo info, bool launchOwned = false)
         {
-            if (launchOwned) Environment.ExitCode = LaunchExit.Connection;
+            if (launchOwned) LaunchExitCode = LaunchExit.Connection;
             // 세션 개수 제한 (Multi 그리드 4×4와 맞춤)
             if (TitleTabs.TabItems.Count >= MaxSessions)
             {
@@ -2809,7 +2822,7 @@ namespace sutty.UI.Views
 
             if (!await ConfirmHighRiskConnectionFeaturesAsync(info))
             {
-                if (launchOwned) Environment.ExitCode = LaunchExit.Cancelled;
+                if (launchOwned) LaunchExitCode = LaunchExit.Cancelled;
                 info.ClearTransientSecrets();
                 return;
             }
@@ -2829,8 +2842,9 @@ namespace sutty.UI.Views
             }
             sutty.Command.HostProfile? savedProfile = null;
             var startup = launchOwned && info.Mode != SessionMode.SftpOnly ? new InteractiveLaunch() : null;
-            if (startup != null) _interactiveLaunch = startup;
-            var tab = MountSessionTab(session, startup);
+            var launchRun = launchOwned ? _openingRun : null;
+            if (startup != null && launchRun != null) launchRun.Interactive = startup;
+            var tab = MountSessionTab(session, startup, launchOwned);
 
             var timer = Stopwatch.StartNew();
             var outcome = ConnectionAttemptOutcome.Failed;
@@ -2841,21 +2855,21 @@ namespace sutty.UI.Views
                 if (startup != null)
                 {
                     launchResult = await ConnectInteractiveAsync(session, startup);
-                    Environment.ExitCode = LaunchResultCode(launchResult.Value);
+                    LaunchExitCode = LaunchResultCode(launchResult.Value);
                 }
                 else if (launchOwned)
                 {
                     using var connect = new CancellationTokenSource();
-                    _interactiveConnect = connect;
+                    if (launchRun != null) launchRun.Connect = connect;
                     try
                     {
                         await session.ConnectAsync(connect.Token);
                         if (session.State == SessionState.Connected && session.SftpState == SftpConnectionState.Ready)
-                            Environment.ExitCode = LaunchExit.Success;
-                        else if (Environment.ExitCode == LaunchExit.Cancelled)
+                            LaunchExitCode = LaunchExit.Success;
+                        else if (LaunchExitCode == LaunchExit.Cancelled)
                             launchResult = InteractiveLaunchResult.Cancelled;
                     }
-                    finally { _interactiveConnect = null; }
+                    finally { if (launchRun != null) launchRun.Connect = null; }
                 }
                 else await session.ConnectAsync();
 
@@ -2879,7 +2893,7 @@ namespace sutty.UI.Views
                     if (info.RequiredHostKey == null && ConnectionPersistencePolicy.ShouldOfferSave(
                             outcome,
                             info.SaveProfile,
-                            info.SavedHostId, launchOwned || _externalDrafts.Contains(info)))
+                            info.SavedHostId, launchOwned))
                     {
                         await OfferSaveAfterSuccessAsync(info);
                     }
@@ -2956,14 +2970,14 @@ namespace sutty.UI.Views
 
             if (launchOwned && outcome != ConnectionAttemptOutcome.Success)
             {
-                if (outcome == ConnectionAttemptOutcome.Cancelled) Environment.ExitCode = LaunchExit.Cancelled;
+                if (outcome == ConnectionAttemptOutcome.Cancelled) LaunchExitCode = LaunchExit.Cancelled;
                 await CloseShellTabAsync(tab, automatic: false);
             }
             else if (outcome == ConnectionAttemptOutcome.Failed)
                 await ShowConnectionFailureAsync(session);
         }
 
-        private TabViewItem MountSessionTab(ISshSession session, InteractiveLaunch? startup)
+        private TabViewItem MountSessionTab(ISshSession session, InteractiveLaunch? startup, bool launchOwned = false)
         {
             var info = session.Info;
             var view = new SessionView(session) { LaunchStartup = startup };
@@ -3035,11 +3049,8 @@ namespace sutty.UI.Views
             FollowRemoteTitle(tab, title, view.ChatTerminal,
                 Helpers.SshRouteDisplay.FormatEndpoint(info.Host, info.Port), info.DisplayName);
 
-            // A request forwarded from another process never takes over this window's own launch tab.
-            if (startup != null || (info.Mode == SessionMode.SftpOnly && _openingForwardedLaunch is null))
-                _launchTab = tab;
+            if (launchOwned) AdoptLaunchTab(tab);
             TitleTabs.TabItems.Add(tab);
-            if (startup == null) AdoptForwardedTab(tab);
             TrackShellTabLifetime(tab);
             TitleTabs.SelectedItem = tab;
             SwitchSelectedSession();
@@ -4242,10 +4253,12 @@ namespace sutty.UI.Views
             _navigation.NavigateWorkspace(workspace.ViewModel, section);
             SessionHost.Content = workspace;
             UpdateSessionArea();
+            QueueRightPanelState();
         }
 
         private void SessionWorkspace_SectionChanged(object? sender, SessionWorkspaceSection section)
         {
+            QueueRightPanelState();
             if (section == SessionWorkspaceSection.Terminal || sender is not SessionWorkspaceView workspace ||
                 TitleTabs.SelectedItem is not TabViewItem { DataContext: SessionView selected } ||
                 !ReferenceEquals(selected, workspace.SessionView))

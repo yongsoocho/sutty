@@ -1,14 +1,11 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Controls;
-using sutty.Core.Models;
-using sutty.Core.Sessions;
 using sutty.Core.Terminal;
 using sutty.UI.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -17,64 +14,116 @@ using System.Threading.Tasks;
 namespace sutty.UI.Views;
 
 /// <summary>
-/// Requests forwarded from later launches. Each one opens its own new tab in this
-/// window, including a repeat of the same target. Existing tabs and transfers are
-/// not touched, and this process's own exit code is never changed by them.
+/// Launch requests and their results. A request is one caller's connection: it owns
+/// at most one tab, and its result is decided by that tab alone. The window that
+/// shows the tab can outlive any request, and other tabs and transfers are not
+/// touched when one request ends.
 /// </summary>
 public sealed partial class MainWindow
 {
-    private sealed class ForwardedLaunch
+    /// <summary>One launch request: its tab, its connection attempt and its exit code.</summary>
+    private sealed class LaunchRun
     {
-        public TaskCompletionSource<int> Exit { get; } =
+        private readonly TaskCompletionSource<int> _completed =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public volatile bool Opened;
-        public volatile bool Failed;
-        public TabViewItem? Tab;
+        private int _exitCode;
 
-        public void Observe(TerminalState state)
+        public LaunchRun(bool local)
         {
-            if (state == TerminalState.Open) Opened = true;
-            else if (state == TerminalState.Failed) Failed = true;
+            Local = local;
+            // A request from another process starts as "not reached". This process's
+            // own request starts from whatever the process already reports.
+            _exitCode = local ? Environment.ExitCode : LaunchExit.Cancelled;
         }
 
-        public void Observe(SessionState state)
+        /// <summary>The request came from this process's own command line.</summary>
+        public bool Local { get; }
+        public InteractiveLaunch? Interactive { get; set; }
+        public CancellationTokenSource? Connect { get; set; }
+        public TabViewItem? Tab { get; set; }
+        public Task<int> Completed => _completed.Task;
+
+        public int ExitCode
         {
-            if (state == SessionState.Connected) Opened = true;
-            else if (state == SessionState.Failed) Failed = true;
+            get => Volatile.Read(ref _exitCode);
+            set
+            {
+                Volatile.Write(ref _exitCode, value);
+                if (Local) Environment.ExitCode = value;
+            }
         }
 
-        public int Code => Opened ? LaunchExit.Success : Failed ? LaunchExit.Connection : LaunchExit.Cancelled;
+        /// <summary>Reports the result once. Later calls change nothing.</summary>
+        public void Complete() => _completed.TrySetResult(ExitCode);
     }
 
-    private readonly Dictionary<TabViewItem, ForwardedLaunch> _forwardedLaunches = [];
+    private readonly Dictionary<TabViewItem, LaunchRun> _launchRuns = [];
 
-    // The request whose tab is being opened. Set only while it holds the launch gate.
-    private ForwardedLaunch? _openingForwardedLaunch;
+    // One request at a time shows its prompts and opens its tab. The request doing so
+    // is the one every exit-code write below refers to.
+    private readonly SemaphoreSlim _launchGate = new(1, 1);
+    private LaunchRun? _openingRun;
+
+    // Requests received from other processes that have not started opening yet.
+    private int _waitingLaunches;
+
+    // The window exists only to show callers' tabs. It was started by a launch, not by the user.
+    private readonly bool _hostOnly;
+
+    // The window closes with its last caller-owned tab: a host-only window, or the
+    // window of a process that handles its own launch arguments.
+    private readonly bool _launchWindow;
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _idleHostTimer;
+
+    /// <summary>The exit code of the request that is opening, or of this process when none is.</summary>
+    private int LaunchExitCode
+    {
+        get => _openingRun?.ExitCode ?? Environment.ExitCode;
+        set
+        {
+            if (_openingRun is { } run) run.ExitCode = value;
+            else Environment.ExitCode = value;
+        }
+    }
+
+    /// <summary>Ties the tab being created to the request that asked for it.</summary>
+    private void AdoptLaunchTab(TabViewItem tab)
+    {
+        if (_openingRun is not { Tab: null } run) return;
+        run.Tab = tab;
+        _launchRuns[tab] = run;
+    }
 
     /// <summary>
-    /// Ties the tab being created to the forwarded request that asked for it, from the
-    /// moment the tab exists. A session that connects and ends at once is still seen.
+    /// Opens one request and leaves its result with its tab. When no tab remains for
+    /// it, the result is final and is reported at once.
     /// </summary>
-    private void AdoptForwardedTab(TabViewItem tab)
+    private async Task RunLaunchAsync(
+        LaunchRun run, sutty.Command.SuttyLaunchRequest request, Action? entered = null)
     {
-        if (_openingForwardedLaunch is not { Tab: null } launch) return;
-        launch.Tab = tab;
-        _forwardedLaunches[tab] = launch;
-        if (tab.DataContext is SessionView view)
+        await _launchGate.WaitAsync();
+        try
         {
-            view.Session.StateChanged += (_, state) => launch.Observe(state);
-            launch.Observe(view.Session.State);
+            entered?.Invoke();
+            if (_windowClosing) return;
+            _openingRun = run;
+            if (request.Action is sutty.Command.SuttyLaunchAction.OpenSsh or
+                sutty.Command.SuttyLaunchAction.LoadSshProfile)
+                run.ExitCode = LaunchExit.Cancelled;
+            await HandleLaunchRequestAsync(request);
         }
-        else if (tab.DataContext is LocalTerminalView local)
+        finally
         {
-            local.Terminal.TerminalStateChanged += (_, state) => launch.Observe(state);
-            launch.Observe(local.Terminal.TerminalState);
+            if (ReferenceEquals(_openingRun, run)) _openingRun = null;
+            _launchGate.Release();
+            if (run.Tab is not { } tab || !TitleTabs.TabItems.Contains(tab))
+            {
+                if (run.Tab is { } gone) _launchRuns.Remove(gone);
+                run.Complete();
+            }
         }
     }
-
-    // One launch at a time opens its prompts and its tab, so a request is never
-    // matched to another request's tab. This window's own startup launch holds it too.
-    private readonly SemaphoreSlim _launchGate = new(1, 1);
 
     /// <summary>Entry point for <see cref="SingleWindowLaunch.Listen"/>. Safe to call from any thread.</summary>
     public Task<int> HandleForwardedLaunchAsync(
@@ -83,127 +132,80 @@ public sealed partial class MainWindow
         var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var queued = DispatcherQueue.TryEnqueue(async () =>
         {
+            if (_windowClosing || Content?.XamlRoot is null)
+            {
+                result.TrySetResult(SingleWindowLaunch.Busy);
+                return;
+            }
+            // Same validation as a normal start, with the caller's own executable role.
+            var request = sutty.Command.SuttyLaunchRequestParser.ParseForExecutable(executablePath, arguments);
+            if (!SingleWindowLaunch.CanForward(request))
+            {
+                result.TrySetResult(SingleWindowLaunch.Declined);
+                return;
+            }
+
+            var run = new LaunchRun(local: false);
+            _waitingLaunches++;
+            var waiting = true;
+            var acknowledged = false;
             try
             {
-                var exit = await OpenForwardedLaunchAsync(executablePath, arguments, acknowledge);
-                // The result is delivered off the UI thread, so it still reaches the
-                // caller while this window is closing.
-                _ = exit.ContinueWith(
-                    done => result.TrySetResult(done.IsCompletedSuccessfully ? done.Result : LaunchExit.Connection),
-                    TaskScheduler.Default);
+                // Received. From here the caller never opens a window of its own,
+                // however long an earlier request keeps the user at a prompt.
+                if (!await acknowledge()) return;
+                acknowledged = true;
+                // Delivered off the UI thread, so it still arrives while the window closes.
+                _ = run.Completed.ContinueWith(done => result.TrySetResult(done.Result), TaskScheduler.Default);
+                BringWindowToFront();
+                await RunLaunchAsync(run, request, () =>
+                {
+                    _waitingLaunches--;
+                    waiting = false;
+                });
             }
-            catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
-            {
-                Debug.WriteLine($"Forwarded launch failed: {error.GetType().Name}");
-                result.TrySetResult(LaunchExit.Connection);
-            }
-        });
-        if (!queued) result.TrySetResult(SingleWindowLaunch.Declined);
-        return result.Task;
-    }
-
-    /// <summary>Opens the tab and returns the task that completes with the caller's exit code.</summary>
-    private async Task<Task<int>> OpenForwardedLaunchAsync(
-        string executablePath, string[] arguments, Func<Task<bool>> acknowledge)
-    {
-        var declined = Task.FromResult(SingleWindowLaunch.Declined);
-        if (_windowClosing || Content?.XamlRoot is null) return declined;
-        // Same validation as a normal start, with the caller's own executable role.
-        var request = sutty.Command.SuttyLaunchRequestParser.ParseForExecutable(executablePath, arguments);
-        if (!SingleWindowLaunch.CanForward(request)) return declined;
-
-        var launch = new ForwardedLaunch();
-        await _launchGate.WaitAsync();
-        try
-        {
-            if (_windowClosing) return declined;
-            var open = PrepareForwardedLaunch(request, launch);
-            // Anything this window cannot resolve is shown by the caller's own process.
-            if (open is null || !await acknowledge()) return declined;
-
-            BringWindowToFront();
-            _openingForwardedLaunch = launch;
-            try { await open(); }
             catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
             {
                 // For example another dialog was already open in this window.
-                Debug.WriteLine($"Forwarded launch did not open: {error.GetType().Name}");
+                Debug.WriteLine($"Forwarded launch failed: {error.GetType().Name}");
+                if (run.Tab is null) run.ExitCode = LaunchExit.Cancelled;
             }
-            finally { _openingForwardedLaunch = null; }
-
-            // Cancelled, refused or failed before a tab existed.
-            if (launch.Tab is not { } tab) return Task.FromResult(launch.Code);
-            // An SSH tab that never connected stays for the user to review or reconnect.
-            // Its caller is released now with the connection-failure code.
-            if (!launch.Opened && tab.DataContext is SessionView && _forwardedLaunches.Remove(tab))
-                return Task.FromResult(LaunchExit.Connection);
-            return launch.Exit.Task;
-        }
-        finally { _launchGate.Release(); }
-    }
-
-    /// <summary>
-    /// Resolves the request without showing anything. Null means this window does not
-    /// take it and the caller reports it in its own process, as it did before.
-    /// </summary>
-    private Func<Task>? PrepareForwardedLaunch(sutty.Command.SuttyLaunchRequest request, ForwardedLaunch launch)
-    {
-        if (request.Telnet is { } telnet)
-            return () => OpenTelnetLaunchAsync(telnet, launchOwned: false, launch.Observe);
-
-        if (request.Target is { } target)
-        {
-            var draft = new SshConnectionInfo
+            finally
             {
-                Host = target.Host, Port = target.Port, Username = target.Username,
-                Mode = request.Mode, InitialRemotePath = request.InitialRemotePath,
-                AuthMethod = target.AuthMethod, PrivateKeyPath = target.KeyPath,
-                PortForwardings = [.. target.Forwardings], RequiredHostKey = target.RequiredHostKey,
-                SaveProfile = false,
-            };
-            return () => OpenLaunchDraftAsync(draft, "", launchOwned: false);
-        }
-
-        try
-        {
-            var sshOnly = request.Action == sutty.Command.SuttyLaunchAction.LoadSshProfile;
-            var profile = ResolveLaunchProfile(request.SavedHostReference, sshOnly, out var ambiguous);
-            if (sshOnly)
-            {
-                var transient = sutty.Command.PuttySessionLookup.Find(request.SavedHostReference, request.Overrides);
-                if (transient != null)
-                {
-                    if (profile != null || ambiguous) return null;
-                    var loaded = _connectionWorkflow.LoadSavedHostDraft(
-                        CreateHostInfo(transient), request.Overrides?.RequiredHostKey, transient.TryAgentBeforePassword);
-                    if (!loaded.RouteProfile.CanConnect || loaded.SavedDataReadFailed) return null;
-                    return () => OpenLaunchDraftAsync(loaded.Draft, "", launchOwned: false);
-                }
-                // Never send a saved vault credential to an overridden endpoint.
-                if (request.Overrides != null) return null;
+                if (waiting) _waitingLaunches--;
+                if (run.Tab is not { } tab || !TitleTabs.TabItems.Contains(tab)) run.Complete();
+                // The caller went away before it was told the request was received.
+                if (!acknowledged) result.TrySetResult(SingleWindowLaunch.Declined);
+                CloseIdleHost();
             }
-            if (profile is null || profile.IsExternalCommand) return null;
-            return () => OpenHistoryDraftAsync(CreateHostInfo(profile));
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-                                      Microsoft.Data.Sqlite.SqliteException or ArgumentException or
-                                      InvalidDataException)
-        {
-            Debug.WriteLine($"Forwarded saved session lookup failed: {error.GetType().Name}");
-            return null;
-        }
+        });
+        if (!queued) result.TrySetResult(SingleWindowLaunch.Busy);
+        return result.Task;
     }
 
-    private void CompleteForwardedLaunch(TabViewItem tab)
+    private void CompleteLaunchRuns()
     {
-        if (_forwardedLaunches.Remove(tab, out var launch))
-            launch.Exit.TrySetResult(launch.Code);
+        foreach (var run in _launchRuns.Values.ToArray()) run.Complete();
+        _launchRuns.Clear();
+        _openingRun?.Complete();
     }
 
-    private void CompleteForwardedLaunches()
+    private void StartIdleHostTimer()
     {
-        foreach (var tab in _forwardedLaunches.Keys.ToArray())
-            CompleteForwardedLaunch(tab);
+        _idleHostTimer = DispatcherQueue.CreateTimer();
+        _idleHostTimer.Interval = TimeSpan.FromSeconds(30);
+        _idleHostTimer.IsRepeating = false;
+        _idleHostTimer.Tick += (_, _) => CloseIdleHost();
+        _idleHostTimer.Start();
+    }
+
+    /// <summary>A host-only window with no tab and no request on its way has nothing left to show.</summary>
+    private void CloseIdleHost()
+    {
+        if (!_hostOnly || _windowClosing || _waitingLaunches > 0 || _openingRun is not null ||
+            TitleTabs.TabItems.Count > 0)
+            return;
+        _ = RequestWindowCloseAsync(userInitiated: false);
     }
 
     private void BringWindowToFront()

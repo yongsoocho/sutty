@@ -67,7 +67,9 @@ public sealed partial class TransfersDashboardPanel : UserControl
     {
         ActiveShellText.Text = _activeWorkspace is { } workspace
             ? $"SSH · {workspace.ViewModel.ConnectionIdentity} · {workspace.ViewModel.DisplayName}"
-            : _activeLocal is { } local
+            // A Telnet tab's title and identity are the same address. It browses this
+            // PC only, so the header says that and nothing else.
+            : _activeLocal is { IsTelnet: false } local
                 ? $"{local.ConnectionKindText} · {local.DisplayTitle} · {local.ConnectionIdentity}"
                 : Loc.T("이 PC · 로컬 파일", "This PC · local files");
         BrowserCard.Visibility = Visibility.Visible;

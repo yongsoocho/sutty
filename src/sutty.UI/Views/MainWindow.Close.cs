@@ -91,7 +91,8 @@ public sealed partial class MainWindow
         var workspaces = _sessionWorkspaces.Values.ToArray();
         if (!await ConfirmWorkspacesCloseAsync(workspaces, closingWindow: true)) return;
         _windowClosing = true;
-        EndInteractiveLaunch();
+        foreach (var run in _launchRuns.Values.ToArray()) EndInteractiveLaunch(run);
+        if (_openingRun is { } opening) EndInteractiveLaunch(opening);
         if (_launchExecution is { IsCompleted: false })
         {
             Environment.ExitCode = LaunchExit.Cancelled;

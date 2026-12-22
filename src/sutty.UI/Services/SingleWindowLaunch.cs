@@ -16,26 +16,35 @@ using System.Threading.Tasks;
 namespace sutty.UI.Services;
 
 /// <summary>
-/// Routes later connection launches into the first window as new tabs.
+/// Shows every connection launch as a tab in one window.
+/// The window belongs to a separate process of the same executable, started on
+/// demand. Every launch, the first one included, hands its arguments to that
+/// process, waits for its own tab to end and exits with that tab's result. So a
+/// caller waiting on the process it started waits for exactly its own session.
 /// The scope is one Windows user, one logon session and one elevation level. The
-/// pipe admits only that user. Only the argument list crosses it: the host reads
-/// the caller's executable path from the pipe itself and validates the arguments
-/// again with the normal parser. Nothing is written to disk or logged.
-/// The forwarding process stays alive until its tab ends and exits with that tab's
-/// code, so a caller waiting on the process still waits for the session.
+/// pipe admits only that user. Only the argument list crosses it: the window's
+/// process reads the caller's executable path from the pipe itself and validates
+/// the arguments again with the normal parser. Nothing is written to disk or logged.
 /// </summary>
 public sealed class SingleWindowLaunch : IDisposable
 {
     /// <summary>The host did not take the request. The caller opens its own window.</summary>
     public const int Declined = -1;
 
-    /// <summary>The host took the request and then went away before reporting a result.</summary>
-    private const int HostLost = 8;
+    /// <summary>The host is closing. The caller starts a new one.</summary>
+    public const int Busy = -2;
 
-    private const byte Refused = 0, Accepted = 1;
+    /// <summary>The only argument of the process that owns the shared window.</summary>
+    public const string HostArgument = "--window-host";
+
+    /// <summary>The host took the request and then went away before reporting a result: not reached.</summary>
+    private const int HostLost = 3;
+
+    private const byte Refused = 0, Accepted = 1, Closing = 2;
     private const int MaxArguments = 64, MaxArgumentBytes = 16384;
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan AcceptTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(20);
+    // Receipt is confirmed before any prompt is shown, so this never waits on the user.
+    private static readonly TimeSpan AcceptTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Mutex _owner;
     private readonly string _pipeName;
@@ -90,10 +99,11 @@ public sealed class SingleWindowLaunch : IDisposable
     }
 
     /// <summary>
-    /// Hands the arguments to the host and waits for the tab to end. Returns null when
-    /// no host took the request, in which case the caller opens its own window.
+    /// Hands the arguments to the shared window, starting its process when there is
+    /// none, and waits for this launch's tab to end. Returns null when the request
+    /// must be handled by this process in its own window.
     /// </summary>
-    public static async Task<int?> TryForwardAsync(string[] arguments)
+    public static async Task<int?> ForwardAsync(string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.Length > MaxArguments ||
@@ -101,10 +111,65 @@ public sealed class SingleWindowLaunch : IDisposable
             return null;
         try
         {
-            using var pipe = new NamedPipeClientStream(".", ScopeName(), PipeDirection.InOut,
+            var name = ScopeName();
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                if (!HostExists(name) && !StartHost()) return null;
+                var outcome = await TryForwardOnceAsync(name, arguments);
+                if (outcome != Busy) return outcome == Declined ? null : outcome;
+                // The window found was closing or never answered. Wait for it to
+                // leave, then start a fresh one. The request was not received, so
+                // nothing can be opened twice.
+                var deadline = DateTime.UtcNow.AddSeconds(15);
+                while (HostExists(name) && DateTime.UtcNow < deadline)
+                    await Task.Delay(100);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                                      InvalidOperationException or Win32Exception)
+        {
+            Debug.WriteLine($"Single-window forward failed: {error.GetType().Name}");
+        }
+        return null;
+    }
+
+    private static bool HostExists(string name)
+    {
+        if (!Mutex.TryOpenExisting("Local\\" + name, out var existing)) return false;
+        existing.Dispose();
+        return true;
+    }
+
+    private static bool StartHost()
+    {
+        if (Environment.ProcessPath is not { Length: > 0 } path) return false;
+        var start = new ProcessStartInfo(path) { UseShellExecute = false };
+        start.ArgumentList.Add(HostArgument);
+        using var host = Process.Start(start);
+        return host is not null;
+    }
+
+    // Returns the tab's exit code, Declined (handle it here) or Busy (no usable host).
+    private static async Task<int> TryForwardOnceAsync(string name, string[] arguments)
+    {
+        try
+        {
+            using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            using (var connect = new CancellationTokenSource(ConnectTimeout))
-                await pipe.ConnectAsync(connect.Token);
+            var deadline = DateTime.UtcNow + ConnectTimeout;
+            while (true)
+            {
+                try
+                {
+                    await pipe.ConnectAsync(500);
+                    break;
+                }
+                catch (TimeoutException)
+                {
+                    // A host that is still starting has the mutex but no pipe yet.
+                    if (!HostExists(name) || DateTime.UtcNow >= deadline) return Busy;
+                }
+            }
             // Lets the host bring its window forward for this request.
             AllowSetForegroundWindow(-1);
 
@@ -124,11 +189,12 @@ public sealed class SingleWindowLaunch : IDisposable
             var status = new byte[1];
             using (var accept = new CancellationTokenSource(AcceptTimeout))
             {
-                if (await pipe.ReadAsync(status, accept.Token) != 1 || status[0] != Accepted)
-                    return null;
+                if (await pipe.ReadAsync(status, accept.Token) != 1 || status[0] == Closing) return Busy;
+                if (status[0] != Accepted) return Declined;
             }
 
-            // Accepted: the host owns the tab. Never open a second one from here.
+            // Received: the host owns the tab. Never open a second one from here,
+            // however long the user takes to answer a prompt.
             var code = new byte[4];
             try
             {
@@ -140,11 +206,9 @@ public sealed class SingleWindowLaunch : IDisposable
                 return HostLost;
             }
         }
-        catch (Exception error) when (error is IOException or TimeoutException or
-                                      UnauthorizedAccessException or OperationCanceledException or
-                                      InvalidOperationException)
+        catch (Exception error) when (error is IOException or OperationCanceledException)
         {
-            return null;
+            return Busy;
         }
     }
 
@@ -241,7 +305,8 @@ public sealed class SingleWindowLaunch : IDisposable
                 var code = arguments is null || executable is null
                     ? Declined
                     : await handler(executable, arguments, AcknowledgeAsync);
-                await pipe.WriteAsync(acknowledged ? BitConverter.GetBytes(code) : new[] { Refused });
+                await pipe.WriteAsync(acknowledged ? BitConverter.GetBytes(code)
+                    : new[] { code == Busy ? Closing : Refused });
                 await pipe.FlushAsync();
             }
             catch (Exception error) when (error is IOException or OperationCanceledException or

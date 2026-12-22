@@ -26,6 +26,37 @@ function Start-FixtureSession([string]$UserName, [string]$Command, [string]$Role
     return $child
 }
 
+# Connection launches open as tabs in one shared window. A separate process of the
+# program under test owns it. Only a process started from this test's own
+# executables is accepted, and it is closed with the rest at the end.
+function Get-SharedWindowProcess {
+    $paths = @($App) + @(Get-ChildItem -LiteralPath $Root -Filter '*.exe' -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.FullName })
+    $entry = Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%--window-host%'" -ErrorAction SilentlyContinue |
+        Where-Object { $paths -contains $_.ExecutablePath } | Select-Object -First 1
+    if (!$entry) { return $null }
+    $process = Get-Process -Id $entry.ProcessId -ErrorAction SilentlyContinue
+    if ($process -and !($script:started | Where-Object { $_.Id -eq $process.Id })) { $script:started += $process }
+    return $process
+}
+
+# The process whose window shows this launch: its own for a request it handles
+# itself (rejected arguments, command files), otherwise the shared window.
+function Get-WindowOwner($Child) {
+    $Child.Refresh()
+    if ($Child.HasExited) { return $null }
+    if ($Child.MainWindowHandle -ne [IntPtr]::Zero) { return $Child }
+    return Get-SharedWindowProcess
+}
+
+function Close-SharedWindow {
+    $window = Get-SharedWindowProcess
+    if (!$window -or $window.HasExited -or $window.MainWindowHandle -eq [IntPtr]::Zero -or !$window.CloseMainWindow()) {
+        throw 'Shared window lost'
+    }
+    if (!$window.WaitForExit(20000)) { throw 'Shared window did not close' }
+}
+
 function Test-FixtureControl($Child, $Window, $Control) {
     $Child.Refresh()
     return !$Child.HasExited -and $Child.MainWindowHandle -ne [IntPtr]::Zero -and
@@ -33,10 +64,7 @@ function Test-FixtureControl($Child, $Window, $Control) {
         $Window.Current.ProcessId -eq $Child.Id -and $Control.Current.ProcessId -eq $Child.Id
 }
 
-function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seconds = 30, [switch]$ResultDialog, [switch]$ExitOnly, $Owner) {
-    # A later launch opens as a tab in the first window and has no window of its own.
-    # Its prompts are answered in the window of $Owner, the process that owns that window.
-    if (!$Owner) { $Owner = $Child }
+function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seconds = 30, [switch]$ResultDialog, [switch]$ExitOnly) {
     $deadline = [datetime]::UtcNow.AddSeconds($Seconds)
     $lastAction = 'startup'
     while ([datetime]::UtcNow -lt $deadline) {
@@ -54,6 +82,9 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
         # A fast logout can destroy the automation tree before HasExited changes.
         if ($ExitOnly -or $lastAction -eq 'OK' -or
             (!$ResultDialog -and $lastAction -match '^(Connect once|이번만 연결)$')) { continue }
+        # Prompts are answered in the window that shows this launch.
+        $Owner = Get-WindowOwner $Child
+        if (!$Owner) { continue }
         $Owner.Refresh()
         if ($Owner.HasExited -or $Owner.MainWindowHandle -eq [IntPtr]::Zero) { continue }
         try {
@@ -107,6 +138,14 @@ function Wait-FixtureSession($Child, [string]$Marker, [int]$Expected, [int]$Seco
     throw "Timeout after $lastAction for PID $($Child.Id)"
 }
 
+function Start-PlainSftp {
+    Write-Host 'Checking SFTP address without a role file'
+    $child = Start-Process -FilePath $App -ArgumentList ('"sftp://files@127.0.0.1:' + $Port + '/한 글/"') -PassThru
+    [void]$child.get_Handle()
+    $script:started += $child
+    return $child
+}
+
 function Start-TelnetLaunch([string]$Arguments) {
     Write-Host "Checking Telnet launch: $Arguments"
     $child = Start-Process -FilePath $App -ArgumentList $Arguments -PassThru
@@ -133,10 +172,14 @@ function Wait-TelnetLaunch($Child, [string]$Button, [int]$Expected, [int]$Second
             Write-Host "Pass Telnet exit $Expected"
             return
         }
-        if ($answered -or $Child.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+        if ($answered) { continue }
+        $Owner = Get-WindowOwner $Child
+        if (!$Owner) { continue }
+        $Owner.Refresh()
+        if ($Owner.HasExited -or $Owner.MainWindowHandle -eq [IntPtr]::Zero) { continue }
         try {
-            $window = [System.Windows.Automation.AutomationElement]::FromHandle($Child.MainWindowHandle)
-            if (!(Test-FixtureControl $Child $window $window)) { continue }
+            $window = [System.Windows.Automation.AutomationElement]::FromHandle($Owner.MainWindowHandle)
+            if (!(Test-FixtureControl $Owner $window $window)) { continue }
             $controls = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                 [System.Windows.Automation.Condition]::TrueCondition)
             if (!($controls | Where-Object { $_.Current.Name -match '^(Telnet is not encrypted|Telnet은 암호화되지 않습니다)$' })) { continue }
@@ -145,7 +188,7 @@ function Wait-TelnetLaunch($Child, [string]$Button, [int]$Expected, [int]$Second
                 $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and
                 $_.Current.Name -match $Button -and !$_.Current.IsOffscreen
             } | Select-Object -First 1
-            if (!$target -or !$target.Current.IsEnabled -or !(Test-FixtureControl $Child $window $target)) { continue }
+            if (!$target -or !$target.Current.IsEnabled -or !(Test-FixtureControl $Owner $window $target)) { continue }
             # Nothing may have reached the network while the warning is still open.
             $before = Get-TelnetConnectionCount
             $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -171,34 +214,52 @@ function Assert-TelnetConnections([int]$Expected, [string]$Step) {
 try {
     $terminal = Start-FixtureSession terminal '' ssh
     Wait-FixtureSession $terminal terminal-open
-    # A second launch joins the first window as a new tab. Its process has no window
-    # and stays until its own tab ends.
+    # Every launch is a tab in the shared window and has no window of its own. Each
+    # process ends with its own tab, in either order, and leaves the others alone.
     $files = Start-FixtureSession files '' sftp
-    Wait-FixtureSession $files listed -Owner $terminal
-    $files.Refresh()
-    if ($files.HasExited -or $files.MainWindowHandle -ne [IntPtr]::Zero) {
-        throw 'The second launch did not join the first window'
+    Wait-FixtureSession $files listed
+    foreach ($launch in $terminal, $files) {
+        $launch.Refresh()
+        if ($launch.HasExited -or $launch.MainWindowHandle -ne [IntPtr]::Zero) { throw 'A launch did not join the shared window' }
     }
-    # The first tab ends. The window stays for the tab that is still open.
+    # The first launch ends first. The second keeps its tab and its process.
     New-Item -ItemType File -Path (Join-Path $Root 'logout-now') | Out-Null
-    Start-Sleep -Seconds 3
-    $terminal.Refresh()
-    $files.Refresh()
-    if ($files.HasExited) { throw 'A tab ending in the shared window ended another launch' }
-    if ($terminal.HasExited -or $terminal.MainWindowHandle -eq [IntPtr]::Zero -or !$terminal.CloseMainWindow()) {
-        throw 'Shared window lost'
-    }
-    Wait-FixtureSession $files '' 0 -ExitOnly
     Wait-FixtureSession $terminal '' 0 -ExitOnly
+    Start-Sleep -Seconds 2
+    $files.Refresh()
+    if ($files.HasExited) { throw 'One tab ending in the shared window ended another launch' }
+    Close-SharedWindow
+    Wait-FixtureSession $files '' 0 -ExitOnly
+
+    # The later launch ends first. The earlier one keeps its tab and its process.
     $manual = Start-FixtureSession manual
     Wait-FixtureSession $manual manual
-    # A session that logs out at once ends only its own launch, with exit code 0.
     $logout = Start-FixtureSession logout
-    Wait-FixtureSession $logout '' 0 -Owner $manual
+    Wait-FixtureSession $logout '' 0
     if (!(Test-Path -LiteralPath (Join-Path $Root logout))) { throw 'Logout was not observed' }
+    # A tab added to an existing window reports a refused terminal as its own result.
+    foreach ($case in 'pty-denied', 'shell-denied') {
+        Wait-FixtureSession (Start-FixtureSession $case) '' 8 60
+        if (!(Test-Path -LiteralPath (Join-Path $Root $case))) { throw "Missing server evidence for joined $case" }
+        Remove-Item -LiteralPath (Join-Path $Root $case)
+    }
+    # An SFTP address given to the plain executable, with no .role file, joins the
+    # window as a file-only tab: host key, sign-in, then the remote listing.
+    Remove-Item -LiteralPath (Join-Path $Root 'listed')
+    $plainFiles = Start-PlainSftp
+    Wait-FixtureSession $plainFiles listed
     $manual.Refresh()
-    if ($manual.HasExited -or $manual.MainWindowHandle -eq [IntPtr]::Zero -or !$manual.CloseMainWindow()) { throw 'Shared window lost' }
+    $plainFiles.Refresh()
+    if ($manual.HasExited -or $plainFiles.HasExited) { throw 'Shared window lost a tab that was still open' }
+    Close-SharedWindow
     Wait-FixtureSession $manual '' 0 -ExitOnly
+    Wait-FixtureSession $plainFiles '' 0 -ExitOnly
+    # The same address as the very first launch starts the window itself.
+    Remove-Item -LiteralPath (Join-Path $Root 'listed')
+    $plainFiles = Start-PlainSftp
+    Wait-FixtureSession $plainFiles listed
+    Close-SharedWindow
+    Wait-FixtureSession $plainFiles '' 0 -ExitOnly
     foreach ($case in 'pty-denied', 'shell-denied', 'rapid', 'slow-sftp') {
         $code = if ($case.EndsWith('-denied')) { 8 } else { 0 }
         Wait-FixtureSession (Start-FixtureSession $case) '' $code 60

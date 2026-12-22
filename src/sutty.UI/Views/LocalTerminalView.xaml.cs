@@ -681,10 +681,17 @@ public sealed partial class LocalTerminalView : UserControl
 
                 if (applied) UpdateTerminalStatus(Terminal.TerminalState);
 
-                // A refused resize must not discard a newer size that arrived while
-                // it was pending. Give up only after repeated refusals.
-                if (pending == _requestedTerminalSize || (!applied && ++refused >= 3))
-                    break;
+                // The remote side must end at the size on screen. A newer size that
+                // arrived meanwhile is sent next. A refused final size is retried a
+                // few times, briefly apart, then left alone.
+                if (applied)
+                {
+                    refused = 0;
+                    if (pending == _requestedTerminalSize) break;
+                    continue;
+                }
+                if (++refused >= 4) break;
+                await Task.Delay(150, _lifetimeCancellation.Token);
             }
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)

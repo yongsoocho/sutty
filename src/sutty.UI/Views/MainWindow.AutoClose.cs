@@ -18,13 +18,11 @@ public sealed partial class MainWindow
     private readonly Dictionary<TabViewItem, ShellTabLifetimePolicy> _pendingShellAutoCloses = [];
     private bool _processingShellAutoCloses;
     private bool _autoClosedLastTab;
-    private TabViewItem? _launchTab;
 
     // A tab opened for an external caller closes when its session ends, so the
     // caller's wait ends with it.
     private bool ShouldAutoClose(TabViewItem tab) =>
-        tab == _launchTab || _forwardedLaunches.ContainsKey(tab) ||
-        SettingsService.Current.AutoCloseDisconnectedTabs;
+        _launchRuns.ContainsKey(tab) || SettingsService.Current.AutoCloseDisconnectedTabs;
 
     private void TrackShellTabLifetime(TabViewItem tab)
     {
@@ -127,7 +125,9 @@ public sealed partial class MainWindow
         {
             // The last caller-owned tab uses the window's recovery prompt and bounded
             // shutdown. Never replace it with a local shell or close unrelated tabs.
-            if (tab == _launchTab && TitleTabs.TabItems.Count == 1)
+            // In a window the user opened themselves, a caller's tab closes like any other.
+            if (_launchWindow && _waitingLaunches == 0 && TitleTabs.TabItems.Count == 1 &&
+                _launchRuns.ContainsKey(tab))
             {
                 await RequestWindowCloseAsync(userInitiated: !automatic);
                 return;
@@ -154,11 +154,11 @@ public sealed partial class MainWindow
                 return;
             }
 
-            if (tab == _launchTab)
+            // The caller waiting on this tab gets its result now. Other tabs keep theirs.
+            if (_launchRuns.Remove(tab, out var endedRun))
             {
-                EndInteractiveLaunch();
-                _launchTab = null;
-                _interactiveLaunch = null;
+                EndInteractiveLaunch(endedRun);
+                endedRun.Complete();
             }
             UntrackShellTab(tab);
             if (tab.DataContext is SessionView closingSession)
@@ -174,14 +174,19 @@ public sealed partial class MainWindow
             try
             {
                 TitleTabs.TabItems.Remove(tab);
-                CompleteForwardedLaunch(tab);
                 if (TitleTabs.TabItems.Count > 0 && (TitleTabs.SelectedItem is null ||
                     !TitleTabs.TabItems.Contains(TitleTabs.SelectedItem)))
                     TitleTabs.SelectedItem = TitleTabs.TabItems[0];
             }
             finally { _suppressTabActivation = false; }
 
-            if (TitleTabs.TabItems.Count == 0)
+            if (TitleTabs.TabItems.Count == 0 && _hostOnly)
+            {
+                // A window that exists only for callers leaves with its last tab,
+                // unless another request is already on its way in.
+                CloseIdleHost();
+            }
+            else if (TitleTabs.TabItems.Count == 0)
             {
                 if (automatic)
                 {

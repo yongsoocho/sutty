@@ -98,25 +98,41 @@ namespace sutty.UI
             // Create the main window (its constructor sets the title bar, icon,
             // navigation, etc. — see MainWindow.xaml.cs).
             var arguments = System.Environment.GetCommandLineArgs()[1..];
-            var launchRequest = sutty.Command.SuttyLaunchRequestParser.ParseForExecutable(System.Environment.ProcessPath, arguments);
 
             // Connection requests share one window per Windows user, logon session and
-            // elevation level. The first process owns it. Later ones hand their arguments
-            // to it, wait for their tab to end and exit with that tab's code.
-            var forwardable = Services.SingleWindowLaunch.CanForward(launchRequest);
-            if (forwardable || launchRequest.Action == sutty.Command.SuttyLaunchAction.Default)
+            // elevation level. A separate process of this same executable owns that
+            // window. Every launch hands its arguments to it, waits for its own tab to
+            // end and exits with that tab's result, whichever launch came first.
+            if (arguments.Length == 1 && arguments[0] == Services.SingleWindowLaunch.HostArgument)
+            {
                 _singleWindowHost = Services.SingleWindowLaunch.TryBecomeHost();
-            if (_singleWindowHost is null && forwardable)
+                if (_singleWindowHost is null)
+                {
+                    // Two first launches raced. The other window serves both.
+                    System.Environment.Exit(0);
+                    return;
+                }
+                OpenMainWindow(sutty.Command.SuttyLaunchRequest.Default, hostOnly: true);
+                return;
+            }
+
+            var launchRequest = sutty.Command.SuttyLaunchRequestParser.ParseForExecutable(System.Environment.ProcessPath, arguments);
+            if (launchRequest.Action == sutty.Command.SuttyLaunchAction.Default)
+            {
+                // A window the user opened also receives later connection requests.
+                _singleWindowHost = Services.SingleWindowLaunch.TryBecomeHost();
+            }
+            else if (Services.SingleWindowLaunch.CanForward(launchRequest))
             {
                 var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
                 _ = System.Threading.Tasks.Task.Run(async () =>
                 {
                     int? exitCode = null;
-                    try { exitCode = await Services.SingleWindowLaunch.TryForwardAsync(arguments); }
+                    try { exitCode = await Services.SingleWindowLaunch.ForwardAsync(arguments); }
                     catch (Exception) { /* Fall back to this process's own window. */ }
                     if (exitCode is { } code)
                         System.Environment.Exit(code);
-                    // No window took the request: behave exactly as before.
+                    // No shared window could take the request: behave exactly as before.
                     dispatcher.TryEnqueue(() => OpenMainWindow(launchRequest));
                 });
                 return;
@@ -125,9 +141,9 @@ namespace sutty.UI
             OpenMainWindow(launchRequest);
         }
 
-        private void OpenMainWindow(sutty.Command.SuttyLaunchRequest launchRequest)
+        private void OpenMainWindow(sutty.Command.SuttyLaunchRequest launchRequest, bool hostOnly = false)
         {
-            var window = new MainWindow(launchRequest);
+            var window = new MainWindow(launchRequest, hostOnly);
             _window = window;
 
             // Show the window and give it focus. Without Activate() the window
