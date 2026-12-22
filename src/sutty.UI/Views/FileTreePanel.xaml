@@ -23,17 +23,8 @@
 
         <controls:WrapPanel Spacing="8">
             <Button x:Name="CompareFoldersButton" Click="CompareFolders_Click" IsEnabled="False"
-                    Content="{x:Bind h:Loc.T('폴더 비교', 'Compare folders')}" />
-            <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"
-                       Foreground="{ThemeResource TextPrimary}" Text="Files" />
-            <Border Padding="8,2" VerticalAlignment="Center"
-                    Background="{ThemeResource AccentTint}" CornerRadius="10">
-                <TextBlock CharacterSpacing="40" FontSize="10.5"
-                           Foreground="{ThemeResource AccentTeal}" Text="LOCAL ↔ SFTP" />
-            </Border>
-            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
-                       FontSize="10.5" Foreground="{ThemeResource TextFaint}"
-                       Text="{x:Bind h:Loc.T('반대 패널로 끌어 복사하거나 전송 버튼을 사용하세요', 'Drag to the other pane to copy, or use the transfer buttons')}" />
+                    Content="{x:Bind h:Loc.T('폴더 비교', 'Compare folders')}"
+                    ToolTipService.ToolTip="{x:Bind h:Loc.T('항목을 반대쪽 목록이나 전송 큐로 끌어 복사합니다. 충돌 처리는 전송 전에 확인합니다.', 'Drag items to the other list or to the transfer queue to copy them. Conflicts are reviewed before transfer.')}" />
         </controls:WrapPanel>
 
         <ScrollViewer x:Name="BrowserViewport" Grid.Row="1" SizeChanged="BrowserViewport_SizeChanged"
@@ -87,48 +78,56 @@
                                  AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}"
                                  FontFamily="Cascadia Mono, Consolas" FontSize="14"
                                  KeyDown="LocalPathBox_KeyDown" />
-                        <controls:WrapPanel Spacing="5">
-                            <Button Width="30" x:Name="LocalParentButton" Padding="0"
+                        <!--  One row, never wrapped: back, forward, parent, refresh, Explorer.  -->
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button x:Name="LocalBackButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" IsEnabled="False"
+                                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 뒤로', 'Local back')}"
+                                    Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
+                                    Click="LocalBack_Click" CornerRadius="6"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 뒤로', 'Local back')}">
+                                <FontIcon FontSize="12" Glyph="&#xE72B;" />
+                            </Button>
+                            <Button x:Name="LocalForwardButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" IsEnabled="False"
+                                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 앞으로', 'Local forward')}"
+                                    Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
+                                    Click="LocalForward_Click" CornerRadius="6"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 앞으로', 'Local forward')}">
+                                <FontIcon FontSize="12" Glyph="&#xE72A;" />
+                            </Button>
+                            <Button x:Name="LocalParentButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('로컬 상위 폴더', 'Local parent folder')}"
                                     Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
                                     Click="LocalParent_Click" CornerRadius="6"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('상위 폴더', 'Parent folder')}">
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 상위 폴더', 'Local parent folder')}">
                                 <FontIcon FontSize="12" Glyph="&#xE74A;" />
                             </Button>
-                            <Button Width="30" Padding="0"
-                                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 경로 열기', 'Open local path')}"
-                                    Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
-                                    Click="LocalGoPath_Click" CornerRadius="6"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('경로 열기', 'Open path')}">
-                                <FontIcon FontSize="12" Glyph="&#xE72A;" />
-                            </Button>
-                            <Button Width="30" Padding="0"
+                            <Button Width="30" Height="30" Padding="0" VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('로컬 새로 고침', 'Refresh local folder')}"
                                     Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
                                     Click="LocalRefresh_Click" CornerRadius="6"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('새로 고침', 'Refresh')}">
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 새로 고침', 'Refresh local folder')}">
                                 <FontIcon FontSize="12" Glyph="&#xE72C;" />
                             </Button>
-                            <Button Width="30" Padding="0"
-                                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 선택', 'Choose local folder')}"
+                            <Button x:Name="LocalExplorerButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}"
                                     Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
-                                    Click="ChooseLocalFolder_Click" CornerRadius="6"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('폴더 선택…', 'Choose folder…')}">
-                                <FontIcon FontSize="12" Glyph="&#xE8B7;" />
+                                    Click="LocalOpenExplorer_Click" CornerRadius="6"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}">
+                                <FontIcon FontSize="12" Glyph="&#xE8DA;" />
                             </Button>
-                        </controls:WrapPanel>
+                        </StackPanel>
                     </StackPanel>
 
                     <controls:WrapPanel Grid.Row="2" Spacing="3">
-                        <Button x:Name="LocalBackButton" Width="28" Padding="0" IsEnabled="False" Click="LocalBack_Click"
-                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 뒤로', 'Local back')}"
-                                ToolTipService.ToolTip="{x:Bind h:Loc.T('뒤로', 'Back')}"><FontIcon FontSize="11" Glyph="&#xE72B;" /></Button>
-                        <Button x:Name="LocalForwardButton" Width="28" Padding="0" IsEnabled="False" Click="LocalForward_Click"
-                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 앞으로', 'Local forward')}"
-                                ToolTipService.ToolTip="{x:Bind h:Loc.T('앞으로', 'Forward')}"><FontIcon FontSize="11" Glyph="&#xE72A;" /></Button>
+                        <Button Width="28" Padding="0" Click="LocalGoPath_Click"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 경로 열기', 'Open local path')}"
+                                ToolTipService.ToolTip="{x:Bind h:Loc.T('입력한 경로 열기', 'Open the typed path')}"><FontIcon FontSize="11" Glyph="&#xE751;" /></Button>
+                        <Button Width="28" Padding="0" Click="ChooseLocalFolder_Click"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 선택', 'Choose local folder')}"
+                                ToolTipService.ToolTip="{x:Bind h:Loc.T('폴더 선택…', 'Choose folder…')}"><FontIcon FontSize="12" Glyph="&#xE8B7;" /></Button>
                         <Button x:Name="LocalFoldersButton" Width="28" Padding="0" Click="LocalFolders_Click"
-                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 즐겨찾기 및 탐색기', 'Local favorites and Explorer')}"
-                                ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 즐겨찾기 및 탐색기', 'Local favorites and Explorer')}"><FontIcon FontSize="12" Glyph="&#xE734;" /></Button>
+                                AutomationProperties.Name="{x:Bind h:Loc.T('로컬 즐겨찾기', 'Local favorites')}"
+                                ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 즐겨찾기', 'Local favorites')}"><FontIcon FontSize="12" Glyph="&#xE734;" /></Button>
                         <ComboBox x:Name="LocalSortBox" Width="96" MinHeight="28" Padding="7,3" FontSize="10" SelectedIndex="0"
                                   SelectionChanged="LocalSort_Changed" AutomationProperties.Name="{x:Bind h:Loc.T('로컬 정렬 기준', 'Local sort by')}">
                             <ComboBoxItem Content="{x:Bind h:Loc.T('이름', 'Name')}" />
@@ -149,7 +148,6 @@
                                       Expanding="DirectoryTree_Expanding" Collapsed="DirectoryTree_Collapsed"
                                       ItemInvoked="DirectoryTree_ItemInvoked" />
                         </Expander>
-                        <TextBlock Margin="4,0" FontSize="9.5" TextWrapping="Wrap" Foreground="{ThemeResource TextFaint}" Text="{x:Bind h:Loc.T('이름 · 크기 · 수정됨', 'Name · Size · Modified')}" />
                     </StackPanel>
 
                     <Grid Grid.Row="4">
@@ -245,9 +243,6 @@
                 <Button x:Name="RemoteEditsButton" HorizontalAlignment="Stretch" Click="ShowRemoteEdits_Click"
                         Content="{x:Bind h:Loc.T('편집본', 'Edits')}"
                         AutomationProperties.Name="{x:Bind h:Loc.T('원격 파일 편집본 관리', 'Manage remote file edits')}" />
-                <TextBlock Margin="4,4" FontSize="9.5" Foreground="{ThemeResource TextFaint}"
-                           Text="{x:Bind h:Loc.T('충돌 정책은 전송 전에 확인됩니다.', 'Conflict policy is reviewed before transfer.')}"
-                           TextAlignment="Center" TextWrapping="Wrap" />
             </controls:WrapPanel>
 
             <Border x:Name="RemoteBrowserCard" Grid.Row="2" Grid.ColumnSpan="3" Padding="8" Background="{ThemeResource CardBg}"
@@ -354,7 +349,6 @@
                                       Expanding="DirectoryTree_Expanding" Collapsed="DirectoryTree_Collapsed"
                                       ItemInvoked="DirectoryTree_ItemInvoked" />
                         </Expander>
-                        <TextBlock Margin="4,0" FontSize="9.5" TextWrapping="Wrap" Foreground="{ThemeResource TextFaint}" Text="{x:Bind h:Loc.T('이름 · 크기 · 수정됨', 'Name · Size · Modified')}" />
                     </StackPanel>
 
                     <Grid Grid.Row="4">
@@ -363,6 +357,7 @@
                                   CanDragItems="True" CanReorderItems="False"
                                   DragItemsStarting="RemoteDragItems_Starting" DragItemsCompleted="BrowserDragItems_Completed"
                                   DragOver="Tree_DragOver" Drop="Tree_Drop"
+                                  DoubleTapped="Node_DoubleTapped"
                                   ItemsSource="{x:Bind RemoteItems}"
                                   KeyDown="RemoteList_KeyDown"
                                   SelectionChanged="BrowserSelection_Changed" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -375,7 +370,7 @@
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:FileNode">
-                                    <Grid AllowDrop="True" ColumnSpacing="8" DoubleTapped="Node_DoubleTapped"
+                                    <Grid AllowDrop="True" ColumnSpacing="8"
                                           DragOver="Node_DragOver" Drop="Node_Drop">
                                         <Grid.ContextFlyout>
                                             <MenuFlyout>
@@ -475,6 +470,7 @@
         <ContentControl x:Name="RemoteEditsHost" Grid.Row="2" Visibility="Collapsed" HorizontalContentAlignment="Stretch" />
 
         <Border x:Name="TransfersPanel" Grid.Row="3" MaxHeight="150" Padding="8"
+                AllowDrop="True" DragOver="TransferQueue_DragOver" Drop="TransferQueue_Drop"
                 Background="{ThemeResource CardBg}" BorderBrush="{ThemeResource CardBorder}"
                 BorderThickness="1" CornerRadius="7" Visibility="Collapsed">
             <Grid RowSpacing="5">

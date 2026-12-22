@@ -169,8 +169,17 @@ public sealed partial class LocalBrowserPanel : UserControl, IDisposable
 
     private async void FileItem_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (_disposed || _navigating || !_hasDirectory ||
-            (sender as FrameworkElement)?.DataContext is not LocalFileItemViewModel item) return;
+        // The row under the pointer: icon, name or blank area. Never the selected row.
+        LocalFileItemViewModel? item = null;
+        for (var element = e.OriginalSource as DependencyObject;
+             element is not null && !ReferenceEquals(element, FileList);
+             element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
+        {
+            if (element is not ListViewItem container) continue;
+            item = FileList.ItemFromContainer(container) as LocalFileItemViewModel;
+            break;
+        }
+        if (_disposed || _navigating || !_hasDirectory || item is null) return;
         e.Handled = true;
         await OpenItemAsync(item);
     }

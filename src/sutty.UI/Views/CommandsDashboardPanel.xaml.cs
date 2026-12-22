@@ -16,7 +16,6 @@ public sealed partial class CommandsDashboardPanel : UserControl
 
     public void RefreshLanguage()
     {
-        Bindings.Update();
         CommandLibrary.RefreshLanguage();
     }
 

@@ -74,6 +74,11 @@ public static partial class SuttyLaunchRequestParser
         {
             reference = tokens[0]["--host=".Length..];
         }
+        // An SFTP address needs no renamed executable and no .role file. Only the first
+        // argument selects it, so an option value such as -load "sftp://x" stays a
+        // name. ParseSftp rejects anything else on the line: it is never retried as SSH.
+        else if (tokens[0].StartsWith("sftp://", StringComparison.OrdinalIgnoreCase))
+            return ParseSftp(tokens);
         else return NamesTelnet(tokens) ? ParseTelnet(tokens) : ParseSsh(tokens);
 
         reference = reference.Trim();
