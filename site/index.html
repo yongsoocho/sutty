@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sutty — Windows용 SSH · SFTP 클라이언트</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1160px;padding:0 5%;background:#09121f;color:#f5f9ff;font:16px/1.7 "Segoe UI",sans-serif;word-break:keep-all}
+header,footer,nav,strong{display:flex;align-items:center;gap:20px}header,footer{justify-content:space-between;padding:24px 0}header{border-bottom:1px solid #243348}strong{font-size:24px;gap:10px}svg{width:36px;height:36px}
+a{color:inherit;text-underline-offset:5px}a:hover,a:focus-visible,b,em{color:#60e4ca}em{font-style:normal}
+section,article{display:grid;gap:36px;align-items:center}section{grid-template-columns:1fr 1fr;padding:10% 0}h1{font-size:clamp(34px,4vw,54px);letter-spacing:-.055em;line-height:1.24;margin:16px 0}p,small,footer{color:#abbdd1}small{display:block}b,code{font:14px/2 monospace}
+.download{display:inline-block;padding:12px 22px;background:#60e4ca;color:#061824;border-radius:8px;font-weight:bold;text-decoration:none;margin:12px 0}.download:hover,.download:focus-visible{color:#061824;background:white}
+figure{margin:0;background:#0e1c2e;border:1px solid #33475f;border-radius:14px;box-shadow:0 25px 85px #0e82742e;overflow:hidden}
+figcaption,code{display:block;padding:16px 6%}figcaption{background:#192b42;font-size:14px}code{overflow-wrap:anywhere;padding-block:28px}article{grid-template-columns:repeat(3,1fr);align-items:start;border-block:1px solid #243348;padding:28px 0}h2{font-size:20px;margin:4px 0}footer{flex-wrap:wrap;font-size:14px}
+@media(max-width:800px){section,article{grid-template-columns:1fr}nav{font-size:14px;gap:12px}article{gap:12px}}
+aside{padding:42px 0;border-bottom:1px solid #243348}aside h2{font-size:28px}aside code{background:#101f32;padding:12px 18px;border-radius:8px;margin:10px 0}summary{cursor:pointer;font-weight:600;padding:16px 0}details{border-top:1px solid #243348}aside a{color:#60e4ca}li{padding:6px 0}ol{padding-left:22px}aside,figure,section>div{min-width:0}aside{overflow-wrap:anywhere}
+</style>
+<header><strong><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>sutty</title>
+  <defs>
+    <linearGradient id="tile" x1="8%" y1="100%" x2="92%" y2="0%">
+      <stop stop-color="#104E8C"/>
+      <stop offset="1" stop-color="#11949A"/>
+    </linearGradient>
+    <mask id="cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+      <rect width="256" height="256" fill="white"/>
+      <path fill="black" stroke="black" stroke-width="2.2" stroke-linejoin="round" transform="translate(128 128) scale(1.23) translate(-128 -128)" d="
+        M74.5 120 H66 C65.6 116.5 63 114.6 58.5 114.6 C54.3 114.6 52 116.4 52 119.2
+        C52 126.2 75.5 121.9 75.5 135.8 C75.5 143.4 69 148.2 58.9 148.2
+        C48.7 148.2 42.5 143.8 41.8 136 H50.8 C51.4 139.9 54.2 141.8 59.1 141.8
+        C63.8 141.8 66.6 139.9 66.6 136.8 C66.6 129.3 43.1 134 43.1 120.1
+        C43.1 112.8 49.3 108.2 58.7 108.2 C68.2 108.2 73.9 112.6 74.5 120 Z
+        M81.7 109 H90.5 V131.5 C90.5 137.6 93.2 140.6 98.4 140.6
+        C104.2 140.6 108.2 136.4 108.2 130.3 V109 H117 V147 H108.4 V141.6
+        C105.8 146 101.6 148.1 96.1 148.1 C87.1 148.1 81.7 142.7 81.7 133.2 Z
+        M122.5 109 H128.5 V98 L137.2 94.9 V109 H152.6 V98 L161.3 94.9 V109 H170 V116.3
+        H161.3 V134 C161.3 139.4 164 141 171 139.9 V147.3 C159.5 149.6 152.6 145.4 152.6 135.3
+        V116.3 H137.2 V134 C137.2 139.4 140 141 147 139.9 V147.3 C135.4 149.6 128.5 145.4 128.5 135.3
+        V116.3 H122.5 Z
+        M175.3 109 H184.5 L194.7 135.4 L204.6 109 H214.2 L193.1 161 H183.8 L189.9 146 Z"/>
+    </mask>
+  </defs>
+  <rect width="256" height="256" rx="24" fill="url(#tile)" mask="url(#cutout)"/>
+</svg>
+ Sutty</strong>
+<nav><a href="#start">사용 가이드</a><a href="https://github.com/yongsoocho/sutty">GitHub ↗</a></nav></header>
+<main>
+<section><div><b>WINDOWS x64 &nbsp; / &nbsp; MIT LICENSE</b>
+<h1>서버 접속부터<br>파일 전송까지<br><em>한 창에서.</em></h1>
+<p>SSH 터미널과 SFTP를 오가며 서버를 관리하세요. 로컬 PowerShell도 같은 창에서 열 수 있습니다.</p>
+<a class="download" href="https://github.com/yongsoocho/sutty/releases/latest">Windows용 다운로드 ↓</a>
+<small>최신 릴리스에서 single-win-x64.zip을 선택하세요.</small>
+<small>서명되지 않은 시험 버전 · WebView2 필요</small></div>
+<figure><figcaption>PowerShell　 /　 실행 예시</figcaption>
+<code><em>PS&gt;</em> .\sutty.exe -ssh demo@server.example<br><br>
+<em>PS&gt;</em> .\sutty.exe "sftp://demo@server.example:22/"<br><br>
+<em>PS&gt; ▍</em></code></figure></section>
+<article>
+<div><b>01 / SSH</b><h2>서버별로 탭 열기</h2><p>자주 쓰는 호스트를 저장하세요. 처음 연결할 때는 서버의 호스트 키 지문을 확인하세요.</p></div>
+<div><b>02 / SFTP</b><h2>로컬과 원격 파일 전송</h2><p>폴더를 탐색하고 파일을 올리거나 내려받으세요. 전송 목록에서 진행 상황을 확인할 수 있습니다.</p></div>
+<div><b>03 / TELNET</b><h2>구형 장비 연결</h2><p>Telnet은 로그인 정보와 명령을 평문으로 보냅니다. 가능하면 SSH를 사용하세요.</p></div>
+</article><aside id="start"><b>QUICK START / 01</b>
+<h2>처음 설치하기</h2>
+<ol><li>Windows 11 24H2 이상인 x64 PC에서 WebView2 Runtime을 확인하세요.</li>
+<li><a href="https://github.com/yongsoocho/sutty/releases/latest">최신 릴리스</a>의 Assets에서 single-win-x64.zip으로 끝나는 파일과 SHA256SUMS.txt를 받으세요. 소스 코드 ZIP에는 실행 파일이 없습니다.</li>
+<li>다운로드 폴더에서 PowerShell을 열고 아래 명령으로 해당 ZIP의 해시를 확인하세요. SHA256SUMS.txt에서 같은 파일명의 값과 일치해야 합니다.
+<code>Get-FileHash .\*single-win-x64.zip -Algorithm SHA256</code></li>
+<li>새 폴더에 압축을 풀고 sutty.exe를 실행하세요. 처음 실행하면 사용자 폴더에 필요한 파일을 풉니다.</li></ol></aside>
+<aside><b>CONNECTIONS / 02</b><h2>첫 서버 연결</h2>
+<p>sutty.exe가 있는 폴더에서 PowerShell을 여세요. 아래 예시의 demo, server.example과 포트를 실제 접속 정보로 바꾸세요.</p>
+<code>.\sutty.exe -ssh demo@server.example -P 2222</code>
+<p>서버 관리자가 알려 준 호스트 키 지문과 화면에 표시된 값이 일치하는지 확인한 뒤 연결하세요.</p>
+<code>.\sutty.exe "sftp://demo@server.example:2222/"</code>
+<p>로컬과 서버 양쪽에서 원하는 폴더를 선택한 뒤 파일을 전송하세요. Transfers에서 진행 상황을 확인할 수 있습니다.</p>
+<details><summary>Telnet만 지원하는 장비에 연결하려면?</summary>
+<code>.\sutty.exe -telnet console.example 23</code><p>포트 번호만으로 Telnet이 선택되지 않습니다. 평문 전송 경고를 확인해야 연결되며 SFTP와 터널링은 사용할 수 없습니다.</p></details></aside>
+<aside><b>WORKSPACE / 03</b><h2>자주 쓰는 기능</h2>
+<details open><summary>여러 서버와 명령 관리</summary><p>Hosts에 자주 접속하는 서버를 저장하고 Commands에 반복해서 쓰는 명령을 등록하세요. Multi Command로 여러 세션에 명령을 보낼 때는 대상 서버를 먼저 확인하세요.</p></details>
+<details><summary>키보드로 메뉴 이동</summary><p>main 브랜치에서는 Alt+1부터 Alt+7까지 순서대로 Home, Hosts, Transfers, Commands, AI 채팅, Multi Command, Settings를 엽니다. 배포 버전에 따라 다를 수 있습니다.</p></details>
+<details><summary>기존 외부 프로그램과 연동</summary><p>실행 파일 이름만 변경해도 모든 옵션이 호환되는 것은 아닙니다. 기존 실행 파일을 보관하고 <a href="https://github.com/yongsoocho/sutty/blob/main/docs/MIGRATION.md#ssh-launch">프로토콜별 실행 옵션과 역할 파일 설정</a>을 확인하세요.</p></details>
+<p><a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#한국어">기능 범위와 제한 사항</a> · <a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#english" lang="en">English documentation</a></p></aside></main>
+<footer>Windows 11 24H2 이상 · MIT <nav><a href="https://github.com/yongsoocho/sutty/blob/main/docs/MIGRATION.md#ssh-launch">실행 옵션</a><a href="https://github.com/yongsoocho/sutty/issues">문제 신고</a></nav></footer>
+</html>
