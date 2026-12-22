@@ -1,82 +1,314 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sutty — Windows용 SSH · SFTP 클라이언트</title>
-<style>
-*{box-sizing:border-box}body{margin:auto;max-width:1160px;padding:0 5%;background:#09121f;color:#f5f9ff;font:16px/1.7 "Segoe UI",sans-serif;word-break:keep-all}
-header,footer,nav,strong{display:flex;align-items:center;gap:20px}header,footer{justify-content:space-between;padding:24px 0}header{border-bottom:1px solid #243348}strong{font-size:24px;gap:10px}svg{width:36px;height:36px}
-a{color:inherit;text-underline-offset:5px}a:hover,a:focus-visible,b,em{color:#60e4ca}em{font-style:normal}
-section,article{display:grid;gap:36px;align-items:center}section{grid-template-columns:1fr 1fr;padding:10% 0}h1{font-size:clamp(34px,4vw,54px);letter-spacing:-.055em;line-height:1.24;margin:16px 0}p,small,footer{color:#abbdd1}small{display:block}b,code{font:14px/2 monospace}
-.download{display:inline-block;padding:12px 22px;background:#60e4ca;color:#061824;border-radius:8px;font-weight:bold;text-decoration:none;margin:12px 0}.download:hover,.download:focus-visible{color:#061824;background:white}
-figure{margin:0;background:#0e1c2e;border:1px solid #33475f;border-radius:14px;box-shadow:0 25px 85px #0e82742e;overflow:hidden}
-figcaption,code{display:block;padding:16px 6%}figcaption{background:#192b42;font-size:14px}code{overflow-wrap:anywhere;padding-block:28px}article{grid-template-columns:repeat(3,1fr);align-items:start;border-block:1px solid #243348;padding:28px 0}h2{font-size:20px;margin:4px 0}footer{flex-wrap:wrap;font-size:14px}
-@media(max-width:800px){section,article{grid-template-columns:1fr}nav{font-size:14px;gap:12px}article{gap:12px}}
-aside{padding:42px 0;border-bottom:1px solid #243348}aside h2{font-size:28px}aside code{background:#101f32;padding:12px 18px;border-radius:8px;margin:10px 0}summary{cursor:pointer;font-weight:600;padding:16px 0}details{border-top:1px solid #243348}aside a{color:#60e4ca}li{padding:6px 0}ol{padding-left:22px}aside,figure,section>div{min-width:0}aside{overflow-wrap:anywhere}
-</style>
-<header><strong><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <title>sutty</title>
-  <defs>
-    <linearGradient id="tile" x1="8%" y1="100%" x2="92%" y2="0%">
-      <stop stop-color="#104E8C"/>
-      <stop offset="1" stop-color="#11949A"/>
-    </linearGradient>
-    <mask id="cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
-      <rect width="256" height="256" fill="white"/>
-      <path fill="black" stroke="black" stroke-width="2.2" stroke-linejoin="round" transform="translate(128 128) scale(1.23) translate(-128 -128)" d="
-        M74.5 120 H66 C65.6 116.5 63 114.6 58.5 114.6 C54.3 114.6 52 116.4 52 119.2
-        C52 126.2 75.5 121.9 75.5 135.8 C75.5 143.4 69 148.2 58.9 148.2
-        C48.7 148.2 42.5 143.8 41.8 136 H50.8 C51.4 139.9 54.2 141.8 59.1 141.8
-        C63.8 141.8 66.6 139.9 66.6 136.8 C66.6 129.3 43.1 134 43.1 120.1
-        C43.1 112.8 49.3 108.2 58.7 108.2 C68.2 108.2 73.9 112.6 74.5 120 Z
-        M81.7 109 H90.5 V131.5 C90.5 137.6 93.2 140.6 98.4 140.6
-        C104.2 140.6 108.2 136.4 108.2 130.3 V109 H117 V147 H108.4 V141.6
-        C105.8 146 101.6 148.1 96.1 148.1 C87.1 148.1 81.7 142.7 81.7 133.2 Z
-        M122.5 109 H128.5 V98 L137.2 94.9 V109 H152.6 V98 L161.3 94.9 V109 H170 V116.3
-        H161.3 V134 C161.3 139.4 164 141 171 139.9 V147.3 C159.5 149.6 152.6 145.4 152.6 135.3
-        V116.3 H137.2 V134 C137.2 139.4 140 141 147 139.9 V147.3 C135.4 149.6 128.5 145.4 128.5 135.3
-        V116.3 H122.5 Z
-        M175.3 109 H184.5 L194.7 135.4 L204.6 109 H214.2 L193.1 161 H183.8 L189.9 146 Z"/>
-    </mask>
-  </defs>
-  <rect width="256" height="256" rx="24" fill="url(#tile)" mask="url(#cutout)"/>
-</svg>
- Sutty</strong>
-<nav><a href="#start">사용 가이드</a><a href="https://github.com/yongsoocho/sutty">GitHub ↗</a></nav></header>
-<main>
-<section><div><b>WINDOWS x64 &nbsp; / &nbsp; MIT LICENSE</b>
-<h1>서버 접속부터<br>파일 전송까지<br><em>한 창에서.</em></h1>
-<p>SSH 터미널과 SFTP를 오가며 서버를 관리하세요. 로컬 PowerShell도 같은 창에서 열 수 있습니다.</p>
-<a class="download" href="https://github.com/yongsoocho/sutty/releases/latest">Windows용 다운로드 ↓</a>
-<small>최신 릴리스에서 single-win-x64.zip을 선택하세요.</small>
-<small>서명되지 않은 시험 버전 · WebView2 필요</small></div>
-<figure><figcaption>PowerShell　 /　 실행 예시</figcaption>
-<code><em>PS&gt;</em> .\sutty.exe -ssh demo@server.example<br><br>
-<em>PS&gt;</em> .\sutty.exe "sftp://demo@server.example:22/"<br><br>
-<em>PS&gt; ▍</em></code></figure></section>
-<article>
-<div><b>01 / SSH</b><h2>서버별로 탭 열기</h2><p>자주 쓰는 호스트를 저장하세요. 처음 연결할 때는 서버의 호스트 키 지문을 확인하세요.</p></div>
-<div><b>02 / SFTP</b><h2>로컬과 원격 파일 전송</h2><p>폴더를 탐색하고 파일을 올리거나 내려받으세요. 전송 목록에서 진행 상황을 확인할 수 있습니다.</p></div>
-<div><b>03 / TELNET</b><h2>구형 장비 연결</h2><p>Telnet은 로그인 정보와 명령을 평문으로 보냅니다. 가능하면 SSH를 사용하세요.</p></div>
-</article><aside id="start"><b>QUICK START / 01</b>
-<h2>처음 설치하기</h2>
-<ol><li>Windows 11 24H2 이상인 x64 PC에서 WebView2 Runtime을 확인하세요.</li>
-<li><a href="https://github.com/yongsoocho/sutty/releases/latest">최신 릴리스</a>의 Assets에서 single-win-x64.zip으로 끝나는 파일과 SHA256SUMS.txt를 받으세요. 소스 코드 ZIP에는 실행 파일이 없습니다.</li>
-<li>다운로드 폴더에서 PowerShell을 열고 아래 명령으로 해당 ZIP의 해시를 확인하세요. SHA256SUMS.txt에서 같은 파일명의 값과 일치해야 합니다.
-<code>Get-FileHash .\*single-win-x64.zip -Algorithm SHA256</code></li>
-<li>새 폴더에 압축을 풀고 sutty.exe를 실행하세요. 처음 실행하면 사용자 폴더에 필요한 파일을 풉니다.</li></ol></aside>
-<aside><b>CONNECTIONS / 02</b><h2>첫 서버 연결</h2>
-<p>sutty.exe가 있는 폴더에서 PowerShell을 여세요. 아래 예시의 demo, server.example과 포트를 실제 접속 정보로 바꾸세요.</p>
-<code>.\sutty.exe -ssh demo@server.example -P 2222</code>
-<p>서버 관리자가 알려 준 호스트 키 지문과 화면에 표시된 값이 일치하는지 확인한 뒤 연결하세요.</p>
-<code>.\sutty.exe "sftp://demo@server.example:2222/"</code>
-<p>로컬과 서버 양쪽에서 원하는 폴더를 선택한 뒤 파일을 전송하세요. Transfers에서 진행 상황을 확인할 수 있습니다.</p>
-<details><summary>Telnet만 지원하는 장비에 연결하려면?</summary>
-<code>.\sutty.exe -telnet console.example 23</code><p>포트 번호만으로 Telnet이 선택되지 않습니다. 평문 전송 경고를 확인해야 연결되며 SFTP와 터널링은 사용할 수 없습니다.</p></details></aside>
-<aside><b>WORKSPACE / 03</b><h2>자주 쓰는 기능</h2>
-<details open><summary>여러 서버와 명령 관리</summary><p>Hosts에 자주 접속하는 서버를 저장하고 Commands에 반복해서 쓰는 명령을 등록하세요. Multi Command로 여러 세션에 명령을 보낼 때는 대상 서버를 먼저 확인하세요.</p></details>
-<details><summary>키보드로 메뉴 이동</summary><p>main 브랜치에서는 Alt+1부터 Alt+7까지 순서대로 Home, Hosts, Transfers, Commands, AI 채팅, Multi Command, Settings를 엽니다. 배포 버전에 따라 다를 수 있습니다.</p></details>
-<details><summary>기존 외부 프로그램과 연동</summary><p>실행 파일 이름만 변경해도 모든 옵션이 호환되는 것은 아닙니다. 기존 실행 파일을 보관하고 <a href="https://github.com/yongsoocho/sutty/blob/main/docs/MIGRATION.md#ssh-launch">프로토콜별 실행 옵션과 역할 파일 설정</a>을 확인하세요.</p></details>
-<p><a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#한국어">기능 범위와 제한 사항</a> · <a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#english" lang="en">English documentation</a></p></aside></main>
-<footer>Windows 11 24H2 이상 · MIT <nav><a href="https://github.com/yongsoocho/sutty/blob/main/docs/MIGRATION.md#ssh-launch">실행 옵션</a><a href="https://github.com/yongsoocho/sutty/issues">문제 신고</a></nav></footer>
+<title>Sutty: SSH and SFTP for Windows</title>
+<meta name="description" content="Free, open-source Windows app for SSH terminals, SFTP file transfers, Telnet and local PowerShell in one window. Launch it from the command line or another program.">
+<meta property="og:title" content="Sutty: SSH and SFTP for Windows">
+<meta property="og:description" content="SSH terminals, SFTP file transfers and local PowerShell in one window. Free and open source.">
+<meta property="og:image" content="https://yongsoocho.github.io/sutty/assets/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://yongsoocho.github.io/sutty/">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<script src="assets/site.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-title-en="Sutty: SSH and SFTP for Windows" data-title-ko="Sutty: Windows용 SSH · SFTP 클라이언트">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<g id="i-home" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9.5 10 3.5l7 6V17h-4.5v-4.5h-5V17H3z"/></g>
+<g id="i-hosts" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5.5" y="2.5" width="9" height="10" rx="1.5"/><path d="M10 12.5v5M4 17.5h12M8.5 6h3"/></g>
+<g id="i-up" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 3h12M10 17.5V6.5M5.5 11 10 6.5l4.5 4.5"/></g>
+<g id="i-bolt" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M11 2.5 4.5 11.5H9L8.5 17.5 15.5 8.5H11z"/></g>
+<g id="i-chat" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4h14v10H9l-4 3.5V14H3zM6.5 8h7M6.5 10.8h4.5"/></g>
+<g id="i-multi" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3h5.5v5.5H3zM11.5 3H17v5.5h-5.5zM3 11.5h5.5V17H3zM11.5 11.5H17V17h-5.5z"/></g>
+<g id="i-gear" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h7M14.5 6H17M3 14h2.5M10 14h7"/><circle cx="12.2" cy="6" r="2.2"/><circle cx="7.7" cy="14" r="2.2"/></g>
+<g id="i-down" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10M5.5 9 10 13.5 14.5 9M3.5 17h13"/></g>
+</defs></svg>
+
+<a class="skip" href="#main"><span lang="en">Skip to content</span><span lang="ko">본문으로 건너뛰기</span></a>
+<header class="top"><div class="wrap">
+  <a class="logo" href="./" aria-label="Sutty"><img src="assets/icon.svg" alt="" width="34" height="34"><span>Sutty</span></a>
+  <nav aria-label="Main" data-label-ko="주 메뉴">
+    <a class="x" href="#launch"><span lang="en">Command line</span><span lang="ko">명령줄 실행</span></a>
+    <a class="x" href="#why"><span lang="en">Features</span><span lang="ko">주요 기능</span></a>
+    <a href="guide.html"><span lang="en">Guide</span><span lang="ko">사용 가이드</span></a>
+    <a href="https://github.com/yongsoocho/sutty">GitHub</a>
+  </nav>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="Language" data-label-ko="언어">
+      <button type="button" data-set-lang="en" aria-pressed="true"><span lang="en" data-keep>EN</span></button>
+      <button type="button" data-set-lang="ko" aria-pressed="false"><span lang="ko" data-keep>한국어</span></button>
+    </div>
+    <div class="seg" role="group" aria-label="Color theme" data-label-ko="색상 테마">
+      <button type="button" data-set-theme="system" aria-pressed="true" aria-label="Match browser" data-label-ko="브라우저 설정"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="10" rx="1.5"/><path d="M7 17h6"/></svg></button>
+      <button type="button" data-set-theme="light" aria-pressed="false" aria-label="Light" data-label-ko="밝게"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v1.5M10 16.5V18M2 10h1.5M16.5 10H18M4.3 4.3l1.1 1.1M14.6 14.6l1.1 1.1M4.3 15.7l1.1-1.1M14.6 5.4l1.1-1.1"/></svg></button>
+      <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="Dark" data-label-ko="어둡게"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M16.5 12A7 7 0 0 1 8 3.5 7 7 0 1 0 16.5 12z"/></svg></button>
+    </div>
+  </div>
+</div></header>
+
+<main id="main">
+<section class="hero"><div class="wrap">
+  <div class="pitch">
+    <h1><span lang="en">SSH and SFTP for Windows, in one window</span><span lang="ko">서버 접속부터<br>파일 전송까지 한 창에서</span></h1>
+    <div>
+      <p lang="en">Sutty is a free, open-source app that keeps your server terminals, file transfers and local PowerShell side by side. No account needed.</p>
+      <p lang="ko">Sutty는 서버 터미널과 파일 전송, 로컬 PowerShell을 나란히 놓고 쓰는 무료 오픈소스 앱입니다. 계정을 만들 필요가 없습니다.</p>
+      <div class="btns">
+        <a class="btn white" href="https://github.com/yongsoocho/sutty/releases/latest"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-down"/></svg><span lang="en">Download for Windows x64</span><span lang="ko">Windows x64용 다운로드</span></a>
+        <a class="btn ghost" href="guide.html"><span lang="en">Read the guide</span><span lang="ko">사용 가이드 보기</span></a>
+      </div>
+      <ul class="facts">
+        <li><span lang="en">Windows 11 24H2 or later</span><span lang="ko">Windows 11 24H2 이상</span></li>
+        <li><span lang="en">MIT license</span><span lang="ko">MIT 라이선스</span></li>
+        <li><span lang="en">Unsigned test build</span><span lang="ko">서명되지 않은 시험 버전</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="scenes" role="tablist" data-tabs="scene" aria-label="Choose a task to preview" data-label-ko="미리 볼 작업 선택">
+    <button type="button" role="tab" id="t-ssh" aria-controls="app" aria-selected="true" data-value="ssh"><span lang="en">SSH terminal</span><span lang="ko">SSH 터미널</span></button>
+    <button type="button" role="tab" id="t-sftp" aria-controls="app" aria-selected="false" tabindex="-1" data-value="sftp"><span lang="en">SFTP files</span><span lang="ko">SFTP 파일</span></button>
+    <button type="button" role="tab" id="t-multi" aria-controls="app" aria-selected="false" tabindex="-1" data-value="multi"><span lang="en">Many servers</span><span lang="ko">여러 서버</span></button>
+    <button type="button" role="tab" id="t-telnet" aria-controls="app" aria-selected="false" tabindex="-1" data-value="telnet">Telnet</button>
+  </div>
+
+  <div class="app" id="app" role="tabpanel" aria-label="Sutty window illustration" data-label-ko="Sutty 창 예시 화면">
+    <div class="bar" aria-hidden="true"><img src="assets/icon.svg" alt="">
+      <span class="tab on dot" data-scene="ssh">web-01</span><span class="tab on dot" data-scene="sftp" hidden>web-01</span><span class="tab dot opt" data-scene="multi" hidden>web-01</span><span class="tab dot opt" data-scene="telnet" hidden>web-01</span>
+      <span class="tab dot opt">db-01</span><span class="tab opt">PowerShell</span>
+      <span class="tab on" data-scene="multi" hidden>Multi Command</span><span class="tab on dot" data-scene="telnet" hidden>console.example</span>
+      <span class="tab">+</span>
+      <span class="win"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor"><path d="M1 6h10"/></svg><svg viewBox="0 0 12 12" fill="none" stroke="currentColor"><path d="M1.5 1.5h9v9h-9z"/></svg><svg viewBox="0 0 12 12" fill="none" stroke="currentColor"><path d="m1.5 1.5 9 9m0-9-9 9"/></svg></span>
+    </div>
+    <div class="body">
+      <div class="rail" aria-hidden="true">
+        <svg viewBox="0 0 20 20"><use href="#i-home"/></svg>
+        <svg viewBox="0 0 20 20" class="on" data-on="ssh"><use href="#i-hosts"/></svg>
+        <svg viewBox="0 0 20 20"><use href="#i-up"/></svg><svg viewBox="0 0 20 20"><use href="#i-bolt"/></svg><svg viewBox="0 0 20 20"><use href="#i-chat"/></svg>
+        <svg viewBox="0 0 20 20" data-on="multi"><use href="#i-multi"/></svg><svg viewBox="0 0 20 20"><use href="#i-gear"/></svg>
+      </div>
+
+      <div class="view" data-scene="ssh">
+        <div class="main">
+          <div class="stat"><span>SSH · deploy@web-01.example</span><span class="pill">CONNECTED 00:12:41</span><span class="pill">SFTP ready</span><span class="pill b opt">DIRECT</span></div>
+          <div class="term"><b>deploy@web-01</b>:<i>~</i>$ <em>systemctl status nginx --no-pager</em>
+<b>●</b> nginx.service - A high performance web server
+     Active: <b>active (running)</b> since Mon 09:14:02
+   Main PID: 1182 (nginx)
+<b>deploy@web-01</b>:<i>~</i>$ <em>free -h | head -2</em>
+        total    used    free
+Mem:    7.8Gi   <u>5.3Gi</u>   612Mi
+<b>deploy@web-01</b>:<i>~</i>$ <em>ls /var/www</em>
+<i>current</i>  <i>releases</i>  <i>shared</i>
+<b>deploy@web-01</b>:<i>~</i>$ <span class="caret"></span></div>
+        </div>
+        <div class="side">
+          <h4><span lang="en">Saved hosts</span><span lang="ko">저장 호스트</span></h4>
+          <div class="host on"><strong>web-01</strong><code>deploy@web-01.example</code><span class="pill">prod</span></div>
+          <div class="host"><strong>db-01</strong><code>postgres@db-01.example</code><span class="pill">prod</span></div>
+          <div class="host"><strong>staging</strong><code>dev@staging.example:2222</code><span class="pill b">stage</span></div>
+          <div class="host opt"><strong>build-02</strong><code>ci@build-02.example</code><span class="pill b">dev</span></div>
+        </div>
+      </div>
+
+      <div class="view" data-scene="sftp" hidden>
+        <div class="main">
+          <div class="stat"><span>SSH · deploy@web-01.example</span><span class="pill">CONNECTED 00:14:05</span><span class="pill">SFTP ready</span></div>
+          <div class="term"><b>deploy@web-01</b>:<i>/var/www/shared</i>$ <em>ls -lh</em>
+drwxr-xr-x  <i>config</i>
+drwxr-xr-x  <i>uploads</i>
+-rw-r--r--  1.2K  nginx.conf
+<b>deploy@web-01</b>:<i>/var/www/shared</i>$ <em>sudo nginx -t</em>
+nginx: configuration file test is <b>successful</b>
+<b>deploy@web-01</b>:<i>/var/www/shared</i>$ <span class="caret"></span></div>
+        </div>
+        <div class="side">
+          <div class="pane"><h4><span lang="en">Local</span><span lang="ko">로컬</span><code>C:\work\release</code></h4><ul><li><span class="dir">assets</span><span></span></li><li class="on"><span>app-2.4.zip</span><span>48.2 MB</span></li><li><span>nginx.conf</span><span>1.3 KB</span></li></ul></div>
+          <div class="go"><span class="on"><span lang="en">Upload →</span><span lang="ko">업로드 →</span></span><span><span lang="en">← Download</span><span lang="ko">← 다운로드</span></span></div>
+          <div class="pane"><h4>SFTP<code>/var/www/shared</code></h4><ul><li><span class="dir">config</span><span></span></li><li><span class="dir">uploads</span><span></span></li><li><span>nginx.conf</span><span>1.2 KB</span></li></ul></div>
+          <div class="job"><div><span>app-2.4.zip</span><span>64%</span></div><div class="meter" style="--p:64%"></div></div>
+        </div>
+      </div>
+
+      <div class="view full" data-scene="multi" hidden>
+        <div class="main">
+          <div class="run"><code>uptime</code><div class="go"><span class="on"><span lang="en">Run on 3 checked</span><span lang="ko">체크한 3곳에서 실행</span></span></div></div>
+          <div class="grid9">
+            <div class="cell on"><strong>web-01</strong><code>up 41 days, load 0.12</code><span class="ok">exit 0</span></div>
+            <div class="cell on"><strong>web-02</strong><code>up 41 days, load 0.09</code><span class="ok">exit 0</span></div>
+            <div class="cell"><strong>db-01</strong><code><span lang="en">not checked</span><span lang="ko">선택 안 함</span></code></div>
+            <div class="cell on"><strong>staging</strong><code>up 6 days, load 0.31</code><span class="ok">exit 0</span></div>
+            <div class="cell"><strong>build-02</strong><code><span lang="en">not checked</span><span lang="ko">선택 안 함</span></code></div>
+            <div class="cell none"><span lang="en">empty</span><span lang="ko">비어 있음</span></div>
+            <div class="cell none opt"><span lang="en">empty</span><span lang="ko">비어 있음</span></div>
+            <div class="cell none opt"><span lang="en">empty</span><span lang="ko">비어 있음</span></div>
+            <div class="cell none opt"><span lang="en">empty</span><span lang="ko">비어 있음</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="view full" data-scene="telnet" hidden>
+        <div class="main">
+          <div class="stat"><span>Telnet · console.example:23</span><span class="pill w"><span lang="en">PLAINTEXT</span><span lang="ko">평문</span></span></div>
+          <div class="warnbar"><span lang="en">Telnet is not encrypted. Anyone on the network path can read what you type.</span><span lang="ko">Telnet은 암호화되지 않습니다. 같은 네트워크 경로에서 입력 내용을 읽을 수 있습니다.</span></div>
+          <div class="term">User Access Verification
+
+Username: <em>operator</em>
+Password:
+
+<b>core-switch</b>&gt; <em>show interfaces status</em>
+Port      Status       Vlan   Speed
+Gi1/0/1   <b>connected</b>    10     1000
+Gi1/0/2   <b>connected</b>    10     1000
+Gi1/0/3   <u>notconnect</u>   20     auto
+<b>core-switch</b>&gt; <span class="caret"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="under">
+    <p data-scene="ssh"><span lang="en">Every server gets its own tab. Saved hosts stay one click away beside the terminal.</span><span lang="ko">서버마다 탭이 열립니다. 저장한 호스트는 터미널 옆에서 바로 열 수 있습니다.</span></p>
+    <p data-scene="sftp" hidden><span lang="en">Files opens next to the terminal of the same server. Drag between the two folders to copy.</span><span lang="ko">같은 서버의 터미널 옆에 파일 창이 열립니다. 두 폴더 사이로 끌어다 놓으면 복사됩니다.</span></p>
+    <p data-scene="multi" hidden><span lang="en">Type a command once and run it on the sessions you checked. Nothing is checked for you.</span><span lang="ko">명령을 한 번 입력해 체크한 세션에서만 실행합니다. 처음에는 아무 세션도 선택되어 있지 않습니다.</span></p>
+    <p data-scene="telnet" hidden><span lang="en">For switches and older gear that only speak Telnet. Use SSH wherever the device supports it.</span><span lang="ko">Telnet만 지원하는 스위치나 구형 장비에 사용하세요. SSH를 지원하는 장비라면 SSH를 쓰세요.</span></p>
+    <p><span lang="en">Illustration with sample data</span><span lang="ko">예시 데이터로 그린 화면</span></p>
+  </div>
+</div></section>
+
+<section class="band" id="launch"><div class="wrap">
+  <h2><span lang="en">Open a server with one command</span><span lang="ko">명령어 한 줄로 서버 열기</span></h2>
+  <p class="lead" lang="en">Other programs, shortcuts and scripts can start Sutty over SSH, SFTP or Telnet. Each request opens as a new tab in the same window.</p>
+  <p class="lead" lang="ko">다른 프로그램이나 바로 가기, 스크립트에서 SSH, SFTP, Telnet 접속으로 Sutty를 실행할 수 있습니다. 요청마다 같은 창에 새 탭이 열립니다.</p>
+
+  <div class="builder">
+    <form id="builder" novalidate>
+      <div class="seg" role="tablist" data-tabs="protocol" aria-label="Protocol" data-label-ko="프로토콜">
+        <button type="button" role="tab" aria-selected="true" data-value="ssh">SSH</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-value="sftp">SFTP</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-value="telnet">Telnet</button>
+      </div>
+      <div class="fields">
+        <label class="h"><span lang="en">Server</span><span lang="ko">서버 주소</span><input name="host" id="f-host" value="server.example" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="error"></label>
+        <label class="p"><span lang="en">Port</span><span lang="ko">포트</span><input name="port" id="f-port" value="2222" placeholder="22" inputmode="numeric" autocomplete="off" aria-describedby="error"></label>
+        <label data-for="ssh sftp"><span lang="en">User</span><span lang="ko">사용자 이름</span><input name="user" id="f-user" value="demo" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="error"></label>
+        <label data-for="sftp" hidden><span lang="en">Folder to open</span><span lang="ko">처음 열 폴더</span><input name="path" id="f-path" value="/var/www" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="error"></label>
+      </div>
+      <p class="err" id="error" role="status"></p>
+      <div class="where"><span lang="en">Use it in</span><span lang="ko">실행할 곳</span>
+        <div class="seg" role="tablist" data-tabs="place" aria-label="Where to run it" data-label-ko="실행할 곳">
+          <button type="button" role="tab" aria-selected="true" data-value="powershell">PowerShell</button>
+          <button type="button" role="tab" aria-selected="false" tabindex="-1" data-value="shortcut"><span lang="en">Shortcut</span><span lang="ko">바로 가기</span></button>
+          <button type="button" role="tab" aria-selected="false" tabindex="-1" data-value="batch"><span lang="en">Batch file</span><span lang="ko">배치 파일</span></button>
+        </div>
+      </div>
+      <pre class="cmd"><code id="command">.\sutty.exe -ssh demo@server.example -P 2222</code></pre>
+      <p class="note" data-place-note="powershell"><span lang="en">Run it in the folder that contains sutty.exe.</span><span lang="ko">sutty.exe가 있는 폴더에서 실행하세요.</span></p>
+      <p class="note" data-place-note="shortcut" hidden><span lang="en">Paste it as the target of a Windows shortcut or into Win+R. Change the path to where you extracted Sutty.</span><span lang="ko">Windows 바로 가기의 대상이나 Win+R 실행 창에 붙여 넣으세요. 경로는 Sutty 압축을 푼 위치로 바꾸세요.</span></p>
+      <p class="note" data-place-note="batch" hidden><span lang="en">The batch file waits until that tab is closed, then prints the result code. Change the path to where you extracted Sutty.</span><span lang="ko">해당 탭이 닫힐 때까지 기다린 뒤 결과 코드를 출력합니다. 경로는 Sutty 압축을 푼 위치로 바꾸세요.</span></p>
+    </form>
+
+    <div>
+      <strong class="opens"><span lang="en">What opens in Sutty</span><span lang="ko">Sutty에서 열리는 화면</span></strong>
+      <div data-opens="ssh">
+        <div class="dialog"><h4><span lang="en">Unknown SSH host</span><span lang="ko">알 수 없는 SSH 호스트</span></h4>
+          <p><span lang="en">This server's public host key is not saved yet. Verify the fingerprint with the server administrator.</span><span lang="ko">이 서버의 공개 호스트키가 아직 저장되어 있지 않습니다. 아래 지문을 서버 관리자와 확인하세요.</span></p>
+          <dl><dt><span lang="en">Key</span><span lang="ko">키</span></dt><dd>ssh-ed25519</dd><dt><span lang="en">Fingerprint</span><span lang="ko">지문</span></dt><dd>SHA256:EXAMPLE+only+compare+with+your+server</dd></dl>
+          <div class="go"><span><span lang="en">Trust and save</span><span lang="ko">신뢰하고 저장</span></span><span><span lang="en">Connect once</span><span lang="ko">이번만 연결</span></span><span class="on"><span lang="en">Cancel</span><span lang="ko">취소</span></span></div>
+        </div>
+        <p class="note" style="margin-top:16px"><span lang="en">On the first connection you check the server's key. After that the terminal opens. Passwords are typed in Sutty, never in the command.</span><span lang="ko">처음 연결할 때 서버 키를 확인하면 터미널이 열립니다. 비밀번호는 명령어에 넣지 않고 Sutty 창에서 입력합니다.</span></p>
+      </div>
+      <div data-opens="sftp" hidden>
+        <div class="app"><div class="side" style="border:0"><div class="pane"><h4><span lang="en">Local</span><span lang="ko">로컬</span><code>C:\Users\demo\Downloads</code></h4><ul><li class="on"><span>index.html</span><span>8.4 KB</span></li><li><span>logo.svg</span><span>1.7 KB</span></li></ul></div><div class="go"><span class="on"><span lang="en">Upload →</span><span lang="ko">업로드 →</span></span><span><span lang="en">← Download</span><span lang="ko">← 다운로드</span></span></div><div class="pane"><h4>SFTP<code><span lang="en">your folder</span><span lang="ko">지정한 폴더</span></code></h4><ul><li><span class="dir">current</span><span></span></li><li><span class="dir">releases</span><span></span></li></ul></div></div></div>
+        <p class="note" style="margin-top:16px"><span lang="en">Your PC and the server's folder open together, ready to transfer. No folder in the address means it starts at the root.</span><span lang="ko">내 PC와 서버 폴더가 함께 열려 바로 전송할 수 있습니다. 폴더를 지정하지 않으면 최상위 폴더에서 시작합니다.</span></p>
+      </div>
+      <div data-opens="telnet" hidden>
+        <div class="dialog"><h4><span lang="en">Telnet is not encrypted</span><span lang="ko">Telnet은 암호화되지 않습니다</span></h4>
+          <p><span lang="en">Telnet sends everything in plaintext, including any username and password you type. Anyone on the path can read or change it. Use it only on a network you trust.</span><span lang="ko">Telnet은 입력한 사용자 이름과 비밀번호를 포함한 모든 내용을 네트워크에 평문으로 보냅니다. 같은 경로에 있는 누구나 읽거나 바꿀 수 있습니다. 신뢰하는 네트워크에서만 사용하세요.</span></p>
+          <div class="go"><span><span lang="en">I understand, connect</span><span lang="ko">이해했으며 연결</span></span><span class="on"><span lang="en">Cancel</span><span lang="ko">취소</span></span></div>
+        </div>
+        <p class="note" style="margin-top:16px"><span lang="en">The first Telnet connection asks you to accept this warning. Port 23 alone never selects Telnet: the command has to name it.</span><span lang="ko">Telnet에 처음 연결할 때 이 경고를 확인해야 합니다. 포트 23만으로는 Telnet이 선택되지 않으며 명령어에 직접 지정해야 합니다.</span></p>
+      </div>
+      <p style="margin-top:20px"><a href="guide.html#commands"><span lang="en">All launch options and result codes</span><span lang="ko">전체 실행 옵션과 결과 코드</span></a></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band soft" id="why"><div class="wrap">
+  <h2><span lang="en">Made for everyday server work</span><span lang="ko">매일 하는 서버 작업을 더 편하게</span></h2>
+
+  <div class="reason">
+    <div>
+      <h3><span lang="en">An interrupted upload won't break the file on the server</span><span lang="ko">전송이 끊겨도 서버의 기존 파일은 그대로</span></h3>
+      <p><span lang="en">Uploads are written under a temporary name and checked before they replace anything. If the connection drops, the original stays in place and you can resume.</span><span lang="ko">업로드 파일은 임시 이름으로 먼저 저장하고, 확인을 마친 뒤 기존 파일과 바꿉니다. 연결이 끊기면 원본이 그대로 남고 이어서 전송할 수 있습니다.</span></p>
+      <p><span lang="en">You can also open a remote text file in your own editor and send the changes back.</span><span lang="ko">서버의 텍스트 파일을 쓰던 편집기로 열어 수정한 뒤 다시 올릴 수도 있습니다.</span></p>
+    </div>
+    <ol class="flow">
+      <li><div><strong><span lang="en">Upload to a temporary file</span><span lang="ko">임시 파일로 업로드</span></strong><span><span lang="en">The existing file is untouched.</span><span lang="ko">기존 파일은 건드리지 않습니다.</span></span></div></li>
+      <li><div><strong><span lang="en">Compare SHA-256</span><span lang="ko">SHA-256 비교</span></strong><span><span lang="en">Both copies must match. A size-only check is optional.</span><span lang="ko">양쪽 파일이 같은지 확인합니다. 크기만 비교하도록 바꿀 수도 있습니다.</span></span></div></li>
+      <li><div><strong><span lang="en">Replace the original</span><span lang="ko">기존 파일 교체</span></strong><span><span lang="en">Unix permissions and the modified time are kept.</span><span lang="ko">Unix 권한과 수정 시각을 유지합니다.</span></span></div></li>
+    </ol>
+  </div>
+
+  <div class="reason">
+    <div>
+      <h3><span lang="en">Bring the hosts you already have</span><span lang="ko">쓰던 접속 정보를 그대로 가져오기</span></h3>
+      <p><span lang="en">Import from an OpenSSH config, sessions saved by other SSH clients or a site manager XML file. You review each host before it is saved, and passwords are never read.</span><span lang="ko">OpenSSH 설정, 다른 SSH 클라이언트에 저장된 세션, 사이트 관리자 XML 파일에서 호스트를 가져옵니다. 저장 전에 하나씩 확인하며 비밀번호는 읽지 않습니다.</span></p>
+      <p><span lang="en">Common SSH client launch options work too, so many existing shortcuts only need a new path.</span><span lang="ko">자주 쓰는 SSH 클라이언트 실행 옵션도 지원하므로 기존 바로 가기는 경로만 바꿔도 되는 경우가 많습니다.</span></p>
+    </div>
+    <div>
+      <pre class="cmd"><code>sutty.exe -ssh demo@server.example -P 2222</code></pre>
+      <pre class="cmd"><code>sutty.exe -load "Test Server"</code></pre>
+      <pre class="cmd"><code>sutty.exe "sftp://demo@server.example/"</code></pre>
+      <p class="note"><span lang="en">Not every option is supported. </span><span lang="ko">모든 옵션을 지원하지는 않습니다. </span><a href="guide.html#programs"><span lang="en">Check before you switch</span><span lang="ko">바꾸기 전에 확인하기</span></a></p>
+    </div>
+  </div>
+
+  <dl class="more">
+    <div><dt><span lang="en">Passwords stay out of files</span><span lang="ko">비밀번호를 파일에 남기지 않음</span></dt><dd><span lang="en">Nothing is saved by default. Turn on saving and it goes into an encrypted vault tied to your Windows user.</span><span lang="ko">기본적으로 저장하지 않습니다. 저장을 켜면 Windows 사용자에 묶인 암호화 보관소에 보관합니다.</span></dd></div>
+    <div><dt><span lang="en">Changed server keys are blocked</span><span lang="ko">바뀐 서버 키는 차단</span></dt><dd><span lang="en">If a saved server shows a different key, Sutty stops before connecting.</span><span lang="ko">저장한 서버의 키가 달라지면 연결하기 전에 멈춥니다.</span></dd></div>
+    <div><dt><span lang="en">Keys, agent and OTP</span><span lang="ko">개인 키, Agent, OTP</span></dt><dd><span lang="en">Sign in with a password, OpenSSH or PPK key, Windows SSH Agent or a one-time code.</span><span lang="ko">비밀번호, OpenSSH·PPK 키, Windows SSH Agent, 일회용 코드로 로그인합니다.</span></dd></div>
+    <div><dt><span lang="en">SSH tunnels</span><span lang="ko">SSH 터널</span></dt><dd><span lang="en">Add, start and stop local, remote and dynamic forwarding from the connected session.</span><span lang="ko">연결된 세션에서 로컬·원격·동적 포워딩을 추가하고 켜고 끕니다.</span></dd></div>
+    <div><dt><span lang="en">Reusable commands</span><span lang="ko">저장해 두고 쓰는 명령</span></dt><dd><span lang="en">28 Linux templates are included. Save your own next to them.</span><span lang="ko">Linux 명령 템플릿 28개가 들어 있고, 직접 만든 명령도 함께 저장합니다.</span></dd></div>
+    <div><dt><span lang="en">66 themes, two languages</span><span lang="ko">테마 66개, 두 가지 언어</span></dt><dd><span lang="en">The app itself runs in English or Korean, light or dark.</span><span lang="ko">앱에서도 한국어와 영어, 밝은 테마와 어두운 테마를 고를 수 있습니다.</span></dd></div>
+  </dl>
+</div></section>
+
+<section class="band" id="start"><div class="wrap">
+  <h2><span lang="en">Install and connect</span><span lang="ko">설치하고 첫 서버에 연결하기</span></h2>
+  <p class="lead" lang="en">There is no installer. You need an x64 PC with Windows 11 24H2 or later and WebView2 Runtime.</p>
+  <p class="lead" lang="ko">설치 프로그램 없이 압축만 풀면 됩니다. Windows 11 24H2 이상인 x64 PC와 WebView2 Runtime이 필요합니다.</p>
+  <ol class="start">
+    <li><h3><span lang="en">Download the ZIP</span><span lang="ko">ZIP 받기</span></h3>
+      <p><span lang="en">Open the <a href="https://github.com/yongsoocho/sutty/releases/latest">latest release</a> and get the file ending in <code>single-win-x64.zip</code>, plus <code>SHA256SUMS.txt</code>. The source code ZIP has no app in it.</span><span lang="ko"><a href="https://github.com/yongsoocho/sutty/releases/latest">최신 릴리스</a>에서 <code>single-win-x64.zip</code>으로 끝나는 파일과 <code>SHA256SUMS.txt</code>를 받으세요. 소스 코드 ZIP에는 실행 파일이 없습니다.</span></p></li>
+    <li><h3><span lang="en">Check the file</span><span lang="ko">파일 확인하기</span></h3>
+      <p><span lang="en">The build is unsigned, so compare its hash with the one in <code>SHA256SUMS.txt</code>. Run this in your download folder.</span><span lang="ko">서명되지 않은 빌드이므로 해시가 <code>SHA256SUMS.txt</code>의 값과 같은지 확인하세요. 다운로드 폴더에서 실행합니다.</span></p>
+      <pre class="cmd"><code>Get-FileHash .\*single-win-x64.zip -Algorithm SHA256</code></pre></li>
+    <li><h3><span lang="en">Extract and connect</span><span lang="ko">압축 풀고 연결하기</span></h3>
+      <p><span lang="en">Extract to a new folder and open <code>sutty.exe</code>, or connect straight away from PowerShell in that folder.</span><span lang="ko">새 폴더에 압축을 풀고 <code>sutty.exe</code>를 여세요. 그 폴더의 PowerShell에서 바로 연결할 수도 있습니다.</span></p>
+      <pre class="cmd"><code>.\sutty.exe -ssh demo@server.example</code></pre></li>
+  </ol>
+  <p style="margin-top:36px"><a href="guide.html"><span lang="en">Continue with the full guide</span><span lang="ko">전체 사용 가이드 이어서 보기</span></a></p>
+</div></section>
+
+<section class="end"><div class="wrap">
+  <h2><span lang="en">Try it on a test server first</span><span lang="ko">시험용 서버에서 먼저 사용해 보세요</span></h2>
+  <p style="margin-top:14px;max-width:56ch"><span lang="en">Sutty is still an unsigned test version. Tell us what breaks or what you miss.</span><span lang="ko">Sutty는 아직 서명되지 않은 시험 버전입니다. 문제가 있거나 필요한 기능이 있으면 알려 주세요.</span></p>
+  <div class="btns">
+    <a class="btn white" href="https://github.com/yongsoocho/sutty/releases/latest"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-down"/></svg><span lang="en">Download for Windows x64</span><span lang="ko">Windows x64용 다운로드</span></a>
+    <a class="btn ghost" href="https://github.com/yongsoocho/sutty/issues"><span lang="en">Report an issue</span><span lang="ko">문제 신고</span></a>
+  </div></div>
+  <img src="assets/wordmark.svg" alt="" width="1200" height="469">
+</section>
+</main>
+<footer><div class="wrap"><span>Sutty · MIT</span>
+  <a href="guide.html"><span lang="en">Guide</span><span lang="ko">사용 가이드</span></a>
+  <a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#english" lang="en">Full documentation</a><a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#한국어" lang="ko">상세 문서</a>
+  <a href="https://github.com/yongsoocho/sutty">GitHub</a>
+  <a href="https://github.com/yongsoocho/sutty/issues"><span lang="en">Report an issue</span><span lang="ko">문제 신고</span></a>
+</div></footer>
+</body>
 </html>

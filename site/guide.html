@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sutty guide</title>
+<meta name="description" content="How to install Sutty, connect over SSH, SFTP and Telnet, launch it from the command line or another program, and use it with several servers.">
+<meta property="og:title" content="Sutty guide">
+<meta property="og:description" content="Install Sutty, connect to a server and launch it from other programs.">
+<meta property="og:image" content="https://yongsoocho.github.io/sutty/assets/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://yongsoocho.github.io/sutty/guide.html">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<script src="assets/site.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-title-en="Sutty guide" data-title-ko="Sutty 사용 가이드">
+<a class="skip" href="#main"><span lang="en">Skip to content</span><span lang="ko">본문으로 건너뛰기</span></a>
+<header class="top"><div class="wrap">
+  <a class="logo" href="./" aria-label="Sutty"><img src="assets/icon.svg" alt="" width="34" height="34"><span>Sutty</span></a>
+  <nav aria-label="Main" data-label-ko="주 메뉴">
+    <a class="x" href="./#launch"><span lang="en">Command line</span><span lang="ko">명령줄 실행</span></a>
+    <a class="x" href="./#why"><span lang="en">Features</span><span lang="ko">주요 기능</span></a>
+    <a href="guide.html" aria-current="page"><span lang="en">Guide</span><span lang="ko">사용 가이드</span></a>
+    <a href="https://github.com/yongsoocho/sutty">GitHub</a>
+  </nav>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="Language" data-label-ko="언어">
+      <button type="button" data-set-lang="en" aria-pressed="true"><span lang="en" data-keep>EN</span></button>
+      <button type="button" data-set-lang="ko" aria-pressed="false"><span lang="ko" data-keep>한국어</span></button>
+    </div>
+    <div class="seg" role="group" aria-label="Color theme" data-label-ko="색상 테마">
+      <button type="button" data-set-theme="system" aria-pressed="true" aria-label="Match browser" data-label-ko="브라우저 설정"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="10" rx="1.5"/><path d="M7 17h6"/></svg></button>
+      <button type="button" data-set-theme="light" aria-pressed="false" aria-label="Light" data-label-ko="밝게"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v1.5M10 16.5V18M2 10h1.5M16.5 10H18M4.3 4.3l1.1 1.1M14.6 14.6l1.1 1.1M4.3 15.7l1.1-1.1M14.6 5.4l1.1-1.1"/></svg></button>
+      <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="Dark" data-label-ko="어둡게"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M16.5 12A7 7 0 0 1 8 3.5 7 7 0 1 0 16.5 12z"/></svg></button>
+    </div>
+  </div>
+</div></header>
+
+<div class="ghead"><div class="wrap">
+  <h1><span lang="en">Sutty guide</span><span lang="ko">Sutty 사용 가이드</span></h1>
+  <p><span lang="en">Install it, connect to your first server, then start it from other programs. Written for v0.4.1.</span><span lang="ko">설치부터 첫 서버 연결, 다른 프로그램에서 실행하는 방법까지 안내합니다. v0.4.1 기준입니다.</span></p>
+</div></div>
+<div class="wrap guide">
+<nav class="toc" aria-label="On this page" data-label-ko="이 페이지의 내용">
+<a href="#install"><span lang="en">Install</span><span lang="ko">설치하기</span></a>
+<a href="#ssh"><span lang="en">Connect with SSH</span><span lang="ko">SSH로 연결하기</span></a>
+<a href="#sftp"><span lang="en">Move files with SFTP</span><span lang="ko">SFTP로 파일 옮기기</span></a>
+<a href="#telnet"><span lang="en">Connect with Telnet</span><span lang="ko">Telnet으로 연결하기</span></a>
+<a href="#commands"><span lang="en">Launch options</span><span lang="ko">실행 옵션</span></a>
+<a href="#programs"><span lang="en">Use it from another program</span><span lang="ko">다른 프로그램에서 실행하기</span></a>
+<a href="#many"><span lang="en">Work on several servers</span><span lang="ko">여러 서버에서 작업하기</span></a>
+<a href="#keys"><span lang="en">Keyboard shortcuts</span><span lang="ko">키보드 단축키</span></a>
+<a href="#limits"><span lang="en">What it does not do</span><span lang="ko">지원하지 않는 기능</span></a>
+</nav>
+<main class="doc" id="main">
+<section id="install">
+<h2><span lang="en">Install</span><span lang="ko">설치하기</span></h2>
+<p lang="en">Sutty comes as one ZIP file with no installer. It runs on x64 PCs with Windows 11 24H2 or later and needs WebView2 Runtime.</p>
+<p lang="ko">Sutty는 설치 프로그램 없이 ZIP 파일 하나로 제공됩니다. Windows 11 24H2 이상인 x64 PC에서 실행되며 WebView2 Runtime이 필요합니다.</p>
+<ol><li><span lang="en">From the <a href="https://github.com/yongsoocho/sutty/releases/latest">latest release</a>, download the file ending in <code>single-win-x64.zip</code> and <code>SHA256SUMS.txt</code>. The source code ZIP has no app in it.</span><span lang="ko"><a href="https://github.com/yongsoocho/sutty/releases/latest">최신 릴리스</a>에서 <code>single-win-x64.zip</code>으로 끝나는 파일과 <code>SHA256SUMS.txt</code>를 받으세요. 소스 코드 ZIP에는 실행 파일이 없습니다.</span></li>
+<li><span lang="en">Open PowerShell in the download folder and run the command below. The hash must match the line for the same file name in <code>SHA256SUMS.txt</code>.</span><span lang="ko">다운로드 폴더에서 PowerShell을 열고 아래 명령을 실행하세요. 나온 해시가 <code>SHA256SUMS.txt</code>에 적힌 같은 파일명의 값과 일치해야 합니다.</span></li></ol>
+<pre class="cmd"><code>Get-FileHash .\*single-win-x64.zip -Algorithm SHA256</code></pre>
+<ol start="3"><li><span lang="en">Extract the ZIP to a new folder and open <code>sutty.exe</code>. The first start takes longer because it unpacks about 176 MB into your user folder.</span><span lang="ko">새 폴더에 압축을 풀고 <code>sutty.exe</code>를 여세요. 처음 실행할 때는 사용자 폴더에 약 176MB를 풀기 때문에 시간이 더 걸립니다.</span></li></ol>
+<p lang="en">To update, extract the new version into another folder. Your saved hosts and settings live in <code>%LOCALAPPDATA%\sutty</code> and are kept.</p>
+<p lang="ko">새 버전은 다른 폴더에 압축을 풀어 사용하세요. 저장한 호스트와 설정은 <code>%LOCALAPPDATA%\sutty</code>에 있으므로 그대로 유지됩니다.</p>
+</section>
+<section id="ssh">
+<h2><span lang="en">Connect with SSH</span><span lang="ko">SSH로 연결하기</span></h2>
+<p lang="en">Sutty opens with a local PowerShell tab. To reach a server, press <kbd>Ctrl+T</kbd> or the <kbd>+</kbd> button and choose <strong>New SSH connection</strong>.</p>
+<p lang="ko">Sutty를 열면 로컬 PowerShell 탭이 나옵니다. 서버에 접속하려면 <kbd>Ctrl+T</kbd>나 <kbd>+</kbd> 버튼을 누르고 <strong>새 SSH 연결</strong>을 고르세요.</p>
+<p lang="en">You can also connect from PowerShell, in the folder that contains sutty.exe. Replace the user, server and port with your own.</p>
+<p lang="ko">sutty.exe가 있는 폴더의 PowerShell에서 바로 연결할 수도 있습니다. 사용자, 서버, 포트를 실제 접속 정보로 바꾸세요.</p>
+<pre class="cmd"><code>.\sutty.exe -ssh demo@server.example -P 2222</code></pre>
+<h3><span lang="en">Check the server key</span><span lang="ko">서버 키 확인하기</span></h3>
+<p lang="en">The first time you connect, Sutty shows the fingerprint of the server's key. Compare it with the one your server administrator gave you, then choose <strong>Trust and save</strong>.</p>
+<p lang="ko">처음 연결하면 서버 키의 지문이 표시됩니다. 서버 관리자가 알려 준 지문과 같은지 확인한 뒤 <strong>신뢰하고 저장</strong>을 선택하세요.</p>
+<figure><div class="dialog"><h4><span lang="en">Unknown SSH host</span><span lang="ko">알 수 없는 SSH 호스트</span></h4>
+          <p><span lang="en">This server's public host key is not saved yet. Verify the fingerprint with the server administrator.</span><span lang="ko">이 서버의 공개 호스트키가 아직 저장되어 있지 않습니다. 아래 지문을 서버 관리자와 확인하세요.</span></p>
+          <dl><dt><span lang="en">Key</span><span lang="ko">키</span></dt><dd>ssh-ed25519</dd><dt><span lang="en">Fingerprint</span><span lang="ko">지문</span></dt><dd>SHA256:EXAMPLE+only+compare+with+your+server</dd></dl>
+          <div class="go"><span><span lang="en">Trust and save</span><span lang="ko">신뢰하고 저장</span></span><span><span lang="en">Connect once</span><span lang="ko">이번만 연결</span></span><span class="on"><span lang="en">Cancel</span><span lang="ko">취소</span></span></div>
+        </div><figcaption><span lang="en">Example of the first-connection check. If a saved key changes later, Sutty blocks the connection.</span><span lang="ko">첫 연결 확인 화면 예시입니다. 저장한 키가 나중에 바뀌면 연결을 차단합니다.</span></figcaption></figure>
+<h3><span lang="en">Sign in with a key</span><span lang="ko">개인 키로 로그인하기</span></h3>
+<pre class="cmd"><code>.\sutty.exe -ssh demo@server.example -i C:\Keys\id_ed25519</code></pre>
+<p lang="en">Use <code>-agent</code> instead of <code>-i</code> to sign in through Windows SSH Agent. Passwords and passphrases are always typed in the window.</p>
+<p lang="ko">Windows SSH Agent를 쓰려면 <code>-i</code> 대신 <code>-agent</code>를 넣으세요. 비밀번호와 키 암호는 항상 Sutty 창에서 입력합니다.</p>
+<h3><span lang="en">Save the host</span><span lang="ko">호스트 저장하기</span></h3>
+<p lang="en">Saved servers appear in <strong>Hosts</strong> (<kbd>Alt+2</kbd>), where you can group, tag and favorite them. To bring in existing ones, choose <strong>Import hosts</strong> from the <kbd>+</kbd> menu.</p>
+<p lang="ko">저장한 서버는 <strong>Hosts</strong>(<kbd>Alt+2</kbd>)에 모이며 그룹, 태그, 즐겨찾기로 정리할 수 있습니다. 기존 접속 정보는 <kbd>+</kbd> 메뉴의 <strong>호스트 가져오기</strong>로 가져오세요.</p>
+</section>
+<section id="sftp">
+<h2><span lang="en">Move files with SFTP</span><span lang="ko">SFTP로 파일 옮기기</span></h2>
+<p lang="en">In a connected SSH tab, choose <strong>Files</strong>. To open only the file view, start Sutty with an SFTP address. The part after the port is the folder to open.</p>
+<p lang="ko">연결된 SSH 탭에서 <strong>Files</strong>를 선택하세요. 파일 화면만 열려면 SFTP 주소로 실행합니다. 포트 뒤에 적은 경로가 처음 열리는 폴더입니다.</p>
+<pre class="cmd"><code>.\sutty.exe "sftp://demo@server.example:2222/var/www/"</code></pre>
+<figure><div class="app"><div class="side" style="border:0"><div class="pane"><h4><span lang="en">Local</span><span lang="ko">로컬</span><code>C:\work\release</code></h4><ul><li class="on"><span>app-2.4.zip</span><span>48.2 MB</span></li>
+<li><span>nginx.conf</span><span>1.3 KB</span></li></ul></div><div class="go"><span class="on"><span lang="en">Upload →</span><span lang="ko">업로드 →</span></span><span><span lang="en">← Download</span><span lang="ko">← 다운로드</span></span></div><div class="pane"><h4>SFTP<code>/var/www/shared</code></h4><ul><li><span class="dir">config</span><span></span></li>
+<li><span class="dir">uploads</span><span></span></li></ul></div><div class="job"><div><span>app-2.4.zip</span><span>64%</span></div><div class="meter" style="--p:64%"></div></div></div></div><figcaption><span lang="en">Example of the Files view with an upload in progress.</span><span lang="ko">파일을 업로드하는 화면 예시입니다.</span></figcaption></figure>
+<ol><li><span lang="en">Open the folder you want on both sides.</span><span lang="ko">로컬과 서버 양쪽에서 원하는 폴더를 여세요.</span></li>
+<li><span lang="en">Select files or folders, then drag them across or press <strong>Upload</strong> or <strong>Download</strong>. You can also drop files from Windows Explorer. The originals stay where they are.</span><span lang="ko">파일이나 폴더를 선택해 반대쪽으로 끌거나 <strong>업로드</strong>, <strong>다운로드</strong>를 누르세요. Windows 탐색기에서 끌어다 놓아도 됩니다. 원본은 그대로 남습니다.</span></li>
+<li><span lang="en">Follow progress in <strong>Transfers</strong> (<kbd>Alt+3</kbd>), where you can pause, resume or retry.</span><span lang="ko"><strong>Transfers</strong>(<kbd>Alt+3</kbd>)에서 진행 상황을 보고 일시정지, 재개, 재시도할 수 있습니다.</span></li></ol>
+<p lang="en">Put quotes around the whole address if the path has spaces. SFTP needs an SSH server: FTP and FTPS are not supported.</p>
+<p lang="ko">경로에 공백이 있으면 주소 전체를 따옴표로 묶으세요. SFTP는 SSH 서버에서 동작하며 FTP와 FTPS는 지원하지 않습니다.</p>
+</section>
+<section id="telnet">
+<h2><span lang="en">Connect with Telnet</span><span lang="ko">Telnet으로 연결하기</span></h2>
+<div class="warn"><span lang="en"><strong>Telnet is not encrypted.</strong> Your login and everything you type can be read on the network. Use it only for devices without SSH, on a network you trust.</span><span lang="ko"><strong>Telnet은 암호화되지 않습니다.</strong> 로그인 정보와 입력한 내용을 네트워크에서 읽을 수 있습니다. SSH를 지원하지 않는 장비에, 신뢰하는 네트워크에서만 사용하세요.</span></div>
+<p lang="en">Name Telnet in the command. Both forms below do the same thing, and the port can be left out when it is 23.</p>
+<p lang="ko">명령어에 Telnet을 직접 지정하세요. 아래 두 가지는 같은 동작을 하며, 포트가 23이면 생략할 수 있습니다.</p>
+<pre class="cmd"><code>.\sutty.exe -telnet console.example 2323</code></pre>
+<pre class="cmd"><code>.\sutty.exe telnet://console.example:2323</code></pre>
+<figure><div class="dialog"><h4><span lang="en">Telnet is not encrypted</span><span lang="ko">Telnet은 암호화되지 않습니다</span></h4>
+          <p><span lang="en">Telnet sends everything in plaintext, including any username and password you type. Anyone on the path can read or change it. Use it only on a network you trust.</span><span lang="ko">Telnet은 입력한 사용자 이름과 비밀번호를 포함한 모든 내용을 네트워크에 평문으로 보냅니다. 같은 경로에 있는 누구나 읽거나 바꿀 수 있습니다. 신뢰하는 네트워크에서만 사용하세요.</span></p>
+          <div class="go"><span><span lang="en">I understand, connect</span><span lang="ko">이해했으며 연결</span></span><span class="on"><span lang="en">Cancel</span><span lang="ko">취소</span></span></div>
+        </div><figcaption><span lang="en">You accept this once before the first Telnet connection.</span><span lang="ko">Telnet에 처음 연결하기 전에 한 번 확인합니다.</span></figcaption></figure>
+<p lang="en">A Telnet tab has a terminal only. SFTP, tunnels and commands to several servers are not available, and Sutty never types a login for you.</p>
+<p lang="ko">Telnet 탭에서는 터미널만 쓸 수 있습니다. SFTP, 터널, 여러 서버에 명령 보내기는 사용할 수 없고 로그인 정보를 대신 입력하지도 않습니다.</p>
+</section>
+<section id="commands">
+<h2><span lang="en">Launch options</span><span lang="ko">실행 옵션</span></h2>
+<p lang="en">Every connection started this way opens as a tab in the same Sutty window. The process you started stays alive until that tab ends, so a script can wait for it.</p>
+<p lang="ko">이렇게 시작한 연결은 모두 같은 Sutty 창의 탭으로 열립니다. 실행한 프로세스는 해당 탭이 끝날 때까지 유지되므로 스크립트에서 기다릴 수 있습니다.</p>
+<table class="stack "><thead><tr><th scope="col"><span lang="en">Arguments</span><span lang="ko">인자</span></th><th scope="col"><span lang="en">What it does</span><span lang="ko">동작</span></th></tr></thead>
+<tbody><tr><td><code>-ssh user@host -P 2222</code></td><td><span lang="en">Opens an SSH terminal. The port defaults to 22.</span><span lang="ko">SSH 터미널을 엽니다. 기본 포트는 22입니다.</span></td></tr>
+<tr><td><code>"sftp://user@host:2222/path/"</code></td><td><span lang="en">Opens the file view. Defaults to port 22 and the root folder.</span><span lang="ko">파일 화면을 엽니다. 기본값은 포트 22와 최상위 폴더입니다.</span></td></tr>
+<tr><td><code>-telnet host 2323</code><br><code>telnet://host:2323</code></td><td><span lang="en">Opens a Telnet terminal. The port defaults to 23.</span><span lang="ko">Telnet 터미널을 엽니다. 기본 포트는 23입니다.</span></td></tr>
+<tr><td><code>--host "web-01"</code></td><td><span lang="en">Opens a host saved in Sutty, by its exact name or ID.</span><span lang="ko">Sutty에 저장한 호스트를 정확한 이름이나 ID로 엽니다.</span></td></tr>
+<tr><td><code>-load "Test Server"</code></td><td><span lang="en">Opens a saved Sutty host or a PuTTY session on this PC. PuTTY settings are only read, never changed.</span><span lang="ko">저장한 Sutty 호스트나 이 PC의 PuTTY 세션을 엽니다. PuTTY 설정은 읽기만 하고 바꾸지 않습니다.</span></td></tr>
+<tr><td><code>-l user</code></td><td><span lang="en">Sets the user name separately from the host.</span><span lang="ko">사용자 이름을 호스트와 따로 지정합니다.</span></td></tr>
+<tr><td><code>-i C:\Keys\id_ed25519</code><br><code>-agent</code><br><code>-noagent</code></td><td><span lang="en">Uses a key file, uses Windows SSH Agent, or skips the agent.</span><span lang="ko">키 파일 사용, Windows SSH Agent 사용, Agent 사용 안 함을 지정합니다.</span></td></tr>
+<tr><td><code>-hostkey SHA256:…</code></td><td><span lang="en">Connects only if the server key has this fingerprint.</span><span lang="ko">서버 키의 지문이 이 값과 같을 때만 연결합니다.</span></td></tr>
+<tr><td><code>-L 8080:localhost:80</code><br><code>-R 9000:localhost:3000</code><br><code>-D 1080</code></td><td><span lang="en">Starts local, remote or dynamic port forwarding with the SSH session.</span><span lang="ko">SSH 세션과 함께 로컬, 원격, 동적 포트 포워딩을 시작합니다.</span></td></tr>
+<tr><td><code>-m C:\Scripts\check.txt</code></td><td><span lang="en">Runs the commands in a text file on the server once, after you review them and type the host name.</span><span lang="ko">텍스트 파일의 명령을 서버에서 한 번 실행합니다. 내용을 검토하고 호스트 이름을 입력해야 시작합니다.</span></td></tr>
+<tr><td><code>--help</code><br><code>--version</code></td><td><span lang="en">Shows the option list or the version.</span><span lang="ko">옵션 목록이나 버전을 표시합니다.</span></td></tr></tbody></table>
+<p lang="en">Password options such as <code>-pw</code> are rejected, because other programs can record command lines.</p>
+<p lang="ko"><code>-pw</code> 같은 비밀번호 옵션은 거부합니다. 다른 프로그램이 명령줄을 기록할 수 있기 때문입니다.</p>
+<h3><span lang="en">Wait for the session in a script</span><span lang="ko">스크립트에서 세션이 끝날 때까지 기다리기</span></h3>
+<pre class="cmd"><code>$sutty = Start-Process .\sutty.exe -ArgumentList '-ssh', 'demo@server.example' -PassThru
+$null = $sutty.Handle
+$sutty.WaitForExit()
+$sutty.ExitCode</code></pre>
+<table class="stack codes"><thead><tr><th scope="col"><span lang="en">Result code</span><span lang="ko">결과 코드</span></th><th scope="col"><span lang="en">Meaning</span><span lang="ko">의미</span></th></tr></thead>
+<tbody><tr><td><code>0</code></td><td><span lang="en">The session opened and later closed, or the command succeeded</span><span lang="ko">연결한 뒤 종료했거나 명령이 성공함</span></td></tr>
+<tr><td><code>2</code></td><td><span lang="en">An argument is wrong or unsupported</span><span lang="ko">인자가 잘못되었거나 지원하지 않음</span></td></tr>
+<tr><td><code>3</code></td><td><span lang="en">Cancelled, for example by declining the Telnet warning</span><span lang="ko">취소함. Telnet 경고를 거절한 경우도 포함</span></td></tr>
+<tr><td><code>4</code></td><td><span lang="en">The command file took longer than 60 seconds</span><span lang="ko">명령 파일 실행이 60초를 넘김</span></td></tr>
+<tr><td><code>5</code></td><td><span lang="en">The command file could not be read</span><span lang="ko">명령 파일을 읽을 수 없음</span></td></tr>
+<tr><td><code>6</code></td><td><span lang="en">The connection or sign-in failed</span><span lang="ko">연결 또는 로그인 실패</span></td></tr>
+<tr><td><code>7</code></td><td><span lang="en">The remote command failed</span><span lang="ko">원격 명령 실패</span></td></tr>
+<tr><td><code>8</code></td><td><span lang="en">Signed in, but the terminal did not start</span><span lang="ko">로그인했지만 터미널을 시작하지 못함</span></td></tr></tbody></table>
+</section>
+<section id="programs">
+<h2><span lang="en">Use it from another program</span><span lang="ko">다른 프로그램에서 실행하기</span></h2>
+<p lang="en">If a program lets you set the path and arguments of its SSH client, enter the path to <code>sutty.exe</code> and one of the options above.</p>
+<p lang="ko">프로그램에서 SSH 클라이언트의 경로와 인자를 지정할 수 있다면 <code>sutty.exe</code> 경로와 위의 옵션을 입력하세요.</p>
+<h3><span lang="en">When it only accepts a file path</span><span lang="ko">실행 파일 경로만 지정할 수 있을 때</span></h3>
+<p lang="en">Some programs have one box for the SSH client and another for the file client. Make one copy of <code>sutty.exe</code> for each and put a small text file next to it. The text file tells that copy which protocol to use.</p>
+<p lang="ko">SSH 클라이언트와 파일 전송 프로그램의 경로를 각각 받는 경우가 있습니다. <code>sutty.exe</code>를 용도별로 복사하고 옆에 텍스트 파일을 두세요. 이 파일의 내용이 해당 복사본이 사용할 프로토콜을 정합니다.</p>
+<table class="stack"><thead><tr><th scope="col"><span lang="en">Copy of sutty.exe</span><span lang="ko">sutty.exe 복사본</span></th><th scope="col"><span lang="en">Text file beside it</span><span lang="ko">옆에 둘 텍스트 파일</span></th><th scope="col"><span lang="en">Contents</span><span lang="ko">내용</span></th></tr></thead>
+<tbody><tr><td><code>C:\Tools\SSH\putty.exe</code></td><td><span class="lab"><span lang="en">Text file</span><span lang="ko">텍스트 파일</span></span><code>putty.exe.role</code></td><td><span class="lab"><span lang="en">Contents</span><span lang="ko">내용</span></span><code>ssh</code></td></tr>
+<tr><td><code>C:\Tools\Files\filezilla.exe</code></td><td><span class="lab"><span lang="en">Text file</span><span lang="ko">텍스트 파일</span></span><code>filezilla.exe.role</code></td><td><span class="lab"><span lang="en">Contents</span><span lang="ko">내용</span></span><code>sftp</code></td></tr>
+<tr><td><code>C:\Tools\Telnet\telnet.exe</code></td><td><span class="lab"><span lang="en">Text file</span><span lang="ko">텍스트 파일</span></span><code>telnet.exe.role</code></td><td><span class="lab"><span lang="en">Contents</span><span lang="ko">내용</span></span><code>telnet</code></td></tr></tbody></table>
+<p lang="en">Renaming the file changes nothing by itself. Keep a backup of the original program, because a caller that sends a password, needs an embedded window or checks the publisher will not work.</p>
+<p lang="ko">파일 이름만 바꿔서는 동작이 달라지지 않습니다. 원래 프로그램은 백업해 두세요. 비밀번호를 인자로 보내거나, 창을 내부에 띄우거나, 게시자를 확인하는 프로그램에서는 동작하지 않습니다.</p>
+<p><a href="https://github.com/yongsoocho/sutty/blob/main/docs/MIGRATION.md#ssh-launch"><span lang="en">Full compatibility list</span><span lang="ko">전체 호환 옵션 목록</span></a></p>
+</section>
+<section id="many">
+<h2><span lang="en">Work on several servers</span><span lang="ko">여러 서버에서 작업하기</span></h2>
+<p lang="en">Open the servers in tabs, then choose <strong>Multi Command</strong> from the left menu. Up to nine sessions fit on a page.</p>
+<p lang="ko">서버를 탭으로 연 뒤 왼쪽 메뉴에서 <strong>Multi Command</strong>를 선택하세요. 한 페이지에 세션 9개까지 표시됩니다.</p>
+<figure><div class="app"><div class="main"><div class="run"><code>uptime</code><div class="go"><span class="on"><span lang="en">Run on 3 checked</span><span lang="ko">체크한 3곳에서 실행</span></span></div></div>
+          <div class="grid9">
+            <div class="cell on"><strong>web-01</strong><code>up 41 days, load 0.12</code><span class="ok">exit 0</span></div>
+            <div class="cell on"><strong>web-02</strong><code>up 41 days, load 0.09</code><span class="ok">exit 0</span></div>
+            <div class="cell"><strong>db-01</strong><code><span lang="en">not checked</span><span lang="ko">선택 안 함</span></code></div>
+            <div class="cell on"><strong>staging</strong><code>up 6 days, load 0.31</code><span class="ok">exit 0</span></div>
+            <div class="cell"><strong>build-02</strong><code><span lang="en">not checked</span><span lang="ko">선택 안 함</span></code></div>
+            <div class="cell none"><span lang="en">empty</span><span lang="ko">비어 있음</span></div>
+            <div class="cell none opt"><span lang="en">empty</span><span lang="ko">비어 있음</span></div>
+            <div class="cell none opt"><span lang="en">empty</span><span lang="ko">비어 있음</span></div>
+            <div class="cell none opt"><span lang="en">empty</span><span lang="ko">비어 있음</span></div>
+          </div></div></div><figcaption><span lang="en">Example: the command runs on three checked sessions only.</span><span lang="ko">예시: 체크한 세션 세 곳에서만 명령을 실행합니다.</span></figcaption></figure>
+<ol><li><span lang="en">Check the servers that should receive the command. None are checked at first.</span><span lang="ko">명령을 받을 서버를 체크하세요. 처음에는 아무것도 선택되어 있지 않습니다.</span></li>
+<li><span lang="en">Type a command, or pick one from the saved commands on the right.</span><span lang="ko">명령을 입력하거나 오른쪽의 저장된 명령에서 고르세요.</span></li>
+<li><span lang="en">Confirm the list of servers. Production hosts ask once more. Each server then shows its own result.</span><span lang="ko">대상 서버 목록을 확인하세요. 운영 서버는 한 번 더 확인합니다. 실행 결과는 서버별로 표시됩니다.</span></li></ol>
+<h3><span lang="en">Tunnels</span><span lang="ko">터널</span></h3>
+<p lang="en">In a connected SSH tab, open <strong>Tunnels</strong> to add, start or stop port forwarding. New tunnels listen only on your own PC unless you choose otherwise, and all of them stop with the session.</p>
+<p lang="ko">연결된 SSH 탭에서 <strong>Tunnels</strong>를 열어 포트 포워딩을 추가하고 켜거나 끕니다. 따로 바꾸지 않으면 내 PC에서만 접속할 수 있고, 세션이 끝나면 모두 멈춥니다.</p>
+</section>
+<section id="keys">
+<h2><span lang="en">Keyboard shortcuts</span><span lang="ko">키보드 단축키</span></h2>
+<p lang="en">These are the keys in v0.4.1. Later versions move <kbd>Alt+5</kbd> to <kbd>Alt+8</kbd>, so check the tooltips after an update.</p>
+<p lang="ko">v0.4.1 기준입니다. 이후 버전에서는 <kbd>Alt+5</kbd>부터 <kbd>Alt+8</kbd>까지의 기능이 바뀌므로 업데이트 후에는 메뉴의 도움말을 확인하세요.</p>
+<table class="stack keys"><thead><tr><th scope="col"><span lang="en">Keys</span><span lang="ko">키</span></th><th scope="col"><span lang="en">Action</span><span lang="ko">동작</span></th></tr></thead>
+<tbody><tr><td><kbd>Ctrl+T</kbd></td><td><span lang="en">New tab menu</span><span lang="ko">새 탭 메뉴</span></td></tr>
+<tr><td><kbd>Ctrl+1</kbd> – <kbd>Ctrl+9</kbd></td><td><span lang="en">Switch to tab 1–9</span><span lang="ko">1–9번째 탭으로 이동</span></td></tr>
+<tr><td><kbd>Alt+1</kbd> – <kbd>Alt+4</kbd></td><td><span lang="en">Home, Hosts, Transfers, Commands</span><span lang="ko">Home, Hosts, Transfers, Commands</span></td></tr>
+<tr><td><kbd>Alt+5</kbd></td><td><span lang="en">Settings</span><span lang="ko">Settings</span></td></tr>
+<tr><td><kbd>Alt+6</kbd></td><td><span lang="en">Back to the terminal</span><span lang="ko">터미널로 돌아가기</span></td></tr>
+<tr><td><kbd>Alt+7</kbd></td><td><span lang="en">Files for the current terminal</span><span lang="ko">현재 터미널의 Files</span></td></tr>
+<tr><td><kbd>Alt+8</kbd></td><td><span lang="en">Multi Command</span><span lang="ko">Multi Command</span></td></tr>
+<tr><td><kbd>Ctrl+Shift+F</kbd></td><td><span lang="en">Search terminal output</span><span lang="ko">터미널 출력 검색</span></td></tr>
+<tr><td><kbd>Ctrl+Insert</kbd></td><td><span lang="en">Copy the selection</span><span lang="ko">선택 영역 복사</span></td></tr>
+<tr><td><kbd>Shift+Insert</kbd></td><td><span lang="en">Paste</span><span lang="ko">붙여넣기</span></td></tr></tbody></table>
+</section>
+<section id="limits">
+<h2><span lang="en">What it does not do</span><span lang="ko">지원하지 않는 기능</span></h2>
+<ul><li><span lang="en">FTP, FTPS, serial consoles, RDP, VNC and X11 forwarding</span><span lang="ko">FTP, FTPS, 시리얼 콘솔, RDP, VNC, X11 포워딩</span></li>
+<li><span lang="en">macOS, Linux and mobile apps</span><span lang="ko">macOS, Linux, 모바일 앱</span></li>
+<li><span lang="en">Cloud accounts or automatic sync between PCs</span><span lang="ko">클라우드 계정과 PC 간 자동 동기화</span></li>
+<li><span lang="en">Unattended runs: someone has to confirm each new server key</span><span lang="ko">무인 실행. 새 서버 키는 사람이 직접 확인해야 합니다</span></li></ul>
+<p lang="en">Sutty is a test version, and some combinations of servers and sign-in methods have not been checked yet. Try it on a test server before you rely on it.</p>
+<p lang="ko">Sutty는 시험 버전이며 아직 확인하지 않은 서버와 로그인 방식의 조합이 있습니다. 업무에 쓰기 전에 시험용 서버에서 먼저 사용해 보세요.</p>
+<p lang="en"><a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#english">Full documentation</a> · <a href="https://github.com/yongsoocho/sutty/issues">Report an issue</a></p>
+<p lang="ko"><a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#한국어">상세 문서</a> · <a href="https://github.com/yongsoocho/sutty/issues">문제 신고</a></p>
+</section>
+</main>
+</div>
+<footer><div class="wrap"><span>Sutty · MIT</span>
+  <a href="guide.html"><span lang="en">Guide</span><span lang="ko">사용 가이드</span></a>
+  <a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#english" lang="en">Full documentation</a><a href="https://github.com/yongsoocho/sutty/blob/main/docs/REFERENCE.md#한국어" lang="ko">상세 문서</a>
+  <a href="https://github.com/yongsoocho/sutty">GitHub</a>
+  <a href="https://github.com/yongsoocho/sutty/issues"><span lang="en">Report an issue</span><span lang="ko">문제 신고</span></a>
+</div></footer>
+</body>
+</html>
