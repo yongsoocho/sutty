@@ -50,7 +50,9 @@ public sealed class WrapPanel : Panel
         {
             if (child.Visibility == Visibility.Collapsed) continue;
             var width = Math.Min(finalSize.Width, child.DesiredSize.Width);
-            if (x > 0 && x + width > finalSize.Width)
+            // At 125% or 175% scaling the final width can be rounded just below the measured one.
+            // Without this margin the last item moves to a second row that was never given any height.
+            if (x > 0 && x + width > finalSize.Width + 1)
             {
                 y += lineHeight + Spacing;
                 x = 0;

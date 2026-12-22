@@ -117,7 +117,7 @@
                 SelectionChanged="LogList_SelectionChanged"
                 SelectionMode="Single">
                 <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem">
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         <Setter Property="Margin" Value="0,0,0,7" />
                         <Setter Property="Padding" Value="0" />

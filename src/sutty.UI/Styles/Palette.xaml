@@ -105,6 +105,7 @@
             <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
             <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="AccentIndicator" />
             <StaticResource x:Key="ContentDialogBackground" ResourceKey="PanelBg" />
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="CardBg" />
             <StaticResource x:Key="ContentDialogForeground" ResourceKey="TextPrimary" />
             <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="CardBorder" />
             <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="CardBg" />
@@ -355,6 +356,7 @@
             <StaticResource x:Key="ComboBoxItemBackgroundSelectedPressed" ResourceKey="SelectionBg" />
             <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="AccentIndicator" />
             <StaticResource x:Key="ContentDialogBackground" ResourceKey="PanelBg" />
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="CardBg" />
             <StaticResource x:Key="ContentDialogForeground" ResourceKey="TextPrimary" />
             <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="CardBorder" />
             <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="CardBg" />

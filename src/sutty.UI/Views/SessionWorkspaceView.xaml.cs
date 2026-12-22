@@ -353,7 +353,7 @@ public sealed partial class SessionWorkspaceView : UserControl
             CloseButtonText = Loc.T("닫기", "Close"),
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _detached) return;
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || _detached) return;
         try
         {
             var data = new DataPackage();
@@ -406,7 +406,7 @@ public sealed partial class SessionWorkspaceView : UserControl
                     "Enter a path beginning with / and without control characters.");
             }
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || _detached) return;
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || _detached) return;
         NavigateTo(SessionWorkspaceSection.Files);
         if (_filesBindingTask is not null) await _filesBindingTask;
         if (!_detached) await FilesPanel.NavigateToPathAsync(path.Text);
@@ -419,7 +419,7 @@ public sealed partial class SessionWorkspaceView : UserControl
         {
             XamlRoot = root, Title = title, Content = message,
             CloseButtonText = Loc.T("닫기", "Close"),
-        }.ShowAsync();
+        }.ShowThemedAsync();
     }
 
     private void UpdateNavigationVisuals()

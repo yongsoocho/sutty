@@ -200,6 +200,10 @@ public sealed class TerminalRendererControl : UserControl
 
         var settings = SettingsService.Current;
         var preset = TerminalThemeCatalog.Resolve(settings.TerminalTheme, settings.Theme);
+        // The web view shows this color until the page is ready. Its default is white in every theme.
+        var background = Convert.ToInt32(preset.Palette.Background[1..], 16);
+        _webView.DefaultBackgroundColor = Windows.UI.Color.FromArgb(
+            255, (byte)(background >> 16), (byte)(background >> 8), (byte)background);
         _pendingOptions = new TerminalBridgeMessage
         {
             Type = "options",

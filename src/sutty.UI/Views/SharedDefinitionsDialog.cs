@@ -85,7 +85,7 @@ public static class SharedDefinitionsDialog
                 content.Children.Add(new TextBox { Text = command.CommandText, IsReadOnly = true, AcceptsReturn = true,
                     TextWrapping = TextWrapping.Wrap, MaxHeight = 120 });
             }
-            var result = await dialog.ShowAsync();
+            var result = await dialog.ShowThemedAsync();
             if (result == ContentDialogResult.Secondary)
             {
                 var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
@@ -119,7 +119,7 @@ public static class SharedDefinitionsDialog
                 PrimaryButtonText = Loc.T("JSON 저장", "Save JSON"), CloseButtonText = Loc.T("취소", "Cancel"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await previewDialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await previewDialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
             var savePicker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = "sutty-definitions" };
             savePicker.FileTypeChoices.Add("Sutty JSON", new List<string> { ".json" });
             InitializeWithWindow.Initialize(savePicker, windowHandle);
@@ -146,7 +146,7 @@ public static class SharedDefinitionsDialog
 
     private static async Task MessageAsync(XamlRoot root, string title, string text)
     {
-        await new ContentDialog { Title = title, Content = Paragraph(text), CloseButtonText = Loc.T("확인", "OK"), XamlRoot = root }.ShowAsync();
+        await new ContentDialog { Title = title, Content = Paragraph(text), CloseButtonText = Loc.T("확인", "OK"), XamlRoot = root }.ShowThemedAsync();
     }
 
     private static TextBlock Paragraph(string text, bool bold = false) => new()

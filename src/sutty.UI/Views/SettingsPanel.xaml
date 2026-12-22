@@ -84,6 +84,8 @@
                 <!-- Overlay navigation must obscure, not blend with, the form beneath it. -->
                 <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="SidePanelBg" />
                 <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="SidePanelBg" />
+                <!-- WinUI otherwise lays a neutral gray over the page in every theme. -->
+                <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="SidePanelBg" />
             </NavigationView.Resources>
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="{x:Bind h:Loc.T('모양', 'Appearance')}" FontSize="12.5" Tag="Appearance">
@@ -186,7 +188,7 @@
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                                 <ComboBox.ItemContainerStyle>
-                                    <Style TargetType="ComboBoxItem">
+                                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
                                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                     </Style>
                                 </ComboBox.ItemContainerStyle>

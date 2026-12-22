@@ -183,7 +183,22 @@ internal static class ThemeCatalogSelfTests
                 .FirstOrDefault(attribute => attribute.Value.Length is 4 or 5 or 7 or 9 && attribute.Value[0] == '#' &&
                                              attribute.Value.Skip(1).All(Uri.IsHexDigit));
             Assert(literal is null, $"{Path.GetFileName(file)} uses color roles, not {literal}");
+
+            // An item style without the WinUI base falls back to an older template that draws no selection line.
+            foreach (var list in XDocument.Load(file).Descendants()
+                         .Where(element => element.Name.LocalName is "ListView" or "ComboBox" &&
+                                           (string?)element.Attribute("SelectionMode") != "None"))
+                foreach (var style in list.Elements().Where(element => element.Name.LocalName.EndsWith(".ItemContainerStyle"))
+                             .Elements().Where(element => element.Name.LocalName == "Style"))
+                    Assert(((string?)style.Attribute("BasedOn"))?.Contains($"Default{(string?)style.Attribute("TargetType")}Style") == true,
+                        $"{Path.GetFileName(file)} {(string?)style.Attribute("TargetType")} style keeps the WinUI selection line");
         }
+
+        // A dialog opens in its own popup and does not inherit the window's theme.
+        foreach (var file in Directory.GetFiles(Path.Combine(ui, "Views"), "*.cs")
+                     .Where(file => Path.GetFileName(file) != "ThemedDialogExtensions.cs"))
+            Assert(!File.ReadAllText(file).Contains(".ShowAsync()", StringComparison.Ordinal),
+                $"{Path.GetFileName(file)} opens dialogs with ShowThemedAsync");
     }
 
     private static void VerifyContrastReferenceValues()

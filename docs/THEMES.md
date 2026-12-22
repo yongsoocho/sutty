@@ -24,7 +24,9 @@ own cell, because several upstream palettes contain colors that vanish on their 
 background. Other text is painted exactly, and the palette values and copied text
 do not change.
 Text a program hides by matching its background color therefore becomes
-visible; text concealed with SGR 8 stays hidden.
+visible; text concealed with SGR 8 stays hidden. Settings → Terminal → **Correct faint
+terminal text colors** turns this off, also in open sessions, and paints every color
+exactly as sent.
 Gradient button text chooses black or white to suit the selected palette.
 
 ## Changing colors
@@ -37,7 +39,9 @@ Gradient button text chooses black or white to suit the selected palette.
 | How a role is derived in every theme | `sutty.Setting/ApplicationPalette.cs`, which contains no theme ids |
 | Which role a control state uses | The `StaticResource` alias in `sutty.UI/Styles/Palette.xaml` |
 
-Views use `{ThemeResource Role}` and never a hex value. Hex values in `Palette.xaml`
+Views use `{ThemeResource Role}` and never a hex value. Open every `ContentDialog` with
+`ShowThemedAsync()`: a dialog does not inherit the window's theme. Give a custom list or combo box
+item style `BasedOn` the WinUI default, or its selection line disappears. Hex values in `Palette.xaml`
 are startup fallbacks for Sutty Dark and Light. Never define a theme role a second
 time outside `ThemeDictionaries`: WinUI resolves the plain entry first, which pins
 that color in every theme.
@@ -49,6 +53,8 @@ that color in every theme.
   gray midpoint. If a theme's two accents are nearly complementary, choose another
   color from that theme as `gradientEnd`.
 - Hovered cards, selections, muted text, and faint text stay visibly apart (OKLab distance).
+- When a selected row and another hovered row have close fills (below 2), the selection line
+  reaches 3:1 on the selected fill. Lists, trees, and combo boxes all draw that line.
 - Icons and tags on a selection tint use `SelectionForeground`, which follows the
   gradient and stays distinct from the failure red.
 

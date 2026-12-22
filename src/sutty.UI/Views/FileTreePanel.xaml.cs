@@ -2069,7 +2069,7 @@ public sealed partial class FileTreePanel : UserControl
     {
         try
         {
-            return await dialog.ShowAsync();
+            return await dialog.ShowThemedAsync();
         }
         catch (Exception ex)
         {
