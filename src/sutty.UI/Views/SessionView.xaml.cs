@@ -108,7 +108,7 @@ namespace sutty.UI.Views
             ApplyTerminalSettings();
             ActualThemeChanged += SessionView_ActualThemeChanged;
 
-            TitleText.Text = $"Sutty SSH · {user}@{SshRouteDisplay.FormatEndpoint(Session.Info.Host, Session.Info.Port)} · {Session.Info.Title}";
+            TitleText.Text = $"SSH · {user}@{SshRouteDisplay.FormatEndpoint(Session.Info.Host, Session.Info.Port)} · {Session.Info.Title}";
             ToolTipService.SetToolTip(TitleText, TitleText.Text);
             UpdateRouteDisplay();
             UpdatePrompt();
@@ -1209,21 +1209,30 @@ namespace sutty.UI.Views
             if (IsDetached || _terminalResizeInProgress)
                 return;
             _terminalResizeInProgress = true;
+            var refused = 0;
 
             try
             {
                 while (!IsDetached && Session.TerminalState == TerminalState.Open)
                 {
                     var pending = _requestedTerminalSize;
-                    if (!await Session.ResizeTerminalAsync(pending, _lifetimeToken))
-                        break;
+                    var applied = await Session.ResizeTerminalAsync(pending, _lifetimeToken);
 
                     if (IsDetached) break;
 
-                    UpdateTerminalStatus(Session.TerminalState);
+                    if (applied) UpdateTerminalStatus(Session.TerminalState);
 
-                    if (pending == _requestedTerminalSize)
-                        break;
+                    // The remote side must end at the size on screen. A newer size
+                    // that arrived meanwhile is sent next. A refused final size is
+                    // retried a few times, briefly apart, then left alone.
+                    if (applied)
+                    {
+                        refused = 0;
+                        if (pending == _requestedTerminalSize) break;
+                        continue;
+                    }
+                    if (++refused >= 4) break;
+                    await Task.Delay(150, _lifetimeToken);
                 }
             }
             catch (Exception ex)

@@ -23,6 +23,12 @@ public sealed class AppSettings
 
     public bool TerminalCursorBlink { get; set; } = true;
 
+    /// <summary>Backspace sends Ctrl+H (0x08) instead of DEL (0x7F), for remote systems whose erase key is ^H.</summary>
+    public bool TerminalBackspaceSendsControlH { get; set; }
+
+    /// <summary>Home and End send ESC[1~ and ESC[4~ instead of the xterm sequences.</summary>
+    public bool TerminalHomeEndSendsTilde { get; set; }
+
     /// <summary>Bounded xterm scrollback retained per live terminal.</summary>
     public int TerminalScrollbackLines { get; set; } = 5_000;
 
@@ -118,6 +124,15 @@ public sealed class AppSettings
 
     /// <summary>오른쪽 패널 폭 (스플리터 드래그로 조절, 논리 px).</summary>
     public int RightPanelWidth { get; set; } = 316;
+
+    /// <summary>The right panel was open when the window last closed.</summary>
+    public bool RightPanelOpen { get; set; } = true;
+
+    /// <summary>
+    /// Last tool shown in the right panel: "Files" or "Commands". Empty means the
+    /// default page. Only the panel is restored. No command runs and no connection opens because of this value.
+    /// </summary>
+    public string RightPanelKind { get; set; } = "";
 
     /// <summary>Remember local tabs and Saved Host ids for the next launch.</summary>
     public bool RestoreWorkspaceOnStartup { get; set; } = true;

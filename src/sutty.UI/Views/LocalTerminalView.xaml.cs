@@ -152,10 +152,13 @@ public sealed partial class LocalTerminalView : UserControl
     /// </summary>
     public bool IsExternalCommand => _launchPlan is not null || IsTelnet;
 
-    /// <summary>Batch commands type into the foreground program. Never into a Telnet peer.</summary>
+    /// <summary>
+    /// Multi-tab batch commands type into the foreground program. Never into a Telnet
+    /// peer. One saved command sent to this tab alone uses <see cref="SendCommandLineAsync"/>.
+    /// </summary>
     public bool AllowsBroadcast => !IsTelnet;
     public string ConnectionKindText => IsTelnet
-        ? Loc.T("Telnet · 평문 · 터미널 전용", "Telnet · plaintext · terminal only")
+        ? "Telnet"
         : _launchPlan?.Kind == LocalTerminalLaunchKind.OpenSsh
         ? Loc.T("외부 SSH · 터미널 전용", "External SSH · terminal only")
         : IsExternalCommand
@@ -207,14 +210,13 @@ public sealed partial class LocalTerminalView : UserControl
             TitleText.Text = DisplayTitle;
             SubtitleText.Text = ConnectionKindText;
             AutomationProperties.SetName(TerminalSurface, IsTelnet
-                ? Loc.T("Telnet 터미널 · 평문 연결", "Telnet terminal · plaintext connection")
+                ? Loc.T("Telnet 터미널", "Telnet terminal")
                 : Loc.T(
                 "외부 프로그램 터미널 · 원격 파일과 터널 미통합",
                 "External program terminal · remote files and tunnels are not integrated"));
         }
         ToolTipService.SetToolTip(SubtitleText, IsTelnet
-            ? Loc.T("암호화되지 않은 Telnet 연결입니다. 입력과 출력이 네트워크에 평문으로 전달됩니다. SFTP, 터널, 명령 일괄 전송은 사용할 수 없습니다.",
-                "This Telnet connection is not encrypted. Input and output cross the network in plaintext. SFTP, tunnels and batch commands are unavailable.")
+            ? null
             : IsExternalCommand
             ? Loc.T("외부 프로그램 실행 탭입니다. 원격 SFTP와 터널은 연결되지 않습니다. 호스트를 가져오거나 저장한 호스트로 Sutty SSH에 연결하세요.",
                 "This tab runs an external program. Remote SFTP and tunnels are not connected. Import a host or connect to a saved host with Sutty SSH.")
@@ -487,6 +489,24 @@ public sealed partial class LocalTerminalView : UserControl
     }
 
     /// <summary>
+    /// Types one saved command into this tab followed by one Enter, exactly once. The
+    /// caller picks the tab when the user clicks. Nothing is retried, replayed after a
+    /// reconnect or redirected to another tab, and no markers are added to the input.
+    /// </summary>
+    public async Task SendCommandLineAsync(string command, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        if (Volatile.Read(ref _closed) != 0 || Terminal.TerminalState != TerminalState.Open)
+            throw new InvalidOperationException(Loc.T(
+                "연결이 열려 있지 않아 명령을 보내지 않았습니다.",
+                "The connection is not open, so the command was not sent."));
+        var line = ClipboardHelper.NormalizeTerminalPaste(command).TrimEnd('\r') + "\r";
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            _lifetimeCancellation.Token, cancellationToken);
+        await Terminal.SendTerminalInputAsync(Encoding.UTF8.GetBytes(line), linked.Token);
+    }
+
+    /// <summary>
     /// Sends a broadcast command to whichever shell currently owns this ConPTY tab. The
     /// shell may be local PowerShell or a manually opened SSH shell. Portable echo markers
     /// delimit the response without replacing that foreground process.
@@ -648,23 +668,30 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _terminalResizeInProgress = true;
+        var refused = 0;
         try
         {
             while (Volatile.Read(ref _closed) == 0 &&
                    Terminal.TerminalState == TerminalState.Open)
             {
                 var pending = _requestedTerminalSize;
-                if (!await Terminal.ResizeTerminalAsync(
-                        pending,
-                        _lifetimeCancellation.Token))
+                var applied = await Terminal.ResizeTerminalAsync(
+                    pending,
+                    _lifetimeCancellation.Token);
+
+                if (applied) UpdateTerminalStatus(Terminal.TerminalState);
+
+                // The remote side must end at the size on screen. A newer size that
+                // arrived meanwhile is sent next. A refused final size is retried a
+                // few times, briefly apart, then left alone.
+                if (applied)
                 {
-                    break;
+                    refused = 0;
+                    if (pending == _requestedTerminalSize) break;
+                    continue;
                 }
-
-                UpdateTerminalStatus(Terminal.TerminalState);
-
-                if (pending == _requestedTerminalSize)
-                    break;
+                if (++refused >= 4) break;
+                await Task.Delay(150, _lifetimeCancellation.Token);
             }
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)

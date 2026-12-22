@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using sutty.Core.Models;
 using sutty.Core.Sessions;
 using sutty.Core.Sftp;
@@ -468,9 +469,27 @@ public sealed partial class FileTreePanel : UserControl
         }
     }
 
+    /// <summary>
+    /// The row under the pointer: its icon, name or blank area. Never the selected row
+    /// and never the list's own DataContext.
+    /// </summary>
+    private static T? RowItem<T>(ListViewBase list, object? source) where T : class
+    {
+        for (var element = source as DependencyObject;
+             element is not null && !ReferenceEquals(element, list);
+             element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is ListViewItem container)
+                return list.ItemFromContainer(container) as T;
+        }
+        return null;
+    }
+
     private async void Node_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not FileNode { IsDirectory: true } node ||
+        // A second double-click while the folder is still opening must not enter twice.
+        if (LoadingRing.IsActive ||
+            RowItem<FileNode>(FileTree, e.OriginalSource) is not { IsDirectory: true } node ||
             !IsNodeCurrent(node)) return;
         e.Handled = true;
         await NavigateToPathAsync(node.FullPath);
@@ -752,7 +771,7 @@ public sealed partial class FileTreePanel : UserControl
     private async void LocalItem_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (LocalBrowser.IsLoading ||
-            (sender as FrameworkElement)?.DataContext is not LocalFileItemViewModel { IsDirectory: true } item)
+            RowItem<LocalFileItemViewModel>(LocalList, e.OriginalSource) is not { IsDirectory: true } item)
             return;
         e.Handled = true;
         await NavigateLocalAsync(item.FullPath);

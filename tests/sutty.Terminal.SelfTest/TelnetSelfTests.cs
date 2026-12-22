@@ -45,7 +45,7 @@ internal static class TelnetSelfTests
         [
             Iac, Do, Echo, Iac, Do, Sga, Iac, Will, TerminalType,
             Iac, Will, Naws, Iac, Sb, Naws, 0, 120, 0, 40, Iac, Se,
-            Iac, Sb, TerminalType, 0, .. Encoding.ASCII.GetBytes("XTERM-256COLOR"), Iac, Se,
+            Iac, Sb, TerminalType, 0, .. Encoding.ASCII.GetBytes("xterm-256color"), Iac, Se,
             Iac, Dont, 200, Iac, Wont, 201, Iac, Wont, Echo,
         ];
         foreach (var chunk in new[] { wire.Length, 1, 2, 3, 7 })

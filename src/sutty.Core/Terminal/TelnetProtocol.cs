@@ -38,7 +38,9 @@ public sealed class TelnetProtocol
         if (terminalType.Length is < 1 or > 40 ||
             terminalType.Any(c => c is <= ' ' or >= (char)127))
             throw new ArgumentException("Unsupported terminal type name.", nameof(terminalType));
-        _terminalType = Encoding.ASCII.GetBytes(terminalType.ToUpperInvariant());
+        // Sent exactly as given. Remote systems look the name up case-sensitively,
+        // and an upper-cased name is unknown to them.
+        _terminalType = Encoding.ASCII.GetBytes(terminalType);
     }
 
     /// <summary>True once the remote side has taken over echoing.</summary>

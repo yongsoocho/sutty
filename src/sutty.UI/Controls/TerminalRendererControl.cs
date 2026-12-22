@@ -207,6 +207,8 @@ public sealed class TerminalRendererControl : UserControl
             FontSize = Math.Clamp(settings.TerminalFontSize, 8, 32),
             CursorStyle = NormalizeCursorStyle(settings.TerminalCursorStyle),
             CursorBlink = settings.TerminalCursorBlink,
+            BackspaceControlH = settings.TerminalBackspaceSendsControlH,
+            HomeEndTilde = settings.TerminalHomeEndSendsTilde,
             Scrollback = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000),
             ScreenReaderMode = settings.TerminalScreenReaderMode,
             Language = settings.Language,
@@ -222,6 +224,9 @@ public sealed class TerminalRendererControl : UserControl
     {
         if (IsClosed) return;
         Focus(FocusState.Programmatic);
+        // The page only shows a focused, blinking cursor while the web view itself holds
+        // keyboard focus. Focusing this wrapper alone leaves a steady outline cursor.
+        _webView.Focus(FocusState.Programmatic);
         if (_rendererReady)
             Post(new TerminalBridgeMessage { Type = "focus" });
     }

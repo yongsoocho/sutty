@@ -16,35 +16,45 @@
         <TextBox x:Name="PathBox" MinHeight="40" Padding="10,7" FontFamily="Cascadia Mono, Consolas"
                  FontSize="14" KeyDown="PathBox_KeyDown"
                  AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}" />
-        <controls:WrapPanel Grid.Row="1" Spacing="6">
-            <Button x:Name="BackButton" Width="32" Padding="0" Click="Back_Click"
+        <!--  One row, never wrapped: back, forward, parent, refresh, Explorer.  -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">
+            <Button x:Name="BackButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="Back_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('뒤로', 'Back')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('뒤로', 'Back')}">
                 <FontIcon FontSize="12" Glyph="&#xE72B;" />
             </Button>
-            <Button x:Name="ForwardButton" Padding="0" Width="32" Click="Forward_Click"
+            <Button x:Name="ForwardButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="Forward_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('앞으로', 'Forward')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('앞으로', 'Forward')}">
                 <FontIcon FontSize="12" Glyph="&#xE72A;" />
             </Button>
-            <Button x:Name="ParentButton" Padding="0" Width="32" Click="Parent_Click"
+            <Button x:Name="ParentButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="Parent_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('상위 폴더', 'Parent folder')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('상위 폴더', 'Parent folder')}">
                 <FontIcon FontSize="12" Glyph="&#xE74A;" />
             </Button>
-            <Button Padding="0" Width="32" Click="Refresh_Click"
+            <Button Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="Refresh_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('새로 고침', 'Refresh')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('새로 고침', 'Refresh')}">
                 <FontIcon FontSize="12" Glyph="&#xE72C;" />
             </Button>
-            <Button x:Name="FollowShellButton" Click="FollowShell_Click" Content="{x:Bind h:Loc.T('현재 셸 폴더', 'Current shell folder')}" />
-            <Button Click="OpenExplorer_Click" Content="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}" />
-        </controls:WrapPanel>
+            <Button Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="OpenExplorer_Click"
+                    ToolTipService.ToolTip="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}"
+                    AutomationProperties.Name="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}">
+                <FontIcon FontSize="12" Glyph="&#xE8DA;" />
+            </Button>
+            <Button x:Name="FollowShellButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="FollowShell_Click"
+                    ToolTipService.ToolTip="{x:Bind h:Loc.T('현재 셸 폴더', 'Current shell folder')}"
+                    AutomationProperties.Name="{x:Bind h:Loc.T('현재 셸 폴더', 'Current shell folder')}">
+                <FontIcon FontSize="12" Glyph="&#xE756;" />
+            </Button>
+        </StackPanel>
         <Grid Grid.Row="2">
             <ListView x:Name="FileList" ItemsSource="{x:Bind Browser.Items}"
                       SelectionMode="Extended" CanDragItems="True" CanReorderItems="False"
                       DragItemsStarting="FileList_DragItemsStarting"
                       KeyDown="FileList_KeyDown" AllowDrop="False"
+                      DoubleTapped="FileItem_DoubleTapped"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                       AutomationProperties.Name="{x:Bind h:Loc.T('이 PC의 로컬 파일과 폴더', 'Local files and folders on this PC')}">
                 <ListView.ItemContainerStyle>
@@ -55,7 +65,7 @@
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:LocalFileItemViewModel">
-                        <Grid ColumnSpacing="8" RowSpacing="3" DoubleTapped="FileItem_DoubleTapped">
+                        <Grid ColumnSpacing="8" RowSpacing="3">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="20" />
                                 <ColumnDefinition Width="*" />
@@ -83,11 +93,7 @@
             <TextBlock x:Name="EmptyText" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextMuted}" Text="{x:Bind h:Loc.T('이 폴더가 비어 있습니다.', 'This folder is empty.')}" />
         </Grid>
-        <StackPanel Grid.Row="3" Spacing="4">
-            <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource StatusRed}"
-                       AutomationProperties.LiveSetting="Polite" />
-            <TextBlock TextWrapping="Wrap" FontSize="10.5" Foreground="{ThemeResource TextMuted}"
-                       Text="{x:Bind h:Loc.T('파일을 탐색기로 끌어 복사할 수 있습니다. 이 목록으로 파일을 넣으려면 탐색기를 이용하세요.', 'Drag files to Explorer to copy them. Use Explorer to copy files into this folder.')}" />
-        </StackPanel>
+        <TextBlock x:Name="StatusText" Grid.Row="3" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource StatusRed}"
+                   AutomationProperties.LiveSetting="Polite" />
     </Grid>
 </UserControl>
