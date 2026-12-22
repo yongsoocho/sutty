@@ -1,5 +1,8 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Web.WebView2.Core;
 using sutty.Core.Terminal;
 using sutty.Setting;
@@ -27,6 +30,9 @@ public sealed class TerminalRendererControl : UserControl
     private const int MaxQueuedOutputBytes = 4 * 1024 * 1024;
     private const int MaxBridgeJsonCharacters = 6 * 1024 * 1024;
     private const string VirtualHost = "sutty-terminal.local";
+    // Only the packaged page's own start-up is timed: creating the web view, loading the
+    // page, and its first applied theme. No connection or sign-in is part of that.
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(20);
 
     /// <summary>
     /// What the copy-output button puts on the clipboard when there is no output to copy
@@ -35,6 +41,11 @@ public sealed class TerminalRendererControl : UserControl
     internal const string DefaultOutputCopyText = "echo \"hello world\"";
 
     private readonly WebView2 _webView = new();
+    private readonly Grid _root = new();
+    private Border? _loadingOverlay;
+    private Storyboard? _loadingPulse;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _startupTimer;
+    private bool _started;
     private readonly Queue<byte[]> _pendingWrites = [];
     private int _queuedOutputBytes;
     private int _inFlightBytes;
@@ -64,7 +75,9 @@ public sealed class TerminalRendererControl : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = true;
-        Content = _webView;
+        _root.Children.Add(_webView);
+        ShowLoadingLogo();
+        Content = _root;
         Loaded += TerminalRendererControl_Loaded;
         Unloaded += TerminalRendererControl_Unloaded;
         ActualThemeChanged += TerminalRendererControl_ActualThemeChanged;
@@ -125,6 +138,8 @@ public sealed class TerminalRendererControl : UserControl
         Unloaded -= TerminalRendererControl_Unloaded;
         ActualThemeChanged -= TerminalRendererControl_ActualThemeChanged;
         _rendererReady = false;
+        StopStartupTimer();
+        RemoveLoadingLogo();
         CancelOutputCopy();
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
@@ -233,6 +248,7 @@ public sealed class TerminalRendererControl : UserControl
             OutputShell = OutputShell,
             Theme = preset.Palette,
         };
+        ApplyLoadingTheme(settings, preset);
 
         if (_rendererReady)
             Post(_pendingOptions);
@@ -270,6 +286,9 @@ public sealed class TerminalRendererControl : UserControl
     {
         _paste.Invalidate();
         CancelOutputCopy();
+        // A tab that is not shown may start slowly, which is no fault of the renderer.
+        // The start-up limit only runs while the control is shown and starts over on return.
+        StopStartupTimer();
     }
 
     private async Task CopyOutputAsync(long copyId, string? output = null)
@@ -320,6 +339,9 @@ public sealed class TerminalRendererControl : UserControl
     private async void TerminalRendererControl_Loaded(object sender, RoutedEventArgs e)
     {
         if (IsClosed) return;
+        // Also restarts the limit for a start-up that was interrupted by leaving the tab.
+        if (!_failed)
+            StartStartupTimer();
         if (_rendererReady)
         {
             FocusTerminal();
@@ -341,9 +363,9 @@ public sealed class TerminalRendererControl : UserControl
             var dataFolder = Path.Combine(Environment.GetFolderPath(
                 Environment.SpecialFolder.LocalApplicationData), "sutty", "WebView2");
             var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, dataFolder, null);
-            if (IsClosed) return;
+            if (IsClosed || _failed) return;
             await _webView.EnsureCoreWebView2Async(environment);
-            if (IsClosed) return;
+            if (IsClosed || _failed) return;
             var core = _webView.CoreWebView2 ??
                 throw new InvalidOperationException("WebView2 initialization returned no CoreWebView2 instance.");
 
@@ -411,6 +433,9 @@ public sealed class TerminalRendererControl : UserControl
                 TerminalBridgeJsonContext.Default.TerminalBridgeMessage);
             if (message is null || message.Version != ProtocolVersion)
                 return;
+            // A page that answers after start-up was given up stays given up.
+            if (_failed)
+                return;
 
             switch (message.Type)
             {
@@ -420,6 +445,13 @@ public sealed class TerminalRendererControl : UserControl
                     SendNextWrite();
                     RendererReady?.Invoke(this, EventArgs.Empty);
                     FocusTerminal();
+                    break;
+
+                case "optionsApplied":
+                    // The page now paints the selected theme, so the terminal can be shown.
+                    _started = true;
+                    StopStartupTimer();
+                    RemoveLoadingLogo();
                     break;
 
                 case "writeComplete":
@@ -531,8 +563,15 @@ public sealed class TerminalRendererControl : UserControl
                     break;
 
                 case "error":
-                    if (!string.IsNullOrWhiteSpace(message.Text))
-                        RendererFailed?.Invoke(this, message.Text[..Math.Min(message.Text.Length, 2048)]);
+                    if (string.IsNullOrWhiteSpace(message.Text))
+                        break;
+                    var text = message.Text[..Math.Min(message.Text.Length, 2048)];
+                    // Before the first theme is applied nothing can be shown, so the error
+                    // ends start-up. Later errors are reported and the terminal keeps running.
+                    if (_started)
+                        RendererFailed?.Invoke(this, text);
+                    else
+                        Fail(text);
                     break;
             }
         }
@@ -633,10 +672,160 @@ public sealed class TerminalRendererControl : UserControl
 
         _failed = true;
         _rendererReady = false;
+        StopStartupTimer();
+        RemoveLoadingLogo();
         CancelOutputCopy();
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
         RendererFailed?.Invoke(this, message);
+    }
+
+    private void StartStartupTimer()
+    {
+        if (_started || _startupTimer is not null)
+            return;
+
+        _startupTimer = DispatcherQueue.CreateTimer();
+        _startupTimer.Interval = StartupTimeout;
+        _startupTimer.IsRepeating = false;
+        _startupTimer.Tick += StartupTimer_Tick;
+        _startupTimer.Start();
+    }
+
+    private void StopStartupTimer()
+    {
+        if (_startupTimer is not { } timer)
+            return;
+
+        _startupTimer = null;
+        timer.Tick -= StartupTimer_Tick;
+        timer.Stop();
+    }
+
+    private void StartupTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        // A tick queued just before the timer was stopped belongs to no start-up.
+        if (!ReferenceEquals(sender, _startupTimer))
+            return;
+
+        StopStartupTimer();
+        if (_started)
+            return;
+
+        Fail(Loc.T(
+            "터미널 화면을 준비하지 못했습니다. 탭을 닫고 다시 열어 주세요.",
+            "The terminal view did not start. Close the tab and open it again."));
+    }
+
+    /// <summary>
+    /// Cover the web view with the terminal background and a softly pulsing Sutty logo
+    /// until the packaged page has applied its first theme. There is no minimum display time.
+    /// </summary>
+    private void ShowLoadingLogo()
+    {
+        var logo = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Width = 72,
+            Height = 72,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        // The shared vector path of Assets/sutty.svg. Its colors come from ApplyLoadingTheme.
+        if (Application.Current.Resources.TryGetValue("AppLogo", out var style) && style is Style logoStyle)
+            logo.Style = logoStyle;
+
+        _loadingOverlay = new Border
+        {
+            IsHitTestVisible = false,
+            Child = logo,
+        };
+        var settings = SettingsService.Current;
+        ApplyLoadingTheme(settings, TerminalThemeCatalog.Resolve(settings.TerminalTheme, settings.Theme));
+        AutomationProperties.SetAccessibilityView(
+            _loadingOverlay, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        _root.Children.Add(_loadingOverlay);
+
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            return;
+
+        var fade = new DoubleAnimation
+        {
+            From = 1,
+            To = 0.35,
+            Duration = new Duration(TimeSpan.FromMilliseconds(900)),
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+        };
+        Storyboard.SetTarget(fade, logo);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        _loadingPulse = new Storyboard();
+        _loadingPulse.Children.Add(fade);
+        logo.Loaded += LoadingLogo_Loaded;
+    }
+
+    private void LoadingLogo_Loaded(object sender, RoutedEventArgs e) => _loadingPulse?.Begin();
+
+    private void RemoveLoadingLogo()
+    {
+        if (_loadingOverlay is not { } overlay)
+            return;
+
+        _loadingOverlay = null;
+        if (overlay.Child is FrameworkElement logo)
+            logo.Loaded -= LoadingLogo_Loaded;
+        _loadingPulse?.Stop();
+        _loadingPulse = null;
+        _root.Children.Remove(overlay);
+    }
+
+    /// <summary>
+    /// Paint the terminal area in the terminal's own theme from the first frame: the control,
+    /// the web view's default background, and the loading screen with that theme's logo gradient. A terminal theme chosen separately from the application theme therefore
+    /// gets a matching logo, and a theme change while loading is followed.
+    /// </summary>
+    private void ApplyLoadingTheme(AppSettings settings, TerminalThemePreset preset)
+    {
+        // The web view otherwise paints white until its page has loaded, and again while a
+        // tab is being shown. Keep its own background on the terminal color as well.
+        var background = ParseColor(preset.Palette.Background, 0x0A0D10);
+        Background = new SolidColorBrush(background);
+        _webView.DefaultBackgroundColor = background;
+        if (_loadingOverlay is not { } overlay)
+            return;
+
+        overlay.Background = new SolidColorBrush(background);
+        if (overlay.Child is not Microsoft.UI.Xaml.Shapes.Path logo)
+            return;
+
+        var colors = ThemeManager.Find(
+            ThemeCatalog.ResolveTerminal(settings.TerminalTheme, settings.Theme).Name).Colors;
+        var gradient = new LinearGradientBrush
+        {
+            // Same direction as the gradient in Assets/sutty.svg.
+            StartPoint = new Windows.Foundation.Point(0.08, 1),
+            EndPoint = new Windows.Foundation.Point(0.92, 0),
+        };
+        gradient.GradientStops.Add(new GradientStop
+        {
+            Offset = 0,
+            Color = ParseColor(colors.GetValueOrDefault("GradientStart"), 0x2E7CD6),
+        });
+        gradient.GradientStops.Add(new GradientStop
+        {
+            Offset = 1,
+            Color = ParseColor(colors.GetValueOrDefault("GradientEnd"), 0x14A79C),
+        });
+        logo.Fill = gradient;
+    }
+
+    private static Windows.UI.Color ParseColor(string? hex, uint fallback)
+    {
+        var value = hex is { Length: 7 } && hex[0] == '#' &&
+            uint.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var rgb)
+            ? rgb
+            : fallback;
+        return Windows.UI.Color.FromArgb(255, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
     }
 
     private static string BuildFontFamily(string? fontFamily)

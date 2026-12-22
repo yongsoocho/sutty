@@ -686,6 +686,8 @@
         }
         case 'options':
           applyOptions(message);
+          // Lets the host remove its loading logo once the selected theme is painted.
+          post({ type: 'optionsApplied' });
           break;
         case 'paste':
           if (typeof message.text === 'string' && message.text.length <= 4 * 1024 * 1024) {
@@ -723,7 +725,13 @@
     if (searchElement.hidden) terminal.focus();
     else searchInput.focus();
   });
-  applyOptions({});
+  try {
+    applyOptions({});
+  } catch (error) {
+    // Without a first theme the host must not keep waiting for this page.
+    reportError(error);
+    return;
+  }
   scheduleFit();
   post({ type: 'ready', text: 'xterm.js 6.0.0' });
 }());
