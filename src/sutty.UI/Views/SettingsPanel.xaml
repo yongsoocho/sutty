@@ -675,7 +675,7 @@
                                             <TextBlock
                                                 FontSize="9.5"
                                                 FontWeight="Bold"
-                                                Foreground="{ThemeResource AccentTeal}"
+                                                Foreground="{ThemeResource SelectionForeground}"
                                                 Text="ALPHA" />
                                         </Border>
                                         <TextBlock
