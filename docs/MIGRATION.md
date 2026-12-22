@@ -92,7 +92,7 @@ An open shell followed immediately by logout keeps status 0 even if SFTP is stil
 | Test | What passing establishes |
 |---|---|
 | `dotnet run --project tests/sutty.Command.SelfTest` on Windows | Both executable names parse the same DNS/default-port and IP/custom-port targets. A parsed PPK path does not prove PPK authentication. |
-| `python3 tests/live-server/direct_openssh.py` on Linux after `dotnet build tests/sutty.LiveServer.SelfTest` | An unprivileged user with OpenSSH server and client installed runs a temporary loopback sshd. Sutty Core verifies the host fingerprint, authenticates with RSA PEM and OpenSSH Ed25519 keys, checks a fixed exec reply, and rejects an unregistered key and a mismatched pin. |
+| `python3 tests/live-server/direct_openssh.py` on Linux after `dotnet build tests/sutty.LiveServer.SelfTest` | An unprivileged user with OpenSSH server, client and PuTTYgen installed runs a temporary loopback sshd. Sutty Core verifies the host fingerprint, authenticates with unencrypted RSA PEM, RSA PPK v2/v3 and OpenSSH Ed25519 keys, checks a fixed exec reply, and rejects an unregistered key and a mismatched pin. |
 | Windows desktop command below, using the x64 single file | Sutty and its byte-identical `putty.exe` copy without a role file connect to AsyncSSH with the same RSA PEM path containing spaces and Hangul. Each must open a PTY shell and exit on logout. A different key must fail. |
 
 실제 Windows에서 Quick Connect와 저장 호스트 재접속은 별도로 확인합니다. 승인된 EC2 또는 일반 Linux 서버에서 지문을 대조하고 사용자·포트, `whoami`, `tty`, 리사이즈, 입력과 로그아웃을 확인하세요. 원본 PuTTY와 비교할 때는 같은 경로와 인자를 유지하세요. 위 자동화만으로 인터넷 연결, 실제 EC2, 원본 PuTTY의 모든 옵션이나 키 형식을 보장하지 않습니다. See [#95](https://github.com/yongsoocho/sutty/issues/95) for the live acceptance checklist.

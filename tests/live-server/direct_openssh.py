@@ -69,9 +69,22 @@ ForceCommand test "$SSH_ORIGINAL_COMMAND" = sutty-probe && echo sutty-ready
 
 def run():
     project = Path(__file__).resolve().parents[1] / "sutty.LiveServer.SelfTest"
-    with TemporaryDirectory(prefix="sutty-openssh-") as folder, server(Path(folder)) as (user, port, pin):
-        subprocess.run(["dotnet", "run", "--project", project, "--no-build", "--no-restore",
-                        "--", "--loopback-openssh", folder, user, str(port), pin], check=True, timeout=100)
+    # sshd checks every parent of authorized_keys up to the account's home.
+    # A private directory directly under a world-writable /tmp fails StrictModes.
+    with TemporaryDirectory(prefix="sutty-openssh-", dir=Path.home()) as folder:
+        root = Path(folder)
+        with server(root) as (user, port, pin):
+            for version in (2, 3):
+                output = root / f"rsa-v{version}.ppk"
+                subprocess.run(["puttygen", root / "테스트 키.pem", "-O", "private",
+                                "--ppk-param", f"version={version}", "-o", output],
+                               check=True, stdin=subprocess.DEVNULL, timeout=10)
+                if not output.read_bytes().startswith(f"PuTTY-User-Key-File-{version}: ssh-rsa".encode()):
+                    raise RuntimeError("Unexpected PPK format")
+            result = subprocess.run(["dotnet", "run", "--project", project, "--no-build", "--no-restore",
+                                     "--", "--loopback-openssh", folder, user, str(port), pin], timeout=130)
+            if result.returncode:
+                raise RuntimeError("Sutty direct OpenSSH checks failed")
 
 
 if __name__ == "__main__":

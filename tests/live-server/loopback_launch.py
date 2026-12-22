@@ -152,7 +152,7 @@ async def run(root, app):
                         process.exit(1)
                         return
                     requests[username].append(expected)
-                    process.stdout.write("ok\\r\\n")
+                    process.stdout.write("fixture acknowledged\r\n")
             else:
                 (root / "terminal-open").touch()
                 while not (root / "logout-now").exists():

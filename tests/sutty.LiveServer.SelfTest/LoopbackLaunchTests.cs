@@ -13,6 +13,8 @@ internal static class LoopbackLaunchTests
     {
         await ProbeAsync("테스트 키.pem", pin, null);
         await ProbeAsync("ubuntu", pin, null);
+        await ProbeAsync("rsa-v2.ppk", pin, null);
+        await ProbeAsync("rsa-v3.ppk", pin, null);
         await ProbeAsync("rejected", pin, ConnectionDiagnosticErrorCodes.AuthenticationFailed);
         await ProbeAsync("ubuntu", "SHA256:" + new string('A', 43), ConnectionDiagnosticErrorCodes.HostKeyRejected);
 
@@ -172,7 +174,24 @@ internal static class LoopbackLaunchTests
             {
                 if (state == TerminalState.Closed) closed.TrySetResult();
             };
-            await terminal.SendTerminalInputAsync("probe\nexit\n"u8.ToArray(), ct);
+            // Echoed input is not proof that the server sent a response. Allow
+            // the reply to span multiple SSH data events before requesting logout.
+            var acknowledged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var output = new System.Text.StringBuilder();
+            void OnData(object? sender, TerminalDataReceivedEventArgs args)
+            {
+                output.Append(System.Text.Encoding.ASCII.GetString(args.Data.Span));
+                if (output.ToString().Contains("fixture acknowledged", StringComparison.Ordinal))
+                    acknowledged.TrySetResult();
+            }
+            terminal.TerminalDataReceived += OnData;
+            try
+            {
+                await terminal.SendTerminalInputAsync("probe\n"u8.ToArray(), ct);
+                await acknowledged.Task.WaitAsync(ct);
+            }
+            finally { terminal.TerminalDataReceived -= OnData; }
+            await terminal.SendTerminalInputAsync("exit\n"u8.ToArray(), ct);
             await closed.Task.WaitAsync(ct);
             await terminal.DisconnectAsync();
             const string folder = "/한 글";
