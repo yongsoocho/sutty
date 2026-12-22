@@ -92,6 +92,10 @@ jobs:
         shell: pwsh
         run: .\tests\single-file-bundle\Assert-SingleFileBundle.Tests.ps1
 
+      - name: Test public release asset guard
+        shell: pwsh
+        run: .\tests\public-release-assets\Assert-PublicReleaseAssets.Tests.ps1
+
       - name: Test product-scope guard
         shell: pwsh
         run: .\tests\product-scope\Assert-ProductScope.Tests.ps1
@@ -483,14 +487,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/live-server/loopback_launch.py .\artifacts\single-win-x64\sutty.exe
 
-      # Nothing is extracted by the folder package. A single file extracts its content once per build.
-      - name: Report the space extracted at run time
+      # The folder package extracts nothing. A single file unpacks its content on first start.
+      - name: Report the space this build extracts at run time
         shell: pwsh
-        run: |
-          $folder = Join-Path ([IO.Path]::GetTempPath()) '.net\sutty'
-          $files = @(Get-ChildItem -LiteralPath $folder -File -Recurse -Force -ErrorAction SilentlyContinue)
-          $bytes = [long]($files | Measure-Object Length -Sum).Sum
-          $folders = @(Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue).Count
-          $text = "Extracted at run time by the x64 single file: $('{0:N0}' -f $bytes) bytes in $($files.Count) files, $folders folder(s)"
-          Write-Host $text
-          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $text -Encoding utf8NoBOM
+        run: .\.github\scripts\Measure-ExtractedSize.ps1 -Exe .\artifacts\single-win-x64\sutty.exe
