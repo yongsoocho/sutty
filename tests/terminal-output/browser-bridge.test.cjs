@@ -558,6 +558,60 @@ test('search UI contrast is readable for Min Dark and Solarized Light without al
   } finally { await f.close(); }
 });
 
+test('SGR colors render with the selected palette, 256-color and RGB values, then return to the default', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
+    const ansi = ('#111827 #ff6b7a #66d9a6 #f6c76a #72a7ff #c792ea #6ee7d8 #d7e2f0 ' +
+      '#637083 #ff8793 #83e6bb #ffdc8a #93bdff #ddb3f4 #99f6e4 #ffffff').split(' ');
+    const theme = { background: '#0a0d10', foreground: '#9fb0c0', cursor: '#2bc7b5' };
+    names.forEach((name, index) => {
+      theme[name] = ansi[index];
+      theme['bright' + name[0].toUpperCase() + name.slice(1)] = ansi[index + 8];
+    });
+    await f.send({ type: 'options', theme });
+
+    // Distinct letters keep every cell in its own rendered run.
+    const letters = 'abcdefghijklmnop';
+    const codes = base => Array.from({ length: 16 }, (_, index) =>
+      `\x1b[${(index < 8 ? base : base + 60) + index % 8}m${letters[index]}`).join('') + '\x1b[0m\r\n';
+    const stream = Buffer.from(codes(30) + codes(40) +
+      '\x1b[92;44m16 colors\x1b[0m plain\r\n' +
+      '\x1b[38;5;208;48;5;17m256 colors\x1b[0m plain\r\n' +
+      '\x1b[38;2;12;200;156;48;2;42;32;66mRGB\x1b[39m fg reset\x1b[49m plain\r\n' +
+      'no color codes\r\nuser@host:~$ ');
+    // The host forwards whatever one SSH or Telnet read returned, including a
+    // read that ends inside an escape sequence.
+    for (let offset = 0; offset < stream.length; offset += 5) {
+      await f.write(stream.subarray(offset, offset + 5));
+    }
+    await f.page.waitForFunction(() =>
+      document.querySelector('.xterm-rows')?.textContent.includes('user@host:~$'));
+
+    const rows = await f.page.evaluate(() => {
+      const hex = value => {
+        const parts = value.match(/[\d.]+/g).map(Number);
+        return parts.length > 3 && parts[3] === 0 ? 'none'
+          : '#' + parts.slice(0, 3).map(part => part.toString(16).padStart(2, '0')).join('');
+      };
+      return [...document.querySelectorAll('.xterm-rows > div')].slice(0, 7).map(row =>
+        [...row.children].filter(run => run.textContent.trim()).map(run => {
+          const style = getComputedStyle(run);
+          return `${run.textContent.trim()} ${hex(style.color)} ${hex(style.backgroundColor)}`;
+        }));
+    });
+    assert.deepEqual(rows[0], ansi.map((color, index) => `${letters[index]} ${color} none`));
+    assert.deepEqual(rows[1], ansi.map((color, index) => `${letters[index]} ${theme.foreground} ${color}`));
+    assert.deepEqual(rows.slice(2), [
+      [`16 colors ${theme.brightGreen} ${theme.blue}`, `plain ${theme.foreground} none`],
+      ['256 colors #ff8700 #00005f', `plain ${theme.foreground} none`],
+      ['RGB #0cc89c #2a2042', `fg reset ${theme.foreground} #2a2042`, `plain ${theme.foreground} none`],
+      [`no color codes ${theme.foreground} none`],
+      [`user@host:~$ ${theme.foreground} none`]
+    ]);
+  } finally { await f.close(); }
+});
+
 for (const shell of ['PowerShell', 'CommandPrompt']) {
   test(`production browser bridge replays actual ${shell} ConPTY traffic`,
     { skip: !chromium || !process.env.SUTTY_COPY_REPLAY_DIRECTORY }, async () => {

@@ -22,6 +22,9 @@ Native replay verifies combined stdout/stderr, command echo and prompt exclusion
 empty results, rendered whitespace, and the shell's handling of unterminated lines.
 The renderer tests also cover split UTF-8/OSC sequences, clipboard message Unicode
 boundaries, long output beyond scrollback, soft wrapping, and nested SSH prompts.
+They also check SGR colors: the 16 palette codes, 256-color indexes, 24-bit RGB,
+the `39`/`49`/`0` resets, and reads that end inside an escape sequence. The
+browser bridge case checks the colors the packaged page actually paints.
 
 For the browser bridge tests, make the Playwright package available to Node.js and
 install its Chromium runtime (or Microsoft Edge on Windows). Then run:
