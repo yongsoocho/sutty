@@ -318,3 +318,37 @@ test('SGR 16-color, 256-color and RGB attributes survive every read boundary and
     assert.deepEqual(await render(chunk), whole, `${chunk}-byte reads`);
   }
 });
+
+test('OSC titles carry a bounded directory separately from the short title', async () => {
+  const titleMessage = require('../../src/sutty.UI/Assets/Terminal/sutty-terminal.js');
+  const terminal = new Terminal();
+  const messages = [];
+  terminal.onTitleChange(title => messages.push(JSON.parse(JSON.stringify(titleMessage(title)))));
+  async function send(title, code = 2) {
+    await new Promise(resolve => terminal.write('\x1b]' + code + ';' + title + '\x07', resolve));
+    return messages.shift();
+  }
+  try {
+    for (const length of [255, 256, 257, 320, 4096]) {
+      const tail = '/배포/😀/current';
+      const path = '/' + 'a'.repeat(length - tail.length - 1) + tail;
+      const message = await send(path);
+      assert.equal(message.directory, path);
+      assert.equal(message.text.length, Math.min(length, 256));
+    }
+    for (const prefix of ['deploy@web-01: ', 'deploy@web-01:', 'root@[2001:db8::1]: ']) {
+      assert.equal((await send(prefix + '~/app', 0)).directory, '~/app');
+    }
+    for (const title of ['https://example.com', 'vim: /etc/hosts', 'htop', 'tmux', 'host:/tmp',
+      'user@host://example.com', '//example.com', '~unknown', '']) {
+      assert.equal((await send(title)).directory, '');
+    }
+    assert.equal((await send('/a\u200bb')).directory, '/ab');
+    const path = '/' + 'x'.repeat(254) + '😀' + 'a'.repeat(4094);
+    const message = await send(path);
+    assert.equal(message.text, path.slice(0, 255));
+    assert.equal(message.directory, '…' + 'a'.repeat(4094));
+  } finally {
+    terminal.dispose();
+  }
+});

@@ -2502,36 +2502,6 @@ namespace sutty.UI.Views
             }
         }
 
-        /// <summary>
-        /// Tab name, in order: the name the user gave the connection, the title the
-        /// remote side sets with OSC 0 or 2, then the address. The remote title is
-        /// display text only. It never changes the endpoint or the session identity.
-        /// A directory in that title is not part of the tab name: the terminal's own
-        /// status row shows it.
-        /// </summary>
-        private void FollowRemoteTitle(
-            TabViewItem tab, TextBlock label, TerminalRendererControl terminal,
-            string defaultName, string? customName)
-        {
-            void Apply(string? remoteTitle)
-            {
-                var remote = Helpers.TerminalPathText.SplitTitle(remoteTitle).Name;
-                var text = !string.IsNullOrWhiteSpace(customName) ? customName.Trim()
-                    : remote.Length > 0 ? remote
-                    : defaultName;
-                label.Text = text;
-                // The tab trims long names. The tooltip keeps the whole name.
-                ToolTipService.SetToolTip(tab, text);
-            }
-
-            Apply(null);
-            terminal.TitleChanged += (_, remoteTitle) =>
-            {
-                if (DispatcherQueue.HasThreadAccess) Apply(remoteTitle);
-                else DispatcherQueue.TryEnqueue(() => Apply(remoteTitle));
-            };
-        }
-
         // Ctrl+1..8 select that tab in the current visual order. Ctrl+9 is always the last tab.
         private bool SelectTabWithShortcut(int tabNumber)
         {
@@ -2714,7 +2684,7 @@ namespace sutty.UI.Views
             };
             tab.Tapped += SessionTab_Tapped;
             if (view.IsTelnet)
-                FollowRemoteTitle(tab, title, view.ChatTerminal, view.DisplayTitle, customName: null);
+                ToolTipService.SetToolTip(tab, view.DisplayTitle);
 
             TitleTabs.TabItems.Add(tab);
             // Set before the terminal starts: when the caller's only tab ends or is
@@ -3036,8 +3006,10 @@ namespace sutty.UI.Views
                 Margin = SessionTabSpacing,
             };
             tab.Tapped += SessionTab_Tapped;
-            FollowRemoteTitle(tab, title, view.ChatTerminal,
+            var identity = Helpers.TerminalPathText.TabIdentity(
                 Helpers.SshRouteDisplay.FormatEndpoint(info.Host, info.Port), info.DisplayName);
+            title.Text = identity.Label;
+            ToolTipService.SetToolTip(tab, identity.Tooltip);
 
             if (launchOwned) AdoptLaunchTab(tab);
             TitleTabs.TabItems.Add(tab);

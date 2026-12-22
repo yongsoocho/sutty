@@ -62,7 +62,7 @@ public sealed class TerminalRendererControl : UserControl
 
     public event EventHandler<byte[]>? InputReceived;
     public event EventHandler<TerminalSize>? TerminalSizeChanged;
-    public event EventHandler<string>? TitleChanged;
+    public event EventHandler<string>? TitlePathChanged;
     public event EventHandler<TerminalAppShortcutRequest>? AppShortcutRequested;
     public event EventHandler? RendererReady;
     public event EventHandler<string>? RendererFailed;
@@ -123,7 +123,7 @@ public sealed class TerminalRendererControl : UserControl
         _resetText = null;
         InputReceived = null;
         TerminalSizeChanged = null;
-        TitleChanged = null;
+        TitlePathChanged = null;
         AppShortcutRequested = null;
         RendererReady = null;
         RendererFailed = null;
@@ -494,7 +494,7 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "title":
                     if (message.Text is { Length: <= 256 })
-                        TitleChanged?.Invoke(this, message.Text);
+                        TitlePathChanged?.Invoke(this, TerminalPathText.ReceivedPath(message.Directory));
                     break;
 
                 case "error":

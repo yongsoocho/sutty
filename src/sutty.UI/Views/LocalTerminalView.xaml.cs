@@ -108,8 +108,8 @@ public sealed partial class LocalTerminalView : UserControl
         };
         // A Telnet shell reports its directory in its title, as an SSH shell does.
         if (IsTelnet)
-            TerminalSurface.TitleChanged += (_, title) =>
-                ShowTerminalPath(Helpers.TerminalPathText.SplitTitle(title).Path);
+            TerminalSurface.TitlePathChanged += (_, path) =>
+                ShowTerminalPath(Terminal.TerminalState == TerminalState.Open ? path : "");
         else
             ShowTerminalPath(WorkingDirectory);
 
@@ -285,7 +285,7 @@ public sealed partial class LocalTerminalView : UserControl
             if (string.Equals(_lastNotifiedWorkingDirectory, current, StringComparison.Ordinal))
                 return;
             _lastNotifiedWorkingDirectory = current;
-            ShowTerminalPath(current);
+            ShowTerminalPath(Terminal.TerminalState == TerminalState.Open ? current : "");
             WorkingDirectoryChanged?.Invoke(this, current);
         });
     }
@@ -733,9 +733,8 @@ public sealed partial class LocalTerminalView : UserControl
     private void UpdateTerminalStatus(TerminalState state)
     {
         if (Volatile.Read(ref _closed) != 0) return;
-        // A Telnet shell that is not open has no known directory. Local shells are
-        // cleared by their own working-directory source.
-        if (IsTelnet && state != TerminalState.Open) ShowTerminalPath("");
+        if (state != TerminalState.Open) ShowTerminalPath("");
+        else if (!IsTelnet) ShowTerminalPath(WorkingDirectory);
         var transport = IsTelnet ? "TELNET" : "CONPTY";
         var (pillLabel, statusLabel, resourceKey) = state switch
         {

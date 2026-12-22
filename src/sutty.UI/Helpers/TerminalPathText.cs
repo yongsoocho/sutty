@@ -13,41 +13,26 @@ public static class TerminalPathText
 {
     public const string Ellipsis = "…";
 
-    /// <summary>Removes control and formatting characters and limits the length to 256.</summary>
-    public static string Clean(string? title)
+    // OSC titles are controlled by the remote program and never identify a connection.
+    public static (string Label, string Tooltip) TabIdentity(string endpoint, string? name)
     {
-        if (string.IsNullOrEmpty(title)) return "";
-        var text = new StringBuilder(Math.Min(title.Length, 256));
-        foreach (var character in title)
-        {
-            if (text.Length == 256) break;
-            if (char.IsControl(character) || char.GetUnicodeCategory(character) is
-                    UnicodeCategory.Format or
-                    UnicodeCategory.LineSeparator or
-                    UnicodeCategory.ParagraphSeparator)
-                continue;
-            text.Append(character);
-        }
-        return text.ToString().Trim();
+        if (string.IsNullOrWhiteSpace(name)) return (endpoint, endpoint);
+        var label = name.Trim();
+        return (label, $"{label} · {endpoint}");
     }
 
-    /// <summary>
-    /// Splits a shell title such as <c>user@host: ~/src</c> or <c>user@host:/var/log</c> into
-    /// the name for the tab and the directory. A title without that shape, for example the
-    /// name of a running program, is returned whole with an empty directory.
-    /// </summary>
-    public static (string Name, string Path) SplitTitle(string? title)
+    public static string ReceivedPath(string? path)
     {
-        var text = Clean(title);
-        for (var index = text.IndexOf(':'); index >= 0; index = text.IndexOf(':', index + 1))
+        if (path is not { Length: > 0 and <= 4096 }) return "";
+        var text = new StringBuilder(path.Length);
+        foreach (var rune in path.EnumerateRunes())
         {
-            var rest = text.AsSpan(index + 1).TrimStart();
-            if (rest.Length > 0 && (rest[0] == '/' || rest[0] == '~'))
-                return (text[..index].Trim(), rest.ToString().Trim());
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                continue;
+            text.Append(rune.ToString());
         }
-
-        // Some prompts set the title to the directory alone.
-        return text.Length > 0 && (text[0] == '/' || text[0] == '~') ? ("", text) : (text, "");
+        return text.ToString().Trim();
     }
 
     /// <summary>

@@ -1,6 +1,24 @@
 (function () {
   'use strict';
 
+  function titleMessage(title) {
+    const clean = String(title || '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu, '').trim();
+    const text = clean.slice(0, 256).replace(/[\uD800-\uDBFF]$/, '');
+    // Accept a bare directory or user@host (including bracketed IPv6).
+    // A name alone before ':' could be an application such as vim.
+    const candidate = clean.replace(/^[\w.-]+@(?:[\w.-]+|\[[\da-f:]+\]):\s*/i, '');
+    let directory = /^(?:\/(?!\/)|~(?:\/|$))/.test(candidate) ? candidate : '';
+    if (directory.length > 4096) {
+      directory = '…' + directory.slice(-4095).replace(/^[\uDC00-\uDFFF]/, '');
+    }
+    return { type: 'title', text, directory };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = titleMessage;
+    return;
+  }
+
   const protocolVersion = 1;
   const bridge = window.chrome && window.chrome.webview;
   const terminalRoot = document.getElementById('terminal-root');
@@ -415,7 +433,7 @@
 
   terminal.onResize(scheduleFit);
   terminal.onTitleChange(function (title) {
-    post({ type: 'title', text: String(title || '').slice(0, 256) });
+    post(titleMessage(title));
   });
 
   function applyOptions(message) {
@@ -477,6 +495,7 @@
           }
           outputCapture.reset();
           terminal.reset();
+          post(titleMessage(''));
           terminal.clear();
           if (typeof message.text === 'string' && message.text.length > 0) {
             terminal.write(message.text.slice(0, 4096));
