@@ -89,7 +89,7 @@ An open shell followed immediately by logout keeps status 0 even if SFTP is stil
 
 For a console-only check, build `tests/sutty.LiveServer.SelfTest` in Debug and run `python tests/live-server/loopback_launch.py --headless` with AsyncSSH 2.24.1. This checks the SSH channel outcomes without opening a desktop window.
 
-For a local process test on an interactive Windows desktop with AsyncSSH installed, run `python tests/live-server/loopback_launch.py <path-to-sutty.exe>` using a disposable test profile. It opens two independent sessions, uses a temporary key and matches the ephemeral server fingerprint before selecting trust once. The fixture never executes shell commands. Run `tests/msix/Test-PortableRename.ps1` separately for argument, file and cancellation cases.
+For a local process test on an interactive Windows desktop with AsyncSSH installed, run `python tests/live-server/loopback_launch.py <path-to-sutty.exe>` using a disposable test profile. It opens two independent sessions, uses a temporary key and matches the ephemeral server fingerprint before selecting trust once. The fixture never executes shell commands. Add `--folder-tree` to check only the remote and local folder trees: opening, reopening, refresh, a load that is still pending when the tree or the session tab changes, a read error and its retry, and a second page of folders. Run `tests/msix/Test-PortableRename.ps1` separately for argument, file and cancellation cases.
 
 ### Migration and rollback / 전환과 복원
 

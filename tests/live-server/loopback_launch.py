@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import os
 import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +10,7 @@ from tempfile import TemporaryDirectory
 import asyncssh
 
 
-async def run(root, app):
+async def run(root, app, folder_tree=False):
     host_key = asyncssh.generate_private_key("ssh-ed25519")
     client = asyncssh.generate_private_key("ssh-ed25519")
     client.write_private_key(root / "identity")
@@ -17,6 +18,18 @@ async def run(root, app):
     files = root / "files"
     files.mkdir()
     (files / "한 글").mkdir()
+    if folder_tree:
+        for name in ("logs/archive", "백업", "denied/recovered"):
+            (files / name).mkdir(parents=True)
+        for index in range(1, 10):
+            (files / "slow" / f"listing-{index}").mkdir(parents=True)
+        for index in range(300):
+            (files / "many" / f"folder-{index:03}").mkdir(parents=True)
+    # A second account with folders of its own, for switching between two sessions.
+    second_files = root / "second-files"
+    for name in ("한 글", "second-only"):
+        (second_files / name).mkdir(parents=True)
+    slow_listings = 0
     requests = {"terminal": [], "files": []}
 
     def observe(channel, event):
@@ -26,14 +39,30 @@ async def run(root, app):
 
     class FileServer(asyncssh.SFTPServer):
         async def scandir(self, path):
-            if path.rstrip(b"/") == "/한 글".encode():
+            nonlocal slow_listings
+            folder = path.rstrip(b"/")
+            if folder == "/한 글".encode():
                 (root / "listed").touch()
+            elif folder == b"/denied" and (root / "deny").exists():
+                raise asyncssh.SFTPPermissionDenied("refused by the test")
+            elif folder == b"/slow":
+                # Every reading returns a different folder, so a row shows which reading
+                # it came from. The test holds a reading open while it changes the tree.
+                slow_listings += 1
+                number = slow_listings
+                (root / f"slow-{number}").touch()
+                while (root / "hold").exists():
+                    await asyncio.sleep(0.05)
+                async for entry in super().scandir(path):
+                    if entry.filename == f"listing-{number}".encode():
+                        yield entry
+                return
             async for entry in super().scandir(path):
                 yield entry
 
     shell_users = {"terminal", "manual", "logout", "rapid", "slow-sftp"}
     allowed_users = shell_users | {"command", "pty-denied", "shell-denied", "agent-ok"}
-    password_users = {"terminal", "files", "no-agent", "no-keys", "rejected-key", "agent-ok", "strict-agent",
+    password_users = {"terminal", "files", "second", "no-agent", "no-keys", "rejected-key", "agent-ok", "strict-agent",
                       "cancel-prompt", "wrong-pin", "no-agent-option"}
     challenge = secrets.token_hex(16)
     (root / "challenge").write_text(challenge, encoding="ascii")
@@ -107,7 +136,8 @@ async def run(root, app):
             sftp_started.set()
             await asyncio.wait_for(logout_sent.wait(), 10)
             await asyncio.sleep(2)
-        return FileServer(ch, chroot=str(files))
+        second = ch.get_extra_info("username") == "second"
+        return FileServer(ch, chroot=str(second_files if second else files))
 
     async def channel(process):
         # No local command execution. Match only the test's fixed messages.
@@ -193,10 +223,20 @@ async def run(root, app):
         arguments = [str(root), str(server.get_port()), host_key.get_fingerprint()]
         if app is not None:
             arguments.append(str(telnet_port))
-        probe = await asyncio.create_subprocess_exec(*command, *arguments)
+        environment = dict(os.environ)
+        if folder_tree:
+            arguments.append("-FolderTree")
+            # A small first generation (hex bytes) makes collections frequent, so state
+            # that a collection can drop is dropped here rather than only for some users.
+            environment["DOTNET_GCgen0size"] = "40000"
+        probe = await asyncio.create_subprocess_exec(*command, *arguments, env=environment)
         if await probe.wait():
             raise RuntimeError("Launch lifetime test failed")
         print("Dedicated session requests:", requests)
+        if folder_tree:
+            if requests != {"terminal": [], "files": ["auth", "sftp"]}:
+                raise RuntimeError("Unexpected protocol request")
+            return
         expected = ["auth", "pty", "shell"]
         if app is None:
             expected.extend(["probe", "exit"])
@@ -218,6 +258,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--headless", action="store_true", help="Run only the prebuilt .NET console test")
     mode.add_argument("app", type=Path, nargs="?", help="Launch this GUI in a disposable interactive Windows profile")
+    parser.add_argument("--folder-tree", action="store_true", help="Only check the folder trees of the GUI")
     args = parser.parse_args()
+    if args.folder_tree and args.headless:
+        parser.error("--folder-tree needs the desktop app")
     with TemporaryDirectory(prefix="sutty-launch-") as folder:
-        asyncio.run(run(Path(folder), None if args.headless else args.app.resolve(strict=True)))
+        asyncio.run(run(Path(folder), None if args.headless else args.app.resolve(strict=True),
+                        args.folder_tree))
