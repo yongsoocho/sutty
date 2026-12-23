@@ -86,6 +86,8 @@ public sealed class TerminalRendererControl : UserControl
     public event EventHandler<byte[]>? InputReceived;
     public event EventHandler<TerminalSize>? TerminalSizeChanged;
     public event EventHandler<string>? TitlePathChanged;
+    /// <summary>A shell title named its host. Never raised with an empty name.</summary>
+    public event EventHandler<string>? TitleHostReceived;
     public event EventHandler<TerminalAppShortcutRequest>? AppShortcutRequested;
     public event EventHandler? RendererReady;
     public event EventHandler<string>? RendererFailed;
@@ -151,6 +153,7 @@ public sealed class TerminalRendererControl : UserControl
         InputReceived = null;
         TerminalSizeChanged = null;
         TitlePathChanged = null;
+        TitleHostReceived = null;
         AppShortcutRequested = null;
         RendererReady = null;
         RendererFailed = null;
@@ -559,7 +562,11 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "title":
                     if (message.Text is { Length: <= 256 })
+                    {
                         TitlePathChanged?.Invoke(this, TerminalPathText.ReceivedPath(message.Directory));
+                        if (TerminalPathText.ReceivedHost(message.Host) is { Length: > 0 } host)
+                            TitleHostReceived?.Invoke(this, host);
+                    }
                     break;
 
                 case "error":

@@ -9,6 +9,7 @@ internal static class ShellStateSelfTests
         InitialStateIsGlobalHome();
         DetailsPaneWidthPreservesUserIntent();
         AcceleratorMapIsStable();
+        TabNamePrefersSavedNameThenHostName();
         TerminalPathLeavesTheTabAndKeepsItsTail();
         SameAcceleratorClosesTheOpenPage();
         PersistedTerminalModeMapsToWorkspaceSection();
@@ -21,13 +22,42 @@ internal static class ShellStateSelfTests
         Console.WriteLine("Shell state and navigation self-tests passed.");
     }
 
+    private static void TabNamePrefersSavedNameThenHostName()
+    {
+        const string endpoint = "192.0.2.10:13001";
+        static string Label(string endpoint, string? name, string? host = null) =>
+            TerminalPathText.TabIdentity(endpoint, name, host).Label;
+
+        Assert(Label(endpoint, null) == endpoint, "nothing known shows the endpoint");
+        Assert(Label(endpoint, " ", "web-01") == "web-01 (192.0.2.10)",
+            "a blank saved name yields to the host name");
+        Assert(Label(endpoint, "개발 서버") == "개발 서버 (192.0.2.10)" &&
+               Label(endpoint, "개발 서버", "web-01") == "개발 서버 (192.0.2.10)",
+            "a late host name never replaces the saved name");
+        Assert(Label(endpoint, "192.0.2.10") == endpoint &&
+               Label(endpoint, "개발 (192.0.2.10)") == "개발 (192.0.2.10)" &&
+               Label(endpoint, "backup 192.0.2.100") == "backup 192.0.2.100 (192.0.2.10)",
+            "the address is shown once and only a whole address counts");
+        Assert(Label("web-01:22", null, "web-01") == "web-01:22" &&
+               Label("web.example:22", null, "web-01") == "web-01 (web.example)",
+            "a name endpoint is shown as entered and no address is guessed");
+        Assert(TerminalPathText.CustomName("root@192.0.2.10", "root", "192.0.2.10") == "" &&
+               TerminalPathText.CustomName(null, "root", "192.0.2.10") == "" &&
+               TerminalPathText.CustomName(" 개발 서버 ", "root", "192.0.2.10") == "개발 서버",
+            "the generated user@host is not a chosen name");
+        Assert(TerminalPathText.ReceivedHost("web-01.example") == "web-01.example", "a host name is accepted");
+        foreach (var host in new[] { null, "", "192.0.2.10", "[2001:db8::1]", "localhost", "localhost.localdomain",
+                     "web 01", "web\u202e01", new string('a', 254) })
+            Assert(TerminalPathText.ReceivedHost(host) == "", "an address or malformed host names nothing");
+    }
+
     private static void TerminalPathLeavesTheTabAndKeepsItsTail()
     {
         var first = TerminalPathText.TabIdentity("192.168.0.10:22", "  운영 DB 01 ");
         var second = TerminalPathText.TabIdentity("[2001:db8::1]:22", "운영 DB 01");
-        Assert(first == ("운영 DB 01", "운영 DB 01 · 192.168.0.10:22") &&
-               second == (first.Label, "운영 DB 01 · [2001:db8::1]:22"),
-            "identical custom labels retain distinct destinations in tooltips");
+        Assert(first == ("운영 DB 01 (192.168.0.10)", "운영 DB 01 (192.168.0.10) · 192.168.0.10:22") &&
+               second == ("운영 DB 01 (2001:db8::1)", "운영 DB 01 (2001:db8::1) · [2001:db8::1]:22"),
+            "identical custom names retain distinct destinations in the tab and tooltip");
         Assert(TerminalPathText.TabIdentity("host:22", " ") == ("host:22", "host:22") &&
                TerminalPathText.TabIdentity("host:23", null) == ("host:23", "host:23"),
             "unnamed tabs retain the default port");
@@ -58,6 +88,16 @@ internal static class ShellStateSelfTests
             "an unknown path is empty");
         Assert(TerminalPathText.FitTail("/a/😀b", 3, Width) == "…b",
             "the cut never splits a surrogate pair");
+        Assert(TerminalPathText.FitMiddle(path, 40, Width) == path &&
+               TerminalPathText.FitMiddle(path, 16, Width) == "/srv/ww…/current",
+            "a long path loses its middle and keeps its last directory");
+        Assert(TerminalPathText.FitMiddle(path, 9, Width) == "…/current" &&
+               TerminalPathText.FitMiddle(path, 5, Width) == "…rent",
+            "with little room the end of the path wins");
+        Assert(TerminalPathText.FitMiddle(@"C:\Users\dev\projects\api", 12, Width) == @"C:\User…\api" &&
+               TerminalPathText.FitMiddle("/a😀bcd/e", 5, Width) == "/a…/e" &&
+               TerminalPathText.FitMiddle(null, 5, Width) == "",
+            "Windows paths, surrogate pairs and unknown paths are handled");
     }
 
     private static void DetailsPaneWidthPreservesUserIntent()

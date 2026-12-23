@@ -46,13 +46,30 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock
-                        x:Name="TitleText"
-                        TextTrimming="CharacterEllipsis"
-                        VerticalAlignment="Center"
-                        FontFamily="Cascadia Mono, Consolas"
-                        FontSize="11"
-                        Foreground="{ThemeResource TextMuted}" />
+                    <controls:EndpointPathPanel x:Name="EndpointLine" VerticalAlignment="Center">
+                        <TextBlock
+                            x:Name="TitleText"
+                            VerticalAlignment="Center"
+                            FontFamily="Cascadia Mono, Consolas"
+                            FontSize="11"
+                            Foreground="{ThemeResource TextMuted}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw"
+                            FontFamily="Cascadia Mono, Consolas"
+                            FontSize="11"
+                            Foreground="{ThemeResource TextFaint}"
+                            Text="│"
+                            Visibility="Collapsed" />
+                        <controls:PathTailText
+                            x:Name="TerminalPathLabel"
+                            VerticalAlignment="Center"
+                            FontFamily="Cascadia Mono, Consolas"
+                            FontSize="11"
+                            Foreground="{ThemeResource TextMuted}"
+                            Visibility="Collapsed" />
+                    </controls:EndpointPathPanel>
                     <!--  상태 필 (연결되면 업타임 카운트)  -->
                     <Border
                         x:Name="StatusPill"
@@ -214,76 +231,61 @@
                 Grid.Row="1"
                 Loaded="TerminalSurface_Loaded"
                 AutomationProperties.Name="SSH terminal" />
-            <!--  One row: the working directory on the left, status and buttons on the right.  -->
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <controls:PathTailText
-                    x:Name="TerminalPathLabel"
-                    Margin="12,4,0,4"
-                    VerticalAlignment="Center"
-                    FontFamily="Cascadia Mono, Consolas"
-                    FontSize="10.5"
-                    Foreground="{ThemeResource TextMuted}" />
-                <Border
-                    x:Name="TerminalStatus"
-                    Grid.Column="1"
-                    Margin="0,4,12,4"
-                    Padding="8,4"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Background="{ThemeResource PillBg}"
-                    CornerRadius="6">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock
-                            x:Name="TerminalStatusText"
-                            VerticalAlignment="Center"
-                            FontSize="10.5"
-                            Foreground="{ThemeResource TextMuted}"
-                            Text="Terminal closed" />
-                        <Button
-                            x:Name="CopyOutputButton"
-                            Width="30"
-                            Height="30"
-                            MinWidth="0"
-                            MinHeight="0"
-                            Padding="6"
-                            AutomationProperties.Name="{x:Bind h:Loc.T('마지막 출력 복사', 'Copy last output')}"
-                            ToolTipService.ToolTip="{x:Bind h:Loc.T('마지막 출력 복사', 'Copy last output')}"
-                            Background="{ThemeResource AccentGradient}"
-                            BorderThickness="0"
-                            CornerRadius="8"
-                            Foreground="{ThemeResource AccentForeground}"
-                            Click="CopyOutput_Click">
-                            <Button.Resources>
-                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentGradientHover" />
-                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentGradient" />
-                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="AccentForeground" />
-                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="AccentForeground" />
-                            </Button.Resources>
-                            <FontIcon FontSize="15" Foreground="{ThemeResource AccentForeground}" Glyph="&#xE8C8;" />
-                        </Button>
-                        <Button x:Name="TranscriptButton" Content="{x:Bind h:Loc.T('작업 기록', 'Transcript')}">
-                            <Button.Flyout>
-                                <MenuFlyout>
-                                    <MenuFlyoutItem x:Name="StartTranscript" Tag="start" Click="Transcript_Click"
-                                        Text="{x:Bind h:Loc.T('이 탭 기록 시작…', 'Start recording this tab…')}" />
-                                    <MenuFlyoutItem x:Name="StopTranscript" Tag="stop" Click="Transcript_Click" IsEnabled="False"
-                                        Text="{x:Bind h:Loc.T('기록 중지', 'Stop recording')}" />
-                                    <MenuFlyoutItem x:Name="SaveTranscript" Tag="saved" Click="Transcript_Click" IsEnabled="False"
-                                        Text="{x:Bind h:Loc.T('기록 저장…', 'Save recording…')}" />
-                                    <MenuFlyoutItem Tag="selection" Click="Transcript_Click"
-                                        Text="{x:Bind h:Loc.T('선택한 텍스트 저장…', 'Save selected text…')}" />
-                                    <MenuFlyoutItem x:Name="ClearTranscript" Tag="clear" Click="Transcript_Click" IsEnabled="False"
-                                        Text="{x:Bind h:Loc.T('메모리에서 기록 삭제', 'Discard recording from memory')}" />
-                                </MenuFlyout>
-                            </Button.Flyout>
-                        </Button>
-                    </StackPanel>
-                </Border>
-            </Grid>
+            <Border
+                x:Name="TerminalStatus"
+                Margin="12,4"
+                Padding="8,4"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Background="{ThemeResource PillBg}"
+                CornerRadius="6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock
+                        x:Name="TerminalStatusText"
+                        VerticalAlignment="Center"
+                        FontSize="10.5"
+                        Foreground="{ThemeResource TextMuted}"
+                        Text="Terminal closed" />
+                    <Button
+                        x:Name="CopyOutputButton"
+                        Width="30"
+                        Height="30"
+                        MinWidth="0"
+                        MinHeight="0"
+                        Padding="6"
+                        AutomationProperties.Name="{x:Bind h:Loc.T('마지막 출력 복사', 'Copy last output')}"
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('마지막 출력 복사', 'Copy last output')}"
+                        Background="{ThemeResource AccentGradient}"
+                        BorderThickness="0"
+                        CornerRadius="8"
+                        Foreground="{ThemeResource AccentForeground}"
+                        Click="CopyOutput_Click">
+                        <Button.Resources>
+                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentGradientHover" />
+                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentGradient" />
+                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="AccentForeground" />
+                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="AccentForeground" />
+                        </Button.Resources>
+                        <FontIcon FontSize="15" Foreground="{ThemeResource AccentForeground}" Glyph="&#xE8C8;" />
+                    </Button>
+                    <Button x:Name="TranscriptButton" Content="{x:Bind h:Loc.T('작업 기록', 'Transcript')}">
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem x:Name="StartTranscript" Tag="start" Click="Transcript_Click"
+                                    Text="{x:Bind h:Loc.T('이 탭 기록 시작…', 'Start recording this tab…')}" />
+                                <MenuFlyoutItem x:Name="StopTranscript" Tag="stop" Click="Transcript_Click" IsEnabled="False"
+                                    Text="{x:Bind h:Loc.T('기록 중지', 'Stop recording')}" />
+                                <MenuFlyoutItem x:Name="SaveTranscript" Tag="saved" Click="Transcript_Click" IsEnabled="False"
+                                    Text="{x:Bind h:Loc.T('기록 저장…', 'Save recording…')}" />
+                                <MenuFlyoutItem Tag="selection" Click="Transcript_Click"
+                                    Text="{x:Bind h:Loc.T('선택한 텍스트 저장…', 'Save selected text…')}" />
+                                <MenuFlyoutItem x:Name="ClearTranscript" Tag="clear" Click="Transcript_Click" IsEnabled="False"
+                                    Text="{x:Bind h:Loc.T('메모리에서 기록 삭제', 'Discard recording from memory')}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <!--  The workspace hosts this runner beside the shell after construction.  -->
