@@ -126,6 +126,7 @@ try
     loaded.TerminalTheme = "AtomOneDark";
     loaded.TerminalCursorStyle = "bar";
     loaded.TerminalScrollbackLines = 12_000;
+    loaded.TerminalFontFamily = "Courier New";
     loaded.TerminalContrastCorrection = false;
     loaded.SftpRetryEnabled = true;
     loaded.SftpRetryCount = 3;
@@ -143,6 +144,8 @@ try
     Assert(json["RightPanelWidth"]?.GetValue<int>() == 420, "panel-width persistence");
     Assert(json["TerminalTheme"]?.GetValue<string>() == "AtomOneDark", "terminal-theme persistence");
     Assert(json["TerminalCursorStyle"]?.GetValue<string>() == "bar", "terminal-cursor persistence");
+    Assert(SettingsService.Load().TerminalFontFamily == "Courier New",
+        "a terminal font outside the Settings list survives save and reload");
     Assert(json["TerminalScrollbackLines"]?.GetValue<int>() == 12_000, "terminal-scrollback persistence");
     Assert(json["TerminalContrastCorrection"]?.GetValue<bool>() == false &&
            !SettingsService.Load().TerminalContrastCorrection,

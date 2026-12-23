@@ -10,6 +10,7 @@ internal sealed class TerminalBridgeMessage
     public string? Data { get; set; }
     public string? Text { get; set; }
     public string? Directory { get; set; }
+    public string? Host { get; set; }
     public int Columns { get; set; }
     public int Rows { get; set; }
     public int PixelWidth { get; set; }

@@ -64,6 +64,9 @@ namespace sutty.UI.Views
         /// </summary>
         public bool HasOpenInteractiveTerminal => Session.TerminalState == TerminalState.Open;
 
+        /// <summary>Set by the tab owner. Call it after the connection got a saved name.</summary>
+        internal Action? RefreshTabIdentity { get; set; }
+
         private readonly string _prompt;
         private const int MaxTerminalBacklogBytes = 4 * 1024 * 1024;
         private const int MaxTerminalDrainBytes = 256 * 1024;
@@ -108,8 +111,9 @@ namespace sutty.UI.Views
             ApplyTerminalSettings();
             ActualThemeChanged += SessionView_ActualThemeChanged;
 
-            TitleText.Text = $"SSH · {user}@{SshRouteDisplay.FormatEndpoint(Session.Info.Host, Session.Info.Port)} · {Session.Info.Title}";
-            ToolTipService.SetToolTip(TitleText, TitleText.Text);
+            // The name is in the tab and in this tooltip. The line keeps its width for the directory.
+            TitleText.Text = $"SSH · {user}@{SshRouteDisplay.FormatEndpoint(Session.Info.Host, Session.Info.Port)}";
+            ToolTipService.SetToolTip(TitleText, $"{TitleText.Text} · {Session.Info.Title}");
             UpdateRouteDisplay();
             UpdatePrompt();
 
@@ -131,7 +135,7 @@ namespace sutty.UI.Views
             TerminalSurface.RecordingStopped += (_, _) => SetTranscriptState(false, true);
             // The shell's own title carries its directory. A title without one clears the label.
             TerminalSurface.TitlePathChanged += (_, path) =>
-                TerminalPathLabel.Path = HasOpenInteractiveTerminal ? path : "";
+                EndpointLine.ShowPath(HasOpenInteractiveTerminal ? path : "");
             TerminalSurface.OutputCopyCompleted += (_, copied) =>
                 ClipboardHelper.ShowCopied(CopyOutputButton, copied);
             TerminalSurface.RendererReady += (_, _) =>
@@ -163,6 +167,7 @@ namespace sutty.UI.Views
                 return;
 
             OpenAssistant = null;
+            RefreshTabIdentity = null;
             Session.StateChanged -= OnStateChanged;
             Session.SftpStateChanged -= OnSftpStateChanged;
             Session.TerminalStateChanged -= OnTerminalStateChanged;
@@ -410,7 +415,7 @@ namespace sutty.UI.Views
         private void UpdateTerminalStatus(TerminalState state)
         {
             // A closed or reconnecting shell has no known directory: clear the old one.
-            if (state != TerminalState.Open) TerminalPathLabel.Path = "";
+            if (state != TerminalState.Open) EndpointLine.ShowPath("");
             var (label, resourceKey) = state switch
             {
                 TerminalState.Opening => (Loc.T("터미널 여는 중", "Opening terminal"), "StatusAmber"),

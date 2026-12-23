@@ -6,7 +6,7 @@ using Windows.Foundation;
 namespace sutty.UI.Controls;
 
 /// <summary>
-/// One line of text for a directory. When it does not fit, the beginning is replaced by an
+/// One line of text for a directory. When it does not fit, the middle is replaced by an
 /// ellipsis so the last directory stays visible, and the tooltip shows the whole path.
 /// Give it a stretched slot: its own width must not depend on its text.
 /// </summary>
@@ -43,12 +43,13 @@ public sealed class PathTailText : UserControl
         }
     }
 
-    private void Refit()
+    /// <summary>Fit the text again, also after a font change.</summary>
+    public void Refit()
     {
         _probe.FontFamily = FontFamily;
         _probe.FontSize = FontSize;
         _probe.FontWeight = FontWeight;
-        _text.Text = TerminalPathText.FitTail(_path, ActualWidth, Measure);
+        _text.Text = TerminalPathText.FitMiddle(_path, ActualWidth, Measure);
     }
 
     private double Measure(string text)

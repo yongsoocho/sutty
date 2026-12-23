@@ -42,26 +42,37 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center" Spacing="1">
-                        <TextBlock
-                            x:Name="TitleText"
-                            FontFamily="Cascadia Mono, Consolas"
-                            FontSize="11.5"
-                            FontWeight="SemiBold"
-                            Foreground="{ThemeResource TextPrimary}"
-                            TextTrimming="CharacterEllipsis"
-                            Text="PowerShell" />
+                        <controls:EndpointPathPanel x:Name="EndpointLine" VerticalAlignment="Center">
+                            <TextBlock
+                                x:Name="TitleText"
+                                VerticalAlignment="Center"
+                                FontFamily="Cascadia Mono, Consolas"
+                                FontSize="11.5"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource TextPrimary}"
+                                TextTrimming="CharacterEllipsis"
+                                Text="PowerShell" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw"
+                                FontFamily="Cascadia Mono, Consolas"
+                                FontSize="11.5"
+                                Foreground="{ThemeResource TextFaint}"
+                                Text="│"
+                                Visibility="Collapsed" />
+                            <controls:PathTailText
+                                x:Name="TerminalPathLabel"
+                                VerticalAlignment="Center"
+                                FontFamily="Cascadia Mono, Consolas"
+                                FontSize="11.5"
+                                Foreground="{ThemeResource TextMuted}"
+                                Visibility="Collapsed" />
+                        </controls:EndpointPathPanel>
                         <TextBlock
                             x:Name="SubtitleText"
                             FontSize="9.5"
                             TextTrimming="CharacterEllipsis"
                             Foreground="{ThemeResource TextMuted}" />
-                        <!--  Takes the subtitle's place while the shell reports a directory.  -->
-                        <controls:PathTailText
-                            x:Name="TerminalPathLabel"
-                            FontFamily="Cascadia Mono, Consolas"
-                            FontSize="9.5"
-                            Foreground="{ThemeResource TextMuted}"
-                            Visibility="Collapsed" />
                     </StackPanel>
                     <Border
                         x:Name="StatusPill"
