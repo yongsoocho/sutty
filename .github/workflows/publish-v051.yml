@@ -1,0 +1,43 @@
+name: Publish verified Sutty v0.5.1
+on:
+  push:
+    branches: ['publish/sutty-v0.5.1']
+    paths: ['.github/workflows/publish-v051.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'yongsoocho/sutty' && github.ref == 'refs/heads/publish/sutty-v0.5.1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: yongsoocho/sutty
+      TARGET: 1ed9842c5007eb91a874361a1a3448b2d58495e0
+      ZIP: Sutty-v0.5.1-single-win-x64.zip
+    steps:
+      - name: Verify main CI and publish the original single-file archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = "$TARGET"
+          gh api repos/$GH_REPO/actions/runs/51339695129 | jq -e --arg sha "$TARGET" '.head_sha==$sha and .head_branch=="main" and .event=="push" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/17664882555/zip > "$ZIP"
+          echo "443342e4b86d7c388bc24f1c27c35dcdd2d7a1d30c0bd9f123fed5ed0224154b  $ZIP" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          test "$(unzip -Z1 "$ZIP")" = sutty.exe
+          unzip -p "$ZIP" sutty.exe | sha256sum | grep -q '^15d026b6a2a292f03c76b7d4cf8bc81aaa8db9fb6801799eda838b2b312b74e9 '
+          cat > notes.md <<'EOF'
+          ## 설치
+          Windows 11 24H2 이상 x64에서 `Sutty-v0.5.1-single-win-x64.zip`을 새 폴더에 풀고 `sutty.exe`를 실행하세요. WebView2 Runtime이 필요합니다. 실행 파일은 미서명이며 ZIP의 SHA-256은 `SHA256SUMS.txt`에서 확인할 수 있습니다.
+
+          ## v0.5.0 이후 변경 사항
+          - 원격 탭에 저장한 이름을 우선 표시하고, 이름이 없으면 셸이 알려준 호스트명이나 접속 주소를 표시합니다. 작업 경로는 하단 접속 주소 오른쪽에 표시합니다. (#113)
+          - 터미널 글꼴 목록에는 지원하는 개발용 고정폭 글꼴 8종 중 PC에 설치된 것만 표시합니다. 기존 선택은 직접 변경할 때까지 유지됩니다. (#112)
+          - 한·영 사용 가이드에 패널 전환, Multi Command 탭, 설정, Files 및 Alt 드래그 복사 방법을 반영했습니다. (#114)
+
+          [Windows CI 결과](https://github.com/yongsoocho/sutty/actions/runs/51339695129) · [전체 변경 내역](https://github.com/yongsoocho/sutty/compare/v0.5.0...v0.5.1)
+          EOF
+          gh release create v0.5.1 "$ZIP" SHA256SUMS.txt --target "$TARGET" --title 'Sutty v0.5.1 — Windows x64' --notes-file notes.md --latest
+          gh release view v0.5.1 --json isDraft,isPrerelease,assets,url | jq -e '.isDraft==false and .isPrerelease==false and (.assets|length)==2'
