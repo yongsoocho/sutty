@@ -189,6 +189,8 @@ public sealed partial class LocalTerminalView : UserControl
             : settings.TerminalFontFamily.Trim();
         var family = new FontFamily($"{familyName}, Consolas");
         TitleText.FontFamily = family;
+        TerminalPathLabel.FontFamily = family;
+        TerminalPathLabel.Refit();
         TerminalStatusText.FontFamily = family;
         TerminalSurface.ApplyCurrentSettings();
     }
@@ -256,18 +258,17 @@ public sealed partial class LocalTerminalView : UserControl
         }
     }
 
-    // The directory is at the left of the row that holds the copy button and the size.
-    // An unknown directory clears the label and the description returns.
+    // The directory is on the title's own line. An unknown directory clears it and the
+    // description returns below.
     private void ShowTerminalPath(string? path)
     {
-        TerminalPathLabel.Path = path ?? "";
+        EndpointLine.ShowPath(path);
         UpdateSubtitleLine();
     }
 
     private void UpdateSubtitleLine()
     {
         var hasPath = TerminalPathLabel.Path.Length > 0;
-        TerminalPathLabel.Visibility = hasPath ? Visibility.Visible : Visibility.Collapsed;
         SubtitleText.Visibility = hasPath || ActualWidth < 360 ? Visibility.Collapsed : Visibility.Visible;
     }
 

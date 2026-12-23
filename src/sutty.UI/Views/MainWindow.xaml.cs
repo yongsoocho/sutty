@@ -2522,6 +2522,34 @@ namespace sutty.UI.Views
             }
         }
 
+        /// <summary>
+        /// Names a remote tab and keeps it current. The first host name the shell reports
+        /// stays: a later title, such as one from a nested ssh, belongs to another machine.
+        /// Returns the action that applies a changed saved name.
+        /// </summary>
+        private static Action FollowRemoteHost(
+            TabViewItem tab, TextBlock label, TerminalRendererControl terminal,
+            string endpoint, Func<string?> savedName)
+        {
+            string? remoteHost = null;
+            void Apply()
+            {
+                var identity = Helpers.TerminalPathText.TabIdentity(endpoint, savedName(), remoteHost);
+                label.Text = identity.Label;
+                ToolTipService.SetToolTip(tab, identity.Tooltip);
+            }
+
+            // The renderer raises this on the UI thread and drops its handlers when it closes.
+            terminal.TitleHostReceived += (_, host) =>
+            {
+                if (remoteHost is not null) return;
+                remoteHost = host;
+                Apply();
+            };
+            Apply();
+            return Apply;
+        }
+
         // Ctrl+1..8 select that tab in the current visual order. Ctrl+9 is always the last tab.
         private bool SelectTabWithShortcut(int tabNumber)
         {
@@ -2659,7 +2687,7 @@ namespace sutty.UI.Views
             };
             var metadata = new TextBlock
             {
-                // A Telnet tab shows its address only. The protocol is in the tab's own header.
+                // A Telnet tab shows its host name and address. The protocol is in the tab's own header.
                 Text = view.IsTelnet ? "" : Environment.MachineName,
                 Visibility = view.IsTelnet ? Visibility.Collapsed : Visibility.Visible,
                 FontSize = 11,
@@ -2704,7 +2732,7 @@ namespace sutty.UI.Views
             };
             tab.Tapped += SessionTab_Tapped;
             if (view.IsTelnet)
-                ToolTipService.SetToolTip(tab, view.DisplayTitle);
+                FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle, () => null);
 
             TitleTabs.TabItems.Add(tab);
             // Set before the terminal starts: when the caller's only tab ends or is
@@ -2875,6 +2903,7 @@ namespace sutty.UI.Views
                             info.SavedHostId, launchOwned))
                     {
                         await OfferSaveAfterSuccessAsync(info);
+                        (tab.DataContext as SessionView)?.RefreshTabIdentity?.Invoke();
                     }
                     if (ConnectionPersistencePolicy.ShouldPersistProfile(
                             outcome,
@@ -2980,7 +3009,7 @@ namespace sutty.UI.Views
             };
             var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             header.Children.Add(dot);
-            // Address only. The user, route and protocol are in the tab's own header.
+            // Name and address. The user, route and protocol are in the tab's own header.
             var title = new TextBlock
             {
                 FontSize = 12,
@@ -3026,10 +3055,9 @@ namespace sutty.UI.Views
                 Margin = SessionTabSpacing,
             };
             tab.Tapped += SessionTab_Tapped;
-            var identity = Helpers.TerminalPathText.TabIdentity(
-                Helpers.SshRouteDisplay.FormatEndpoint(info.Host, info.Port), info.DisplayName);
-            title.Text = identity.Label;
-            ToolTipService.SetToolTip(tab, identity.Tooltip);
+            view.RefreshTabIdentity = FollowRemoteHost(tab, title, view.ChatTerminal,
+                Helpers.SshRouteDisplay.FormatEndpoint(info.Host, info.Port),
+                () => Helpers.TerminalPathText.CustomName(info.DisplayName, info.Username, info.Host));
 
             if (launchOwned) AdoptLaunchTab(tab);
             TitleTabs.TabItems.Add(tab);

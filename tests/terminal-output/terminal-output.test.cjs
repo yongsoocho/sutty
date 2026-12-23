@@ -337,13 +337,18 @@ test('OSC titles carry a bounded directory separately from the short title', asy
       assert.equal(message.text.length, Math.min(length, 256));
     }
     for (const prefix of ['deploy@web-01: ', 'deploy@web-01:', 'root@[2001:db8::1]: ']) {
-      assert.equal((await send(prefix + '~/app', 0)).directory, '~/app');
+      const message = await send(prefix + '~/app', 0);
+      assert.equal(message.directory, '~/app');
+      assert.equal(message.host, prefix.startsWith('root') ? '[2001:db8::1]' : 'web-01');
     }
     for (const title of ['https://example.com', 'vim: /etc/hosts', 'htop', 'tmux', 'host:/tmp',
       'user@host://example.com', '//example.com', '~unknown', '']) {
-      assert.equal((await send(title)).directory, '');
+      const message = await send(title);
+      assert.equal(message.directory, '');
+      assert.equal(message.host, '');
     }
     assert.equal((await send('/a\u200bb')).directory, '/ab');
+    assert.equal((await send('/work')).host, '');
     const path = '/' + 'x'.repeat(254) + '😀' + 'a'.repeat(4094);
     const message = await send(path);
     assert.equal(message.text, path.slice(0, 255));

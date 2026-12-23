@@ -6,12 +6,15 @@
     const text = clean.slice(0, 256).replace(/[\uD800-\uDBFF]$/, '');
     // Accept a bare directory or user@host (including bracketed IPv6).
     // A name alone before ':' could be an application such as vim.
-    const candidate = clean.replace(/^[\w.-]+@(?:[\w.-]+|\[[\da-f:]+\]):\s*/i, '');
+    const prefix = /^[\w.-]+@([\w.-]+|\[[\da-f:]+\]):\s*/i.exec(clean);
+    const candidate = prefix ? clean.slice(prefix[0].length) : clean;
     let directory = /^(?:\/(?!\/)|~(?:\/|$))/.test(candidate) ? candidate : '';
     if (directory.length > 4096) {
       directory = '…' + directory.slice(-4095).replace(/^[\uDC00-\uDFFF]/, '');
     }
-    return { type: 'title', text, directory };
+    // Only a shell prompt title (user@host: directory) names a host.
+    const host = directory && prefix ? prefix[1] : '';
+    return { type: 'title', text, directory, host };
   }
 
   if (typeof module !== 'undefined' && module.exports) {
