@@ -159,11 +159,14 @@ if (OperatingSystem.IsWindows())
     Assert(installedFonts.Count > 0, "Windows font families are enumerated for Settings");
     Assert(installedFonts.All(font => !font.StartsWith('@')),
         "vertical aliases are excluded from the Settings font list");
+    Assert(TerminalFontCatalog.GetChoices(installedFonts, null).Contains("Consolas"),
+        "the Consolas family shipped with Windows is offered in Settings");
 }
 
 await VerifyDelayedPasteAsync();
 VerifyPackagedRenderer();
 VerifyLocalTerminalLaunchPlans();
+TerminalFontCatalogSelfTests.Run();
 ShellTabLifetimeSelfTests.Run();
 await TelnetSelfTests.RunAsync();
 
