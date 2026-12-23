@@ -984,6 +984,8 @@ test('pointer drags copy linear and Alt rectangular selections, then again with 
     const drag = await pointer(page);
     const linear = '123  OK\ndb   456  OK\napp  789';
     const block = '123\n456\n789';
+    // xterm joins rows with CRLF on Windows. Only the comparison ignores that difference.
+    const summary = messages => messages.map(m => [m.type, m.text?.replaceAll('\r\n', '\n')]);
     const cases = [
       ['linear', [5, 0], [8, 2], [], linear],
       ['linear reversed', [8, 2], [5, 0], [], linear],
@@ -997,11 +999,11 @@ test('pointer drags copy linear and Alt rectangular selections, then again with 
     for (const [name, from, to, modifiers, text] of cases) {
       await drag(from, to, modifiers);
       const dragged = await takeClipboardEvents(page);
-      assert.deepEqual(dragged.map(m => [m.type, m.text]), [['copy', text]], name + ' automatic copy');
+      assert.deepEqual(summary(dragged), [['copy', text]], name + ' automatic copy');
       // A new request id proves this message is not the automatic copy again.
       await page.keyboard.press('Control+Insert');
       const copied = await takeClipboardEvents(page);
-      assert.deepEqual(copied.map(m => [m.type, m.text]), [['copy', text]], name + ' Ctrl+Insert');
+      assert.deepEqual(summary(copied), [['copy', text]], name + ' Ctrl+Insert');
       assert.ok(copied[0].id > dragged[0].id, name + ' sends a separate request');
       // Keep consecutive presses from counting as a double click.
       await page.waitForTimeout(550);

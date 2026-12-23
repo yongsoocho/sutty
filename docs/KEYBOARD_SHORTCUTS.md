@@ -19,6 +19,7 @@
 | `Ctrl+Insert` | 선택한 입력/터미널 텍스트 복사. 선택이 없으면 무시 | Copy selected input or terminal text; ignored without a selection |
 | `Shift+Insert` | Commands 입력 또는 현재 터미널에 한 번 붙여넣기 | Paste once into Commands input or the active terminal |
 | 터미널 드래그 / Terminal drag | 마우스를 놓으면 선택 영역 복사 | Copy the selection when the mouse button is released |
+| `Alt` + 터미널 드래그 / Terminal drag | 같은 열만 사각형으로 선택하고, 마우스를 놓으면 복사 | Select a rectangular block of columns and copy it when the mouse button is released |
 | 터미널 우클릭 / Terminal right click | 현재 터미널에 한 번 붙여넣기 | Paste once into the active terminal |
 | `Shift+Enter` | Commands 입력에서 줄바꿈 | Insert a new line in Commands input |
 | `Enter` (Quick Connect) | 입력한 SSH 연결 시작 | Start the entered SSH connection |
