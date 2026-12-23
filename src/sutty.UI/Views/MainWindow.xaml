@@ -233,18 +233,26 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <StackPanel x:Name="ChatActions" Visibility="Collapsed" Orientation="Horizontal" Spacing="6"
-                                Margin="14,4,52,4" VerticalAlignment="Center">
+                    <Grid x:Name="ChatActions" Visibility="Collapsed" ColumnSpacing="8"
+                          Margin="14,4,48,4" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                         <FontIcon Glyph="&#xE8BD;" FontSize="16" Foreground="{ThemeResource AccentTeal}" />
-                        <TextBlock Text="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Button Click="NewChat_Click" Style="{StaticResource SubtleButtonStyle}"
-                                Content="{x:Bind h:Loc.T('+ 새 대화', '+ New chat')}" />
-                        <Button Click="ChatSettings_Click" Style="{StaticResource SubtleButtonStyle}"
-                                AutomationProperties.Name="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}"
-                                ToolTipService.ToolTip="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}">
-                            <FontIcon Glyph="&#xE713;" FontSize="15" />
-                        </Button>
-                    </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                            <Button Click="NewChat_Click" Style="{StaticResource SubtleButtonStyle}" Height="32" Padding="8,0"
+                                    Content="{x:Bind h:Loc.T('+ 새 대화', '+ New chat')}" />
+                            <Button Click="ChatSettings_Click" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0"
+                                    AutomationProperties.Name="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}">
+                                <FontIcon Glyph="&#xE713;" FontSize="15" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
                     <Button
                         Margin="8,4"
                         HorizontalAlignment="Right"

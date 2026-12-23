@@ -44,5 +44,17 @@ internal static class AiAssistantSelfTests
         Reject(() => AiAssistantClient.CreateRequest(AiProvider.OpenAi, "m", "test", "a\r\nb", true).Dispose());
         Reject(() => AiAssistantClient.CreateRequest(AiProvider.Ollama, "m", new string('a', 16001), "", false).Dispose());
         Reject(() => AiAssistantClient.ParseResponse(AiProvider.Ollama, new byte[AiAssistantClient.MaxResponseBytes + 1]));
+
+        // Reply display: fences become code, everything else stays literal.
+        static void Segments(string reply, params AiReplySegment[] expected) =>
+            Check(AiReplyText.Split(reply).SequenceEqual(expected));
+        Segments("plain *text*\n  second line", new AiReplySegment("plain *text*\n  second line", false));
+        Segments("확인:\r\n```bash\r\ndf -h\r\n\r\n  du -sh *\r\n```\r\n끝",
+            new("확인:", false), new("df -h\n\n  du -sh *", true, "bash"), new("끝", false));
+        Segments("```\nls", new AiReplySegment("ls", true));
+        Segments("````md\n```\nx\n```\n````", new AiReplySegment("```\nx\n```", true, "md"));
+        Segments("```inline``` text", new AiReplySegment("```inline``` text", false));
+        Segments("```\n```", new AiReplySegment("```\n```", false));
+        Segments("", new AiReplySegment("", false));
     }
 }
