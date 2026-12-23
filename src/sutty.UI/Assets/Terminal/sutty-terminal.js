@@ -38,6 +38,9 @@
   const terminal = new window.Terminal({
     // The pinned SearchAddon uses xterm's decoration API for matching results.
     allowProposedApi: true,
+    // Alt starts a rectangular selection. xterm otherwise also treats a quick Alt click or
+    // one-cell Alt drag as a request to move the cursor and types arrow keys into the shell.
+    altClickMovesCursor: false,
     allowTransparency: false,
     convertEol: false,
     cursorBlink: true,
