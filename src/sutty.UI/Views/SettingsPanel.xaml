@@ -233,18 +233,15 @@
                                     <TextBlock
                                         Style="{StaticResource SettingsLabel}"
                                         Text="{x:Bind h:Loc.T('터미널 글꼴', 'TERMINAL FONT')}" />
-                                    <AutoSuggestBox
-                                        x:Name="FontFamilyBox"
+                                    <ComboBox
+                                        x:Name="FontFamilyCombo"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="{x:Bind h:Loc.T('터미널 글꼴', 'Terminal font')}"
                                         CornerRadius="7"
                                         FontSize="12.5"
-                                        IsSuggestionListOpen="False"
-                                        LostFocus="FontFamilyBox_LostFocus"
+                                        IsTextSearchEnabled="True"
                                         MinHeight="36"
-                                        PlaceholderText="Cascadia Mono"
-                                        QuerySubmitted="FontFamilyBox_QuerySubmitted"
-                                        SuggestionChosen="FontFamilyBox_SuggestionChosen"
-                                        TextChanged="FontFamilyBox_TextChanged"
-                                        UpdateTextOnSelect="True" />
+                                        SelectionChanged="FontFamilyCombo_SelectionChanged" />
                                 </StackPanel>
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource SettingsLabel}" Text="SIZE" />

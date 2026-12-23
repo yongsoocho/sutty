@@ -12,6 +12,8 @@
 
 Settings → Appearance에서 [36개 앱 테마](THEMES.md)를 고를 수 있습니다. VS Code Dark+/Light+·Dracula·Monokai·Nord·Tokyo Night·Catppuccin 등에서도 그라데이션 강조가 유지됩니다. Terminal의 **앱 테마에 맞춤**은 같은 테마의 배경·전경·ANSI 색상을 사용하며 터미널 팔레트를 별도로 고를 수도 있습니다.
 
+Settings → Terminal의 **터미널 글꼴**은 Consolas, Cascadia Mono, Cascadia Code, JetBrains Mono, Fira Code, Source Code Pro, D2Coding, IBM Plex Mono 중 이 PC에 설치된 글꼴만 표시합니다. 이전에 고른 다른 글꼴은 직접 바꾸기 전까지 그대로 유지합니다. Sutty는 글꼴을 내려받거나 설치하지 않습니다.
+
 글꼴 크기 등 숫자 설정은 증감 버튼 없이 직접 입력합니다. Settings → About 맨 아래의 **설정 초기화**와 **SQLite 초기화**는 서로 별개이며 기본 선택이 No인 Yes/No 확인 뒤에만 실행합니다. 설정 초기화는 기본값을 즉시 저장·반영합니다. SQLite 초기화는 저장 호스트·접속 기록·명령·로컬 연결 즐겨찾기와 최근 기록 등 DB 사용자 데이터를 지우며 스키마와 마이그레이션 정보를 보존합니다. 열린 세션, 설정, 키 신뢰, 암호화 금고, 전송 복구 파일은 유지됩니다. 열린 세션에서 나중에 새로 발생한 활동은 다시 기록될 수 있습니다.
 
 **Multi Command**는 왼쪽 메뉴나 `Alt+6`에서 독립적으로 엽니다. 이 화면에서는 중앙 셸을 가리고 **3×3 세션 그리드**를 표시하며, 열린 셸은 계속 실행됩니다. 각 칸에 열린 SSH·PowerShell·CMD 세션 하나를 표시합니다. 탭이 10개 이상이면 이전·다음 버튼으로 두 페이지를 오갈 수 있습니다. 좁은 화면에서도 세 열을 유지하며 스크롤할 수 있습니다.
