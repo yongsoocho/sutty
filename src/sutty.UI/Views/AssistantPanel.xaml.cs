@@ -82,13 +82,15 @@ public sealed partial class AssistantPanel : UserControl
         Key.Password = "";
         bool cloud = AiAssistantClient.IsCloud(Selected);
         Key.Visibility = KeyWarning.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
+        KeyWarning.IsExpanded = false;
+        EffortHint.Visibility = cloud ? Visibility.Collapsed : Visibility.Visible;
         Refresh.Content = cloud ? T("API 키로 모델 목록 가져오기", "Fetch models with API key")
                                 : T("로컬 서버에서 모델 찾기", "Find models on local server");
-        CatalogStatus.Text = cloud
+        ShowCatalogStatus(cloud
             ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.",
                 "Discovery uses your key only. No messages or files are sent.")
             : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.",
-                "Start your server and fetch models or enter an installed model ID.");
+                "Start your server and fetch models or enter an installed model ID."));
         Question.PlaceholderText = cloud
             ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
                 "Ask about your terminal\nAPI charges may apply.")
@@ -169,12 +171,12 @@ public sealed partial class AssistantPanel : UserControl
         if (_closed || _active != null) return;
         if (AiAssistantClient.IsCloud(Selected) && string.IsNullOrWhiteSpace(Key.Password))
         {
-            CatalogStatus.Text = T("API 키를 입력하세요.", "Enter an API key.");
+            ShowCatalogStatus(T("API 키를 입력하세요.", "Enter an API key."), true);
             return;
         }
         using var pending = new CancellationTokenSource();
         SetBusy(pending);
-        CatalogStatus.Text = T("모델을 찾고 있습니다…", "Finding models…");
+        ShowCatalogStatus(T("모델을 찾고 있습니다…", "Finding models…"));
         try
         {
             var provider = Selected;
@@ -185,16 +187,16 @@ public sealed partial class AssistantPanel : UserControl
             pending.Token.ThrowIfCancellationRequested();
             if (results.Length == 0) throw new InvalidDataException();
             SetModels(results, Model.Text);
-            CatalogStatus.Text = T($"모델 {results.Length}개를 가져왔습니다.", $"Found {results.Length} models.");
+            ShowCatalogStatus(T($"모델 {results.Length}개를 가져왔습니다.", $"Found {results.Length} models."));
         }
         catch (Exception error)
         {
-            if (!_closed) CatalogStatus.Text = error switch
+            if (!_closed) ShowCatalogStatus(error switch
             {
                 OperationCanceledException => T("조회가 중단됐습니다.", "Lookup stopped."),
                 AssistantException { Failure: AssistantFailure.Unauthorized } => T("API 키와 권한을 확인하세요.", "Check key and permissions."),
                 _ => T("목록을 가져오지 못했습니다. 서버를 확인하거나 ID를 입력하세요.", "Check your server or type a model ID.")
-            };
+            }, error is not OperationCanceledException);
         }
         finally { SetBusy(null); }
     }
@@ -259,7 +261,8 @@ public sealed partial class AssistantPanel : UserControl
         Typing.Visibility = Visibility.Collapsed;
         Messages.Children.Clear();
         Welcome.Visibility = Visibility.Visible;
-        Question.Text = Status.Text = "";
+        Question.Text = "";
+        ShowStatus("");
         ClearAttachments();
     }
 
@@ -273,6 +276,22 @@ public sealed partial class AssistantPanel : UserControl
         Files.Children.Clear();
         Attachment.Visibility = Visibility.Collapsed;
     }
+
+    private void ShowStatus(string text, bool error = false)
+    {
+        Status.Style = (Style)Resources[error ? "StatusError" : "StatusInfo"];
+        StatusIcon.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
+        Status.Text = text;
+    }
+
+    private void ShowCatalogStatus(string text, bool error = false)
+    {
+        CatalogStatus.Style = (Style)Resources[error ? "StatusError" : "StatusInfo"];
+        CatalogStatus.Text = text;
+    }
+
+    private void Question_FocusChanged(object sender, RoutedEventArgs e) =>
+        ComposerFrame.Style = (Style)Resources[Question.FocusState == FocusState.Unfocused ? "ComposerIdle" : "ComposerFocused"];
 
     private void SetBusy(CancellationTokenSource? operation)
     {
@@ -298,7 +317,7 @@ public sealed partial class AssistantPanel : UserControl
         using var pending = new CancellationTokenSource();
         ShowOptions(false);
         SetBusy(pending);
-        Status.Text = "";
+        ShowStatus("");
         var batch = new List<AiAttachment>();
         try
         {
@@ -351,44 +370,46 @@ public sealed partial class AssistantPanel : UserControl
                 AddChip(file);
             }
             Attachment.Visibility = Visibility.Visible;
-            Status.Text = T("첨부를 눌러 민감한 정보를 확인하세요.", "Check attachments for secrets before sending.");
+            ShowStatus(T("첨부를 눌러 민감한 정보를 확인하세요.", "Check attachments for secrets before sending."));
             FocusQuestion();
         }
         catch (Exception error)
         {
-            if (!_closed) Status.Text = error switch
+            if (!_closed) ShowStatus(error switch
             {
                 OperationCanceledException => T("첨부가 중단됐습니다.", "Attachment cancelled."),
                 InvalidDataException when capture => T("캡처가 너무 큽니다. 터미널 크기나 첨부 개수를 줄이세요.", "Reduce the terminal size or number of files."),
                 _ when capture => T("SSH 또는 로컬 터미널 탭을 열고 다시 시도하세요.", "Open an SSH or local terminal and retry."),
                 _ => T("UTF-8 텍스트 64 KiB, PNG·JPEG·WebP 또는 클라우드 PDF만 지원합니다. 최대 6개, 각 3 MiB, 총 5 MiB입니다.",
                        "Use UTF-8 text up to 64 KiB, PNG, JPEG, WebP or cloud PDF. Limit 6 files, 3 MiB each, 5 MiB total.")
-            };
+            }, error is not OperationCanceledException);
         }
         finally { SetBusy(null); }
     }
 
     private void AddChip(AiAttachment file)
     {
-        var chip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        var preview = new Button { Padding = new Thickness(6), MaxWidth = 155 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var chip = new Border { Style = (Style)Resources["AttachmentChip"], Child = row };
+        var chipButton = (Style)Resources["ChipButton"];
+        var preview = new Button { Style = chipButton, Padding = new Thickness(6), MaxWidth = 155 };
         if (_images.TryGetValue(file, out var bitmap))
             preview.Content = new Image { Source = bitmap, Height = 46, MaxWidth = 114 };
         else preview.Content = new TextBlock { Text = file.Name, TextTrimming = TextTrimming.CharacterEllipsis };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, file.Name);
         ToolTipService.SetToolTip(preview, file.Name);
         preview.Click += (_, _) => PreviewFile(file);
-        var remove = new Button { Content = "×", Padding = new Thickness(3), MinWidth = 22, VerticalAlignment = VerticalAlignment.Center };
+        var remove = new Button { Style = chipButton, Content = "×", Padding = new Thickness(3), MinWidth = 26 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, T("첨부 삭제 ", "Remove ") + file.Name);
         remove.Click += (_, _) =>
         {
             _files.Remove(file);
             _images.Remove(file);
             Files.Children.Remove(chip);
-            if (_files.Count == 0) { Attachment.Visibility = Visibility.Collapsed; Status.Text = ""; }
+            if (_files.Count == 0) { Attachment.Visibility = Visibility.Collapsed; ShowStatus(""); }
         };
-        chip.Children.Add(preview);
-        chip.Children.Add(remove);
+        row.Children.Add(preview);
+        row.Children.Add(remove);
         Files.Children.Add(chip);
     }
 
@@ -449,7 +470,8 @@ public sealed partial class AssistantPanel : UserControl
     private void ShowPending(StackPanel block, string question)
     {
         Welcome.Visibility = Attachment.Visibility = Visibility.Collapsed;
-        Question.Text = Status.Text = "";
+        Question.Text = "";
+        ShowStatus("");
         block.Children.Add(Bubble("PromptTemplate", string.Join("\n", _files.Select(f => f.Name).Append(question))));
         Typing.Visibility = Visibility.Visible;
         UpdateTypingAnimation();
@@ -471,12 +493,26 @@ public sealed partial class AssistantPanel : UserControl
         answer.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
     }
 
+    private FrameworkElement ReplySegment(AiReplySegment segment)
+    {
+        var text = new TextBlock { Text = segment.Text, Style = (Style)Resources[segment.IsCode ? "CodeText" : "ProseText"] };
+        if (!segment.IsCode) return text;
+        var content = new StackPanel { Spacing = 4 };
+        if (segment.Language.Length > 0)
+            content.Children.Add(new TextBlock { Text = segment.Language, Style = (Style)Resources["CodeLanguage"] });
+        content.Children.Add(text);
+        return new Border { Style = (Style)Resources["CodeBlock"], Child = content };
+    }
+
     private void CompleteTurn(StackPanel block, string question, string model, AiReply reply)
     {
         string details = DisplayModel(model);
         if (reply.InputTokens is int input && reply.OutputTokens is int output)
             details += T($" · 입력 {input:N0} · 출력 {output:N0} 토큰", $" · {input:N0} in · {output:N0} out tokens");
-        var answer = Bubble("ReplyTemplate", new ChatReply(reply.Text, details));
+        var answer = new StackPanel { Spacing = 10 };
+        foreach (var segment in AiReplyText.Split(reply.Text))
+            answer.Children.Add(ReplySegment(segment));
+        answer.Children.Add(Bubble("ReplyFooterTemplate", new ChatReply(reply.Text, details)));
         answer.Loaded += RevealAnswer;
         block.Children.Add(answer);
         if (Messages.Children.Count > 60) Messages.Children.RemoveAt(0);
@@ -530,7 +566,7 @@ public sealed partial class AssistantPanel : UserControl
             if (string.IsNullOrWhiteSpace(model) || (cloud && string.IsNullOrWhiteSpace(Key.Password)))
             {
                 ShowOptions(true);
-                CatalogStatus.Text = T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key.");
+                ShowCatalogStatus(T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key."), true);
                 throw new AssistantException(AssistantFailure.InvalidInput);
             }
             var history = _history.ToArray();
@@ -544,16 +580,16 @@ public sealed partial class AssistantPanel : UserControl
             CompleteTurn(pendingTurn, question, model, reply);
             pendingTurn = null;
             ClearAttachments();
-            Status.Text = T($"다음 요청에 최근 대화 {_history.Count}개 포함 · 첨부 제외",
-                            $"Next request includes {_history.Count} recent turns · text only");
+            ShowStatus(T($"다음 요청에 최근 대화 {_history.Count}개 포함 · 첨부 제외",
+                         $"Next request includes {_history.Count} recent turns · text only"));
         }
         catch (OperationCanceledException)
         {
-            if (!_closed) Status.Text = T("취소했습니다.", "Cancelled.");
+            if (!_closed) ShowStatus(T("취소했습니다.", "Cancelled."));
         }
         catch (AssistantException error)
         {
-            if (!_closed) Status.Text = error.Failure switch
+            if (!_closed) ShowStatus(error.Failure switch
             {
                 AssistantFailure.InvalidInput => T("질문, 모델 ID와 API 키를 확인하세요.", "Check the question, model ID and API key."),
                 AssistantFailure.Unauthorized => T("API 인증 또는 접근 권한을 확인하세요.", "Check API credentials and permissions."),
@@ -563,11 +599,11 @@ public sealed partial class AssistantPanel : UserControl
                 AssistantFailure.Size => T("요청 또는 답변이 너무 큽니다.", "Request or response is too large."),
                 AssistantFailure.InvalidResponse => T("텍스트 답변을 읽을 수 없습니다.", "Unable to read a text answer."),
                 _ => T("모델 ID와 이미지·추론 강도 지원 여부를 확인하세요.", "Check the model ID and its vision and reasoning support.")
-            };
+            }, true);
         }
         catch (Exception)
         {
-            if (!_closed) Status.Text = T("요청을 완료하지 못했습니다.", "Could not complete the request.");
+            if (!_closed) ShowStatus(T("요청을 완료하지 못했습니다.", "Could not complete the request."), true);
         }
         finally
         {
@@ -603,6 +639,6 @@ public sealed partial class AssistantPanel : UserControl
             }
         }
         catch (Exception) { }
-        Status.Text = T("클립보드에 복사하지 못했습니다.", "Clipboard unavailable.");
+        ShowStatus(T("클립보드에 복사하지 못했습니다.", "Clipboard unavailable."), true);
     }
 }

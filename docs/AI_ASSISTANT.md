@@ -7,7 +7,7 @@
 3. **＋**는 여러 파일을 고릅니다. **캡처**는 현재 SSH 또는 로컬 터미널에 보이는 부분만 PNG로 추가합니다. 파일과 캡처를 함께 첨부할 수 있습니다. 항목을 눌러 확인하고 옆의 ×로 제거하세요. PDF는 파일명과 크기만 표시되므로 원본을 검토하세요.
 4. 기본 공급자는 로컬 Ollama입니다. **Enter** 또는 **전송**을 누르면 선택한 공급자로 메시지가 즉시 전송됩니다. 클라우드 모델 목록을 조회할 때는 확인창이 표시됩니다. 캡처도 첨부에 포함되며 클라우드 사용 시 요금이 발생할 수 있습니다. **Alt+Enter**는 줄바꿈입니다.
 5. 질문은 오른쪽에, 답변은 왼쪽에 표시됩니다. 점 세 개가 보이면 AI가 답변을 작성 중입니다. **취소**하거나 요청에 실패하면 입력창에 질문과 첨부가 복원됩니다.
-6. 답변 아래 **복사** 아이콘을 누르면 해당 답변의 본문만 복사됩니다. 답변에 마우스를 올리면 모델명과 공급자가 제공한 토큰 수를 볼 수 있습니다.
+6. 답변 아래 **복사** 아이콘을 누르면 해당 답변의 본문 전체가 원문 그대로 복사됩니다. 아이콘 옆에 모델명과 공급자가 제공한 토큰 수가 표시됩니다. 답변의 코드 블록은 고정폭 글꼴로 구분해 보여 줍니다.
 7. **＋ 새 대화**로 탭을 만듭니다. 탭의 **×**는 해당 대화와 키를 삭제합니다. 마지막 탭을 삭제하면 빈 대화가 열립니다. 보조 패널을 닫거나 다른 도구로 전환해도 대화는 앱 메모리에 남습니다.
 
 ## Sessions and privacy
@@ -18,7 +18,7 @@ Keys are held only in memory and sent in authentication headers. Sutty never per
 
 The first chat defaults to Ollama. **Enter** and **Send** submit messages immediately to the selected provider. Cloud model discovery prompts for confirmation before using the API key. **Alt+Enter** inserts a line break at the cursor. The empty cloud composer warns that API charges may apply independently of subscriptions. Local runtimes may log or forward data. Check their policies. Never share secrets in messages or attachments. Revoke exposed keys immediately. Cancellation cannot undo a completed transfer or charges.
 
-Your question appears on the right. Three dots on the left indicate a pending response. Cancelling a request or encountering an error restores the draft and attachments. The copy icon below a reply copies its text only. Hover over a reply for the model and any token counts supplied by the provider.
+Your question appears on the right. Three dots on the left indicate a pending response. Cancelling a request or encountering an error restores the draft and attachments. The copy icon below a reply copies its text only. The model and any token counts supplied by the provider appear beside it. Fenced code is shown in a monospaced block; copying returns the original text.
 
 Set `SUTTY_AI_LOCAL_ONLY=1` before starting Sutty to hide cloud providers and block cloud chat and discovery in the client. A loopback runtime may still forward data. Provider and model compatibility is unverified until tested with an approved account or installed local runtime.
 

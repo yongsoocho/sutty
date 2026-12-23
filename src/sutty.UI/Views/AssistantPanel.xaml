@@ -5,32 +5,81 @@
     xmlns:h="using:sutty.UI.Helpers"
     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
     <UserControl.Resources>
-        <Style x:Key="ReplyBubble" TargetType="Border">
-            <Setter Property="Background" Value="{ThemeResource ShellBorder}" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="CornerRadius" Value="17,17,17,5" />
-            <Setter Property="Padding" Value="14,9" />
-            <Setter Property="Margin" Value="0,0,12,0" />
+        <Style x:Key="ProseText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextPrimary}" />
+            <Setter Property="LineHeight" Value="22" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+        </Style>
+        <Style x:Key="CodeText" TargetType="TextBlock" BasedOn="{StaticResource ProseText}">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="LineHeight" Value="20" />
+        </Style>
+        <Style x:Key="CodeLanguage" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextMuted}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="CodeBlock" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource InputBg}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8" />
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextMuted}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="StatusInfo" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextMuted}" />
+        </Style>
+        <Style x:Key="StatusError" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource StatusRed}" />
+        </Style>
+        <Style x:Key="ComposerIdle" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+        </Style>
+        <Style x:Key="ComposerFocused" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{ThemeResource AccentBlue}" />
+        </Style>
+        <Style x:Key="AttachmentChip" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource PillBg}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style x:Key="ChipButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
         </Style>
         <DataTemplate x:Key="PromptTemplate">
-            <Border HorizontalAlignment="Right" Background="{ThemeResource AccentGradient}"
-                    CornerRadius="17,17,5,17" Margin="32,0,0,0" Padding="14,9">
-                <TextBlock Text="{Binding}" Foreground="{ThemeResource AccentForeground}"
-                           IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+            <Border HorizontalAlignment="Right" Background="{ThemeResource SelectionBg}"
+                    CornerRadius="12" Margin="32,0,0,0" Padding="12,8">
+                <TextBlock Text="{Binding}" Style="{StaticResource ProseText}" />
             </Border>
         </DataTemplate>
-        <DataTemplate x:Key="ReplyTemplate">
-            <StackPanel Spacing="3">
-                <Border Style="{StaticResource ReplyBubble}" ToolTipService.ToolTip="{Binding Details}">
-                    <TextBlock Text="{Binding Answer}" Foreground="{ThemeResource TextPrimary}"
-                               IsTextSelectionEnabled="True" TextWrapping="Wrap" />
-                </Border>
-                <Button Width="32" Height="30" Padding="0" CornerRadius="8" HorizontalAlignment="Left"
+        <DataTemplate x:Key="ReplyFooterTemplate">
+            <Grid ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Width="32" Height="30" Padding="0" Margin="-8,0,0,0" CornerRadius="8"
                         Style="{StaticResource SubtleButtonStyle}" Click="CopyAnswer_Click"
                         AutomationProperties.Name="{Binding CopyLabel}" ToolTipService.ToolTip="{Binding CopyLabel}">
-                    <FontIcon Glyph="&#xE8C8;" FontSize="15" Foreground="{ThemeResource TextMuted}" />
+                    <FontIcon Glyph="&#xE8C8;" FontSize="14" Foreground="{ThemeResource TextMuted}" />
                 </Button>
-            </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding Details}" ToolTipService.ToolTip="{Binding Details}"
+                           FontSize="12" Foreground="{ThemeResource TextMuted}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+            </Grid>
         </DataTemplate>
         <Storyboard x:Name="TypingPulse" RepeatBehavior="Forever" Duration="0:0:1.2">
             <DoubleAnimation Storyboard.TargetName="DotOne" Storyboard.TargetProperty="Opacity"
@@ -43,48 +92,64 @@
     </UserControl.Resources>
     <Grid Padding="10,6,10,10" RowSpacing="8" Background="{ThemeResource SidePanelBg}">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid x:Name="Conversation">
-            <StackPanel x:Name="Welcome" VerticalAlignment="Center" Spacing="10" MaxWidth="260">
-                <FontIcon Glyph="&#xE756;" FontSize="30" Foreground="{ThemeResource AccentTeal}" />
-                <TextBlock TextAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"
+        <!-- Where messages go. Kept above the conversation so only the composer sits at the bottom. -->
+        <TextBlock x:Name="Notice" Margin="4,0" FontSize="12" Foreground="{ThemeResource TextMuted}"
+                   TextTrimming="CharacterEllipsis" />
+        <Grid x:Name="Conversation" Grid.Row="1">
+            <StackPanel x:Name="Welcome" VerticalAlignment="Center" Spacing="8" MaxWidth="300">
+                <FontIcon Glyph="&#xE756;" FontSize="24" Foreground="{ThemeResource AccentTeal}" />
+                <TextBlock TextAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
                            Text="{x:Bind h:Loc.T('터미널 오류를 함께 살펴보세요', 'Troubleshoot a terminal error')}" />
-                <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13"
+                <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
                            Text="{x:Bind h:Loc.T('Enter 전송 · Alt+Enter 줄바꿈', 'Enter to send · Alt+Enter for a new line')}" />
                 <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
                            Text="{x:Bind h:Loc.T('파일이나 화면을 첨부할 때는 비밀번호와 API 키가 보이지 않는지 확인하세요.', 'Check files and screenshots for passwords and API keys before sending.')}" />
             </StackPanel>
             <ScrollViewer x:Name="Timeline" VerticalScrollBarVisibility="Auto">
-                <StackPanel Padding="0,8,8,8" Spacing="10">
-                    <StackPanel x:Name="Messages" Spacing="14" />
-                    <Border x:Name="Typing" Style="{StaticResource ReplyBubble}" Visibility="Collapsed"
+                <StackPanel Padding="4,8,12,8" Spacing="12" MaxWidth="760">
+                    <StackPanel x:Name="Messages" Spacing="24" />
+                    <Border x:Name="Typing" HorizontalAlignment="Left" Visibility="Collapsed"
                             AutomationProperties.LiveSetting="Polite"
                             AutomationProperties.Name="{x:Bind h:Loc.T('AI가 답변을 작성하고 있습니다.', 'AI is typing.')}">
                         <StackPanel Orientation="Horizontal" Spacing="5" Height="20">
-                            <Ellipse x:Name="DotOne" Width="6" Height="6" Fill="{ThemeResource TextPrimary}" Opacity="0.35" />
-                            <Ellipse x:Name="DotTwo" Width="6" Height="6" Fill="{ThemeResource TextPrimary}" Opacity="0.35" />
-                            <Ellipse x:Name="DotThree" Width="6" Height="6" Fill="{ThemeResource TextPrimary}" Opacity="0.35" />
+                            <Ellipse x:Name="DotOne" Width="6" Height="6" Fill="{ThemeResource AccentTeal}" Opacity="0.35" />
+                            <Ellipse x:Name="DotTwo" Width="6" Height="6" Fill="{ThemeResource AccentTeal}" Opacity="0.35" />
+                            <Ellipse x:Name="DotThree" Width="6" Height="6" Fill="{ThemeResource AccentTeal}" Opacity="0.35" />
+                            <TextBlock Margin="5,0,0,0" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextMuted}"
+                                       Text="{x:Bind h:Loc.T('답변 작성 중', 'Writing a reply')}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-        <ScrollViewer x:Name="Composer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="6">
-                <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="12" AutomationProperties.LiveSetting="Polite" />
-                <Border BorderThickness="1" BorderBrush="{ThemeResource CardBorder}" Background="{ThemeResource CardBg}"
-                        Padding="10" CornerRadius="20">
+        <ScrollViewer x:Name="Composer" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+            <StackPanel Spacing="6" MaxWidth="760">
+                <Grid ColumnSpacing="6" Margin="4,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon x:Name="StatusIcon" Glyph="&#xE783;" FontSize="13" Margin="0,2,0,0" VerticalAlignment="Top"
+                              Foreground="{ThemeResource StatusRed}" Visibility="Collapsed" />
+                    <TextBlock x:Name="Status" Grid.Column="1" TextWrapping="Wrap" FontSize="12"
+                               Style="{StaticResource StatusInfo}" AutomationProperties.LiveSetting="Polite" />
+                </Grid>
+                <Border x:Name="ComposerFrame" Style="{StaticResource ComposerIdle}" BorderThickness="1"
+                        Background="{ThemeResource InputBg}" Padding="8" CornerRadius="12">
                     <StackPanel Spacing="7">
                         <ScrollViewer x:Name="Attachment" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto"
                                       HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="Files" Orientation="Horizontal" Spacing="6" Padding="0,0,0,5" />
                         </ScrollViewer>
-                        <TextBox x:Name="Question" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="110"
+                        <TextBox x:Name="Question" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="52" MaxHeight="132"
                                  Background="Transparent" BorderThickness="0" Padding="6,4" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
                                  PlaceholderForeground="{ThemeResource TextMuted}"
                                  AutomationProperties.Name="{x:Bind h:Loc.T('질문', 'Question')}"
+                                 GotFocus="Question_FocusChanged" LostFocus="Question_FocusChanged"
                                  PreviewKeyDown="Question_PreviewKeyDown">
                             <TextBox.Resources>
                                 <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
@@ -100,18 +165,24 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" Spacing="2">
-                                <Button x:Name="Attach" Click="Attach_Click" Width="32" Height="34" Padding="0"
-                                        Style="{StaticResource SubtleButtonStyle}" CornerRadius="16"
+                                <Button x:Name="Attach" Click="Attach_Click" Width="32" Height="32" Padding="0"
+                                        Style="{StaticResource SubtleButtonStyle}" CornerRadius="8"
                                         AutomationProperties.Name="{x:Bind h:Loc.T('파일 첨부', 'Attach files')}"
                                         ToolTipService.ToolTip="{x:Bind h:Loc.T('파일 첨부', 'Attach files')}">
                                     <FontIcon Glyph="&#xE710;" FontSize="16" />
                                 </Button>
-                                <Button x:Name="Capture" Click="Capture_Click" Padding="4,4" FontSize="13"
-                                        Style="{StaticResource SubtleButtonStyle}" Content="{x:Bind h:Loc.T('캡처', 'Capture')}"
-                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('현재 터미널 화면 첨부', 'Attach current terminal screenshot')}" />
+                                <Button x:Name="Capture" Click="Capture_Click" Height="32" Padding="8,0" FontSize="13"
+                                        Style="{StaticResource SubtleButtonStyle}" CornerRadius="8"
+                                        AutomationProperties.Name="{x:Bind h:Loc.T('캡처', 'Capture')}"
+                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('현재 터미널 화면 첨부', 'Attach current terminal screenshot')}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE722;" FontSize="15" />
+                                        <TextBlock Text="{x:Bind h:Loc.T('캡처', 'Capture')}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <Button x:Name="ModelPicker" Grid.Column="1" HorizontalAlignment="Right" Click="ModelPicker_Click"
-                                    Style="{StaticResource SubtleButtonStyle}" Padding="6,4"
+                                    Style="{StaticResource SubtleButtonStyle}" Height="32" Padding="8,0" CornerRadius="8"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('모델과 추론 강도 선택', 'Choose model and effort')}"
                                     ToolTipService.ToolTip="{x:Bind h:Loc.T('모델과 추론 강도 선택', 'Choose model and effort')}">
                                 <Grid ColumnSpacing="6">
@@ -125,14 +196,14 @@
                                     <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="10" />
                                 </Grid>
                             </Button>
-                            <Button x:Name="Send" Grid.Column="2" Width="34" Height="34" CornerRadius="17"
-                                    Padding="0" Background="{ThemeResource TextPrimary}" Foreground="{ThemeResource PanelBg}"
+                            <Button x:Name="Send" Grid.Column="2" Width="32" Height="32" CornerRadius="8"
+                                    Padding="0" Style="{StaticResource AccentButtonStyle}"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('전송', 'Send')}"
                                     ToolTipService.ToolTip="{x:Bind h:Loc.T('전송 (Enter)', 'Send (Enter)')}"
                                     Click="Send_Click">
                                 <FontIcon Glyph="&#xE74A;" FontSize="15" />
                             </Button>
-                            <Button x:Name="Cancel" Grid.Column="2" Width="34" Height="34" Padding="0" CornerRadius="17"
+                            <Button x:Name="Cancel" Grid.Column="2" Width="32" Height="32" Padding="0" CornerRadius="8"
                                     Visibility="Collapsed" Click="Cancel_Click"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('취소', 'Cancel')}"
                                     ToolTipService.ToolTip="{x:Bind h:Loc.T('취소', 'Cancel')}">
@@ -141,35 +212,60 @@
                         </Grid>
                     </StackPanel>
                 </Border>
-                <TextBlock x:Name="Notice" FontSize="12" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>
-        <ScrollViewer x:Name="Options" Grid.RowSpan="2" Visibility="Collapsed" Background="{ThemeResource SidePanelBg}">
-            <StackPanel Padding="4,12,10,12" Spacing="12">
-                <ComboBox x:Name="Provider" HorizontalAlignment="Stretch" Header="{x:Bind h:Loc.T('공급자', 'Provider')}" />
-                <PasswordBox x:Name="Key" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden"
-                             Header="{x:Bind h:Loc.T('API 키 · 메모리에만 유지', 'API key · in memory only')}" />
-                <TextBlock x:Name="KeyWarning" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                           Text="{x:Bind h:Loc.T('Sutty는 API 키를 디스크나 서버에 저장하지 않고 이 대화의 메모리에만 보관합니다. 인증 시 선택한 공급자에 키를 보냅니다. 키를 질문이나 첨부에 넣지 마세요. 노출되면 즉시 폐기하고 재발급하세요. 법이 허용하는 범위에서 Sutty는 사용자의 부적절한 API 사용 또는 키 노출로 인한 손해와 요금에 책임을 지지 않습니다.', 'Sutty keeps the API key only in memory for this chat. It never saves the key to disk or a server. The key is sent to the selected provider for authentication. Keep keys out of messages and attachments. Revoke and replace exposed keys immediately. To the extent permitted by law, Sutty disclaims liability for losses and charges caused by user misuse of the API or exposure of the key.')}" />
-                <Button x:Name="Refresh" Click="Refresh_Click" HorizontalAlignment="Stretch" />
-                <TextBlock x:Name="CatalogStatus" TextWrapping="Wrap" FontSize="12" AutomationProperties.LiveSetting="Polite" />
-                <ComboBox x:Name="Model" IsEditable="True" HorizontalAlignment="Stretch"
-                          Header="{x:Bind h:Loc.T('모델 선택 또는 ID 입력', 'Choose a model or type its ID')}" />
-                <ComboBox x:Name="Effort" HorizontalAlignment="Stretch"
-                          Header="{x:Bind h:Loc.T('추론 강도', 'Reasoning effort')}" />
-                <TextBlock FontSize="12" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                           Text="{x:Bind h:Loc.T('공급자를 바꾸면 이 대화의 기록과 키가 지워집니다. 다른 대화를 유지하려면 새 대화를 여세요. 로컬은 서버가 알린 추론 옵션만 표시합니다.', 'Changing provider clears this chat and key. Open a new chat to keep this one. Local effort options come from your server.')}" />
-                <Button x:Name="SettingsDone" Click="Settings_Click" HorizontalAlignment="Right" Content="{x:Bind h:Loc.T('완료', 'Done')}" />
-            </StackPanel>
-        </ScrollViewer>
-        <Grid x:Name="Review" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed"
+        <Grid x:Name="Options" Grid.RowSpan="3" Visibility="Collapsed" Background="{ThemeResource SidePanelBg}" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Padding="4,8,12,8" Spacing="20" MaxWidth="560">
+                    <StackPanel Spacing="2">
+                        <TextBlock FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"
+                                   Text="{x:Bind h:Loc.T('AI 설정', 'AI settings')}" />
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="{x:Bind h:Loc.T('이 대화에서 사용할 AI를 고릅니다.', 'Choose the AI for this chat.')}" />
+                    </StackPanel>
+                    <StackPanel Spacing="10">
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Bind h:Loc.T('1. 연결', '1. Connection')}" />
+                        <ComboBox x:Name="Provider" HorizontalAlignment="Stretch" Header="{x:Bind h:Loc.T('공급자', 'Provider')}" />
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="{x:Bind h:Loc.T('공급자를 바꾸면 이 대화의 기록과 키가 지워집니다. 다른 대화를 유지하려면 새 대화를 여세요.', 'Changing provider clears this chat and key. Open a new chat to keep this one.')}" />
+                        <PasswordBox x:Name="Key" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden"
+                                     Header="{x:Bind h:Loc.T('API 키 · 메모리에만 유지', 'API key · in memory only')}" />
+                        <Expander x:Name="KeyWarning" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                  Header="{x:Bind h:Loc.T('API 키 보관과 책임 안내', 'API key storage and liability')}">
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="{x:Bind h:Loc.T('Sutty는 API 키를 디스크나 서버에 저장하지 않고 이 대화의 메모리에만 보관합니다. 인증 시 선택한 공급자에 키를 보냅니다. 키를 질문이나 첨부에 넣지 마세요. 노출되면 즉시 폐기하고 재발급하세요. 법이 허용하는 범위에서 Sutty는 사용자의 부적절한 API 사용 또는 키 노출로 인한 손해와 요금에 책임을 지지 않습니다.', 'Sutty keeps the API key only in memory for this chat. It never saves the key to disk or a server. The key is sent to the selected provider for authentication. Keep keys out of messages and attachments. Revoke and replace exposed keys immediately. To the extent permitted by law, Sutty disclaims liability for losses and charges caused by user misuse of the API or exposure of the key.')}" />
+                        </Expander>
+                    </StackPanel>
+                    <Border Height="1" Background="{ThemeResource Divider}" />
+                    <StackPanel Spacing="10">
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Bind h:Loc.T('2. 모델', '2. Model')}" />
+                        <Button x:Name="Refresh" Click="Refresh_Click" HorizontalAlignment="Stretch" />
+                        <TextBlock x:Name="CatalogStatus" Style="{StaticResource StatusInfo}" TextWrapping="Wrap" FontSize="12"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <ComboBox x:Name="Model" IsEditable="True" HorizontalAlignment="Stretch"
+                                  Header="{x:Bind h:Loc.T('모델 선택 또는 ID 입력', 'Choose a model or type its ID')}" />
+                        <ComboBox x:Name="Effort" HorizontalAlignment="Stretch"
+                                  Header="{x:Bind h:Loc.T('추론 강도', 'Reasoning effort')}" />
+                        <TextBlock x:Name="EffortHint" Style="{StaticResource Hint}"
+                                   Text="{x:Bind h:Loc.T('로컬은 서버가 알린 추론 옵션만 표시합니다.', 'Local effort options come from your server.')}" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+            <Button x:Name="SettingsDone" Grid.Row="1" Click="Settings_Click" HorizontalAlignment="Stretch" MaxWidth="560"
+                    Style="{StaticResource AccentButtonStyle}" Content="{x:Bind h:Loc.T('완료', 'Done')}" />
+        </Grid>
+        <Grid x:Name="Review" Grid.RowSpan="3" Visibility="Collapsed"
               Background="{ThemeResource SidePanelBg}" RowSpacing="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock x:Name="ReviewTitle" FontWeight="SemiBold" />
+            <TextBlock x:Name="ReviewTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <ScrollViewer x:Name="ReviewContent" Grid.Row="1" VerticalScrollBarVisibility="Auto" />
             <Button x:Name="Back" Grid.Row="2" HorizontalAlignment="Right" Click="Back_Click"
                     Content="{x:Bind h:Loc.T('돌아가기', 'Back')}" />
