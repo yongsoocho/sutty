@@ -128,7 +128,6 @@ namespace sutty.UI.Views
                 UpdateThemePreview(settings.Theme);
                 LanguageCombo.SelectedIndex = settings.Language == "en" ? 1 : 0;
 
-                FontFamilyBox.Text = settings.TerminalFontFamily;
                 FontSizeBox.Value = settings.TerminalFontSize;
                 PopulateTerminalAppearanceChoices(settings);
                 ScrollbackBox.Value = settings.TerminalScrollbackLines;
@@ -185,6 +184,8 @@ namespace sutty.UI.Views
 
         private void PopulateTerminalAppearanceChoices(AppSettings settings)
         {
+            PopulateFontChoices(settings);
+
             TerminalThemeCombo.Items.Clear();
             TerminalThemeCombo.Items.Add(new ComboBoxItem
             {
@@ -586,13 +587,8 @@ namespace sutty.UI.Views
         {
             try
             {
-                var fonts = await InstalledFontCatalog.GetAsync();
-                var current = SettingsService.Current.TerminalFontFamily.Trim();
-                _installedFonts = string.IsNullOrWhiteSpace(current) ||
-                                  fonts.Contains(current, StringComparer.CurrentCultureIgnoreCase)
-                    ? fonts
-                    : [current, .. fonts];
-                FontFamilyBox.ItemsSource = _installedFonts;
+                _installedFonts = await InstalledFontCatalog.GetAsync();
+                PopulateFontChoices(SettingsService.Current);
             }
             catch (Exception error)
             {
@@ -601,72 +597,33 @@ namespace sutty.UI.Views
             }
         }
 
-        private void FontFamilyBox_TextChanged(
-            AutoSuggestBox sender,
-            AutoSuggestBoxTextChangedEventArgs args)
+        private void PopulateFontChoices(AppSettings settings)
         {
-            if (_loading)
-                return;
-
-            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+            var wasLoading = _loading;
+            _loading = true;
+            try
             {
-                var query = sender.Text.Trim();
-                sender.ItemsSource = _installedFonts
-                    .Where(font => query.Length == 0 ||
-                                   font.Contains(query, StringComparison.CurrentCultureIgnoreCase))
-                    .OrderBy(font => !font.StartsWith(
-                        query,
-                        StringComparison.CurrentCultureIgnoreCase))
-                    .ThenBy(font => font, StringComparer.CurrentCultureIgnoreCase)
-                    .Take(100)
-                    .ToArray();
+                var current = settings.TerminalFontFamily.Trim();
+                var choices = TerminalFontCatalog.GetChoices(_installedFonts, current);
+                // A configured font that is not in the list is shown but never replaced;
+                // the setting only changes when the user picks another font.
+                FontFamilyCombo.PlaceholderText = Loc.T($"{current} (현재 설정)", $"{current} (current setting)");
+                FontFamilyCombo.ItemsSource = choices;
+                FontFamilyCombo.SelectedItem = choices.FirstOrDefault(font =>
+                    string.Equals(font, current, StringComparison.OrdinalIgnoreCase));
             }
-
-            ApplyFontFamilyText(commitImmediately: false);
-        }
-
-        private void FontFamilyBox_SuggestionChosen(
-            AutoSuggestBox sender,
-            AutoSuggestBoxSuggestionChosenEventArgs args)
-        {
-            if (args.SelectedItem is string font)
-                sender.Text = font;
-            ApplyFontFamilyText(commitImmediately: true);
-        }
-
-        private void FontFamilyBox_QuerySubmitted(
-            AutoSuggestBox sender,
-            AutoSuggestBoxQuerySubmittedEventArgs args)
-        {
-            if (args.ChosenSuggestion is string font)
-                sender.Text = font;
-            ApplyFontFamilyText(commitImmediately: true);
-        }
-
-        private void ApplyFontFamilyText(bool commitImmediately)
-        {
-            if (_loading || string.IsNullOrWhiteSpace(FontFamilyBox.Text))
-                return;
-
-            SettingsService.Current.TerminalFontFamily = FontFamilyBox.Text.Trim();
-            if (commitImmediately)
-                CommitChangesNow(SettingChangeKind.TerminalAppearance);
-            else
-                QueueChanges(SettingChangeKind.TerminalAppearance);
-        }
-
-        private void FontFamilyBox_LostFocus(object sender, RoutedEventArgs e)
-        {
-            if (_loading)
-                return;
-
-            if (string.IsNullOrWhiteSpace(FontFamilyBox.Text))
+            finally
             {
-                _loading = true;
-                FontFamilyBox.Text = SettingsService.Current.TerminalFontFamily;
-                _loading = false;
+                _loading = wasLoading;
             }
+        }
 
+        private void FontFamilyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || FontFamilyCombo.SelectedItem is not string font)
+                return;
+
+            SettingsService.Current.TerminalFontFamily = font;
             CommitChangesNow(SettingChangeKind.TerminalAppearance);
         }
 
