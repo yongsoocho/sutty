@@ -1,4 +1,4 @@
-﻿param([string]$App, [string]$Root, [int]$Port, [string]$Pin, [int]$TelnetPort)
+﻿param([string]$App, [string]$Root, [int]$Port, [string]$Pin, [int]$TelnetPort, [switch]$FolderTree)
 # Called by loopback_launch.py with a temporary server and identity.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
@@ -212,7 +212,131 @@ function Assert-TelnetConnections([int]$Expected, [string]$Step) {
     Write-Host "Pass Telnet connections after ${Step}: $count"
 }
 
+# Reads controls from the window that shows $Child, checking that it belongs to the test.
+function Get-FixtureControls($Child) {
+    $Owner = Get-WindowOwner $Child
+    if (!$Owner) { throw 'The window under test is gone' }
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($Owner.MainWindowHandle)
+    if (!(Test-FixtureControl $Owner $window $window)) { throw 'The window does not belong to this test' }
+    return @($window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.Condition]::TrueCondition))
+}
+
+function Wait-FixtureControl($Child, $Type, [string]$Pattern, [int]$Seconds = 20) {
+    $deadline = [datetime]::UtcNow.AddSeconds($Seconds)
+    $seen = @()
+    while ([datetime]::UtcNow -lt $deadline) {
+        try {
+            $matching = @(Get-FixtureControls $Child | Where-Object { $_.Current.ControlType -eq $Type })
+            $seen = @($matching | ForEach-Object { $_.Current.Name })
+            $found = $matching | Where-Object { $_.Current.Name -match $Pattern } | Select-Object -First 1
+            if ($found) { return $found }
+        }
+        catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -isnot [System.Windows.Automation.ElementNotAvailableException] -and
+                $cause -isnot [System.Runtime.InteropServices.COMException]) { throw }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "No $($Type.ProgrammaticName) matches '$Pattern'. Present: $($seen -join ', ')"
+}
+
+function Wait-TreeItem($Child, [string]$Pattern) {
+    return Wait-FixtureControl $Child ([System.Windows.Automation.ControlType]::TreeItem) $Pattern
+}
+
+function Set-Expanded($Control, [bool]$Expanded) {
+    $expansion = $Control.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($Expanded) { $expansion.Expand() } else { $expansion.Collapse() }
+}
+
+# The tree only exposes rows near the viewport, so scroll before looking for a late row.
+function Move-TreeToEnd($Child) {
+    $item = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent((Wait-TreeItem $Child '.'))
+    $scroll = $null
+    while ($item -and !$item.TryGetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern, [ref]$scroll)) {
+        $item = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($item)
+    }
+    if (!$scroll) { throw 'The folder tree cannot be scrolled' }
+    $scroll.SetScrollPercent([System.Windows.Automation.ScrollPattern]::NoScroll, 100)
+}
+
+function Send-FixtureEnter($Child, $Control) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $name = $Control.Current.Name
+    $Control.SetFocus()
+    Start-Sleep -Milliseconds 300
+    $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+    if ($focused.Current.ProcessId -ne (Get-WindowOwner $Child).Id -or $focused.Current.Name -ne $name) {
+        throw "Could not confirm focus on '$name'"
+    }
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+}
+
+# Issue #97: an opened folder must show its child folders in both trees.
+function Test-FolderTrees($Child) {
+    $button = [System.Windows.Automation.ControlType]::Button
+    $remote = '^(원격 폴더 트리|Remote folder tree)$'
+    Set-Expanded (Wait-FixtureControl $Child $button $remote) $true
+    [void](Wait-TreeItem $Child '^/$')
+    # Local work leaves the remote tree alone but makes the runtime collect, as ordinary
+    # use does between opening the panel and opening a folder.
+    for ($count = 0; $count -lt 20; $count++) {
+        (Wait-FixtureControl $Child $button '^(로컬 새로 고침|Refresh local folder)$').GetCurrentPattern(
+            [System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 100
+    }
+    Set-Expanded (Wait-TreeItem $Child '^/$') $true
+    foreach ($name in 'logs', 'many', '백업') { [void](Wait-TreeItem $Child "^$name$") }
+    Write-Host 'Pass remote root shows its folders'
+
+    Set-Expanded (Wait-TreeItem $Child '^/$') $false
+    Start-Sleep -Seconds 1
+    Set-Expanded (Wait-TreeItem $Child '^/$') $true
+    [void](Wait-TreeItem $Child '^logs$')
+    Set-Expanded (Wait-TreeItem $Child '^logs$') $true
+    [void](Wait-TreeItem $Child '^archive$')
+    Write-Host 'Pass collapse, expand again and open a subfolder'
+
+    (Wait-FixtureControl $Child $button '^(원격 새로 고침|Refresh remote folder)$').GetCurrentPattern(
+        [System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Seconds 2
+    [void](Wait-TreeItem $Child '^archive$')
+    Set-Expanded (Wait-TreeItem $Child '^logs$') $false
+    Write-Host 'Pass refresh keeps open folders'
+
+    # 300 folders: 256 on the first page, 44 after the last row is invoked.
+    Set-Expanded (Wait-TreeItem $Child '^many$') $true
+    [void](Wait-TreeItem $Child '^folder-000$')
+    Move-TreeToEnd $Child
+    $more = '^(다음 폴더 44개 표시|Show next 44 folders)$'
+    for ($attempt = 0; $attempt -lt 5; $attempt++) {
+        try { $next = Wait-FixtureControl $Child ([System.Windows.Automation.ControlType]::TreeItem) $more 3; break }
+        catch { if ($attempt -eq 4) { throw }; Move-TreeToEnd $Child }
+    }
+    Send-FixtureEnter $Child $next
+    Start-Sleep -Seconds 1
+    Move-TreeToEnd $Child
+    [void](Wait-TreeItem $Child '^folder-299$')
+    Write-Host 'Pass the second page of folders'
+    Set-Expanded (Wait-FixtureControl $Child $button $remote) $false
+
+    Set-Expanded (Wait-FixtureControl $Child $button '^(로컬 폴더 트리|Local folder tree)$') $true
+    Set-Expanded (Wait-TreeItem $Child '^[A-Z]:\\$') $true
+    [void](Wait-TreeItem $Child '^[^/:]+$')
+    Write-Host 'Pass local root shows its folders'
+}
+
 try {
+    if ($FolderTree) {
+        $files = Start-PlainSftp
+        Wait-FixtureSession $files listed
+        Test-FolderTrees $files
+        Close-SharedWindow
+        Wait-FixtureSession $files '' 0 -ExitOnly
+        return
+    }
     $terminal = Start-FixtureSession terminal '' ssh
     Wait-FixtureSession $terminal terminal-open
     # Every launch is a tab in the shared window and has no window of its own. Each

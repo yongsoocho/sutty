@@ -486,6 +486,8 @@ jobs:
           & $python -m pip install --disable-pip-version-check asyncssh==2.24.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/live-server/loopback_launch.py .\artifacts\single-win-x64\sutty.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python tests/live-server/loopback_launch.py --folder-tree .\artifacts\single-win-x64\sutty.exe
 
       # The folder package extracts nothing. A single file unpacks its content on first start.
       - name: Report the space this build extracts at run time

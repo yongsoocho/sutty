@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import os
 import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +10,7 @@ from tempfile import TemporaryDirectory
 import asyncssh
 
 
-async def run(root, app):
+async def run(root, app, folder_tree=False):
     host_key = asyncssh.generate_private_key("ssh-ed25519")
     client = asyncssh.generate_private_key("ssh-ed25519")
     client.write_private_key(root / "identity")
@@ -17,6 +18,11 @@ async def run(root, app):
     files = root / "files"
     files.mkdir()
     (files / "한 글").mkdir()
+    if folder_tree:
+        for name in ("logs/archive", "백업"):
+            (files / name).mkdir(parents=True)
+        for index in range(300):
+            (files / "many" / f"folder-{index:03}").mkdir(parents=True)
     requests = {"terminal": [], "files": []}
 
     def observe(channel, event):
@@ -193,10 +199,20 @@ async def run(root, app):
         arguments = [str(root), str(server.get_port()), host_key.get_fingerprint()]
         if app is not None:
             arguments.append(str(telnet_port))
-        probe = await asyncio.create_subprocess_exec(*command, *arguments)
+        environment = dict(os.environ)
+        if folder_tree:
+            arguments.append("-FolderTree")
+            # A small first generation (hex bytes) makes collections frequent, so state
+            # that a collection can drop is dropped here rather than only for some users.
+            environment["DOTNET_GCgen0size"] = "40000"
+        probe = await asyncio.create_subprocess_exec(*command, *arguments, env=environment)
         if await probe.wait():
             raise RuntimeError("Launch lifetime test failed")
         print("Dedicated session requests:", requests)
+        if folder_tree:
+            if requests != {"terminal": [], "files": ["auth", "sftp"]}:
+                raise RuntimeError("Unexpected protocol request")
+            return
         expected = ["auth", "pty", "shell"]
         if app is None:
             expected.extend(["probe", "exit"])
@@ -218,6 +234,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--headless", action="store_true", help="Run only the prebuilt .NET console test")
     mode.add_argument("app", type=Path, nargs="?", help="Launch this GUI in a disposable interactive Windows profile")
+    parser.add_argument("--folder-tree", action="store_true", help="Only check the folder trees of the GUI")
     args = parser.parse_args()
+    if args.folder_tree and args.headless:
+        parser.error("--folder-tree needs the desktop app")
     with TemporaryDirectory(prefix="sutty-launch-") as folder:
-        asyncio.run(run(Path(folder), None if args.headless else args.app.resolve(strict=True)))
+        asyncio.run(run(Path(folder), None if args.headless else args.app.resolve(strict=True),
+                        args.folder_tree))
