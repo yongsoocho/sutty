@@ -959,3 +959,70 @@ test('mouse reporting forwards plain gestures and allows Shift selection', { ski
     assert.ok(forced[0].text === 'abc');
   } finally { await f.close(); }
 });
+
+// Real pointer input in cell units. The column is a cell boundary, the row a cell index.
+async function pointer(page) {
+  const box = await page.locator('.xterm-screen').boundingBox();
+  const move = ([column, row], options) => page.mouse.move(
+    box.x + box.width * column / 80, box.y + box.height * (row + 0.5) / 24, options);
+  return async (from, to, modifiers = []) => {
+    for (const key of modifiers) await page.keyboard.down(key);
+    await move(from);
+    await page.mouse.down();
+    if (to) await move(to, { steps: 5 });
+    await page.mouse.up();
+    for (const key of modifiers) await page.keyboard.up(key);
+  };
+}
+
+test('pointer drags copy linear and Alt rectangular selections, then again with Ctrl+Insert', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    await f.write('web  123  OK\r\ndb   456  OK\r\napp  789  OK\r\n');
+    await page.locator('.xterm-helper-textarea').focus();
+    const drag = await pointer(page);
+    const linear = '123  OK\ndb   456  OK\napp  789';
+    const block = '123\n456\n789';
+    // xterm joins rows with CRLF on Windows. Only the comparison ignores that difference.
+    const summary = messages => messages.map(m => [m.type, m.text?.replaceAll('\r\n', '\n')]);
+    const cases = [
+      ['linear', [5, 0], [8, 2], [], linear],
+      ['linear reversed', [8, 2], [5, 0], [], linear],
+      ['Alt', [5, 0], [8, 2], ['Alt'], block],
+      ['Alt reversed', [8, 2], [5, 0], ['Alt'], block],
+      ['Alt from top right', [8, 0], [5, 2], ['Alt'], block],
+      ['Alt from bottom left', [5, 2], [8, 0], ['Alt'], block],
+      ['Alt single column', [5, 0], [6, 2], ['Alt'], '1\n4\n7']
+    ];
+    await takeClipboardEvents(page);
+    for (const [name, from, to, modifiers, text] of cases) {
+      await drag(from, to, modifiers);
+      const dragged = await takeClipboardEvents(page);
+      assert.deepEqual(summary(dragged), [['copy', text]], name + ' automatic copy');
+      // A new request id proves this message is not the automatic copy again.
+      await page.keyboard.press('Control+Insert');
+      const copied = await takeClipboardEvents(page);
+      assert.deepEqual(summary(copied), [['copy', text]], name + ' Ctrl+Insert');
+      assert.ok(copied[0].id > dragged[0].id, name + ' sends a separate request');
+      // Keep consecutive presses from counting as a double click.
+      await page.waitForTimeout(550);
+    }
+  } finally { await f.close(); }
+});
+
+test('Alt pointer gestures never type cursor keys into the shell', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    await f.write('web  123  OK\r\ndb   456  OK\r\nprompt$ ');
+    const drag = await pointer(page);
+    await takeClipboardEvents(page);
+    await drag([5, 1], [6, 1], ['Alt']);
+    assert.deepEqual((await takeClipboardEvents(page)).map(m => [m.type, m.text ?? m.data]),
+      [['copy', '4']], 'one-cell Alt drag');
+    await page.waitForTimeout(550);
+    await drag([5.5, 0], null, ['Alt']);
+    assert.deepEqual(await takeClipboardEvents(page), [], 'Alt click');
+  } finally { await f.close(); }
+});
