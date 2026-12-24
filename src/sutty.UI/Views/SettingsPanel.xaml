@@ -345,6 +345,59 @@
                                             Style="{StaticResource SettingsNumber}" />
                                     </StackPanel>
                                 </Grid>
+                                <StackPanel>
+                                    <TextBlock
+                                        Style="{StaticResource SettingsLabel}"
+                                        Text="{x:Bind h:Loc.T('화면 분할 단축키', 'SPLIT SHORTCUT')}" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            x:Name="SplitShortcutBox"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('화면 분할 단축키', 'SPLIT SHORTCUT')}"
+                                            IsReadOnly="True"
+                                            PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
+                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
+                                            Tag="Split" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Click="ClearPaneShortcut_Click"
+                                            Content="{x:Bind h:Loc.T('해제', 'Turn off')}"
+                                            Tag="Split" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock
+                                        Style="{StaticResource SettingsLabel}"
+                                        Text="{x:Bind h:Loc.T('마지막 분할 합치기 단축키', 'JOIN NEWEST SPLIT SHORTCUT')}" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            x:Name="MergeShortcutBox"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('마지막 분할 합치기 단축키', 'JOIN NEWEST SPLIT SHORTCUT')}"
+                                            IsReadOnly="True"
+                                            PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
+                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
+                                            Tag="Merge" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Click="ClearPaneShortcut_Click"
+                                            Content="{x:Bind h:Loc.T('해제', 'Turn off')}"
+                                            Tag="Merge" />
+                                    </Grid>
+                                </StackPanel>
+                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
+                                    Text="{x:Bind h:Loc.T('칸을 선택하고 새 키 조합을 누르세요. 지정한 키는 원격으로 보내지 않습니다. 기본값인 Ctrl+₩(Ctrl+Backslash)은 터미널에서 프로그램을 강제 종료하는 SIGQUIT 키이기도 합니다. 그 키가 필요하면 해제하거나 바꾸세요.', 'Select a box and press the new keys. Assigned keys are not sent to the remote side. The default, Ctrl+Backslash, is also the terminal key for SIGQUIT, which ends a program. Turn it off or change it if you need that key.')}" />
+                                <TextBlock x:Name="PaneShortcutMessage" TextWrapping="Wrap" Visibility="Collapsed"
+                                    AutomationProperties.LiveSetting="Polite"
+                                    Foreground="{ThemeResource StatusRed}" />
+                                <Button x:Name="ResetPaneShortcutsButton" Click="ResetPaneShortcuts_Click"
+                                    Content="{x:Bind h:Loc.T('분할 단축키 기본값', 'Restore default split shortcuts')}" />
                                 <ToggleSwitch
                                     x:Name="BackspaceControlHToggle"
                                     Header="{x:Bind h:Loc.T('Backspace를 Ctrl+H로 보내기', 'Backspace sends Ctrl+H')}"

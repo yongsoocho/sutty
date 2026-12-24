@@ -32,6 +32,12 @@ public sealed class AppSettings
     /// <summary>Home and End send ESC[1~ and ESC[4~ instead of the xterm sequences.</summary>
     public bool TerminalHomeEndSendsTilde { get; set; }
 
+    /// <summary>Splits the active terminal pane. Empty turns the shortcut off; see <see cref="PaneShortcut"/>.</summary>
+    public string SplitPaneShortcut { get; set; } = PaneShortcut.DefaultSplit;
+
+    /// <summary>Joins the newest split. Empty turns the shortcut off.</summary>
+    public string MergePaneShortcut { get; set; } = PaneShortcut.DefaultMerge;
+
     /// <summary>Ask before pasting long text into a terminal.</summary>
     public bool TerminalConfirmLongPaste { get; set; } = true;
 

@@ -1,0 +1,97 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using sutty.UI.Helpers;
+using System;
+
+namespace sutty.UI.Views;
+
+/// <summary>
+/// One split pane: its own tab strip and the selected tab's session. The window owns the
+/// sessions and decides what each pane shows.
+/// </summary>
+public sealed partial class PaneView : UserControl
+{
+    public int PaneId { get; }
+
+    internal TabView Tabs => TabStrip;
+    internal FrameworkElement SplitButton => SplitMenuButton;
+
+    internal event EventHandler? SplitMenuRequested;
+    internal event EventHandler? RemoveRequested;
+    internal event EventHandler? EmptyPaneTapped;
+    internal event EventHandler<DragEventArgs>? EmptyPaneDragOver;
+    internal event EventHandler<DragEventArgs>? EmptyPaneDrop;
+
+    public PaneView(int paneId)
+    {
+        PaneId = paneId;
+        InitializeComponent();
+        RefreshLanguage();
+    }
+
+    /// <summary>The mounted session. Clear it before showing the same session in another pane.</summary>
+    internal object? SessionContent
+    {
+        get => SessionHost.Content;
+        set => SessionHost.Content = value;
+    }
+
+    internal void ShowState(bool sessionsVisible, bool active, bool onlyPane, bool empty)
+    {
+        SessionHost.Visibility = sessionsVisible ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTabHeader.Visibility = onlyPane && empty ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Visibility = sessionsVisible && empty && !onlyPane ? Visibility.Visible : Visibility.Collapsed;
+        ActiveOutline.Visibility = sessionsVisible && active && !onlyPane ? Visibility.Visible : Visibility.Collapsed;
+        // Without a connected terminal the pane itself takes the keyboard, so that typing
+        // never stays with the session of another pane.
+        IsTabStop = !onlyPane;
+    }
+
+    internal void RefreshLanguage()
+    {
+        Bindings.Update();
+        AutomationProperties.SetName(this, Loc.T("분할 영역", "Split pane"));
+    }
+
+    internal bool IsShowingInsertion => InsertionMark.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// Shows where a tab dropped at <paramref name="pointer"/>, in this pane's coordinates,
+    /// would go and returns that position.
+    /// </summary>
+    internal int ShowInsertion(double pointer)
+    {
+        var index = 0;
+        var x = TabStrip.Margin.Left;
+        for (; index < TabStrip.TabItems.Count; index++)
+        {
+            if (TabStrip.TabItems[index] is not TabViewItem { IsLoaded: true } tab) continue;
+            var left = tab.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+            x = left;
+            if (pointer < left + tab.ActualWidth / 2) break;
+            x = left + tab.ActualWidth;
+        }
+        InsertionMark.Margin = new Thickness(Math.Clamp(x - 1, 0, Math.Max(0, ActualWidth - 2)), 0, 0, 4);
+        InsertionMark.Visibility = Visibility.Visible;
+        return index;
+    }
+
+    internal void ShowEmptyDropTarget(bool show) =>
+        EmptyState.Opacity = show ? 0.6 : 1;
+
+    internal void ClearDropFeedback()
+    {
+        InsertionMark.Visibility = Visibility.Collapsed;
+        ShowEmptyDropTarget(false);
+    }
+
+    private void TabStrip_DragLeave(object sender, DragEventArgs e) => ClearDropFeedback();
+    private void EmptyState_DragLeave(object sender, DragEventArgs e) => ClearDropFeedback();
+    private void EmptyState_DragOver(object sender, DragEventArgs e) => EmptyPaneDragOver?.Invoke(this, e);
+    private void EmptyState_Drop(object sender, DragEventArgs e) => EmptyPaneDrop?.Invoke(this, e);
+    private void EmptyState_Tapped(object sender, TappedRoutedEventArgs e) => EmptyPaneTapped?.Invoke(this, EventArgs.Empty);
+    private void SplitMenuButton_Click(object sender, RoutedEventArgs e) => SplitMenuRequested?.Invoke(this, EventArgs.Empty);
+    private void RemovePane_Click(object sender, RoutedEventArgs e) => RemoveRequested?.Invoke(this, EventArgs.Empty);
+}

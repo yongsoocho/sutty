@@ -124,6 +124,62 @@ test('full-screen programs receive control and meta keys and search remains avai
   } finally { await f.close(); }
 });
 
+test('full-screen programs and shells give the split keys to the app once and get them back when off', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const count = () => f.page.evaluate(() => window.__suttyTest.messages.length);
+    const since = start => f.page.evaluate(start => window.__suttyTest.messages.slice(start)
+      .filter(message => message.type === 'appShortcut' || message.type === 'input')
+      .map(message => message.action || message.data), start);
+    const keyboard = f.page.keyboard;
+    const defaults = { splitPaneShortcut: 'Ctrl+Backslash', mergePaneShortcut: 'Ctrl+Shift+Backslash' };
+    await f.send({ type: 'options', ...defaults });
+    for (const screen of ['\x1b[?1049l', '\x1b[?1049h']) {
+      await f.write(screen);
+      await f.page.locator('.xterm-helper-textarea').focus();
+      let start = await count();
+      await keyboard.press('Control+Backslash');
+      await keyboard.press('Control+Shift+Backslash');
+      assert.deepEqual(await since(start), ['splitPane', 'mergePane']);
+
+      start = await count();
+      await keyboard.down('Control');
+      await keyboard.down('Backslash');
+      await keyboard.down('Backslash');
+      await keyboard.down('Backslash');
+      await keyboard.up('Backslash');
+      await keyboard.up('Control');
+      assert.deepEqual(await since(start), ['splitPane'], 'a held key acts once');
+    }
+    await f.write('\x1b[?1049l');
+
+    // A Korean keyboard reports the won sign, and ISO or Japanese ones an extra key.
+    const start = await count();
+    for (const [key, code] of [['₩', 'Backslash'], ['\\', 'IntlBackslash'], ['\\', 'IntlYen']]) {
+      await f.page.evaluate(([key, code]) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+        { key, code, ctrlKey: true, bubbles: true, cancelable: true })), [key, code]);
+    }
+    assert.deepEqual(await since(start), ['splitPane', 'splitPane', 'splitPane']);
+
+    // Plain typing, copy, and the search box are untouched.
+    let next = await count();
+    await keyboard.press('Backslash');
+    await keyboard.press('Control+c');
+    assert.deepEqual(await since(next), ['\\', '\x03']);
+    await keyboard.press('Control+f');
+    next = await count();
+    await keyboard.press('Control+Backslash');
+    assert.deepEqual(await since(next), []);
+    await keyboard.press('Escape');
+
+    await f.send({ type: 'options', splitPaneShortcut: '', mergePaneShortcut: 'Alt+KeyD' });
+    next = await count();
+    await keyboard.press('Control+Backslash');
+    await keyboard.press('Alt+d');
+    assert.deepEqual(await since(next), ['\x1c', 'mergePane'], 'an unassigned key reaches the shell again');
+  } finally { await f.close(); }
+});
+
 test('full-screen programs preserve TUI mouse bytes, application cursor, F keys, paste and shell restoration', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
