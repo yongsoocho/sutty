@@ -31,6 +31,19 @@ public sealed class NavigationService
             workspace.SelectSection(_sessionSection);
     }
 
+    /// <summary>
+    /// Follows the active split pane. Both sessions stay on screen, so neither the visible
+    /// page nor the tool open in each of them changes.
+    /// </summary>
+    public void FocusSession(SessionWorkspaceViewModel? workspace)
+    {
+        // A local shell has no tool of its own. It keeps a side panel that is already open.
+        if (_shell.Mode == AppShellMode.Session)
+            _sessionSection = workspace?.CurrentSection ??
+                (_shell.IsDetailsPaneOpen ? SessionSection : SessionWorkspaceSection.Terminal);
+        _shell.ActiveWorkspace = workspace;
+    }
+
     public void NavigateGlobal(AppGlobalPage page)
     {
         if (!Enum.IsDefined(page))

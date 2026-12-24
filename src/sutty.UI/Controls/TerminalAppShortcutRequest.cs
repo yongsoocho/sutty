@@ -7,6 +7,8 @@ public enum TerminalAppShortcutAction
     SelectTab,
     NewTab,
     Settings,
+    SplitPane,
+    MergePane,
 }
 
 /// <summary>

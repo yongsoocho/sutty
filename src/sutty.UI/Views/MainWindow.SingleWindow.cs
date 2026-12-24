@@ -122,7 +122,7 @@ public sealed partial class MainWindow
         {
             if (ReferenceEquals(_openingRun, run)) _openingRun = null;
             _launchGate.Release();
-            if (run.Tab is not { } tab || !TitleTabs.TabItems.Contains(tab))
+            if (run.Tab is not { } tab || !_panes.Contains(tab))
             {
                 if (run.Tab is { } gone) _launchRuns.Remove(gone);
                 run.Complete();
@@ -183,7 +183,7 @@ public sealed partial class MainWindow
             finally
             {
                 if (waiting) _waitingLaunches--;
-                if (run.Tab is not { } tab || !TitleTabs.TabItems.Contains(tab)) run.Complete();
+                if (run.Tab is not { } tab || !_panes.Contains(tab)) run.Complete();
                 // The caller went away before it was told the request was received.
                 if (!acknowledged) result.TrySetResult(SingleWindowLaunch.Declined);
                 CloseIdleHost();
@@ -213,7 +213,7 @@ public sealed partial class MainWindow
     private void CloseIdleHost()
     {
         if (!_hostOnly || _windowClosing || _waitingLaunches > 0 || _openingRun is not null ||
-            TitleTabs.TabItems.Count > 0)
+            OpenTabs.Count > 0)
             return;
         _ = RequestWindowCloseAsync(userInitiated: false);
     }

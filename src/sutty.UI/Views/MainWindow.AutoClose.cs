@@ -63,7 +63,7 @@ public sealed partial class MainWindow
 
     private void QueueEndedShellTab(TabViewItem tab, ShellTabLifetimePolicy policy)
     {
-        if (_windowClosing || !TitleTabs.TabItems.Contains(tab)) return;
+        if (_windowClosing || !_panes.Contains(tab)) return;
         _pendingShellAutoCloses[tab] = policy;
         ResumePendingShellAutoCloses();
     }
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
             {
                 var (tab, policy) = _pendingShellAutoCloses.First();
                 _pendingShellAutoCloses.Remove(tab);
-                if (!TitleTabs.TabItems.Contains(tab) ||
+                if (!_panes.Contains(tab) ||
                     !_shellTabLifetimes.TryGetValue(tab, out var registration) ||
                     !ReferenceEquals(registration.Policy, policy) ||
                     !policy.TryRequestClose(ShouldAutoClose(tab))) continue;
@@ -119,14 +119,14 @@ public sealed partial class MainWindow
 
     private async Task CloseShellTabAsync(TabViewItem tab, bool automatic)
     {
-        if (_closePromptOpen || _windowClosing || !TitleTabs.TabItems.Contains(tab) ||
+        if (_closePromptOpen || _windowClosing || !_panes.Contains(tab) ||
             !_closingShellTabs.Add(tab)) return;
         try
         {
             // The last caller-owned tab uses the window's recovery prompt and bounded
             // shutdown. Never replace it with a local shell or close unrelated tabs.
             // In a window the user opened themselves, a caller's tab closes like any other.
-            if (_launchWindow && _waitingLaunches == 0 && TitleTabs.TabItems.Count == 1 &&
+            if (_launchWindow && _waitingLaunches == 0 && OpenTabs.Count == 1 &&
                 _launchRuns.ContainsKey(tab))
             {
                 await RequestWindowCloseAsync(userInitiated: !automatic);
@@ -145,7 +145,7 @@ public sealed partial class MainWindow
             }
 
             // Dialogs can yield to settings, terminal restart, or another close request.
-            if (_windowClosing || !TitleTabs.TabItems.Contains(tab) || (automatic &&
+            if (_windowClosing || !_panes.Contains(tab) || (automatic &&
                 (!ShouldAutoClose(tab) ||
                  !_shellTabLifetimes.TryGetValue(tab, out var lifetime) || !lifetime.Policy.HasEnded)))
             {
@@ -170,23 +170,17 @@ public sealed partial class MainWindow
 
             var preserveGlobalPage = !_isMultiView && _shellState.Mode == AppShellMode.Global;
             var preserveMultiView = _isMultiView;
-            _suppressTabActivation = true;
-            try
-            {
-                TitleTabs.TabItems.Remove(tab);
-                if (TitleTabs.TabItems.Count > 0 && (TitleTabs.SelectedItem is null ||
-                    !TitleTabs.TabItems.Contains(TitleTabs.SelectedItem)))
-                    TitleTabs.SelectedItem = TitleTabs.TabItems[0];
-            }
-            finally { _suppressTabActivation = false; }
+            var activePane = _panes.ActivePane;
+            _panes.Remove(tab);
+            SyncPanes();
 
-            if (TitleTabs.TabItems.Count == 0 && _hostOnly)
+            if (OpenTabs.Count == 0 && _hostOnly)
             {
                 // A window that exists only for callers leaves with its last tab,
                 // unless another request is already on its way in.
                 CloseIdleHost();
             }
-            else if (TitleTabs.TabItems.Count == 0)
+            else if (OpenTabs.Count == 0)
             {
                 if (automatic)
                 {
@@ -201,7 +195,9 @@ public sealed partial class MainWindow
                 }
             }
 
-            SwitchSelectedSession();
+            // A folded pane hands over to the one beside it, which keeps its own open tool.
+            if (_panes.ActivePane != activePane) ShowActivatedPane();
+            else SwitchSelectedSession();
             UpdateSessionArea();
             QueueWorkspaceSnapshot();
 

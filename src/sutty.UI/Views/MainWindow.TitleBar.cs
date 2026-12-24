@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     {
         _titleBarInputSource = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
         Root.Loaded += TitleBar_RootLoaded;
-        TitleTabs.LayoutUpdated += TitleBar_LayoutUpdated;
+        PaneArea.LayoutUpdated += TitleBar_LayoutUpdated;
         TitleBarDragRegion.SizeChanged += TitleBar_SizeChanged;
         Closed += TitleBar_WindowClosed;
     }
@@ -48,7 +48,7 @@ public sealed partial class MainWindow
     {
         if (_titleBarInteractionStopped || _windowClosing || !ExtendsContentIntoTitleBar ||
             _titleBarInputSource is null || Root.XamlRoot is not { } xamlRoot ||
-            !TitleTabs.IsLoaded || TitleTabs.ActualWidth <= 0 || TitleTabs.ActualHeight <= 0)
+            !PaneArea.IsLoaded || PaneArea.ActualWidth <= 0)
             return;
 
         var scale = xamlRoot.RasterizationScale;
@@ -56,26 +56,41 @@ public sealed partial class MainWindow
 
         // The caption insets use physical pixels. Keep a small empty drag area
         // beside the tabs, including after DPI changes and maximize/restore.
-        var rightMargin = Math.Max(132, AppWindow.TitleBar.RightInset / scale + 32);
-        if (Math.Abs(TitleTabs.Margin.Right - rightMargin) > 0.01)
-        {
-            var margin = TitleTabs.Margin;
-            TitleTabs.Margin = new Thickness(margin.Left, margin.Top, rightMargin, margin.Bottom);
-            return; // LayoutUpdated will use the newly arranged tab bounds.
-        }
-
-        var tabBounds = TitleTabs.TransformToVisual(Root).TransformBounds(
-            new Rect(0, 0, TitleTabs.ActualWidth, TitleTabs.ActualHeight));
+        // Only the strip that reaches the window's right edge gives up that space.
+        var captionMargin = Math.Max(132, AppWindow.TitleBar.RightInset / scale + 32);
+        var arrangement = _panes.Arrange(PaneArea.ActualWidth, PaneArea.ActualHeight);
         var rects = new List<RectInt32>();
-        var foundParts = CollectTitleBarInteractiveParts(TitleTabs, tabBounds, scale, rects);
-        var requiredParts = TitleTabs.IsAddTabButtonVisible ? 3 : 1;
-        if ((foundParts & requiredParts) != requiredParts)
+        var marginsChanged = false;
+        foreach (var (id, view) in _paneViews)
         {
-            // Fail safely if a future WinUI template renames either part: the
-            // entire tab strip remains clickable instead of becoming a caption.
-            rects.Clear();
-            AddTitleBarPassthroughRect(TitleTabs, tabBounds, scale, rects);
+            if (!arrangement.Panes.TryGetValue(id, out var pane)) continue;
+            var tabs = view.Tabs;
+            var inTitleBar = pane.Y < 1;
+            var rightMargin = inTitleBar && pane.X + pane.Width >= PaneArea.ActualWidth - 1 ? captionMargin : 8;
+            if (Math.Abs(tabs.Margin.Right - rightMargin) > 0.01)
+            {
+                var margin = tabs.Margin;
+                tabs.Margin = new Thickness(margin.Left, margin.Top, rightMargin, margin.Bottom);
+                marginsChanged = true;
+                continue;
+            }
+            if (!inTitleBar || !tabs.IsLoaded || tabs.ActualWidth <= 0 || tabs.ActualHeight <= 0) continue;
+
+            var tabBounds = tabs.TransformToVisual(Root).TransformBounds(
+                new Rect(0, 0, tabs.ActualWidth, tabs.ActualHeight));
+            var ownRects = new List<RectInt32>();
+            var foundParts = CollectTitleBarInteractiveParts(tabs, tabBounds, scale, ownRects);
+            var requiredParts = tabs.IsAddTabButtonVisible ? 3 : 1;
+            if ((foundParts & requiredParts) != requiredParts)
+            {
+                // Fail safely if a future WinUI template renames either part: the
+                // entire tab strip remains clickable instead of becoming a caption.
+                ownRects.Clear();
+                AddTitleBarPassthroughRect(tabs, tabBounds, scale, ownRects);
+            }
+            rects.AddRange(ownRects);
         }
+        if (marginsChanged) return; // LayoutUpdated will use the newly arranged tab bounds.
 
         var next = rects.ToArray();
         if (_titleBarPassthroughRects.SequenceEqual(next)) return;
@@ -99,12 +114,12 @@ public sealed partial class MainWindow
                 // In the pinned WinUI TabView template, TabListView contains the
                 // tab viewport AND both overflow RepeatButtons. Include disabled
                 // arrows too; reaching an edge must not turn them into a caption.
-                if (element.Name is "TabListView" or "AddButton")
+                if (element.Name is "TabListView" or "AddButton" or "SplitMenuButton")
                 {
                     var previousCount = rects.Count;
                     AddTitleBarPassthroughRect(element, tabBounds, scale, rects);
                     if (rects.Count > previousCount)
-                        foundParts |= element.Name == "TabListView" ? 1 : 2;
+                        foundParts |= element.Name switch { "TabListView" => 1, "AddButton" => 2, _ => 4 };
                     continue;
                 }
             }
@@ -133,7 +148,7 @@ public sealed partial class MainWindow
     {
         _titleBarInteractionStopped = true;
         Root.Loaded -= TitleBar_RootLoaded;
-        TitleTabs.LayoutUpdated -= TitleBar_LayoutUpdated;
+        PaneArea.LayoutUpdated -= TitleBar_LayoutUpdated;
         TitleBarDragRegion.SizeChanged -= TitleBar_SizeChanged;
         Closed -= TitleBar_WindowClosed;
         if (_titleBarXamlRoot is not null)

@@ -351,6 +351,25 @@ internal static class ShellStateSelfTests
         navigation.ActivateSession(null);
         Assert(navigation.SessionSection == SessionWorkspaceSection.Terminal,
             "explicit return to local shell closes the supporting tool");
+
+        // Two sessions side by side: moving between their panes changes neither one's tool.
+        first.SelectSection(SessionWorkspaceSection.Files);
+        second.SelectSection(SessionWorkspaceSection.Terminal);
+        navigation.ActivateSession(first);
+        navigation.SetDetailsPaneOpen(false);
+        navigation.FocusSession(second);
+        Assert(ReferenceEquals(shell.ActiveWorkspace, second) &&
+               first.CurrentSection == SessionWorkspaceSection.Files &&
+               second.CurrentSection == SessionWorkspaceSection.Terminal,
+            "a pane change keeps the tool open in each session");
+        navigation.FocusSession(first);
+        navigation.FocusSession(null);
+        Assert(shell.ActiveWorkspace is null && navigation.SessionSection == SessionWorkspaceSection.Terminal,
+            "a pane with a local shell or no tab does not open the other pane's tool");
+        navigation.NavigateGlobal(AppGlobalPage.Commands);
+        navigation.FocusSession(second);
+        Assert(shell.Mode == AppShellMode.Global && shell.GlobalPage == AppGlobalPage.Commands,
+            "a pane change keeps the open page");
     }
 
     private static void MultiCommandOwnsTheCenterWhileRetainingSessionState()

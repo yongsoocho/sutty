@@ -159,6 +159,13 @@ public sealed class TerminalRendererControl : UserControl
         }
     }
 
+    /// <summary>
+    /// False while this terminal is on show in a pane the user is not working in. A terminal
+    /// takes the keyboard by itself when it opens or is shown again, and must not do so there.
+    /// A click still focuses it.
+    /// </summary>
+    internal bool AllowsFocus { get; set; } = true;
+
     private bool IsClosed => Volatile.Read(ref _closed) != 0;
 
     public TerminalRendererControl()
@@ -336,6 +343,8 @@ public sealed class TerminalRendererControl : UserControl
             ContrastCorrection = settings.TerminalContrastCorrection,
             BackspaceControlH = settings.TerminalBackspaceSendsControlH,
             HomeEndTilde = settings.TerminalHomeEndSendsTilde,
+            SplitPaneShortcut = settings.SplitPaneShortcut,
+            MergePaneShortcut = settings.MergePaneShortcut,
             Scrollback = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000),
             ScreenReaderMode = settings.TerminalScreenReaderMode,
             Language = settings.Language,
@@ -349,7 +358,7 @@ public sealed class TerminalRendererControl : UserControl
 
     public void FocusTerminal()
     {
-        if (IsClosed) return;
+        if (IsClosed || !AllowsFocus) return;
         Focus(FocusState.Programmatic);
         // The page only shows a focused, blinking cursor while the web view itself holds
         // keyboard focus. Focusing this wrapper alone leaves a steady outline cursor.
@@ -655,6 +664,10 @@ public sealed class TerminalRendererControl : UserControl
                             TerminalAppShortcutAction.NewTab),
                         "settings" => new TerminalAppShortcutRequest(
                             TerminalAppShortcutAction.Settings),
+                        "splitPane" => new TerminalAppShortcutRequest(
+                            TerminalAppShortcutAction.SplitPane),
+                        "mergePane" => new TerminalAppShortcutRequest(
+                            TerminalAppShortcutAction.MergePane),
                         _ => (TerminalAppShortcutRequest?)null,
                     };
                     if (shortcut is { } request)
