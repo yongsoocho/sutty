@@ -1071,3 +1071,101 @@ test('Alt pointer gestures never type cursor keys into the shell', { skip: !chro
     assert.deepEqual(await takeClipboardEvents(page), [], 'Alt click');
   } finally { await f.close(); }
 });
+
+// Presses count times in place, optionally dragging to another cell during the last press.
+async function clicker(page) {
+  const box = await page.locator('.xterm-screen').boundingBox();
+  const move = ([column, row], options) => page.mouse.move(
+    box.x + box.width * (column + 0.5) / 80, box.y + box.height * (row + 0.5) / 24, options);
+  return async (at, count, { to, modifiers = [] } = {}) => {
+    // Keep separate gestures from counting as one multiple click.
+    await page.waitForTimeout(550);
+    for (const key of modifiers) await page.keyboard.down(key);
+    await move(at);
+    for (let clickCount = 1; clickCount <= count; clickCount += 1) {
+      await page.mouse.down({ clickCount });
+      if (to && clickCount === count) await move(to, { steps: 5 });
+      await page.mouse.up({ clickCount });
+    }
+    for (const key of modifiers) await page.keyboard.up(key);
+  };
+}
+
+const copiedText = messages => messages.map(m => [m.type, m.text?.replaceAll('\r\n', '\n')]);
+
+test('multi-click copies the selected word or line on release without movement', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    await f.write('alpha beta gamma\r\n한글 단어 192.168.0.10 /var/log/app.log\r\nlast line\r\n');
+    const click = await clicker(page);
+    const selection = () => page.evaluate(() => window.__suttyTest.terminal.getSelection());
+    await takeClipboardEvents(page);
+    const words = [
+      ['word', [7, 0], 'beta'],
+      ['same word again', [7, 0], 'beta'],
+      ['Korean', [6, 1], '단어'],
+      ['IP address', [14, 1], '192.168.0.10'],
+      ['path', [28, 1], '/var/log/app.log']
+    ];
+    for (const [name, at, text] of words) {
+      await click(at, 2);
+      const events = await takeClipboardEvents(page);
+      assert.deepEqual(copiedText(events), [['copy', text]], name);
+      assert.equal(await selection(), text, name + ' stays selected');
+      await f.send({ type: 'copied', id: events[0].id });
+      assert.equal(await page.locator('#copy-toast').isVisible(), true, name + ' bubble');
+    }
+    // Every completed press copies once: the second takes the word, the third the line.
+    await click([7, 0], 3);
+    assert.deepEqual(copiedText(await takeClipboardEvents(page)).map(([type, text]) => [type, text.trimEnd()]),
+      [['copy', 'beta'], ['copy', 'alpha beta gamma']], 'triple click');
+  } finally { await f.close(); }
+});
+
+test('multi-click followed by a drag copies only the final range once', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    await f.write('alpha beta gamma\r\nsecond row here\r\n');
+    const click = await clicker(page);
+    await takeClipboardEvents(page);
+    for (const [name, to, text] of [
+      ['forward', [13, 0], 'beta gamma'],
+      ['backward', [1, 0], 'alpha beta'],
+      ['next row', [8, 1], 'beta gamma\nsecond row']
+    ]) {
+      await click([7, 0], 2, { to });
+      assert.deepEqual(copiedText(await takeClipboardEvents(page)), [['copy', text]], name);
+    }
+  } finally { await f.close(); }
+});
+
+test('multi-click never copies an older selection, a single click, or a program-owned click', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    await f.write('alpha beta gamma');
+    const click = await clicker(page);
+    const select = () => page.evaluate(() => window.__suttyTest.terminal.select(0, 0, 5));
+    await takeClipboardEvents(page);
+    await select();
+    await click([7, 0], 1);
+    assert.deepEqual(await takeClipboardEvents(page), [], 'single click');
+    await select();
+    await click([40, 10], 2);
+    assert.deepEqual(await takeClipboardEvents(page), [], 'empty row');
+    await select();
+    await click([12, 0], 2, { modifiers: ['Shift'] });
+    assert.deepEqual(await takeClipboardEvents(page), [], 'Shift click extends without copying');
+    // A mouse-reading program keeps plain clicks. Shift hands them to the terminal.
+    await f.write('\x1b[?1002h\x1b[?1006h');
+    await select();
+    await takeClipboardEvents(page);
+    await click([7, 0], 2);
+    const plain = await takeClipboardEvents(page);
+    assert.ok(plain.length >= 4 && plain.every(m => m.type === 'input'), 'program input');
+    await click([7, 0], 2, { modifiers: ['Shift'] });
+    assert.deepEqual(copiedText(await takeClipboardEvents(page)), [['copy', 'beta']], 'Shift double click');
+  } finally { await f.close(); }
+});

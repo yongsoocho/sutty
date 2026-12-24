@@ -21,6 +21,7 @@
 | `Ctrl+Insert` | 선택한 입력/터미널 텍스트 복사. 선택이 없으면 무시 | Copy selected input or terminal text; ignored without a selection |
 | `Shift+Insert` | Commands 입력 또는 현재 터미널에 한 번 붙여넣기 | Paste once into Commands input or the active terminal |
 | 터미널 드래그 / Terminal drag | 마우스를 놓으면 선택 영역 복사 | Copy the selection when the mouse button is released |
+| 터미널 더블클릭 / Terminal double-click | 단어를 선택하고, 마우스를 놓으면 복사. 누른 채 드래그하면 단어 단위로 확장. 세 번 클릭하면 한 줄 | Select a word and copy it when the mouse button is released; keep holding and drag to extend by words. A triple click takes the line |
 | `Alt` + 터미널 드래그 / Terminal drag | 같은 열만 사각형으로 선택하고, 마우스를 놓으면 복사 | Select a rectangular block of columns and copy it when the mouse button is released |
 | 터미널 우클릭 / Terminal right click | 현재 터미널에 한 번 붙여넣기 | Paste once into the active terminal |
 | `Shift+Enter` | Commands 입력에서 줄바꿈 | Insert a new line in Commands input |
@@ -108,7 +109,7 @@ terminal. Switching shell tabs preserves the selected supporting pane. Workspace
 터미널에서 복사가 실제로 클립보드에 기록되면 ‘복사되었습니다.’ 말풍선이 약 1초 표시됩니다.
 붙여넣기, 빈 선택, 실패에는 표시하지 않습니다. 키를 길게 눌러도 복사와 붙여넣기는 한 번만
 동작하며 Enter를 따로 보내지 않습니다. Vim이나 tmux처럼 마우스를 직접 쓰는 프로그램에서는
-드래그와 우클릭이 그 프로그램으로 전달됩니다.
+클릭, 드래그와 우클릭이 그 프로그램으로 전달됩니다. `Shift`를 누르면 터미널에서 선택하고 복사합니다.
 
 터미널에 붙여넣을 내용이 10줄 이상이거나 1,000자 이상이면 줄 수와 글자 수를 보여주고 예/아니요를
 묻습니다. 내용은 **내용 보기**를 눌렀을 때만 읽기 전용으로 표시합니다. 기본 선택은 ‘아니요’이며, 답하기
@@ -119,7 +120,7 @@ Selections over 4,194,304 UTF-16 code units leave the clipboard unchanged and pr
 A “Copied.” bubble appears for about one second once a terminal copy has really reached the
 clipboard; it is not shown for a paste, an empty selection, or a failure. A held key copies or
 pastes once, and no Enter is sent. Programs that read the mouse themselves, such as Vim or tmux,
-keep the drag and the right click.
+keep clicks, drags and the right click; hold `Shift` to select and copy in the terminal instead.
 
 Pasting at least 10 lines or 1,000 characters into a terminal first shows the line and character
 counts and asks Yes or No. The text appears, read-only, only after **Show text**. No is the default,

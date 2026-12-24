@@ -260,7 +260,7 @@ jobs:
           node -e "require('playwright')"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:SUTTY_COPY_REPLAY_DIRECTORY = "$env:RUNNER_TEMP/sutty-replay"
-          node --test --test-name-pattern='full-screen programs|active IME|ConPTY traffic|SGR colors|pointer drags copy|Alt pointer gestures' tests/terminal-output/browser-bridge.test.cjs
+          node --test --test-name-pattern='full-screen programs|active IME|ConPTY traffic|SGR colors|pointer drags copy|Alt pointer gestures|multi-click' tests/terminal-output/browser-bridge.test.cjs
 
       - name: Run settings self-tests
         if: matrix.configuration == 'Debug'
