@@ -140,6 +140,7 @@ namespace sutty.UI.Views
                 ContrastCorrectionToggle.IsOn = settings.TerminalContrastCorrection;
                 BackspaceControlHToggle.IsOn = settings.TerminalBackspaceSendsControlH;
                 HomeEndTildeToggle.IsOn = settings.TerminalHomeEndSendsTilde;
+                ShowPaneShortcuts(settings);
                 ScreenReaderToggle.IsOn = settings.TerminalScreenReaderMode;
                 LoadShellProfileToggle.IsOn = settings.LoadLocalShellProfile;
                 AutoCloseDisconnectedTabsToggle.IsOn = settings.AutoCloseDisconnectedTabs;

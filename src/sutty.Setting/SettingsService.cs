@@ -149,6 +149,12 @@ public static class SettingsService
         settings.TerminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000);
         settings.TerminalLongPasteLines = Math.Clamp(settings.TerminalLongPasteLines, 2, 10_000);
         settings.TerminalLongPasteCharacters = Math.Clamp(settings.TerminalLongPasteCharacters, 100, 1_000_000);
+        settings.SplitPaneShortcut = PaneShortcut.Normalize(settings.SplitPaneShortcut, PaneShortcut.DefaultSplit);
+        settings.MergePaneShortcut = PaneShortcut.Normalize(settings.MergePaneShortcut, PaneShortcut.DefaultMerge);
+        // One key press cannot mean both.
+        if (settings.SplitPaneShortcut.Length > 0 && settings.SplitPaneShortcut == settings.MergePaneShortcut)
+            (settings.SplitPaneShortcut, settings.MergePaneShortcut) =
+                (PaneShortcut.DefaultSplit, PaneShortcut.DefaultMerge);
         settings.DefaultSshPort = Math.Clamp(settings.DefaultSshPort, 1, 65_535);
         settings.DefaultKeepAliveSeconds = Math.Clamp(settings.DefaultKeepAliveSeconds, 0, 3_600);
         settings.SftpRetryCount = Math.Clamp(settings.SftpRetryCount, 0, 10);

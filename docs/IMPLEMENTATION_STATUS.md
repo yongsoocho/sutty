@@ -14,6 +14,17 @@ Interactive WinUI keyboard, DPI, and 16-session server acceptance are pending.
 실행 대상을 유지합니다. 두 페이지와 탭 변경을 자동 테스트로 확인합니다. WinUI 키보드·배율과 실제 서버
 16세션 검증은 대기 중입니다.
 
+## Split panes
+
+The terminal area splits into up to four panes with their own tab strips. Tabs move between panes by
+dragging, and the newest split joins first. Layout, history, tab order, focus, shortcut parsing, and key
+routing have automated tests. Dragging, focus, IME, and running full-screen programs through a move or
+join in the Windows app are unverified.
+
+터미널 영역을 탭 바가 따로 있는 최대 4개 영역으로 나눕니다. 탭은 드래그로 영역 사이를 옮기고, 최근 분할부터
+합칩니다. 배치·이력·탭 순서·포커스·단축키 해석·키 전달은 자동 테스트로 확인합니다. 실제 Windows 앱의 드래그,
+포커스, IME, 전체 화면 프로그램 실행 중 이동·합치기는 미검증입니다.
+
 ## Shell usability follow-up — 2026-09-27
 
 Changes after `8ad2f2ceabb3b4ddab8633bfe81d7f20e186934f`:
