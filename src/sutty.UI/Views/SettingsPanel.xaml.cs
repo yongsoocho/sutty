@@ -99,10 +99,6 @@ namespace sutty.UI.Views
                 ? ElementTheme.Dark
                 : ElementTheme.Light;
 
-            foreach (var preset in ThemeManager.Presets.Take(2).Concat(
-                         ThemeManager.Presets.Skip(2).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)))
-                ThemeRadios.Items.Add(preset.Name);
-
             LoadSettingsControls(settings);
 
             ReleaseVersionText.Text = AppReleaseInfo.DisplayVersion;
@@ -123,8 +119,7 @@ namespace sutty.UI.Views
             {
                 RequestedTheme = ThemeManager.IsDark(settings.Theme)
                     ? ElementTheme.Dark : ElementTheme.Light;
-                ThemeRadios.SelectedItem = ThemeManager.Find(settings.Theme).Name;
-                DarkModeToggle.IsOn = ThemeManager.IsDark(settings.Theme);
+                SyncThemeControls(ThemeManager.Find(settings.Theme));
                 UpdateThemePreview(settings.Theme);
                 LanguageCombo.SelectedIndex = settings.Language == "en" ? 1 : 0;
 
@@ -330,16 +325,28 @@ namespace sutty.UI.Views
             ApplyThemeChoice(DarkModeToggle.IsOn ? "Dark" : "Light");
         }
 
+        private void SyncThemeControls(ThemePreset preset)
+        {
+            DarkModeToggle.IsOn = preset.IsDark;
+            ThemeRadios.ItemsSource = ThemeManager.Presets
+                .Where(p => p.IsDark == preset.IsDark)
+                .Select(p => p.Name)
+                .OrderByDescending(name => name is "Dark" or "Light")
+                .ThenBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            ThemeRadios.SelectedItem = preset.Name;
+        }
+
         private void ApplyThemeChoice(string themeName)
         {
             var preset = ThemeManager.Find(themeName);
 
-            // Keep the preset list and the convenience dark/light switch in sync without
-            // recursively committing either control's programmatic change.
-            _loading = true;
-            ThemeRadios.SelectedItem = preset.Name;
-            DarkModeToggle.IsOn = preset.IsDark;
-            _loading = false;
+            if (!Equals(ThemeRadios.SelectedItem, preset.Name))
+            {
+                _loading = true;
+                SyncThemeControls(preset);
+                _loading = false;
+            }
 
             SettingsService.Current.Theme = preset.Name;
             RequestedTheme = preset.IsDark ? ElementTheme.Dark : ElementTheme.Light;
