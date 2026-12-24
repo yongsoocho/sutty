@@ -548,7 +548,6 @@
       }
       if (sequence) {
         event.preventDefault();
-        outputCapture.input(sequence);
         post({ type: 'input', data: sequence });
         return false;
       }
@@ -584,7 +583,6 @@
 
   terminal.onData(function (data) {
     if (typeof data === 'string' && data.length <= 4 * 1024 * 1024) {
-      outputCapture.input(data);
       post({ type: 'input', data: data });
     }
   });
@@ -601,7 +599,6 @@
   });
 
   function applyOptions(message) {
-    outputCapture.shell = message.outputShell;
     const theme = message.theme || terminal.options.theme || {};
     terminal.options.fontFamily = typeof message.fontFamily === 'string'
       ? message.fontFamily.slice(0, 256)
@@ -648,7 +645,6 @@
           }
           const bytes = decodeBase64(message.data);
           terminal.write(bytes, function () {
-            outputCapture.parsed();
             post({ type: 'writeComplete', id: message.id });
           });
           break;
@@ -666,7 +662,6 @@
             outputCapture.stopRecording();
             post({ type: 'recordingStopped' });
           }
-          outputCapture.reset();
           terminal.reset();
           post(titleMessage(''));
           terminal.clear();
@@ -674,14 +669,13 @@
             terminal.write(message.text.slice(0, 4096));
           }
           break;
-        case 'copyLatestOutput': {
-          const text = outputCapture.snapshot();
-          if (!outputCapture.hasSnapshot()) {
+        case 'copyScreen': {
+          const text = outputCapture.visibleText();
+          if (!text) {
             post({ type: 'outputCopyUnavailable', id: message.id });
             break;
           }
-          // Preserve the complete output, including an empty result. Split bridge
-          // messages instead of silently truncating at the selection-copy limit.
+          // Split bridge messages instead of silently truncating a very large screen.
           post({ type: 'outputCopyStart', id: message.id });
           for (const chunk of window.SuttyOutputCapture.copyChunks(text)) {
             post({ type: 'outputCopyChunk', id: message.id,

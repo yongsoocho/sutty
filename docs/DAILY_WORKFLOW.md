@@ -8,7 +8,7 @@
 
 왼쪽의 Home·Hosts·Transfers·Commands는 터미널을 유지하면서 넓은 창에서는 오른쪽, 창 너비가 논리 픽셀 1100 미만이면 아래에 엽니다. **Settings는 셸을 가리는 전체 페이지**이며 열린 세션은 계속 실행됩니다. SSH 탭의 Files·Commands·Tunnels도 같은 서버의 터미널 옆이나 좁은 화면의 아래에 열립니다. 셸 탭을 바꿔도 선택한 보조 패널은 유지되고 카드·도구 모음·파일 패널은 너비에 맞춰 재배치됩니다. `Alt+8`로 설정을 나와 터미널로 돌아가고 `Alt+9`로 선택한 셸의 Files를 엽니다. PowerShell과 CMD 모두 실제 Windows ConPTY를 사용합니다. 이 배치와 CMD 입력·크기 변경의 수동 GUI 인수 검증은 아직 완료되지 않았습니다.
 
-`CONPTY 235×79` 같은 표시는 터미널의 문자 열·행 크기입니다. 바로 옆 **마지막 출력 복사** 아이콘을 누르면 마지막 명령의 표시 출력을 오류와 함께 복사합니다. PowerShell/CMD는 실행 중 프롬프트 표시자를 사용하며 프로필 파일을 수정하지 않습니다. 복사한 텍스트는 탭·제어 문자·줄바꿈을 PTY가 처리한 결과이며 원본 stdout/stderr 바이트의 복제는 아닙니다. 사용자 정의 또는 표시자가 없는 SSH 셸의 명령 경계는 최선 방식으로 판별합니다.
+`CONPTY 235×79` 같은 표시는 터미널의 문자 열·행 크기입니다. 바로 옆 **현재 화면 텍스트 복사** 아이콘은 활성 터미널에서 지금 보이는 영역을 프롬프트와 입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하고, 스크롤을 올렸다면 보고 있는 위치를 복사합니다. Vim·tmux 같은 전체 화면 프로그램도 같습니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
 
 Settings → Appearance에서 [36개 앱 테마](THEMES.md)를 고를 수 있습니다. VS Code Dark+/Light+·Dracula·Monokai·Nord·Tokyo Night·Catppuccin 등에서도 그라데이션 강조가 유지됩니다. Terminal의 **앱 테마에 맞춤**은 같은 테마의 배경·전경·ANSI 색상을 사용하며 터미널 팔레트를 별도로 고를 수도 있습니다.
 
@@ -97,7 +97,7 @@ A fresh start opens PowerShell in the center. Use `+` or `Ctrl+T` to add **Local
 
 Global Home, Hosts, Transfers, and Commands keep the terminal visible, opening on the right in wide windows and below it under 1100 logical pixels. **Settings fills the workspace and covers the shell**, while existing sessions keep running. An SSH tab's Files, Commands, and Tunnels open beside or, in narrow layouts, below its terminal for the same host. Switching shell tabs preserves the selected supporting pane. Cards, toolbars, and file panes adapt to their available width. `Alt+8` leaves Settings and returns to the terminal; `Alt+9` opens the selected shell's Files. Both PowerShell and CMD use Windows ConPTY. Manual GUI acceptance for this layout and CMD input/resize remains unverified.
 
-The `CONPTY` / `PTY` dimensions show terminal character columns and rows. The adjacent **Copy last output** icon copies the latest rendered command output, including errors. PowerShell/CMD use runtime prompt markers without editing profile files. Tabs, control sequences, and newlines have already been processed by the PTY; this is rendered terminal text, not original stdout/stderr bytes. Command boundaries for custom or unmarked SSH shells are best effort.
+The `CONPTY` / `PTY` dimensions show terminal character columns and rows. The adjacent **Copy visible screen text** icon copies what the active terminal shows right now as plain text, including prompts and typed commands. Scrollback outside the view is left out, and a scrolled-back view copies the rows being read. Full-screen programs such as Vim and tmux work the same way. A blank screen only shows a notice and leaves the clipboard unchanged.
 
 Settings → Appearance offers [36 app themes](THEMES.md), including VS Code Dark+/Light+, Dracula, Monokai, Nord, Tokyo Night, and Catppuccin, while retaining gradient accents. The terminal's **Follow application theme** choice follows the named background, foreground, and ANSI palette; an independent terminal palette is also available.
 

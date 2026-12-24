@@ -247,19 +247,19 @@
                         Foreground="{ThemeResource TextMuted}"
                         Text="Terminal closed" />
                     <Button
-                        x:Name="CopyOutputButton"
+                        x:Name="CopyScreenButton"
                         Width="30"
                         Height="30"
                         MinWidth="0"
                         MinHeight="0"
                         Padding="6"
-                        AutomationProperties.Name="{x:Bind h:Loc.T('마지막 출력 복사', 'Copy last output')}"
-                        ToolTipService.ToolTip="{x:Bind h:Loc.T('마지막 출력 복사', 'Copy last output')}"
+                        AutomationProperties.Name="{x:Bind h:Loc.T('현재 화면 텍스트 복사', 'Copy visible screen text')}"
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('현재 화면 텍스트 복사', 'Copy visible screen text')}"
                         Background="{ThemeResource AccentGradient}"
                         BorderThickness="0"
                         CornerRadius="8"
                         Foreground="{ThemeResource AccentForeground}"
-                        Click="CopyOutput_Click">
+                        Click="CopyScreen_Click">
                         <Button.Resources>
                             <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentGradientHover" />
                             <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentGradient" />

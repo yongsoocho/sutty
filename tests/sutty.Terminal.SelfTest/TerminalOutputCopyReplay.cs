@@ -37,15 +37,14 @@ internal static class TerminalOutputCopyReplay
                 var command = shell == LocalShellKind.PowerShell
                     ? "[Console]::Out.Write(\"`r`n  stdout  `r`n\"); [Console]::Error.Write(\"  stderr  `r`n`r`n\")"
                     : "echo(&echo(  stdout  &echo(  stderr  1>&2&echo(";
-                await RunAsync(command, "\r\n  stdout  \r\n  stderr  \r\n\r\n");
-                await RunAsync(shell == LocalShellKind.PowerShell ? "$null = 1" : "cd .", "");
+                // The copied screen drops invisible trailing blanks and keeps earlier rows on show.
+                await RunAsync(command, "\r\n  stdout\r\n  stderr\r\n");
+                await RunAsync(shell == LocalShellKind.PowerShell ? "$null = 1" : "cd .",
+                    "\r\n  stdout\r\n  stderr\r\n");
                 await RunAsync(shell == LocalShellKind.PowerShell
-                    // ConPTY/PSReadLine versions differ in whether unmarked trailing
-                    // blank cells survive prompt repaint. Explicit newline cases above
-                    // cover trailing spaces; this case isolates unterminated output.
                     ? "[Console]::Write('  no newline')"
                     : "<nul set /p \"=  no newline  \"",
-                    shell == LocalShellKind.PowerShell ? "  no newline\r\n" : "no newline  ");
+                    shell == LocalShellKind.PowerShell ? "\r\n  no newline" : "\r\nno newline");
                 await File.WriteAllTextAsync(Path.Combine(directory, shell + ".json"),
                     JsonSerializer.Serialize(records));
             }
@@ -66,7 +65,7 @@ internal static class TerminalOutputCopyReplay
                 await WaitForPromptAsync(nextPrompt);
                 if (expected is not null)
                     lock (gate)
-                        records.Add(new("snapshot", expected));
+                        records.Add(new("visible", expected));
             }
 
             int CountPrompts() => raw.ToString().Split("\x1b]133;B", StringSplitOptions.None).Length - 1;

@@ -132,6 +132,11 @@ namespace sutty.UI.Views
                 PopulateTerminalAppearanceChoices(settings);
                 ScrollbackBox.Value = settings.TerminalScrollbackLines;
                 CursorBlinkToggle.IsOn = settings.TerminalCursorBlink;
+                ConfirmLongPasteToggle.IsOn = settings.TerminalConfirmLongPaste;
+                LongPasteLinesBox.Value = settings.TerminalLongPasteLines;
+                LongPasteCharactersBox.Value = settings.TerminalLongPasteCharacters;
+                LongPasteLinesBox.IsEnabled = settings.TerminalConfirmLongPaste;
+                LongPasteCharactersBox.IsEnabled = settings.TerminalConfirmLongPaste;
                 ContrastCorrectionToggle.IsOn = settings.TerminalContrastCorrection;
                 BackspaceControlHToggle.IsOn = settings.TerminalBackspaceSendsControlH;
                 HomeEndTildeToggle.IsOn = settings.TerminalHomeEndSendsTilde;
@@ -407,6 +412,9 @@ namespace sutty.UI.Views
             settings.EnableSeverityHighlighting = SeverityHighlightToggle.IsOn;
             settings.EnableCommandSuggestions = CommandSuggestionToggle.IsOn;
             settings.AcceptSuggestionWithTab = SuggestionTabToggle.IsOn;
+            settings.TerminalConfirmLongPaste = ConfirmLongPasteToggle.IsOn;
+            LongPasteLinesBox.IsEnabled = settings.TerminalConfirmLongPaste;
+            LongPasteCharactersBox.IsEnabled = settings.TerminalConfirmLongPaste;
             CommitChangesNow(SettingChangeKind.TerminalFeatures);
         }
 
@@ -639,6 +647,8 @@ namespace sutty.UI.Views
             var value = (int)sender.Value;
             if (ReferenceEquals(sender, FontSizeBox)) settings.TerminalFontSize = value;
             else if (ReferenceEquals(sender, ScrollbackBox)) settings.TerminalScrollbackLines = value;
+            else if (ReferenceEquals(sender, LongPasteLinesBox)) settings.TerminalLongPasteLines = value;
+            else if (ReferenceEquals(sender, LongPasteCharactersBox)) settings.TerminalLongPasteCharacters = value;
             else if (ReferenceEquals(sender, DefaultPortBox)) settings.DefaultSshPort = value;
             else if (ReferenceEquals(sender, KeepAliveBox)) settings.DefaultKeepAliveSeconds = value;
             else if (ReferenceEquals(sender, SftpRetryCountBox)) settings.SftpRetryCount = value;
@@ -651,6 +661,8 @@ namespace sutty.UI.Views
 
             var kind = ReferenceEquals(sender, FontSizeBox) || ReferenceEquals(sender, ScrollbackBox)
                 ? SettingChangeKind.TerminalAppearance
+                : ReferenceEquals(sender, LongPasteLinesBox) || ReferenceEquals(sender, LongPasteCharactersBox)
+                    ? SettingChangeKind.TerminalFeatures
                 : ReferenceEquals(sender, DefaultPortBox)
                     ? SettingChangeKind.ConnectionPort
                     : ReferenceEquals(sender, KeepAliveBox)

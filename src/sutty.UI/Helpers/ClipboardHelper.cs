@@ -7,6 +7,8 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace sutty.UI.Helpers;
 
+internal enum ScreenCopyResult { Copied, Empty, Failed }
+
 internal static class ClipboardHelper
 {
     public static async Task<bool> CopyTextAsync(
@@ -67,13 +69,14 @@ internal static class ClipboardHelper
     }
 
     /// <summary>
-    /// The short "copied" bubble beside a copy button. Shown only for a clipboard write
-    /// that succeeded; a failed copy shows nothing.
+    /// The short bubble beside the copy-screen button. A failed copy shows nothing.
     /// </summary>
-    public static void ShowCopied(FrameworkElement source, bool copied)
+    public static void ShowScreenCopyResult(FrameworkElement source, ScreenCopyResult result)
     {
-        if (copied)
+        if (result == ScreenCopyResult.Copied)
             ShowCopyFeedback(source, Loc.T("복사되었습니다.", "Copied."), seconds: 1);
+        else if (result == ScreenCopyResult.Empty)
+            ShowCopyFeedback(source, Loc.T("복사할 출력이 없습니다.", "There is no output to copy."));
     }
 
     public static bool CopyText(string? text, bool allowEmpty = false)

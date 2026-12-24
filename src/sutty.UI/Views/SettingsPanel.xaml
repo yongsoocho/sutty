@@ -309,6 +309,43 @@
                                     Header="{x:Bind h:Loc.T('터미널 커서 깜박임', 'Blinking terminal cursor')}"
                                     Toggled="TerminalAppearanceToggle_Toggled" />
                                 <ToggleSwitch
+                                    x:Name="ConfirmLongPasteToggle"
+                                    Header="{x:Bind h:Loc.T('긴 내용을 붙여넣기 전에 확인', 'Ask before pasting long text')}"
+                                    OffContent="{x:Bind h:Loc.T('묻지 않고 붙여넣기', 'Paste without asking')}"
+                                    OnContent="{x:Bind h:Loc.T('확인 후 붙여넣기 (기본)', 'Ask first (default)')}"
+                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('터미널 우클릭, Shift+Insert, Ctrl+Shift+V에 적용됩니다. 아래 두 기준 중 하나라도 넘으면 묻습니다.', 'Applies to terminal right click, Shift+Insert, and Ctrl+Shift+V. Asks when either limit below is reached.')}"
+                                    Toggled="TerminalFeatureToggle_Toggled" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock
+                                            Style="{StaticResource SettingsLabel}"
+                                            Text="{x:Bind h:Loc.T('확인할 줄 수 (이상)', 'ASK FROM LINES')}" />
+                                        <NumberBox
+                                            x:Name="LongPasteLinesBox"
+                                            Maximum="10000"
+                                            Minimum="2"
+                                            SpinButtonPlacementMode="Hidden"
+                                            ValueChanged="NumberBox_ValueChanged"
+                                            Style="{StaticResource SettingsNumber}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock
+                                            Style="{StaticResource SettingsLabel}"
+                                            Text="{x:Bind h:Loc.T('확인할 글자 수 (이상)', 'ASK FROM CHARACTERS')}" />
+                                        <NumberBox
+                                            x:Name="LongPasteCharactersBox"
+                                            Maximum="1000000"
+                                            Minimum="100"
+                                            SpinButtonPlacementMode="Hidden"
+                                            ValueChanged="NumberBox_ValueChanged"
+                                            Style="{StaticResource SettingsNumber}" />
+                                    </StackPanel>
+                                </Grid>
+                                <ToggleSwitch
                                     x:Name="BackspaceControlHToggle"
                                     Header="{x:Bind h:Loc.T('Backspace를 Ctrl+H로 보내기', 'Backspace sends Ctrl+H')}"
                                     ToolTipService.ToolTip="{x:Bind h:Loc.T('Backspace가 한 글자를 지우지 않고 공백이나 ^?를 남기는 서버에서 켜세요. 기본값은 DEL(0x7F)입니다.', 'Turn on for servers where Backspace leaves a space or ^? instead of erasing. The default is DEL (0x7F).')}"

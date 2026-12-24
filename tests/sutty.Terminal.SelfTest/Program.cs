@@ -164,6 +164,7 @@ if (OperatingSystem.IsWindows())
 }
 
 await VerifyDelayedPasteAsync();
+await VerifyLongPasteAsync();
 VerifyPackagedRenderer();
 VerifyLocalTerminalLaunchPlans();
 TerminalFontCatalogSelfTests.Run();
@@ -187,6 +188,44 @@ if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
 
 Console.WriteLine("Terminal VT and local ConPTY self-tests passed.");
 return;
+
+static async Task VerifyLongPasteAsync()
+{
+    Assert(LongPaste.CountLines("") == 0 && LongPaste.CountLines("one") == 1 &&
+        LongPaste.CountLines("one\r\n") == 1 && LongPaste.CountLines("a\nb\rc\r\nd") == 4 &&
+        LongPaste.CountLines("a\n\n") == 2, "paste lines count every newline style once");
+    var nine = string.Join("\r\n", Enumerable.Repeat("x", 9));
+    Assert(!LongPaste.NeedsConfirmation(nine + "\r\n", true, 10, 1_000), "nine lines paste directly");
+    Assert(LongPaste.NeedsConfirmation(nine + "\r\nx", true, 10, 1_000), "ten lines ask first");
+    Assert(!LongPaste.NeedsConfirmation(new string('x', 999), true, 10, 1_000), "999 characters paste directly");
+    Assert(LongPaste.NeedsConfirmation(new string('x', 1_000), true, 10, 1_000), "one long line asks first");
+    Assert(!LongPaste.NeedsConfirmation(new string('\n', 5_000), false, 10, 1_000), "the question can be turned off");
+    const string pasted = "한글\t😀\r\nrun\n";
+    Assert(LongPaste.PreviewText(pasted) == pasted, "the preview is the text that is sent");
+    Assert(LongPaste.PreviewText("a\0b\x1b[31m\x7f") == "a\u2400b\u241b[31m\u2421",
+        "hidden control characters are shown in the preview");
+
+    foreach (var outcome in new[] { "yes", "no", "switch", "reset" })
+    {
+        var paste = new TerminalPaste();
+        paste.SetActive(true);
+        var answer = new TaskCompletionSource<bool>();
+        var asked = 0;
+        var sent = new List<string>();
+        Task<bool> Ask(string _) { asked++; return answer.Task; }
+        var request = paste.RequestAsync(() => Task.FromResult<string?>("long"), sent.Add, Ask);
+        await paste.RequestAsync(() => throw new Exception("second paste while asking"), sent.Add, Ask);
+        Assert(asked == 1 && sent.Count == 0, "nothing is sent before the answer");
+        if (outcome == "switch") paste.SetActive(false);
+        if (outcome == "reset") paste.Invalidate();
+        answer.SetResult(outcome != "no");
+        await request;
+        Assert(sent.Count == (outcome == "yes" ? 1 : 0), $"long paste after {outcome}");
+        paste.SetActive(true);
+        await paste.RequestAsync(() => Task.FromResult<string?>("next"), sent.Add);
+        Assert(sent[^1] == "next", $"pasting works again after {outcome}");
+    }
+}
 
 static async Task VerifyDelayedPasteAsync()
 {

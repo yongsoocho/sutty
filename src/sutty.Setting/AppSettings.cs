@@ -32,6 +32,15 @@ public sealed class AppSettings
     /// <summary>Home and End send ESC[1~ and ESC[4~ instead of the xterm sequences.</summary>
     public bool TerminalHomeEndSendsTilde { get; set; }
 
+    /// <summary>Ask before pasting long text into a terminal.</summary>
+    public bool TerminalConfirmLongPaste { get; set; } = true;
+
+    /// <summary>Ask when the pasted text has at least this many lines.</summary>
+    public int TerminalLongPasteLines { get; set; } = 10;
+
+    /// <summary>Ask when the pasted text has at least this many UTF-16 characters, even on one line.</summary>
+    public int TerminalLongPasteCharacters { get; set; } = 1_000;
+
     /// <summary>Bounded xterm scrollback retained per live terminal.</summary>
     public int TerminalScrollbackLines { get; set; } = 5_000;
 

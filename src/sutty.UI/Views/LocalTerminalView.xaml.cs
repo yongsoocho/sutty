@@ -99,8 +99,6 @@ public sealed partial class LocalTerminalView : UserControl
         _launchPlan = launchPlan;
         ShellKind = shellKind;
         InitializeComponent();
-        TerminalSurface.OutputShell = launchPlan is null && shellKind == LocalShellKind.CommandPrompt
-            ? "cmd" : null;
         SizeChanged += (_, args) =>
         {
             StatusPill.Visibility = args.NewSize.Width < 460 ? Visibility.Collapsed : Visibility.Visible;
@@ -121,8 +119,8 @@ public sealed partial class LocalTerminalView : UserControl
         TerminalSurface.AppShortcutRequested += (_, request) =>
             AppShortcutRequested?.Invoke(this, request);
         TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
-        TerminalSurface.OutputCopyCompleted += (_, copied) =>
-            ClipboardHelper.ShowCopied(CopyOutputButton, copied);
+        TerminalSurface.ScreenCopyCompleted += (_, result) =>
+            ClipboardHelper.ShowScreenCopyResult(CopyScreenButton, result);
         TerminalSurface.RendererFailed += (_, message) =>
         {
             TerminalStatusText.Text = Loc.T("터미널 렌더러 오류", "Terminal renderer error");
@@ -198,9 +196,9 @@ public sealed partial class LocalTerminalView : UserControl
     /// <summary>Refresh labels that depend on the current Korean/English setting.</summary>
     public void RefreshLanguage()
     {
-        var copyLabel = Loc.T("마지막 출력 복사", "Copy last output");
-        AutomationProperties.SetName(CopyOutputButton, copyLabel);
-        ToolTipService.SetToolTip(CopyOutputButton, copyLabel);
+        var copyLabel = Loc.T("현재 화면 텍스트 복사", "Copy visible screen text");
+        AutomationProperties.SetName(CopyScreenButton, copyLabel);
+        ToolTipService.SetToolTip(CopyScreenButton, copyLabel);
         if (!IsExternalCommand)
         {
             TitleText.Text = DisplayTitle;
@@ -370,9 +368,7 @@ public sealed partial class LocalTerminalView : UserControl
         }
     }
 
-    private void DrainTerminalOutput() => DrainTerminalOutput(allOutput: false);
-
-    private void DrainTerminalOutput(bool allOutput)
+    private void DrainTerminalOutput()
     {
         if (Volatile.Read(ref _closed) != 0)
         {
@@ -386,7 +382,7 @@ public sealed partial class LocalTerminalView : UserControl
         lock (_terminalOutputGate)
         {
             var batchBytes = 0;
-            while (_terminalOutputQueue.Count > 0 && (allOutput || batchBytes < MaxTerminalDrainBytes))
+            while (_terminalOutputQueue.Count > 0 && batchBytes < MaxTerminalDrainBytes)
             {
                 var data = _terminalOutputQueue.Dequeue();
                 _terminalQueuedBytes -= data.Length;
@@ -502,11 +498,10 @@ public sealed partial class LocalTerminalView : UserControl
         }
     }
 
-    private void CopyOutput_Click(object sender, RoutedEventArgs e)
+    private void CopyScreen_Click(object sender, RoutedEventArgs e)
     {
         if (Volatile.Read(ref _closed) != 0) return;
-        DrainTerminalOutput(allOutput: true);
-        TerminalSurface.CopyLatestOutput();
+        TerminalSurface.CopyVisibleScreen();
     }
 
     /// <summary>

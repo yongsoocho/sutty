@@ -69,6 +69,7 @@ try
           "TerminalCursorStyle": "giant-block",
           "TerminalCursorBlink": false,
           "TerminalScrollbackLines": 999999,
+          "TerminalLongPasteLines": 0,
           "TerminalScreenReaderMode": true,
           "LoadLocalShellProfile": false,
           "EnableStructuredTextHighlighting": true,
@@ -115,6 +116,9 @@ try
     Assert(loaded.TerminalScrollbackLines == 50_000, "terminal scrollback upper bound");
     Assert(!loaded.TerminalCursorBlink, "terminal cursor-blink setting load");
     Assert(loaded.TerminalContrastCorrection, "settings saved before contrast correction keep it on");
+    Assert(loaded.TerminalConfirmLongPaste && loaded.TerminalLongPasteCharacters == 1_000,
+        "settings saved before the long-paste question use its defaults");
+    Assert(loaded.TerminalLongPasteLines == 2, "long-paste line lower bound");
     Assert(loaded.TerminalScreenReaderMode, "terminal accessibility setting load");
     Assert(!loaded.LoadLocalShellProfile, "local shell-profile setting load");
     Assert(loaded.AutoCloseDisconnectedTabs, "legacy settings without the tab-close preference retain the default enabled behavior");
@@ -128,6 +132,9 @@ try
     loaded.TerminalScrollbackLines = 12_000;
     loaded.TerminalFontFamily = "Courier New";
     loaded.TerminalContrastCorrection = false;
+    loaded.TerminalConfirmLongPaste = false;
+    loaded.TerminalLongPasteLines = 25;
+    loaded.TerminalLongPasteCharacters = 5_000;
     loaded.SftpRetryEnabled = true;
     loaded.SftpRetryCount = 3;
     loaded.SftpVerificationMode = "SizeOnly";
@@ -150,6 +157,9 @@ try
     Assert(json["TerminalContrastCorrection"]?.GetValue<bool>() == false &&
            !SettingsService.Load().TerminalContrastCorrection,
         "original terminal colors are persisted and loaded");
+    Assert(SettingsService.Load() is
+        { TerminalConfirmLongPaste: false, TerminalLongPasteLines: 25, TerminalLongPasteCharacters: 5_000 },
+        "the long-paste choice and limits are persisted and loaded");
     Assert(json["SftpRetryEnabled"]?.GetValue<bool>() == true, "SFTP retry toggle persistence");
     Assert(json["SftpRetryCount"]?.GetValue<int>() == 3, "SFTP retry count persistence");
     Assert(json["SftpVerificationMode"]?.GetValue<string>() == "SizeOnly",

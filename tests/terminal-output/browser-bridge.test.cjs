@@ -83,7 +83,7 @@ async function fixture() {
   const input = data => page.evaluate(data => window.__suttyTest.terminal.input(data, true), data);
   const copy = async () => {
     const copyId = ++id;
-    await send({ type: 'copyLatestOutput', id: copyId });
+    await send({ type: 'copyScreen', id: copyId });
     await page.waitForFunction(id => window.__suttyTest.messages.some(
       message => message.type === 'outputCopyEnd' && message.id === id), copyId);
     return page.evaluate(id => window.__suttyTest.messages.filter(
@@ -312,40 +312,29 @@ test('Vim pages and tmux splits, detaches and reattaches through the packaged re
   }
 });
 
-test('production browser bridge copies current command stdout and stderr', { skip: !chromium }, async () => {
+test('the copy button sends only the rows on show and reports a blank screen as unavailable', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
-    await f.write('\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
-    await f.input('command\r');
-    await f.write('command\r\n  stdout\r\n\x1b[31mstderr\x1b[0m\r\n');
-    await f.write('\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
-    assert.equal(await f.copy(), '  stdout\r\nstderr\r\n');
-  } finally { await f.close(); }
-});
-
-test('nested SSH with a compact custom prompt copies only the current response', { skip: !chromium }, async () => {
-  const f = await fixture();
-  try {
-    await f.write('\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
-    await f.input('ssh server\r');
-    await f.write('ssh server\r\nWelcome\r\nprod ❯ ');
-    await f.input('command\r');
-    await f.write('command\r\nstdout\r\n\x1b[31mstderr\x1b[0m\r\nprod ❯ ');
-    assert.equal(await f.copy(), 'stdout\r\nstderr\r\n');
-  } finally { await f.close(); }
-});
-
-test('unknown response does not send an empty clipboard replacement', { skip: !chromium }, async () => {
-  const f = await fixture();
-  try {
-    await f.write('Welcome\r\nserver$ ');
-    await f.send({ type: 'copyLatestOutput', id: 200 });
-    const messages = await f.page.evaluate(() => window.__suttyTest.messages.filter(message => message.id === 200));
-    assert.deepEqual(messages.map(message => message.type), ['outputCopyUnavailable']);
-    await f.write('\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
-    await f.input('$null = 1\r');
-    await f.write('$null = 1\r\n\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
-    assert.equal(await f.copy(), '', 'a confirmed empty response passes no text to the host');
+    const request = async id => {
+      await f.send({ type: 'copyScreen', id });
+      return f.page.evaluate(id => window.__suttyTest.messages.filter(message => message.id === id &&
+        message.type.startsWith('outputCopy')).map(message => message.type), id);
+    };
+    assert.deepEqual(await request(9001), ['outputCopyUnavailable']);
+    await f.write('prod ❯ ');
+    assert.equal(await f.copy(), 'prod ❯');
+    await f.write('\r\n' + Array.from({ length: 60 }, (_, index) => `row ${index}`).join('\r\n'));
+    const bottom = await f.copy();
+    assert.equal(bottom.split('\r\n').length, 24);
+    assert.ok(bottom.startsWith('row 36') && bottom.endsWith('row 59'));
+    await f.page.evaluate(() => { window.__suttyTest.terminal.scrollToLine(5); window.__suttyTest.terminal.selectAll(); });
+    const scrolled = await f.copy();
+    assert.ok(scrolled.startsWith('row 4\r\n') && scrolled.endsWith('row 27'), 'a selection changes nothing');
+    assert.equal(await f.page.evaluate(() => window.__suttyTest.terminal.buffer.active.viewportY), 5);
+    await f.write('\x1b[?1049h\x1b[Htmux');
+    assert.equal(await f.copy(), 'tmux');
+    await f.write('\x1b[2J');
+    assert.deepEqual(await request(9002), ['outputCopyUnavailable']);
   } finally { await f.close(); }
 });
 
@@ -740,12 +729,12 @@ for (const shell of ['PowerShell', 'CommandPrompt']) {
     { skip: !chromium || !process.env.SUTTY_COPY_REPLAY_DIRECTORY }, async () => {
       const f = await fixture();
       try {
-        await f.send({ type: 'options', outputShell: shell === 'CommandPrompt' ? 'cmd' : null });
+        await f.send({ type: 'options' });
         const records = JSON.parse(fs.readFileSync(path.join(
           process.env.SUTTY_COPY_REPLAY_DIRECTORY, shell + '.json'), 'utf8'));
         for (const record of records) {
           if (record.Type === 'input') await f.input(record.Data);
-          else if (record.Type === 'snapshot') assert.equal(await f.copy(), record.Data);
+          else if (record.Type === 'visible') assert.ok((await f.copy()).includes(record.Data), record.Data);
           else await f.write(Buffer.from(record.Data, 'base64'));
         }
       } finally { await f.close(); }
