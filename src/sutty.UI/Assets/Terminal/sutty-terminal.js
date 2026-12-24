@@ -221,11 +221,21 @@
   // when the new range equals the old one. A plain click ends with no selection; a
   // selection restored by search or a theme change happens outside a drag; and for a
   // program that reads the mouse itself (Vim, tmux) xterm neither drops nor makes one.
+  //
+  // A double or triple click selects a word or line on the press itself, so its release
+  // copies without any movement, or copies the final range if the press was dragged. The
+  // old selection is dropped before xterm sees the press: whatever is selected at release
+  // was made by it. Shift extends the current selection instead, unless a program owns
+  // the mouse and Shift only hands the press to xterm.
   terminalElement.addEventListener('mousedown', function (event) {
     rightButtonDown = event.button === 2 && !mouseOwnedByProgram();
-    drag = event.button === 0 && (!mouseOwnedByProgram() || event.shiftKey)
-      ? { x: event.clientX, y: event.clientY, forced: event.shiftKey, startedEmpty: false }
-      : null;
+    drag = null;
+    if (event.button !== 0 || (mouseOwnedByProgram() && !event.shiftKey)) return;
+    const multiClick = (event.detail === 2 || event.detail === 3) &&
+      (!event.shiftKey || mouseOwnedByProgram());
+    if (multiClick) terminal.clearSelection();
+    drag = { x: event.clientX, y: event.clientY, forced: event.shiftKey,
+      multiClick, startedEmpty: multiClick };
   }, true);
   document.addEventListener('mousemove', function () {
     if (drag && !drag.startedEmpty && !terminal.hasSelection()) drag.startedEmpty = true;
@@ -241,7 +251,8 @@
     }
     const started = drag;
     drag = null;
-    if (Math.abs(event.clientX - started.x) + Math.abs(event.clientY - started.y) < 4) return;
+    if (!started.multiClick &&
+        Math.abs(event.clientX - started.x) + Math.abs(event.clientY - started.y) < 4) return;
     const root = terminalRoot.getBoundingClientRect();
     const anchor = { x: event.clientX - root.left, y: event.clientY - root.top };
     // xterm updates the range on mousemove. Read it before another event can replace it.
