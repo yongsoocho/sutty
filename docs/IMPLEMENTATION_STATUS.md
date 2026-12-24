@@ -19,13 +19,17 @@ Interactive WinUI keyboard, DPI, and 16-session server acceptance are pending.
 The terminal area supports up to 4 columns and 2 rows (8 panes including empty panes), with independent
 tab strips. Drag tabs between panes and join the newest split first. Automated tests cover both split
 orders, uneven layouts, size limits, folding, history, tab order, model selection and shortcut routing.
-Windows app checks for dragging, focus outlines, IME, input and paste targeting, resize, scrollback,
-live SSH/Telnet/local full-screen programs and SFTP/AI targeting across 8 panes remain unverified.
+An instrumented Windows build checked focus and outlines, renderer identity, local Vim resizing and
+paste routing to loopback Telnet sessions with synthetic WebView2 events. Physical drag and keyboard
+input, IME, scrollback, remote full-screen programs and SFTP/AI targeting during moves still need
+manual checks. See [PR #133](https://github.com/yongsoocho/sutty/pull/133) for the test setup and results.
 
 터미널을 최대 4열·2행(빈 영역 포함 최대 8개)으로 나눕니다. 각 영역에 탭 바가 있고, 탭은 드래그로 옮기며
 최근 분할부터 합칩니다. 열·행을 먼저 나누는 두 순서, 불균일 배치, 크기 제한, 자동 접기, 이력, 탭 순서,
-모델의 선택 상태와 단축키 처리는 자동 테스트로 확인합니다. 실제 Windows 앱의 8영역 드래그, 포커스 테두리,
-IME, 입력·붙여넣기 대상, 크기 조절, 스크롤백, SSH·Telnet·로컬 전체 화면 프로그램과 SFTP·AI 대상은 미검증입니다.
+모델의 선택 상태와 단축키 처리는 자동 테스트로 확인합니다. Windows 테스트 빌드에서 포커스와 테두리,
+렌더러 유지, 로컬 Vim 크기 변경, WebView2 합성 이벤트를 통한 루프백 Telnet 붙여넣기 대상을 확인했습니다.
+실제 마우스 드래그와 키 입력, IME, 스크롤백, 원격 전체 화면 프로그램, 탭 이동 중 SFTP·AI 대상은 수동 확인이
+필요합니다. 환경과 결과는 [PR #133](https://github.com/yongsoocho/sutty/pull/133)에 기록했습니다.
 
 ## Shell usability follow-up — 2026-09-27
 
