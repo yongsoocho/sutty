@@ -38,7 +38,9 @@ internal static class TerminalOutputCopyReplay
                     ? "[Console]::Out.Write(\"`r`n  stdout  `r`n\"); [Console]::Error.Write(\"  stderr  `r`n`r`n\")"
                     : "echo(&echo(  stdout  &echo(  stderr  1>&2&echo(";
                 await RunAsync(command, "\r\n  stdout  \r\n  stderr  \r\n\r\n");
-                await RunAsync(shell == LocalShellKind.PowerShell ? "$null = 1" : "cd .", "");
+                // A command that prints nothing keeps the previous output available to copy.
+                await RunAsync(shell == LocalShellKind.PowerShell ? "$null = 1" : "cd .",
+                    "\r\n  stdout  \r\n  stderr  \r\n\r\n");
                 await RunAsync(shell == LocalShellKind.PowerShell
                     // ConPTY/PSReadLine versions differ in whether unmarked trailing
                     // blank cells survive prompt repaint. Explicit newline cases above

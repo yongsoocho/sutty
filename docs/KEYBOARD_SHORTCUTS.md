@@ -81,15 +81,28 @@ terminal. Switching shell tabs preserves the selected supporting pane. Workspace
 터미널에서 복사가 실제로 클립보드에 기록되면 ‘복사되었습니다.’ 말풍선이 약 1초 표시됩니다.
 붙여넣기, 빈 선택, 실패에는 표시하지 않습니다. 키를 길게 눌러도 복사와 붙여넣기는 한 번만
 동작하며 Enter를 따로 보내지 않습니다. Vim이나 tmux처럼 마우스를 직접 쓰는 프로그램에서는
-드래그와 우클릭이 그 프로그램으로 전달됩니다. 복사할 출력이 아직 없으면 **마지막 출력 복사**는
-`echo "hello world"`를 클립보드에 넣기만 하고 실행하지 않습니다.
+드래그와 우클릭이 그 프로그램으로 전달됩니다. **마지막 출력 복사**는 그 세션에서 글자를 출력한
+마지막 명령의 결과를 복사합니다. 빈 Enter, `cd`, `clear`처럼 출력이 없는 명령은 직전 결과를 지우지
+않습니다. tmux처럼 전체 화면 프로그램만 쓴 세션에서는 보이는 화면을 복사합니다. 최초 접속 직후처럼
+복사할 출력이 아직 없을 때만 `echo "hello world"`를 클립보드에 넣고 실행하지는 않습니다.
+
+터미널에 붙여넣을 내용이 10줄 이상이거나 1,000자 이상이면 줄 수와 글자 수를 보여주고 예/아니요를
+묻습니다. 기본 선택은 ‘아니요’이며, 답하기 전에 탭을 바꾸거나 다시 연결하면 붙여넣지 않습니다. 기준과
+사용 여부는 Settings → Terminal에서 바꿉니다. Commands 입력창은 바로 실행되지 않으므로 묻지 않습니다.
 
 Selections over 4,194,304 UTF-16 code units leave the clipboard unchanged and prompt you to select less text.
 A “Copied.” bubble appears for about one second once a terminal copy has really reached the
 clipboard; it is not shown for a paste, an empty selection, or a failure. A held key copies or
 pastes once, and no Enter is sent. Programs that read the mouse themselves, such as Vim or tmux,
-keep the drag and the right click. With no output to copy yet, **Copy last output** only places
-`echo "hello world"` on the clipboard and does not run it.
+keep the drag and the right click. **Copy last output** copies the session's last command output
+that had any text. An empty Enter, `cd`, or `clear` does not discard it. In a session that has only
+used a full-screen program such as tmux, it copies the visible screen. Only when there is no output
+yet, such as right after connecting, it places `echo "hello world"` on the clipboard without running it.
+
+Pasting at least 10 lines or 1,000 characters into a terminal first shows the line and character
+counts and asks Yes or No. No is the default, and switching tabs or reconnecting before answering
+discards the paste. Change the limits or turn the question off in Settings → Terminal. The Commands
+input does not ask, because pasting there runs nothing.
 
 `CONPTY` / `PTY` 크기 옆의 클립보드 아이콘은 **마지막 출력 복사**입니다. 오류를 포함한
 마지막 명령의 표시 출력을 복사하며 `Ctrl+Insert`의 선택 영역 복사와는 별도 동작입니다.

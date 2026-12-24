@@ -147,6 +147,8 @@ public static class SettingsService
             _ => "bar",
         };
         settings.TerminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000);
+        settings.TerminalLongPasteLines = Math.Clamp(settings.TerminalLongPasteLines, 2, 10_000);
+        settings.TerminalLongPasteCharacters = Math.Clamp(settings.TerminalLongPasteCharacters, 100, 1_000_000);
         settings.DefaultSshPort = Math.Clamp(settings.DefaultSshPort, 1, 65_535);
         settings.DefaultKeepAliveSeconds = Math.Clamp(settings.DefaultKeepAliveSeconds, 0, 3_600);
         settings.SftpRetryCount = Math.Clamp(settings.SftpRetryCount, 0, 10);

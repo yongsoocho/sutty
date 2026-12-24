@@ -37,7 +37,7 @@ node --test tests/terminal-output/browser-bridge.test.cjs
 This opens a headless browser, loads the packaged `index.html`, xterm and
 `sutty-terminal.js`, and substitutes only the native WebView message transport.
 It checks the actual copy-message flow, compact custom nested SSH prompts,
-unavailable versus confirmed-empty responses, and cursor preferences against
+unavailable responses, silent commands keeping the last output, and cursor preferences against
 shell DECSCUSR commands. When `SUTTY_COPY_REPLAY_DIRECTORY` points to the native
 capture directory above, it also replays both shells through that full browser
 bridge. Browser cases are explicitly **skipped** if Playwright is unavailable;

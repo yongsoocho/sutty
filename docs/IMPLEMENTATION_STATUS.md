@@ -19,7 +19,7 @@ Interactive WinUI keyboard, DPI, and 16-session server acceptance are pending.
 Changes after `8ad2f2ceabb3b4ddab8633bfe81d7f20e186934f`:
 
 - Last-output copy recognizes compact `❯`/`›` prompts after nested SSH. An unresolved capture
-  leaves the clipboard intact; a known empty command response remains distinct. The Windows
+  leaves the clipboard intact; a command that prints nothing keeps the previous output. The Windows
   clipboard write retries brief contention and shows success/failure beside the clicked button.
   Packaged renderer tests and local PowerShell/CMD replay cover combined stdout/stderr;
   arbitrary custom prompt boundaries remain best effort.

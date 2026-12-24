@@ -335,7 +335,7 @@ test('nested SSH with a compact custom prompt copies only the current response',
   } finally { await f.close(); }
 });
 
-test('unknown response does not send an empty clipboard replacement', { skip: !chromium }, async () => {
+test('no output yet is reported as unavailable and a silent command keeps the last output', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
     await f.write('Welcome\r\nserver$ ');
@@ -345,7 +345,14 @@ test('unknown response does not send an empty clipboard replacement', { skip: !c
     await f.write('\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
     await f.input('$null = 1\r');
     await f.write('$null = 1\r\n\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
-    assert.equal(await f.copy(), '', 'a confirmed empty response passes no text to the host');
+    await f.send({ type: 'copyLatestOutput', id: 201 });
+    assert.deepEqual(await f.page.evaluate(() => window.__suttyTest.messages
+      .filter(message => message.id === 201).map(message => message.type)), ['outputCopyUnavailable']);
+    await f.input('echo kept\r');
+    await f.write('echo kept\r\nkept\r\n\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
+    await f.input('$null = 1\r');
+    await f.write('$null = 1\r\n\x1b]133;A\x07PS C:\\> \x1b]133;B\x07');
+    assert.equal(await f.copy(), 'kept\r\n');
   } finally { await f.close(); }
 });
 

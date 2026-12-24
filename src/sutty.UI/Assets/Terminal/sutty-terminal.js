@@ -676,11 +676,11 @@
           break;
         case 'copyLatestOutput': {
           const text = outputCapture.snapshot();
-          if (!outputCapture.hasSnapshot()) {
+          if (!text) {
             post({ type: 'outputCopyUnavailable', id: message.id });
             break;
           }
-          // Preserve the complete output, including an empty result. Split bridge
+          // Preserve the complete output. Split bridge
           // messages instead of silently truncating at the selection-copy limit.
           post({ type: 'outputCopyStart', id: message.id });
           for (const chunk of window.SuttyOutputCapture.copyChunks(text)) {

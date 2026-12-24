@@ -7,6 +7,7 @@ using Microsoft.Web.WebView2.Core;
 using sutty.Core.Terminal;
 using sutty.Setting;
 using sutty.UI.Helpers;
+using sutty.UI.Views;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -64,9 +65,73 @@ public sealed class TerminalRendererControl : UserControl
     private StringBuilder? _outputCopy;
     private CancellationTokenSource? _outputCopyCancellation;
     private readonly TerminalPaste _paste = new();
+    private ContentDialog? _pasteDialog;
     private int _closed;
 
-    internal void SetPasteActive(bool active) => _paste.SetActive(active && !IsClosed);
+    internal void SetPasteActive(bool active)
+    {
+        _paste.SetActive(active && !IsClosed);
+        if (!active) DismissPasteDialog();
+    }
+
+    private void InvalidatePaste()
+    {
+        _paste.Invalidate();
+        DismissPasteDialog();
+    }
+
+    // The question is about a terminal that is no longer the paste target.
+    private void DismissPasteDialog()
+    {
+        var dialog = _pasteDialog;
+        _pasteDialog = null;
+        dialog?.Hide();
+    }
+
+    private async Task<bool> ConfirmPasteAsync(string text)
+    {
+        var settings = SettingsService.Current;
+        if (!LongPaste.NeedsConfirmation(text, settings.TerminalConfirmLongPaste,
+            settings.TerminalLongPasteLines, settings.TerminalLongPasteCharacters))
+            return true;
+        if (IsClosed || XamlRoot is null) return false;
+
+        // Sizes only. Clipboard text can hold secrets and is never shown here.
+        var lines = LongPaste.CountLines(text);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = Loc.T("긴 내용을 붙여넣을까요?", "Paste this long text?"),
+            Content = new TextBlock
+            {
+                Text = Loc.T(
+                    $"{lines:N0}줄, {text.Length:N0}자를 현재 터미널에 붙여넣습니다. 줄바꿈이 있으면 명령이 바로 실행될 수 있습니다.",
+                    $"This pastes {lines:N0} line(s), {text.Length:N0} characters into the current terminal. Line breaks can run commands immediately."),
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = Loc.T("예", "Yes"),
+            CloseButtonText = Loc.T("아니요", "No"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        _pasteDialog = dialog;
+        try
+        {
+            return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+        }
+        catch (Exception)
+        {
+            return false; // Another open dialog must never turn into consent.
+        }
+        finally
+        {
+            // A dismissed question belongs to a hidden tab, which must not take focus back.
+            if (ReferenceEquals(_pasteDialog, dialog))
+            {
+                _pasteDialog = null;
+                if (IsLoaded) FocusTerminal();
+            }
+        }
+    }
 
     private bool IsClosed => Volatile.Read(ref _closed) != 0;
 
@@ -136,6 +201,7 @@ public sealed class TerminalRendererControl : UserControl
             return;
 
         _paste.SetActive(false);
+        DismissPasteDialog();
         Loaded -= TerminalRendererControl_Loaded;
         Unloaded -= TerminalRendererControl_Unloaded;
         ActualThemeChanged -= TerminalRendererControl_ActualThemeChanged;
@@ -214,7 +280,7 @@ public sealed class TerminalRendererControl : UserControl
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
         CancelOutputCopy();
-        _paste.Invalidate(); // A paste still reading the clipboard belongs to the old shell.
+        InvalidatePaste(); // A paste still reading the clipboard belongs to the old shell.
         _resetPending = true;
         _resetText = notice;
         SendNextWrite();
@@ -287,7 +353,7 @@ public sealed class TerminalRendererControl : UserControl
 
     private void TerminalRendererControl_Unloaded(object sender, RoutedEventArgs e)
     {
-        _paste.Invalidate();
+        InvalidatePaste();
         CancelOutputCopy();
         // A tab that is not shown may start slowly, which is no fault of the renderer.
         // The start-up limit only runs while the control is shown and starts over on return.
@@ -536,7 +602,7 @@ public sealed class TerminalRendererControl : UserControl
                     {
                         if (!IsClosed && IsLoaded)
                             Post(new TerminalBridgeMessage { Type = "paste", Text = text });
-                    });
+                    }, ConfirmPasteAsync);
                     break;
 
                 case "appShortcut":

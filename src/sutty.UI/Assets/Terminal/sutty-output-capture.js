@@ -96,8 +96,8 @@
 
     reset() {
       this.disposeMarkers();
+      // The newest output that had any text. A command that prints nothing keeps it.
       this.latest = '';
-      this.latestKnown = false;
       this.parts = [];
       this.active = false;
       this.awaitingEcho = false;
@@ -107,6 +107,7 @@
       this.prompt = '';
       this.commandPrompt = '';
       this.hasInput = false;
+      this.typed = false;
     }
 
     disposeMarkers() {
@@ -186,6 +187,7 @@
 
     input(data) {
       if (this.terminal.buffer.active.type !== 'normal') return;
+      this.typed = true;
       // Terminal device replies are input too, but are not command submission.
       if (!data || (!data.includes('\r') && !data.includes('\n'))) {
         if (!this.active && !this.hasInput && data && !data.startsWith('\x1b')) {
@@ -212,7 +214,7 @@
 
     lineFeed() {
       if (this.recording) this.flushRecording(this.position().line - 1, this.terminal.cols);
-      if (!this.active && this.atPrompt && this.integrated) {
+      if (!this.active && this.atPrompt && (this.integrated || this.echoedAtPrompt())) {
         // Native command launchers can write directly to the PTY. Its echoed
         // command terminator still provides the same output start boundary.
         this.active = true;
@@ -243,6 +245,18 @@
         }
       }
       this.setStart(0);
+    }
+
+    // An unmarked shell echoed a command nobody typed here: a saved command, or the next
+    // line of a multi-line paste. Anything typed at this prompt can also break the line,
+    // such as a Tab completion list, so typed input keeps using input() instead.
+    echoedAtPrompt() {
+      if (this.typed || !this.prompt || this.terminal.buffer.active.type !== 'normal') return false;
+      const buffer = this.terminal.buffer.normal;
+      let row = this.position().line - 1;
+      while (row > 0 && buffer.getLine(row)?.isWrapped) row -= 1;
+      const text = this.lineText(row, 0, this.terminal.cols);
+      return text.startsWith(this.prompt) && text.length > this.prompt.length;
     }
 
     outputStartLine() {
@@ -281,18 +295,34 @@
     }
 
     finish(end, shellBoundary = false) {
-      this.latest = this.parts.join('') + this.pendingText(end);
-      this.latestKnown = true;
+      let output = this.parts.join('') + this.pendingText(end);
       // cmd.exe prints one separator before PROMPT, even for `cd .`. Remove only
       // that shell-owned separator; preserve every blank line from the command.
-      if (shellBoundary && this.shell === 'cmd' && this.latest.endsWith('\r\n')) {
-        this.latest = this.latest.slice(0, -2);
+      if (shellBoundary && this.shell === 'cmd' && output.endsWith('\r\n')) {
+        output = output.slice(0, -2);
       }
+      if (this.hasText(output)) this.latest = output;
       this.parts = [];
       this.disposeMarkers();
       this.active = false;
       this.awaitingEcho = false;
       this.hasInput = false;
+      this.typed = false;
+    }
+
+    hasText(output) {
+      return /\S/.test(output);
+    }
+
+    // A full-screen program such as tmux has no command boundaries. Its visible
+    // screen is the only output there is to copy.
+    screenText() {
+      const buffer = this.terminal.buffer.active;
+      const rows = [];
+      for (let row = 0; row < this.terminal.rows; row += 1) {
+        rows.push(buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? '');
+      }
+      return rows.join('\r\n').trimEnd();
     }
 
     parsed() {
@@ -318,17 +348,13 @@
       }
     }
 
+    // The session's last output with text: the running command's output so far, otherwise
+    // the newest finished one. Empty only while the session has shown no output at all.
     snapshot() {
       this.parsed();
-      if (this.terminal.buffer.active.type !== 'normal') return this.latest;
-      return this.active ? this.parts.join('') + this.pendingText(this.position()) : this.latest;
-    }
-
-    hasSnapshot() {
-      if (this.terminal.buffer.active.type !== 'normal') return this.latestKnown;
-      return this.active
-        ? !this.awaitingEcho || this.pendingText(this.position()).length > 0
-        : this.latestKnown;
+      if (this.terminal.buffer.active.type !== 'normal') return this.latest || this.screenText();
+      const running = this.active ? this.parts.join('') + this.pendingText(this.position()) : '';
+      return this.hasText(running) ? running : this.latest;
     }
   }
 

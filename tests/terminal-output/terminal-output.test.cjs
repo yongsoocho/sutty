@@ -79,7 +79,7 @@ test('split UTF-8 and shell markers do not become packet-sized output', async ()
   f.terminal.dispose();
 });
 
-test('a newer empty command clears old output, excluding both echo and prompt', async () => {
+test('a command that prints nothing keeps the last output, excluding both echo and prompt', async () => {
   const f = fixture();
   await f.prompt('C:\\>');
   await f.command('echo old');
@@ -87,8 +87,13 @@ test('a newer empty command clears old output, excluding both echo and prompt', 
   await f.prompt('C:\\>');
   assert.equal(f.capture.snapshot(), 'old\r\n');
   await f.command('cd .');
+  assert.equal(f.capture.snapshot(), 'old\r\n', 'while the silent command runs');
   await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), '');
+  assert.equal(f.capture.snapshot(), 'old\r\n');
+  await f.command('echo new');
+  await f.write('new\r\n');
+  await f.prompt('C:\\>');
+  assert.equal(f.capture.snapshot(), 'new\r\n');
   f.terminal.dispose();
 });
 
@@ -145,10 +150,14 @@ test('CMD removes exactly its own separator and retains command blank lines', as
   await f.write('\r\n');
   await f.prompt('C:\\>');
   assert.equal(f.capture.snapshot(), '');
-  await f.command('echo(&echo(');
-  await f.write('\r\n\r\n\r\n');
+  await f.command('echo(&echo x&echo(');
+  await f.write('\r\nx\r\n\r\n\r\n');
   await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), '\r\n\r\n');
+  assert.equal(f.capture.snapshot(), '\r\nx\r\n\r\n');
+  await f.command('echo(');
+  await f.write('\r\n\r\n');
+  await f.prompt('C:\\>');
+  assert.equal(f.capture.snapshot(), '\r\nx\r\n\r\n', 'blank lines alone are nothing to paste');
   f.terminal.dispose();
 });
 
@@ -206,14 +215,16 @@ test('markerless SSH nested inside integrated CMD captures the latest remote com
   assert.equal(f.capture.snapshot(), 'hello\r\n');
   await f.command('true');
   await f.write('user@server:~$ ');
-  assert.equal(f.capture.snapshot(), '');
+  await f.command('');
+  await f.write('user@server:~$ ');
+  assert.equal(f.capture.snapshot(), 'hello\r\n');
   await f.command('exit');
   await f.write('logout\r\n\r\n');
   await f.prompt('C:\\>');
   await f.command('cd .');
   await f.write('\r\n');
   await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), '');
+  assert.equal(f.capture.snapshot(), 'logout\r\n');
   f.terminal.dispose();
 });
 
@@ -247,18 +258,62 @@ test('terminal reset clears all captures and integration state', async () => {
   f.capture.reset();
   f.terminal.reset();
   assert.equal(f.capture.snapshot(), '');
-  assert.equal(f.capture.hasSnapshot(), false);
   f.terminal.dispose();
 });
 
-test('an unknown response differs from a confirmed empty command response', async () => {
+test('an unmarked remote shell tracks saved commands and every line of a multi-line paste', async () => {
+  const f = fixture();
+  await f.write('Welcome\r\nuser@server:~$ ');
+  assert.equal(f.capture.snapshot(), '', 'a login banner is not command output');
+  await f.write('echo saved\r\n');
+  await f.write('saved\r\nuser@server:~$ ');
+  assert.equal(f.capture.snapshot(), 'saved\r\n');
+  f.capture.input('echo one\recho two\r');
+  await f.write('echo one\r\none\r\nuser@server:~$ ');
+  await f.write('echo two\r\ntwo\r\nuser@server:~$ ');
+  assert.equal(f.capture.snapshot(), 'two\r\n');
+  f.terminal.dispose();
+});
+
+test('a completion list at an unmarked prompt is not command output', async () => {
+  const f = fixture();
+  await f.write('user@server:~$ ');
+  await f.command('echo kept');
+  await f.write('kept\r\nuser@server:~$ ');
+  f.capture.input('\x1b[A');
+  await f.write('cat a');
+  f.capture.input('\t');
+  await f.write('\r\na.txt  ab.txt\r\nuser@server:~$ cat a');
+  assert.equal(f.capture.snapshot(), 'kept\r\n');
+  f.capture.input('b.txt');
+  await f.write('b.txt');
+  f.capture.input('\r');
+  await f.write('\r\nfile\r\nuser@server:~$ ');
+  assert.equal(f.capture.snapshot(), 'file\r\n');
+  f.terminal.dispose();
+});
+
+test('a full-screen program copies its screen only when the session has no earlier output', async () => {
+  const f = fixture();
+  await f.write('\x1b[?1049h\x1b[Htmux$ ls\r\na.txt');
+  assert.equal(f.capture.snapshot(), 'tmux$ ls\r\na.txt');
+  await f.write('\x1b[?1049l');
+  assert.equal(f.capture.snapshot(), '');
+  await f.write('user@server:~$ ');
+  await f.command('echo kept');
+  await f.write('kept\r\nuser@server:~$ ');
+  await f.write('\x1b[?1049h\x1b[Hvim');
+  assert.equal(f.capture.snapshot(), 'kept\r\n');
+  f.terminal.dispose();
+});
+
+test('a session whose commands print nothing still has nothing to copy', async () => {
   const f = fixture();
   await f.prompt();
-  assert.equal(f.capture.hasSnapshot(), false);
+  assert.equal(f.capture.snapshot(), '');
   await f.command('no-output');
   await f.prompt();
   assert.equal(f.capture.snapshot(), '');
-  assert.equal(f.capture.hasSnapshot(), true);
   f.terminal.dispose();
 });
 
