@@ -23,6 +23,22 @@ internal static class LongPaste
         return lines;
     }
 
+    /// <summary>
+    /// The whole pasted text for display. Only control characters that a text box would
+    /// hide or stop at are replaced, one for one, by their visible symbols.
+    /// </summary>
+    public static string PreviewText(string text) => string.Create(text.Length, text, (view, source) =>
+    {
+        for (var index = 0; index < view.Length; index++)
+            view[index] = source[index] switch
+            {
+                '\t' or '\r' or '\n' => source[index],
+                < ' ' => (char)('\u2400' + source[index]),
+                '\u007f' => '\u2421',
+                _ => source[index],
+            };
+    });
+
     /// <summary>Either limit is enough: many short lines, or one very long line.</summary>
     public static bool NeedsConfirmation(string text, bool enabled, int lineLimit, int characterLimit) =>
         enabled && (text.Length >= characterLimit || CountLines(text) >= lineLimit);

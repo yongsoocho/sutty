@@ -10,18 +10,17 @@ const OutputCapture = require('../../src/sutty.UI/Assets/Terminal/sutty-output-c
 // Generate with dotnet run --project tests/sutty.Terminal.SelfTest --
 // --capture-copy-replay <directory>, then set SUTTY_COPY_REPLAY_DIRECTORY.
 for (const shell of ['PowerShell', 'CommandPrompt']) {
-  test(`actual ${shell} ConPTY output is copied without echo, prompts or whitespace loss`,
+  test(`actual ${shell} ConPTY output is copied from the visible screen`,
     { skip: !process.env.SUTTY_COPY_REPLAY_DIRECTORY }, async () => {
       const records = JSON.parse(fs.readFileSync(path.join(
         process.env.SUTTY_COPY_REPLAY_DIRECTORY, shell + '.json'), 'utf8'));
       const terminal = new Terminal({ cols: 80, rows: 24, scrollback: 5000 });
       const capture = new OutputCapture(terminal);
-      capture.shell = shell === 'CommandPrompt' ? 'cmd' : undefined;
       for (const record of records) {
-        if (record.Type === 'input') capture.input(record.Data);
-        else if (record.Type === 'snapshot') assert.equal(capture.snapshot(), record.Data);
+        if (record.Type === 'input') continue;
+        if (record.Type === 'visible') assert.ok(capture.visibleText().includes(record.Data), record.Data);
         else await new Promise(resolve => terminal.write(new Uint8Array(
-          Buffer.from(record.Data, 'base64')), () => { capture.parsed(); resolve(); }));
+          Buffer.from(record.Data, 'base64')), resolve));
       }
       terminal.dispose();
     });

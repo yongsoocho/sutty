@@ -102,7 +102,7 @@
                         TextTrimming="CharacterEllipsis"
                         Text="CONPTY 120&#x00D7;40" />
                     <Button
-                        x:Name="CopyOutputButton"
+                        x:Name="CopyScreenButton"
                         Width="30"
                         Height="30"
                         MinWidth="0"
@@ -112,7 +112,7 @@
                         BorderThickness="0"
                         CornerRadius="8"
                         Foreground="{ThemeResource AccentForeground}"
-                        Click="CopyOutput_Click">
+                        Click="CopyScreen_Click">
                         <Button.Resources>
                             <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentGradientHover" />
                             <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentGradient" />

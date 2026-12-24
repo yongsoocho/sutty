@@ -44,10 +44,9 @@ clears all targets while retaining session results. Select page checks eligible 
 Structured SSH exec does not share the visible terminal's directory, environment,
 or sudo state. A finite wait and cancellation leave unconfirmed remote outcomes explicit.
 
-The clipboard icon beside `CONPTY` / `PTY` dimensions copies the latest rendered command output,
-including errors. PowerShell/CMD prompt markers are session-local and do not edit profile files;
-custom or unmarked SSH command boundaries are best effort. The result reflects terminal tab,
-control-sequence, and newline rendering, not a byte-for-byte stdout/stderr capture. App and
+The clipboard icon beside `CONPTY` / `PTY` dimensions copies what the active terminal shows right
+now as plain text, including prompts and typed commands. Scrollback outside the view is left out,
+and a blank screen leaves the clipboard unchanged. App and
 terminal appearance includes [36 named palettes](THEMES.md) with Sutty's gradient accents.
 
 The following execution surfaces remain part of the Alpha capability contract; this table is a
@@ -144,11 +143,9 @@ Multi Command에 진입하거나 페이지를 바꾸면 결과를 유지하고 �
 이 페이지의 선택 가능한 세션을 모두 체크합니다. SSH exec는 보이는 터미널의 경로·환경변수·sudo 상태를 공유하지 않으며
 유한 대기와 취소 뒤에도 확인되지 않은 원격 결과를 명시합니다.
 
-`CONPTY` / `PTY` 크기 옆의 클립보드 아이콘은 오류를 포함한 마지막 명령의 표시 출력을
-복사합니다. PowerShell/CMD 프롬프트 표시자는 이번 세션에만 적용하며 프로필 파일은
-편집하지 않습니다. 사용자 정의 또는 표시자가 없는 SSH 명령 경계는 최선 방식으로
-판별합니다. 결과는 원본 stdout/stderr 바이트가 아닌 터미널의 탭·제어 문자·줄바꿈 처리
-결과입니다. 앱·터미널에는 Sutty의 그라데이션 강조를 유지하는 [이름 있는 팔레트 36개](THEMES.md)를 제공합니다.
+`CONPTY` / `PTY` 크기 옆의 클립보드 아이콘은 활성 터미널에서 지금 보이는 영역을 프롬프트와
+입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하며, 빈 화면이면 클립보드를
+바꾸지 않습니다. 앱·터미널에는 Sutty의 그라데이션 강조를 유지하는 [이름 있는 팔레트 36개](THEMES.md)를 제공합니다.
 
 아래 실행 화면은 Alpha 기능 계약에 계속 포함됩니다. 이 표는 기능 분류이며 화면의
 내비게이션 계층을 뜻하지 않습니다.

@@ -4,25 +4,12 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { Terminal } = require('../../src/sutty.UI/Assets/Terminal/xterm-6.0.0.js');
 const OutputCapture = require('../../src/sutty.UI/Assets/Terminal/sutty-output-capture.js');
-const marker = value => `\x1b]133;${value}\x07`;
 
 function fixture(columns = 40, scrollback = 100) {
-  const terminal = new Terminal({ cols: columns, rows: 5, scrollback });
+  const terminal = new Terminal({ cols: columns, rows: 5, scrollback, allowProposedApi: true });
   const capture = new OutputCapture(terminal);
-  const write = data => new Promise(resolve => terminal.write(data, () => {
-    capture.parsed();
-    resolve();
-  }));
-  const prompt = async (text = 'PS C:\\> ') => {
-    await write(marker('A') + text + marker('B'));
-  };
-  const command = async (text = 'command') => {
-    capture.input(text);
-    await write(text);
-    capture.input('\r');
-    await write('\r\n');
-  };
-  return { terminal, capture, write, prompt, command };
+  const write = data => new Promise(resolve => terminal.write(data, resolve));
+  return { terminal, capture, write };
 }
 
 test('explicit transcript isolates tabs, renders Unicode and discards on request', async () => {
@@ -57,184 +44,87 @@ test('recording stops at the memory limit without splitting a surrogate pair', a
   f.terminal.dispose();
 });
 
-test('combined output preserves indentation, explicit trailing spaces and final blank lines', async () => {
+test('the visible screen keeps prompts, commands, indentation, blank rows and wide characters', async () => {
   const f = fixture();
-  await f.prompt();
-  await f.command();
-  await f.write('  stdout  \r\n\x1b[31mstderr\x1b[0m\r\n\r\n');
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), '  stdout  \r\nstderr\r\n\r\n');
+  await f.write('user@server:~$ ls\r\n  \x1b[31m한글 😀\x1b[0m\r\n\r\na\tb\r\nuser@server:~$ ');
+  assert.equal(f.capture.visibleText(),
+    'user@server:~$ ls\r\n  한글 😀\r\n\r\na       b\r\nuser@server:~$');
   f.terminal.dispose();
 });
 
-test('split UTF-8 and shell markers do not become packet-sized output', async () => {
-  const f = fixture();
-  await f.prompt();
-  await f.command();
-  const wire = Buffer.from('한글 😀\r\nsecond\r\n' + marker('A') + 'PS C:\\> ' + marker('B'));
-  for (let index = 0; index < wire.length; index += 1) {
-    await f.write(new Uint8Array(wire.subarray(index, index + 1)));
+test('the same screen gives the same text however its bytes and blanks arrived', async () => {
+  const wire = Buffer.from('$ echo one\r\none\r\n$ echo 둘\r\n둘\r\n$ ');
+  const expected = '$ echo one\r\none\r\n$ echo 둘\r\n둘\r\n$';
+  for (const size of [1, 3, 7, wire.length]) {
+    const f = fixture();
+    for (let offset = 0; offset < wire.length; offset += size) {
+      await f.write(new Uint8Array(wire.subarray(offset, offset + size)));
+    }
+    assert.equal(f.capture.visibleText(), expected, `${size}-byte reads`);
+    f.terminal.dispose();
   }
-  assert.equal(f.capture.snapshot(), '한글 😀\r\nsecond\r\n');
-  f.terminal.dispose();
+  // Full-screen programs often pad rows with written spaces. They look the same.
+  const padded = fixture();
+  await padded.write('\x1b[Htop' + ' '.repeat(37) + '\x1b[2;1Hcpu' + ' '.repeat(10));
+  assert.equal(padded.capture.visibleText(), 'top\r\ncpu');
+  padded.terminal.dispose();
 });
 
-test('a command that prints nothing keeps the last output, excluding both echo and prompt', async () => {
+test('an automatic cursor report does not change what is copied', async () => {
   const f = fixture();
-  await f.prompt('C:\\>');
-  await f.command('echo old');
-  await f.write('old\r\n');
-  await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), 'old\r\n');
-  await f.command('cd .');
-  assert.equal(f.capture.snapshot(), 'old\r\n', 'while the silent command runs');
-  await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), 'old\r\n');
-  await f.command('echo new');
-  await f.write('new\r\n');
-  await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), 'new\r\n');
+  const replies = [];
+  f.terminal.onData(data => replies.push(data));
+  await f.write('server$ \x1b[6n');
+  await f.write('echo saved\r\nsaved\r\nserver$ ');
+  assert.deepEqual(replies, ['\x1b[1;9R']);
+  assert.equal(f.capture.visibleText(), 'server$ echo saved\r\nsaved\r\nserver$');
   f.terminal.dispose();
 });
 
-test('soft wraps concatenate while hard newlines and whitespace-only lines survive', async () => {
+test('only rows on show are copied, and scrolling back is respected', async () => {
+  const f = fixture(20, 50);
+  await f.write(Array.from({ length: 20 }, (_, index) => `line ${index}`).join('\r\n'));
+  assert.equal(f.capture.visibleText(), 'line 15\r\nline 16\r\nline 17\r\nline 18\r\nline 19');
+  f.terminal.scrollToLine(3);
+  const scrolled = 'line 3\r\nline 4\r\nline 5\r\nline 6\r\nline 7';
+  assert.equal(f.capture.visibleText(), scrolled);
+  await f.write('\r\nlive output');
+  assert.equal(f.capture.visibleText(), scrolled, 'live output does not move the reader');
+  assert.equal(f.terminal.buffer.active.viewportY, 3, 'copying keeps the scroll position');
+  f.terminal.dispose();
+});
+
+test('wrapped rows keep the line layout on screen', async () => {
   const f = fixture(20);
-  await f.prompt();
-  await f.command();
-  const output = '0123456789'.repeat(6) + '  \r\n   \r\n';
-  await f.write(output);
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), output);
+  await f.write('0123456789'.repeat(3));
+  assert.equal(f.capture.visibleText(), '01234567890123456789\r\n0123456789');
   f.terminal.dispose();
 });
 
-test('output before scrollback eviction remains part of the last command', async () => {
-  const f = fixture(20, 3);
-  await f.prompt();
-  await f.command();
-  const output = Array.from({ length: 80 }, (_, index) => `line ${index}\r\n`).join('');
-  await f.write(output);
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), output);
-  f.terminal.dispose();
-});
-
-test('one long soft-wrapped output survives scrollback eviction without added newlines', async () => {
-  const f = fixture(20, 3);
-  await f.prompt();
-  await f.command();
-  const output = '0123456789'.repeat(150) + '\r\n';
-  await f.write(output);
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), output);
-  f.terminal.dispose();
-});
-
-test('ConPTY cursor addressing preserves leading blank output and excludes wrapped command echo', async () => {
-  const f = fixture(20);
-  f.terminal.resize(20, 12);
-  f.capture.shell = 'cmd';
-  await f.prompt('C:\\>');
-  f.capture.input('echo(&echo(  stdout  &echo(  stderr  &echo(\r');
-  await f.write('echo(&echo(  stdout  &echo(  stderr  &echo(\x1b[5;1H  stdout  \r\n  stderr  \x1b[9;1H');
-  await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), '\r\n  stdout  \r\n  stderr  \r\n\r\n');
-  f.terminal.dispose();
-});
-
-test('CMD removes exactly its own separator and retains command blank lines', async () => {
+test('a full-screen program copies its own screen even after earlier output', async () => {
   const f = fixture();
-  f.capture.shell = 'cmd';
-  await f.prompt('C:\\>');
-  await f.command('cd .');
-  await f.write('\r\n');
-  await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), '');
-  await f.command('echo(&echo x&echo(');
-  await f.write('\r\nx\r\n\r\n\r\n');
-  await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), '\r\nx\r\n\r\n');
-  await f.command('echo(');
-  await f.write('\r\n\r\n');
-  await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), '\r\nx\r\n\r\n', 'blank lines alone are nothing to paste');
+  await f.write('server$ echo earlier\r\nearlier\r\nserver$ ');
+  await f.write('\x1b[?1049h\x1b[Hvim\x1b[5;1H-- INSERT --');
+  assert.equal(f.capture.visibleText(), 'vim\r\n\r\n\r\n\r\n-- INSERT --');
+  await f.write('\x1b[?1049l');
+  assert.equal(f.capture.visibleText(), 'server$ echo earlier\r\nearlier\r\nserver$');
   f.terminal.dispose();
 });
 
-test('copy during execution returns all output so far and handles carriage-return repaint', async () => {
+test('a blank screen has nothing to copy, a bare prompt does, and terminals stay separate', async () => {
   const f = fixture();
-  await f.prompt();
-  await f.command();
-  await f.write('first\r\n0%\r100%');
-  assert.equal(f.capture.snapshot(), 'first\r\n100%');
-  await f.write('\r\n');
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), 'first\r\n100%\r\n');
+  const other = fixture();
+  assert.equal(f.capture.visibleText(), '');
+  await f.write('   \r\n \t \r\n');
+  assert.equal(f.capture.visibleText(), '');
+  await other.write('other session');
+  await f.write('\x1b[H\x1b[2JPS C:\\> ');
+  assert.equal(f.capture.visibleText(), 'PS C:\\>');
+  f.terminal.reset();
+  assert.equal(f.capture.visibleText(), '');
+  assert.equal(other.capture.visibleText(), 'other session');
   f.terminal.dispose();
-});
-
-test('OSC C/D boundaries support no input echo and unterminated output', async () => {
-  const f = fixture();
-  await f.prompt();
-  await f.write('\r\n' + marker('C') + '  no newline  ' + marker('D;0'));
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), '  no newline  ');
-  f.terminal.dispose();
-});
-
-test('typing the next command does not replace the previous output', async () => {
-  const f = fixture();
-  await f.prompt();
-  await f.command();
-  await f.write('result\r\n');
-  await f.prompt();
-  f.capture.input('next');
-  await f.write('next');
-  assert.equal(f.capture.snapshot(), 'result\r\n');
-  f.terminal.dispose();
-});
-
-test('ordinary remote prompts delimit output without modifying the remote shell', async () => {
-  const f = fixture();
-  await f.write('user@server:~$ ');
-  await f.command('ls');
-  await f.write('a.txt\r\n  b.txt  \r\nuser@server:~$ ');
-  assert.equal(f.capture.snapshot(), 'a.txt\r\n  b.txt  \r\n');
-  f.terminal.dispose();
-});
-
-test('markerless SSH nested inside integrated CMD captures the latest remote command', async () => {
-  const f = fixture();
-  f.capture.shell = 'cmd';
-  await f.prompt('C:\\>');
-  await f.command('ssh server');
-  await f.write('Welcome\r\nuser@server:~$ ');
-  assert.equal(f.capture.snapshot(), 'Welcome\r\n');
-  await f.command('echo hello');
-  await f.write('hello\r\nuser@server:~$ ');
-  assert.equal(f.capture.snapshot(), 'hello\r\n');
-  await f.command('true');
-  await f.write('user@server:~$ ');
-  await f.command('');
-  await f.write('user@server:~$ ');
-  assert.equal(f.capture.snapshot(), 'hello\r\n');
-  await f.command('exit');
-  await f.write('logout\r\n\r\n');
-  await f.prompt('C:\\>');
-  await f.command('cd .');
-  await f.write('\r\n');
-  await f.prompt('C:\\>');
-  assert.equal(f.capture.snapshot(), 'logout\r\n');
-  f.terminal.dispose();
-});
-
-test('native command input is tracked through prompt and echo boundaries', async () => {
-  const f = fixture();
-  await f.prompt();
-  await f.write('echo result\r\nresult\r\n');
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), 'result\r\n');
-  f.terminal.dispose();
+  other.terminal.dispose();
 });
 
 test('clipboard bridge chunks never split surrogate pairs or lose large output', () => {
@@ -247,74 +137,6 @@ test('clipboard bridge chunks never split surrogate pairs or lose large output',
     assert.equal(chunk.isWellFormed(), true);
     assert.equal(JSON.parse(JSON.stringify(chunk)), chunk);
   }
-});
-
-test('terminal reset clears all captures and integration state', async () => {
-  const f = fixture();
-  await f.prompt();
-  await f.command();
-  await f.write('secret\r\n');
-  await f.prompt();
-  f.capture.reset();
-  f.terminal.reset();
-  assert.equal(f.capture.snapshot(), '');
-  f.terminal.dispose();
-});
-
-test('an unmarked remote shell tracks saved commands and every line of a multi-line paste', async () => {
-  const f = fixture();
-  await f.write('Welcome\r\nuser@server:~$ ');
-  assert.equal(f.capture.snapshot(), '', 'a login banner is not command output');
-  await f.write('echo saved\r\n');
-  await f.write('saved\r\nuser@server:~$ ');
-  assert.equal(f.capture.snapshot(), 'saved\r\n');
-  f.capture.input('echo one\recho two\r');
-  await f.write('echo one\r\none\r\nuser@server:~$ ');
-  await f.write('echo two\r\ntwo\r\nuser@server:~$ ');
-  assert.equal(f.capture.snapshot(), 'two\r\n');
-  f.terminal.dispose();
-});
-
-test('a completion list at an unmarked prompt is not command output', async () => {
-  const f = fixture();
-  await f.write('user@server:~$ ');
-  await f.command('echo kept');
-  await f.write('kept\r\nuser@server:~$ ');
-  f.capture.input('\x1b[A');
-  await f.write('cat a');
-  f.capture.input('\t');
-  await f.write('\r\na.txt  ab.txt\r\nuser@server:~$ cat a');
-  assert.equal(f.capture.snapshot(), 'kept\r\n');
-  f.capture.input('b.txt');
-  await f.write('b.txt');
-  f.capture.input('\r');
-  await f.write('\r\nfile\r\nuser@server:~$ ');
-  assert.equal(f.capture.snapshot(), 'file\r\n');
-  f.terminal.dispose();
-});
-
-test('a full-screen program copies its screen only when the session has no earlier output', async () => {
-  const f = fixture();
-  await f.write('\x1b[?1049h\x1b[Htmux$ ls\r\na.txt');
-  assert.equal(f.capture.snapshot(), 'tmux$ ls\r\na.txt');
-  await f.write('\x1b[?1049l');
-  assert.equal(f.capture.snapshot(), '');
-  await f.write('user@server:~$ ');
-  await f.command('echo kept');
-  await f.write('kept\r\nuser@server:~$ ');
-  await f.write('\x1b[?1049h\x1b[Hvim');
-  assert.equal(f.capture.snapshot(), 'kept\r\n');
-  f.terminal.dispose();
-});
-
-test('a session whose commands print nothing still has nothing to copy', async () => {
-  const f = fixture();
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), '');
-  await f.command('no-output');
-  await f.prompt();
-  assert.equal(f.capture.snapshot(), '');
-  f.terminal.dispose();
 });
 
 test('SGR 16-color, 256-color and RGB attributes survive every read boundary and reset per channel', async () => {

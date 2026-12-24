@@ -136,8 +136,8 @@ namespace sutty.UI.Views
             // The shell's own title carries its directory. A title without one clears the label.
             TerminalSurface.TitlePathChanged += (_, path) =>
                 EndpointLine.ShowPath(HasOpenInteractiveTerminal ? path : "");
-            TerminalSurface.OutputCopyCompleted += (_, copied) =>
-                ClipboardHelper.ShowCopied(CopyOutputButton, copied);
+            TerminalSurface.ScreenCopyCompleted += (_, result) =>
+                ClipboardHelper.ShowScreenCopyResult(CopyScreenButton, result);
             TerminalSurface.RendererReady += (_, _) =>
             {
                 if (LaunchStartup is null || IsDetached) return;
@@ -349,9 +349,7 @@ namespace sutty.UI.Views
             }
         }
 
-        private void DrainTerminalOutput() => DrainTerminalOutput(allOutput: false);
-
-        private void DrainTerminalOutput(bool allOutput)
+        private void DrainTerminalOutput()
         {
             if (IsDetached)
             {
@@ -365,7 +363,7 @@ namespace sutty.UI.Views
             lock (_terminalOutputGate)
             {
                 var batchBytes = 0;
-                while (_terminalOutputQueue.Count > 0 && (allOutput || batchBytes < MaxTerminalDrainBytes))
+                while (_terminalOutputQueue.Count > 0 && batchBytes < MaxTerminalDrainBytes)
                 {
                     var data = _terminalOutputQueue.Dequeue();
                     _terminalQueuedBytes -= data.Length;
@@ -1181,11 +1179,10 @@ namespace sutty.UI.Views
             }
         }
 
-        private void CopyOutput_Click(object sender, RoutedEventArgs e)
+        private void CopyScreen_Click(object sender, RoutedEventArgs e)
         {
             if (IsDetached) return;
-            DrainTerminalOutput(allOutput: true);
-            TerminalSurface.CopyLatestOutput();
+            TerminalSurface.CopyVisibleScreen();
         }
 
         private void TerminalSurface_Loaded(object sender, RoutedEventArgs e)

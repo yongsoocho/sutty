@@ -200,6 +200,10 @@ static async Task VerifyLongPasteAsync()
     Assert(!LongPaste.NeedsConfirmation(new string('x', 999), true, 10, 1_000), "999 characters paste directly");
     Assert(LongPaste.NeedsConfirmation(new string('x', 1_000), true, 10, 1_000), "one long line asks first");
     Assert(!LongPaste.NeedsConfirmation(new string('\n', 5_000), false, 10, 1_000), "the question can be turned off");
+    const string pasted = "한글\t😀\r\nrun\n";
+    Assert(LongPaste.PreviewText(pasted) == pasted, "the preview is the text that is sent");
+    Assert(LongPaste.PreviewText("a\0b\x1b[31m\x7f") == "a\u2400b\u241b[31m\u2421",
+        "hidden control characters are shown in the preview");
 
     foreach (var outcome in new[] { "yes", "no", "switch", "reset" })
     {

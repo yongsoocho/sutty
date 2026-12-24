@@ -81,40 +81,35 @@ terminal. Switching shell tabs preserves the selected supporting pane. Workspace
 터미널에서 복사가 실제로 클립보드에 기록되면 ‘복사되었습니다.’ 말풍선이 약 1초 표시됩니다.
 붙여넣기, 빈 선택, 실패에는 표시하지 않습니다. 키를 길게 눌러도 복사와 붙여넣기는 한 번만
 동작하며 Enter를 따로 보내지 않습니다. Vim이나 tmux처럼 마우스를 직접 쓰는 프로그램에서는
-드래그와 우클릭이 그 프로그램으로 전달됩니다. **마지막 출력 복사**는 그 세션에서 글자를 출력한
-마지막 명령의 결과를 복사합니다. 빈 Enter, `cd`, `clear`처럼 출력이 없는 명령은 직전 결과를 지우지
-않습니다. tmux처럼 전체 화면 프로그램만 쓴 세션에서는 보이는 화면을 복사합니다. 최초 접속 직후처럼
-복사할 출력이 아직 없을 때만 `echo "hello world"`를 클립보드에 넣고 실행하지는 않습니다.
+드래그와 우클릭이 그 프로그램으로 전달됩니다.
 
 터미널에 붙여넣을 내용이 10줄 이상이거나 1,000자 이상이면 줄 수와 글자 수를 보여주고 예/아니요를
-묻습니다. 기본 선택은 ‘아니요’이며, 답하기 전에 탭을 바꾸거나 다시 연결하면 붙여넣지 않습니다. 기준과
-사용 여부는 Settings → Terminal에서 바꿉니다. Commands 입력창은 바로 실행되지 않으므로 묻지 않습니다.
+묻습니다. 내용은 **내용 보기**를 눌렀을 때만 읽기 전용으로 표시합니다. 기본 선택은 ‘아니요’이며, 답하기
+전에 탭을 바꾸거나 다시 연결하면 붙여넣지 않습니다. 기준과 사용 여부는 Settings → Terminal에서
+바꿉니다. Commands 입력창은 바로 실행되지 않으므로 묻지 않습니다.
 
 Selections over 4,194,304 UTF-16 code units leave the clipboard unchanged and prompt you to select less text.
 A “Copied.” bubble appears for about one second once a terminal copy has really reached the
 clipboard; it is not shown for a paste, an empty selection, or a failure. A held key copies or
 pastes once, and no Enter is sent. Programs that read the mouse themselves, such as Vim or tmux,
-keep the drag and the right click. **Copy last output** copies the session's last command output
-that had any text. An empty Enter, `cd`, or `clear` does not discard it. In a session that has only
-used a full-screen program such as tmux, it copies the visible screen. Only when there is no output
-yet, such as right after connecting, it places `echo "hello world"` on the clipboard without running it.
+keep the drag and the right click.
 
 Pasting at least 10 lines or 1,000 characters into a terminal first shows the line and character
-counts and asks Yes or No. No is the default, and switching tabs or reconnecting before answering
-discards the paste. Change the limits or turn the question off in Settings → Terminal. The Commands
-input does not ask, because pasting there runs nothing.
+counts and asks Yes or No. The text appears, read-only, only after **Show text**. No is the default,
+and switching tabs or reconnecting before answering discards the paste. Change the limits or turn
+the question off in Settings → Terminal. The Commands input does not ask, because pasting there
+runs nothing.
 
-`CONPTY` / `PTY` 크기 옆의 클립보드 아이콘은 **마지막 출력 복사**입니다. 오류를 포함한
-마지막 명령의 표시 출력을 복사하며 `Ctrl+Insert`의 선택 영역 복사와는 별도 동작입니다.
-PowerShell/CMD는 프로필 파일 수정 없이 실행 중 프롬프트 표시자를 사용합니다. 탭·제어
-문자·줄바꿈은 PTY가 처리한 상태이며 사용자 정의 또는 표시자가 없는 SSH 명령 경계는
-최선 방식으로 판별합니다. 테마는 Settings → Appearance의 [36개 팔레트](THEMES.md)에서 고릅니다.
+`CONPTY` / `PTY` 크기 옆의 클립보드 아이콘은 **현재 화면 텍스트 복사**입니다. 활성 터미널에서
+지금 보이는 영역을 프롬프트와 입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하고,
+스크롤을 올렸다면 보고 있는 위치를 복사합니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
+`Ctrl+Insert`의 선택 영역 복사와는 별도 동작입니다. 테마는 Settings → Appearance의 [36개 팔레트](THEMES.md)에서 고릅니다.
 
-The clipboard icon beside `CONPTY` / `PTY` dimensions is **Copy last output**. It copies the
-latest rendered command output, including errors; `Ctrl+Insert` continues to copy the selection.
-PowerShell/CMD use runtime prompt markers without changing profile files. The text reflects
-PTY processing of tabs, control sequences, and newlines; custom or unmarked SSH command boundaries
-are best effort. Choose among [36 palettes](THEMES.md) in Settings → Appearance.
+The clipboard icon beside `CONPTY` / `PTY` dimensions is **Copy visible screen text**. It copies
+what the active terminal shows right now as plain text, including prompts and typed commands.
+Scrollback outside the view is left out, and a scrolled-back view copies the rows being read. A
+blank screen only shows a notice and leaves the clipboard unchanged. `Ctrl+Insert` continues to copy
+the selection. Choose among [36 palettes](THEMES.md) in Settings → Appearance.
 
 `Alt+1` … `Alt+9`는 문자 키 위의 상단 숫자열을 사용합니다. 숫자 키패드의 숫자는 이
 단축키에 포함되지 않습니다. `Alt+9`는 SSH에서는 같은 세션의 Files, PowerShell/CMD에서는
