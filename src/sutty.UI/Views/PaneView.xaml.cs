@@ -55,8 +55,13 @@ public sealed partial class PaneView : UserControl
         AutomationProperties.SetName(this, Loc.T("분할 영역", "Split pane"));
     }
 
-    /// <summary>Shows where a dragged tab would go and returns that position.</summary>
-    internal int ShowInsertion(DragEventArgs e)
+    internal bool IsShowingInsertion => InsertionMark.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// Shows where a tab dropped at <paramref name="pointer"/>, in this pane's coordinates,
+    /// would go and returns that position.
+    /// </summary>
+    internal int ShowInsertion(double pointer)
     {
         var index = 0;
         var x = TabStrip.Margin.Left;
@@ -65,7 +70,7 @@ public sealed partial class PaneView : UserControl
             if (TabStrip.TabItems[index] is not TabViewItem { IsLoaded: true } tab) continue;
             var left = tab.TransformToVisual(this).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
             x = left;
-            if (e.GetPosition(tab).X < tab.ActualWidth / 2) break;
+            if (pointer < left + tab.ActualWidth / 2) break;
             x = left + tab.ActualWidth;
         }
         InsertionMark.Margin = new Thickness(Math.Clamp(x - 1, 0, Math.Max(0, ActualWidth - 2)), 0, 0, 4);
