@@ -455,6 +455,12 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// TabView finds the dragged tab by its content. The panes show the sessions themselves, so
+    /// without a content of its own every tab looks alike and the first one is reported.
+    /// </summary>
+    private static UIElement NewTabDragIdentity() => new Border();
+
     private void Pane_TabDragStarting(TabView sender, TabViewTabDragStartingEventArgs args)
     {
         if (!_tabDrag.Begin(args.Tab)) return;

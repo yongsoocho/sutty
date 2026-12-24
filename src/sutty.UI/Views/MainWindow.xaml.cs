@@ -2717,6 +2717,7 @@ namespace sutty.UI.Views
             var tab = new TabViewItem
             {
                 Header = header,
+                Content = NewTabDragIdentity(),
                 IsClosable = true,
                 DataContext = view,
                 Margin = SessionTabSpacing,
@@ -3041,6 +3042,7 @@ namespace sutty.UI.Views
             var tab = new TabViewItem
             {
                 Header = header,
+                Content = NewTabDragIdentity(),
                 IsClosable = true,
                 DataContext = view,
                 Margin = SessionTabSpacing,
