@@ -169,6 +169,7 @@ VerifyPackagedRenderer();
 VerifyLocalTerminalLaunchPlans();
 TerminalFontCatalogSelfTests.Run();
 ShellTabLifetimeSelfTests.Run();
+PaneWorkspaceSelfTests.Run();
 await TelnetSelfTests.RunAsync();
 
 if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))

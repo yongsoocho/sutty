@@ -583,6 +583,11 @@
         <Setter Property="Margin" Value="0,2,0,0" />
     </Style>
 
+    <!--  분할 영역 경계선  -->
+    <Style x:Key="PaneBoundaryLine" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource ShellBorder}" />
+    </Style>
+
     <Style x:Key="CompactRailItem" TargetType="NavigationViewItem">
         <!--
             Do not override the item geometry. NavigationView calculates a 40px

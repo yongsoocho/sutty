@@ -16,7 +16,7 @@
     VerticalAlignment="Stretch"
     mc:Ignorable="d">
 
-    <Grid Padding="16,12" RowSpacing="10">
+    <Grid Padding="16,12" Background="{ThemeResource PanelBg}" RowSpacing="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />

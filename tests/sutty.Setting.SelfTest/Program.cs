@@ -70,6 +70,7 @@ try
           "TerminalCursorBlink": false,
           "TerminalScrollbackLines": 999999,
           "TerminalLongPasteLines": 0,
+          "MergePaneShortcut": "Ctrl+KeyC",
           "TerminalScreenReaderMode": true,
           "LoadLocalShellProfile": false,
           "EnableStructuredTextHighlighting": true,
@@ -132,6 +133,10 @@ try
     loaded.TerminalScrollbackLines = 12_000;
     loaded.TerminalFontFamily = "Courier New";
     loaded.TerminalContrastCorrection = false;
+    Assert(loaded is { SplitPaneShortcut: PaneShortcut.DefaultSplit, MergePaneShortcut: PaneShortcut.DefaultMerge },
+        "a missing or refused split shortcut uses its default");
+    loaded.SplitPaneShortcut = "Alt+KeyD";
+    loaded.MergePaneShortcut = "";
     loaded.TerminalConfirmLongPaste = false;
     loaded.TerminalLongPasteLines = 25;
     loaded.TerminalLongPasteCharacters = 5_000;
@@ -160,6 +165,8 @@ try
     Assert(SettingsService.Load() is
         { TerminalConfirmLongPaste: false, TerminalLongPasteLines: 25, TerminalLongPasteCharacters: 5_000 },
         "the long-paste choice and limits are persisted and loaded");
+    Assert(SettingsService.Load() is { SplitPaneShortcut: "Alt+KeyD", MergePaneShortcut: "" },
+        "a changed and a disabled split shortcut are persisted and loaded");
     Assert(json["SftpRetryEnabled"]?.GetValue<bool>() == true, "SFTP retry toggle persistence");
     Assert(json["SftpRetryCount"]?.GetValue<int>() == 3, "SFTP retry count persistence");
     Assert(json["SftpVerificationMode"]?.GetValue<string>() == "SizeOnly",
@@ -264,6 +271,7 @@ try
     SettingsAppearanceSelfTests.Run();
     SettingsResetSelfTests.Run(scratch);
     ShellStateSelfTests.Run();
+    PaneShortcutSelfTests.Run();
     MultiSessionSelectionSelfTests.Run();
     CommandItemSelfTests.Run();
     await LocalFileBrowserSelfTests.RunAsync(scratch);

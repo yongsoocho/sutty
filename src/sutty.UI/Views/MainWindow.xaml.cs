@@ -100,9 +100,10 @@ namespace sutty.UI.Views
             _hostOnly = hostOnly;
             _launchWindow = hostOnly || _launchRequest.Action != sutty.Command.SuttyLaunchAction.Default;
             _navigation = new NavigationService(_shellState);
+            _tabDrag = new PaneTabDrag<TabViewItem>(_panes);
             ViewModel = new sutty.UI.ViewModels.MainViewModel();
             InitializeComponent();
-
+            InitializePanes();
 
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(TitleBarDragRegion);
@@ -122,6 +123,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
+                _endTabDrag?.Invoke();
                 CompleteLaunchRuns();
                 if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
                     chat.Close();
@@ -198,7 +200,7 @@ namespace sutty.UI.Views
             }
             finally
             {
-                if (!_hostOnly && !_windowClosing && !_autoClosedLastTab && TitleTabs.TabItems.Count == 0)
+                if (!_hostOnly && !_windowClosing && !_autoClosedLastTab && OpenTabs.Count == 0)
                 {
                     if (_launchRequest.Action == sutty.Command.SuttyLaunchAction.Default ||
                         (_launchRequest.Action == sutty.Command.SuttyLaunchAction.OpenSavedHost && !_launchedSavedSsh))
@@ -255,11 +257,8 @@ namespace sutty.UI.Views
 
             var tabs = new List<WorkspaceTabState>(MaxSessions);
             var selectedIndex = -1;
-            foreach (var item in TitleTabs.TabItems)
+            foreach (var tab in OpenTabs)
             {
-                if (item is not TabViewItem tab)
-                    continue;
-
                 WorkspaceTabState? state = tab.DataContext switch
                 {
                     LocalTerminalView localView when localView.CanRestoreWorkspace => new WorkspaceTabState
@@ -280,7 +279,7 @@ namespace sutty.UI.Views
                 if (state is null)
                     continue;
 
-                if (ReferenceEquals(TitleTabs.SelectedItem, tab))
+                if (ReferenceEquals(SelectedTab, tab))
                     selectedIndex = tabs.Count;
                 tabs.Add(state);
             }
@@ -338,7 +337,7 @@ namespace sutty.UI.Views
                 for (var snapshotIndex = 0; snapshotIndex < snapshotTabs.Count; snapshotIndex++)
                 {
                     var tab = snapshotTabs[snapshotIndex];
-                    var tabCountBeforeRestore = TitleTabs.TabItems.Count;
+                    var tabCountBeforeRestore = OpenTabs.Count;
                     if (tab.Kind == WorkspaceTabKinds.LocalTerminal)
                     {
                         await OpenLocalTerminalTabAsync(shellKind:
@@ -360,7 +359,7 @@ namespace sutty.UI.Views
                         }
                     }
 
-                    if (TitleTabs.TabItems.Count > tabCountBeforeRestore)
+                    if (OpenTabs.Count > tabCountBeforeRestore)
                         restoredSnapshotIndices.Add(snapshotIndex);
                 }
 
@@ -375,7 +374,9 @@ namespace sutty.UI.Views
                     }
                     if (selectedIndex < 0)
                         selectedIndex = 0;
-                    TitleTabs.SelectedItem = TitleTabs.TabItems[selectedIndex];
+                    SelectTab(OpenTabs[selectedIndex]);
+                    SwitchSelectedSession();
+                    UpdateSessionArea();
                 }
             }
             finally
@@ -714,8 +715,7 @@ namespace sutty.UI.Views
             // An SSH tab can show the same tools in its own side pane, for example
             // after a saved command ran. That is an open panel too.
             if (!open && !_isMultiView && _shellState.Mode == AppShellMode.Session &&
-                TitleTabs.SelectedItem is TabViewItem { DataContext: SessionView selectedSession } &&
-                _sessionWorkspaces.TryGetValue(selectedSession, out var selectedWorkspace))
+                WorkspaceOf(SelectedTab) is { } selectedWorkspace)
             {
                 var sessionKind = selectedWorkspace.CurrentSection switch
                 {
@@ -827,15 +827,7 @@ namespace sutty.UI.Views
         {
             ActivateSelectedSession();
             UpdateSessionArea();
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (TitleTabs.SelectedItem is not TabViewItem tab)
-                    return;
-                if (tab.DataContext is LocalTerminalView local)
-                    local.FocusTerminal();
-                else if (tab.DataContext is SessionView session)
-                    session.FocusTerminal();
-            });
+            DispatcherQueue.TryEnqueue(FocusActivePane);
         }
 
         // ── 테마 (전환 UI는 Setting > Appearance에 있음) ──
@@ -898,14 +890,7 @@ namespace sutty.UI.Views
         private void ChatSettings_Click(object sender, RoutedEventArgs e) => (RightPanel.Content as ChatWorkspace)?.SelectedChat?.ToggleSettings();
 
         private TerminalRendererControl? ActiveTerminal() =>
-            _windowClosing || _isMultiView || SessionHost.Visibility != Visibility.Visible ||
-            FullPageOverlay.Visibility == Visibility.Visible ? null :
-            (TitleTabs.SelectedItem as TabViewItem)?.DataContext switch
-            {
-                SessionView ssh => ssh.ChatTerminal,
-                LocalTerminalView local => local.ChatTerminal,
-                _ => null
-            };
+            _windowClosing || !_shellState.IsSessionContentVisible ? null : TerminalOf(SelectedTab);
 
         private async Task<byte[]> CaptureTerminalAsync(CancellationToken token)
         {
@@ -1023,7 +1008,7 @@ namespace sutty.UI.Views
         {
             var workspace = ActiveSessionView is { } active &&
                 _sessionWorkspaces.TryGetValue(active, out var activeWorkspace) ? activeWorkspace : null;
-            var local = (TitleTabs.SelectedItem as TabViewItem)?.DataContext as LocalTerminalView;
+            var local = SelectedTab?.DataContext as LocalTerminalView;
             panel.SetActiveShell(workspace, local);
         }
 
@@ -1076,11 +1061,8 @@ namespace sutty.UI.Views
 
         private void CollapseSessionTools()
         {
-            if (TitleTabs.SelectedItem is TabViewItem { DataContext: SessionView session } &&
-                _sessionWorkspaces.TryGetValue(session, out var workspace))
-            {
-                workspace.NavigateTo(SessionWorkspaceSection.Terminal);
-            }
+            foreach (var paneId in _panes.PaneIds)
+                WorkspaceOf(_panes.SelectedIn(paneId))?.NavigateTo(SessionWorkspaceSection.Terminal);
         }
 
         private HostListPanel CreateHostListPanel()
@@ -2279,7 +2261,7 @@ namespace sutty.UI.Views
                     ? target.Session?.State != SessionState.Connected || target.Slot.View is null ||
                       !_sessionWorkspaces.ContainsKey(target.Slot.View)
                     : target.LocalView?.Terminal.TerminalState != TerminalState.Open ||
-                      !TitleTabs.TabItems.OfType<TabViewItem>().Any(tab => ReferenceEquals(tab.DataContext, target.LocalView))))
+                      !OpenTabs.Any(tab => ReferenceEquals(tab.DataContext, target.LocalView))))
                 return Helpers.Loc.T("대상이 닫혔거나 연결 상태가 바뀌었습니다. 실행하지 않았습니다. 초안을 유지합니다.",
                     "A target closed or its connection changed. Nothing was executed. Draft retained.");
 
@@ -2330,7 +2312,7 @@ namespace sutty.UI.Views
 
         private async Task RunCommandOnActiveSessionAsync(string command)
         {
-            if ((TitleTabs.SelectedItem as TabViewItem)?.DataContext is LocalTerminalView local)
+            if (SelectedTab?.DataContext is LocalTerminalView local)
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 try
@@ -2354,7 +2336,7 @@ namespace sutty.UI.Views
                 }
                 return;
             }
-            if ((TitleTabs.SelectedItem as TabViewItem)?.DataContext is not SessionView view)
+            if (SelectedTab?.DataContext is not SessionView view)
             {
                 var dialog = new ContentDialog
                 {
@@ -2368,8 +2350,12 @@ namespace sutty.UI.Views
                 await dialog.ShowThemedAsync();
                 return;
             }
+            var revision = _navigation.Revision;
             await view.RunExternalCommandAsync(command);
-            if (_sessionWorkspaces.TryGetValue(view, out var workspace))
+            // The result is already in this session's Commands. Open them only if the user is
+            // still where the command was started; anything chosen since then stays.
+            if (!_windowClosing && _navigation.Revision == revision && ReferenceEquals(ActiveSessionView, view) &&
+                _sessionWorkspaces.TryGetValue(view, out var workspace))
                 ActivateWorkspace(workspace, SessionWorkspaceSection.Commands);
         }
 
@@ -2377,7 +2363,7 @@ namespace sutty.UI.Views
 
         /// <summary>현재 선택된 탭의 세션. 없으면 null.</summary>
         private SessionView? ActiveSessionView =>
-            (TitleTabs.SelectedItem as TabViewItem)?.DataContext as SessionView;
+            SelectedTab?.DataContext as SessionView;
 
         private ISshSession? ActiveSession => ActiveSessionView?.Session;
 
@@ -2402,6 +2388,13 @@ namespace sutty.UI.Views
             // This runs before the Alt+number accelerator of the same key press. A held key
             // must not open and close a panel over and over.
             _repeatingKey = e.KeyStatus.WasKeyDown ? e.Key : Windows.System.VirtualKey.None;
+
+            if ((controlDown || altDown) && !TerminalRendererHasFocus() &&
+                TryHandlePaneShortcut(e, controlDown, altDown))
+            {
+                e.Handled = true;
+                return;
+            }
 
             if (controlDown && !altDown && !IsKeyDown(Windows.System.VirtualKey.Shift) &&
                 !TerminalRendererHasFocus())
@@ -2469,7 +2462,7 @@ namespace sutty.UI.Views
                 return;
             }
 
-            if ((TitleTabs.SelectedItem as TabViewItem)?.DataContext is SessionView sessionView &&
+            if (SelectedTab?.DataContext is SessionView sessionView &&
                 _sessionWorkspaces.TryGetValue(sessionView, out var workspace) &&
                 NavigationService.TryGetSessionSectionForAccelerator(
                     navigationNumber,
@@ -2481,11 +2474,11 @@ namespace sutty.UI.Views
 
             // Alt+8 still returns to a selected local terminal. Alt+9 is deliberately
             // consumed for local tabs because there is no remote filesystem.
-            if (navigationNumber == 8 && TitleTabs.SelectedItem is TabViewItem)
+            if (navigationNumber == 8 && SelectedTab is not null)
             {
                 ActivateSelectedSession();
                 UpdateSessionArea();
-                if ((TitleTabs.SelectedItem as TabViewItem)?.DataContext is LocalTerminalView local)
+                if (SelectedTab?.DataContext is LocalTerminalView local)
                     DispatcherQueue.TryEnqueue(local.FocusTerminal);
             }
         }
@@ -2519,6 +2512,12 @@ namespace sutty.UI.Views
                 case TerminalAppShortcutAction.Settings:
                     OpenSettingWindow();
                     break;
+                case TerminalAppShortcutAction.SplitPane:
+                    SplitActivePane(PaneSplitDirection.Right);
+                    break;
+                case TerminalAppShortcutAction.MergePane:
+                    MergeNewestPane();
+                    break;
             }
         }
 
@@ -2550,26 +2549,21 @@ namespace sutty.UI.Views
             return Apply;
         }
 
-        // Ctrl+1..8 select that tab in the current visual order. Ctrl+9 is always the last tab.
+        // Ctrl+1..8 count every tab of the window from the leftmost pane on, so a dragged tab takes
+        // the number of its new place. Ctrl+9 is always the last tab.
         private bool SelectTabWithShortcut(int tabNumber)
         {
-            var index = tabNumber == 9 ? TitleTabs.TabItems.Count - 1 : tabNumber - 1;
-            if (index < 0 || index >= TitleTabs.TabItems.Count)
+            var tabs = OpenTabs;
+            var index = tabNumber == 9 ? tabs.Count - 1 : tabNumber - 1;
+            if (index < 0 || index >= tabs.Count)
                 return false;
 
-            if (!ReferenceEquals(TitleTabs.SelectedItem, TitleTabs.TabItems[index]))
+            if (!ReferenceEquals(SelectedTab, tabs[index]))
             {
-                TitleTabs.SelectedItem = TitleTabs.TabItems[index];
-                SwitchSelectedSession();
-                UpdateSessionArea();
+                ShowChosenTab(tabs[index]);
             }
             // The next key typed belongs to the tab just selected.
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (TitleTabs.SelectedItem is not TabViewItem selected) return;
-                if (selected.DataContext is LocalTerminalView local) local.FocusTerminal();
-                else if (selected.DataContext is SessionView session) session.FocusTerminal();
-            });
+            DispatcherQueue.TryEnqueue(FocusActivePane);
             return true;
         }
 
@@ -2588,9 +2582,7 @@ namespace sutty.UI.Views
                 .GetKeyStateForCurrentThread(key)
                 .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
-        private void TitleTabs_AddTabButtonClick(TabView sender, object args) => ShowNewTabMenu();
-
-        private void ShowNewTabMenu() => NewTabMenu.ShowAt(TitleTabs);
+        private void ShowNewTabMenu() => NewTabMenu.ShowAt(ActivePaneView.Tabs);
 
         private void NewSshConnection_Click(object sender, RoutedEventArgs e)
         {
@@ -2623,7 +2615,7 @@ namespace sutty.UI.Views
 
             // Preserve the existing tab-limit explanation and avoid creating a
             // history row for a command that could not be handed to a tab.
-            if (TitleTabs.TabItems.Count >= MaxSessions)
+            if (OpenTabs.Count >= MaxSessions)
                 return await OpenLocalTerminalTabAsync(request.Plan);
 
             var history = sutty.Command.CommandLauncherStore.RecordAdHocLaunch(request.Plan, request.DisplayName);
@@ -2655,7 +2647,7 @@ namespace sutty.UI.Views
             Func<LocalTerminalView>? createView = null,
             bool launchOwned = false)
         {
-            if (TitleTabs.TabItems.Count >= MaxSessions)
+            if (OpenTabs.Count >= MaxSessions)
             {
                 var limitDialog = new ContentDialog
                 {
@@ -2726,6 +2718,7 @@ namespace sutty.UI.Views
             var tab = new TabViewItem
             {
                 Header = header,
+                Content = NewTabDragIdentity(),
                 IsClosable = true,
                 DataContext = view,
                 Margin = SessionTabSpacing,
@@ -2734,12 +2727,13 @@ namespace sutty.UI.Views
             if (view.IsTelnet)
                 FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle, () => null);
 
-            TitleTabs.TabItems.Add(tab);
+            _panes.Add(tab);
+            view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
             // Set before the terminal starts: when the caller's only tab ends or is
             // closed, the window closes instead of falling back to a local shell.
             if (launchOwned) AdoptLaunchTab(tab);
             TrackShellTabLifetime(tab);
-            TitleTabs.SelectedItem = tab;
+            SelectTab(tab);
             SwitchSelectedSession();
             UpdateSessionArea();
             ApplyStartupRightPanelState();
@@ -2800,7 +2794,7 @@ namespace sutty.UI.Views
         {
             if (launchOwned) LaunchExitCode = LaunchExit.Connection;
             // 세션 개수 제한 (Multi 그리드 4×4와 맞춤)
-            if (TitleTabs.TabItems.Count >= MaxSessions)
+            if (OpenTabs.Count >= MaxSessions)
             {
                 var limitDialog = new ContentDialog
                 {
@@ -3050,6 +3044,7 @@ namespace sutty.UI.Views
             var tab = new TabViewItem
             {
                 Header = header,
+                Content = NewTabDragIdentity(),
                 IsClosable = true,
                 DataContext = view,
                 Margin = SessionTabSpacing,
@@ -3060,9 +3055,10 @@ namespace sutty.UI.Views
                 () => Helpers.TerminalPathText.CustomName(info.DisplayName, info.Username, info.Host));
 
             if (launchOwned) AdoptLaunchTab(tab);
-            TitleTabs.TabItems.Add(tab);
+            _panes.Add(tab);
+            view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
             TrackShellTabLifetime(tab);
-            TitleTabs.SelectedItem = tab;
+            SelectTab(tab);
             SwitchSelectedSession();
             UpdateSessionArea();
             ApplyStartupRightPanelState();
@@ -4089,17 +4085,6 @@ namespace sutty.UI.Views
             };
         }
 
-        private void TitleTabs_SelectionChanged(
-            object sender,
-            SelectionChangedEventArgs e)
-        {
-            if (_suppressTabActivation)
-                return;
-            SwitchSelectedSession();
-            UpdateSessionArea();
-            QueueWorkspaceSnapshot();
-        }
-
         private async Task OfferSaveAfterSuccessAsync(SshConnectionInfo info)
         {
             if (info.IsOneTimeBastion || info.SaveProfile || !string.IsNullOrWhiteSpace(info.SavedHostId))
@@ -4152,16 +4137,6 @@ namespace sutty.UI.Views
             info.RememberCredential = rememberSecret.IsChecked == true;
         }
 
-        private void SessionTab_Tapped(object sender, TappedRoutedEventArgs e)
-        {
-            if (sender is not TabViewItem tab || IsTapFromButton(e.OriginalSource, tab))
-                return;
-
-            TitleTabs.SelectedItem = tab;
-            SwitchSelectedSession();
-            UpdateSessionArea();
-        }
-
         private static bool IsTapFromButton(object? originalSource, TabViewItem tab)
         {
             for (var current = originalSource as DependencyObject;
@@ -4177,12 +4152,11 @@ namespace sutty.UI.Views
 
         private void SwitchSelectedSession()
         {
-            // Selection can briefly be null while TabView removes/replaces a tab.
-            if (TitleTabs.SelectedItem is not TabViewItem selected)
+            // An empty pane has no session to switch to.
+            if (SelectedTab is not { } selected)
                 return;
 
-            var workspace = selected.DataContext is SessionView session &&
-                _sessionWorkspaces.TryGetValue(session, out var active) ? active : null;
+            var workspace = WorkspaceOf(selected);
             var keepGlobalPage = _shellState.Mode == AppShellMode.Global &&
                 (_shellState.IsDetailsPaneOpen || _shellState.IsFullPageVisible);
             if (_shellState.Mode == AppShellMode.Global && !keepGlobalPage)
@@ -4192,7 +4166,7 @@ namespace sutty.UI.Views
             }
 
             _navigation.SwitchSession(workspace?.ViewModel);
-            SessionHost.Content = (FrameworkElement?)workspace ?? selected.DataContext as FrameworkElement;
+            SyncPanes();
             if (keepGlobalPage)
             {
                 // Global tools already own the supporting pane. Keep only the shell
@@ -4234,7 +4208,7 @@ namespace sutty.UI.Views
 
         private void ActivateSelectedSession()
         {
-            if (TitleTabs.SelectedItem is not TabViewItem selected)
+            if (OpenTabs.Count == 0)
             {
                 NavigateGlobal(AppGlobalPage.Home);
                 return;
@@ -4245,17 +4219,8 @@ namespace sutty.UI.Views
             MultiGrid.Visibility = Visibility.Collapsed;
             HideDetailsPane();
             LeftNav.SelectedItem = null;
-            if (selected.DataContext is SessionView sessionView &&
-                _sessionWorkspaces.TryGetValue(sessionView, out var workspace))
-            {
-                _navigation.ActivateSession(workspace.ViewModel);
-                SessionHost.Content = workspace;
-            }
-            else
-            {
-                _navigation.ActivateSession(null);
-                SessionHost.Content = selected.DataContext as FrameworkElement;
-            }
+            _navigation.ActivateSession(WorkspaceOf(SelectedTab)?.ViewModel);
+            SyncPanes();
         }
 
         private void ActivateWorkspace(
@@ -4270,7 +4235,6 @@ namespace sutty.UI.Views
             LeftNav.SelectedItem = null;
             workspace.NavigateTo(section);
             _navigation.NavigateWorkspace(workspace.ViewModel, section);
-            SessionHost.Content = workspace;
             UpdateSessionArea();
             QueueRightPanelState();
         }
@@ -4279,7 +4243,7 @@ namespace sutty.UI.Views
         {
             QueueRightPanelState();
             if (section == SessionWorkspaceSection.Terminal || sender is not SessionWorkspaceView workspace ||
-                TitleTabs.SelectedItem is not TabViewItem { DataContext: SessionView selected } ||
+                SelectedTab is not { DataContext: SessionView selected } ||
                 !ReferenceEquals(selected, workspace.SessionView))
                 return;
 
@@ -4295,11 +4259,11 @@ namespace sutty.UI.Views
         {
             if (sender is not SessionWorkspaceView workspace)
                 return;
-            var tab = TitleTabs.TabItems.OfType<TabViewItem>()
+            var tab = OpenTabs
                 .FirstOrDefault(item => ReferenceEquals(item.DataContext, workspace.SessionView));
             if (tab is null)
                 return;
-            TitleTabs.SelectedItem = tab;
+            SelectTab(tab);
             ActivateWorkspace(workspace, SessionWorkspaceSection.Terminal);
             DispatcherQueue.TryEnqueue(workspace.SessionView.FocusTerminal);
         }
@@ -4317,12 +4281,9 @@ namespace sutty.UI.Views
         {
             if (RightPanel.Content is TransfersDashboardPanel transfers)
                 RefreshTransferTargets(transfers);
-            EmptyTabHeader.Visibility = TitleTabs.TabItems.Count == 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
             var fullPage = _shellState.IsFullPageVisible;
             FullPageOverlay.Visibility = fullPage ? Visibility.Visible : Visibility.Collapsed;
-            SessionHost.Visibility = _shellState.IsSessionContentVisible ? Visibility.Visible : Visibility.Collapsed;
+            SyncPanes();
             MultiGrid.Visibility = _isMultiView ? Visibility.Visible : Visibility.Collapsed;
 
             // A tab can be reselected before WinUI delivers Unloaded.
@@ -4334,21 +4295,9 @@ namespace sutty.UI.Views
                 _pasteTarget?.SetPasteActive(true);
             }
 
-            NoSessionState.Visibility = _shellState.IsSessionContentVisible && TitleTabs.SelectedItem is null
+            NoSessionState.Visibility = _shellState.IsSessionContentVisible && _panes.PaneCount == 1 && OpenTabs.Count == 0
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-
-            if (TitleTabs.SelectedItem is TabViewItem selected)
-            {
-                SessionHost.Content = selected.DataContext is SessionView sessionView &&
-                    _sessionWorkspaces.TryGetValue(sessionView, out var workspace)
-                    ? workspace
-                    : selected.DataContext as FrameworkElement;
-            }
-            else
-            {
-                SessionHost.Content = null;
-            }
 
             // Multi 그리드가 보이는 중이면 열린 세션 목록으로 갱신
             if (_isMultiView)
@@ -4359,9 +4308,9 @@ namespace sutty.UI.Views
         private System.Collections.Generic.List<SessionView> GetOpenSessionViews()
         {
             var views = new System.Collections.Generic.List<SessionView>();
-            foreach (var item in TitleTabs.TabItems)
+            foreach (var tab in OpenTabs)
             {
-                if (item is TabViewItem tab && tab.DataContext is SessionView view)
+                if (tab.DataContext is SessionView view)
                     views.Add(view);
             }
             return views;
@@ -4370,10 +4319,8 @@ namespace sutty.UI.Views
         private System.Collections.Generic.List<FrameworkElement> GetOpenTerminalViews()
         {
             var views = new System.Collections.Generic.List<FrameworkElement>();
-            foreach (var item in TitleTabs.TabItems)
+            foreach (var tab in OpenTabs)
             {
-                if (item is not TabViewItem tab)
-                    continue;
                 if (tab.DataContext is SessionView sessionView)
                     views.Add(sessionView);
                 else if (tab.DataContext is LocalTerminalView localView)
@@ -4385,20 +4332,12 @@ namespace sutty.UI.Views
         private System.Collections.Generic.List<LocalTerminalView> GetOpenLocalTerminalViews()
         {
             var views = new System.Collections.Generic.List<LocalTerminalView>();
-            foreach (var item in TitleTabs.TabItems)
+            foreach (var tab in OpenTabs)
             {
-                if (item is TabViewItem tab && tab.DataContext is LocalTerminalView view)
+                if (tab.DataContext is LocalTerminalView view)
                     views.Add(view);
             }
             return views;
-        }
-
-        // Confirm active transfers and editor copies before ending their owning session.
-        private async void TitleTabs_TabCloseRequested(
-            TabView sender,
-            TabViewTabCloseRequestedEventArgs args)
-        {
-            await CloseShellTabAsync(args.Tab, automatic: false);
         }
 
         // ── 설정 창 ──
@@ -4703,6 +4642,10 @@ namespace sutty.UI.Views
                     workspace.RefreshLanguage();
                 foreach (var localView in GetOpenLocalTerminalViews())
                     localView.RefreshLanguage();
+                foreach (var pane in _paneViews.Values)
+                    pane.RefreshLanguage();
+                foreach (var handle in PaneArea.Children.OfType<PaneBoundaryHandle>())
+                    handle.RefreshLanguage();
                 MultiGrid.RefreshLanguage();
                 _homeDashboard?.RefreshLanguage();
                 foreach (var hosts in _hostPanels)
