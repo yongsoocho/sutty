@@ -15,6 +15,9 @@ internal static class PaneWorkspaceSelfTests
         PromotesAWholeLayout();
         HandlesEmptyPanes();
         LimitsSplitsWithoutHistory();
+        SplitsEveryColumnAndJoinsInReverse();
+        SplitsBothRowsIndependently();
+        RechecksAfterMoveAndFold();
         KeepsFocusOnMerge();
         MovesAndReorders();
         RestoresRatios();
@@ -143,17 +146,119 @@ internal static class PaneWorkspaceSelfTests
     private static void LimitsSplitsWithoutHistory()
     {
         var (panes, a) = Create("a");
-        var b = Split(panes, a);
-        Split(panes, b);
-        Split(panes, a, Down);
-        Check(panes.SplitActive(Right, Width * 4, Height) == PaneSplitCheck.TooManyPanes, "four panes are the limit");
-        Check(panes.MergeNewest() && panes.MergeNewest() && panes.MergeNewest() && !panes.MergeNewest(),
-            "a refused split adds no history");
+        var bottom = Split(panes, a, Down);
+        panes.ActivatePane(bottom);
+        Check(panes.SplitActive(Down, Width, Height) == PaneSplitCheck.TooManyRows &&
+              panes.ActivePane == bottom && panes.ActiveTab is null, "no third row even from an empty pane");
+        Split(panes, bottom);
+        Check(panes.MergeNewest() && panes.MergeNewest() && !panes.MergeNewest(),
+            "the other direction works and a refused split adds no history");
 
         (panes, _) = Create("a");
         Check(panes.SplitActive(Right, PaneWorkspace<string>.MinPaneWidth * 2, Height) == PaneSplitCheck.TooSmall &&
               panes.SplitActive(Down, Width, PaneWorkspace<string>.MinPaneHeight * 2) == PaneSplitCheck.TooSmall &&
-              panes.PaneCount == 1, "a pane that would become too small is not split");
+              panes.SplitActive(Right, Width, 199) == PaneSplitCheck.TooSmall &&
+              panes.SplitActive(Down, 239, Height) == PaneSplitCheck.TooSmall &&
+              panes.PaneCount == 1, "both dimensions and the divider must fit");
+        Check(panes.SplitActive(Right, 486, 200) == PaneSplitCheck.Allowed &&
+              panes.SplitActive(Down, 485, Height) == PaneSplitCheck.TooSmall &&
+              panes.SplitActive(Down, 486, 406) == PaneSplitCheck.Allowed,
+            "the whole layout must fit, including dividers, even when only one column is split");
+        Check(panes.SplitActive(Right, 800, Height) == PaneSplitCheck.TooSmall,
+            "room elsewhere cannot compensate for a narrow active pane");
+    }
+
+    private static int[] FourColumns(PaneWorkspace<string> panes, int first)
+    {
+        var third = Split(panes, first);
+        var second = Split(panes, first);
+        var fourth = Split(panes, third);
+        return [first, second, third, fourth];
+    }
+
+    private static void SplitsEveryColumnAndJoinsInReverse()
+    {
+        var (panes, a) = Create("a");
+        var columns = FourColumns(panes, a);
+        var outer = panes.Arrange(Width, Height).Boundaries.Single(b => b.Area.Width == Width);
+        Check(panes.MoveBoundary(outer.SplitId, 700, Width, Height), "resize the first pair of columns");
+        var added = new List<int> { columns[2], columns[1], columns[3] };
+        foreach (var column in columns)
+        {
+            panes.ActivatePane(column);
+            Check(panes.CheckSplit(Right, Width * 4, Height) == PaneSplitCheck.TooManyColumns &&
+                  panes.SplitActive(Right, Width * 4, Height) == PaneSplitCheck.TooManyColumns,
+                "neither resizing nor changing focus allows a fifth column");
+            added.Add(Split(panes, column, Down));
+        }
+        Check(panes.PaneCount == 8 && panes.Arrange(978, 406).Panes.Values.All(
+            rect => rect.Width == 240 && rect.Height == 200), "eight panes fit exactly with their dividers");
+        var drag = new PaneTabDrag<string>(panes);
+        foreach (var id in added)
+        {
+            panes.ActivatePane(a);
+            var tab = $"session-{id}";
+            panes.Add(tab);
+            Check(drag.Begin(tab, out var operation) && drag.ReserveDrop(operation, id, 0) &&
+                  drag.Complete(operation, tab, a, panes.TabsIn(a)) &&
+                  !drag.Complete(operation, tab, a, panes.TabsIn(a)) &&
+                  panes.ActivePane == id && ReferenceEquals(panes.ActiveTab, tab) && panes.PaneCount == 8,
+                "each empty pane accepts its tab once and becomes the active target");
+        }
+        var sessions = panes.AllTabs;
+        var active = panes.ActiveTab;
+        Check(panes.SplitActive(Down, Width, Height) == PaneSplitCheck.TooManyRows &&
+              panes.SplitActive(Right, Width * 4, Height) == PaneSplitCheck.TooManyColumns &&
+              panes.Arrange(200, 100).Panes.Count == 8 && panes.AllTabs.SequenceEqual(sessions) &&
+              panes.ActiveTab == active && Near(panes.Arrange(Width, Height).Boundaries
+                  .Single(b => b.SplitId == outer.SplitId).Bounds.X, 700),
+            "failed splits and shrinking keep every tab, the selection and the outer ratio");
+        foreach (var id in added.AsEnumerable().Reverse())
+        {
+            Check(panes.MergeNewest() && !panes.HasPane(id) && panes.ActiveTab == active &&
+                  panes.AllTabs.SequenceEqual(sessions, ReferenceEqualityComparer.Instance),
+                "each join removes the newest pane and keeps the same session objects in order");
+        }
+        Check(!panes.MergeNewest() && panes.ActivePane == a, "seven joins restore one pane");
+        Split(panes, a);
+    }
+
+    private static void SplitsBothRowsIndependently()
+    {
+        var (panes, a) = Create("a");
+        var bottom = Split(panes, a, Down);
+        var top = FourColumns(panes, a);
+        Check(panes.SplitActive(Right, Width * 4, Height) == PaneSplitCheck.TooManyColumns,
+            "four columns in the top row block a fifth there");
+        var lower = FourColumns(panes, bottom);
+        Check(panes.PaneIds.SequenceEqual(top.Concat(lower)), "the shorter row can still grow to four columns");
+        Check(panes.MergeNewest() && panes.CheckSplit(Right, Width, Height) == PaneSplitCheck.Allowed,
+            "joining restores room in this row");
+        panes.ActivatePane(top[0]);
+        Check(panes.CheckSplit(Right, Width * 4, Height) == PaneSplitCheck.TooManyColumns,
+            "joining in another row does not release a column here");
+    }
+
+    private static void RechecksAfterMoveAndFold()
+    {
+        var (panes, a) = Create("a", "b", "c");
+        var right = Split(panes, a);
+        var bottom = Split(panes, right, Down);
+        var last = Split(panes, bottom);
+        Split(panes, a);
+        panes.Move("b", bottom, 0);
+        panes.Move("c", last, 0);
+        panes.ActivatePane(a);
+        Check(panes.SplitActive(Right, Width * 4, Height) == PaneSplitCheck.TooManyColumns,
+            "a nested wider row counts against a neighbouring subtree");
+        Check(panes.Move("c", bottom, 0) && panes.ActiveTab == "c" && !panes.HasPane(last),
+            "moving the last tab folds the older split");
+        var replacement = Split(panes, bottom);
+        Check(panes.Move("b", replacement, 0) && panes.MergeNewest() && Tabs(panes, bottom) == "c,b" &&
+              panes.ActiveTab == "b" && panes.MergeNewest() && panes.ActivePane == bottom &&
+              panes.MergeNewest() && panes.MergeNewest() && !panes.MergeNewest() &&
+              Tabs(panes, a) == "a,c,b" && panes.ActiveTab == "b",
+            "only the folded split drops out of history and the moved tab stays in place");
     }
 
     private static void KeepsFocusOnMerge()
@@ -247,7 +352,8 @@ internal static class PaneWorkspaceSelfTests
                 }
                 var tabs = panes.AllTabs;
                 Check(tabs.Count == open.Count && open.SetEquals(tabs), "every open tab is in exactly one pane");
-                Check(panes.HasPane(panes.ActivePane) && panes.PaneCount is >= 1 and <= 4, "the active pane exists");
+                Check(panes.HasPane(panes.ActivePane) && panes.PaneCount is >= 1 and <= PaneWorkspace<string>.MaxPanes,
+                    "the active pane exists within the pane limit");
                 Check(panes.PaneIds.All(id => panes.TabsIn(id).Count == 0
                     ? panes.SelectedIn(id) is null : panes.TabsIn(id).Contains(panes.SelectedIn(id)!)),
                     "every pane with tabs has one of them selected");

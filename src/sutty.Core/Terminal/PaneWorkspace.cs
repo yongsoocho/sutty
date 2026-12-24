@@ -13,6 +13,8 @@ public enum PaneSplitCheck
     Allowed,
     TooManyPanes,
     TooSmall,
+    TooManyColumns,
+    TooManyRows,
 }
 
 public readonly record struct PaneRect(double X, double Y, double Width, double Height);
@@ -37,7 +39,9 @@ public sealed record PaneArrangement(
 /// </remarks>
 public sealed class PaneWorkspace<TTab> where TTab : class
 {
-    public const int MaxPanes = 4;
+    public const int MaxColumns = 4;
+    public const int MaxRows = 2;
+    public const int MaxPanes = MaxColumns * MaxRows;
     public const double MinPaneWidth = 240;
     public const double MinPaneHeight = 200;
     public const double BoundarySize = 6;
@@ -172,7 +176,13 @@ public sealed class PaneWorkspace<TTab> where TTab : class
 
     public PaneSplitCheck CheckSplit(PaneSplitDirection direction, double width, double height)
     {
-        if (PaneCount >= MaxPanes) return PaneSplitCheck.TooManyPanes;
+        var candidate = Measure(_root, _active, direction);
+        if (candidate.Columns > MaxColumns) return PaneSplitCheck.TooManyColumns;
+        if (candidate.Rows > MaxRows) return PaneSplitCheck.TooManyRows;
+        if (candidate.Panes > MaxPanes) return PaneSplitCheck.TooManyPanes;
+        if (width < candidate.Width || height < candidate.Height) return PaneSplitCheck.TooSmall;
+
+        // The whole tree must fit, and the active pane must fit both halves at its current size.
         var bounds = Arrange(width, height).Panes[_active.Id];
         var (extent, minimum) = direction == PaneSplitDirection.Right
             ? (bounds.Width, MinPaneWidth) : (bounds.Height, MinPaneHeight);
@@ -276,13 +286,33 @@ public sealed class PaneWorkspace<TTab> where TTab : class
     private static double Extent(PaneRect area, PaneSplitDirection direction) =>
         direction == PaneSplitDirection.Right ? area.Width : area.Height;
 
-    private static double Minimum(Node node, PaneSplitDirection direction)
+    private readonly record struct LayoutSize(int Columns, int Rows, int Panes)
+    {
+        public double Width => Columns * MinPaneWidth + (Columns - 1) * BoundarySize;
+        public double Height => Rows * MinPaneHeight + (Rows - 1) * BoundarySize;
+    }
+
+    // Preview a split by counting its two leaves in place of the target. Ratios and tabs
+    // never affect how many columns or rows a subtree occupies.
+    private static LayoutSize Measure(Node node, Pane? target = null, PaneSplitDirection direction = default)
     {
         if (node is not Split split)
-            return direction == PaneSplitDirection.Right ? MinPaneWidth : MinPaneHeight;
-        var first = Minimum(split.First, direction);
-        var second = Minimum(split.Second, direction);
-        return split.Direction == direction ? first + BoundarySize + second : Math.Max(first, second);
+        {
+            if (node != target) return new(1, 1, 1);
+            return direction == PaneSplitDirection.Right ? new(2, 1, 2) : new(1, 2, 2);
+        }
+        var first = Measure(split.First, target, direction);
+        var second = Measure(split.Second, target, direction);
+        var panes = first.Panes + second.Panes;
+        return split.Direction == PaneSplitDirection.Right
+            ? new(first.Columns + second.Columns, Math.Max(first.Rows, second.Rows), panes)
+            : new(Math.Max(first.Columns, second.Columns), first.Rows + second.Rows, panes);
+    }
+
+    private static double Minimum(Node node, PaneSplitDirection direction)
+    {
+        var size = Measure(node);
+        return direction == PaneSplitDirection.Right ? size.Width : size.Height;
     }
 
     // The neighbour takes the selection, as in any tab strip.
