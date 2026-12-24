@@ -171,6 +171,7 @@ public sealed partial class MainWindow
             var preserveGlobalPage = !_isMultiView && _shellState.Mode == AppShellMode.Global;
             var preserveMultiView = _isMultiView;
             var activePane = _panes.ActivePane;
+            var panesHadKeyboard = PanesHaveKeyboard();
             _panes.Remove(tab);
             SyncPanes();
 
@@ -199,6 +200,8 @@ public sealed partial class MainWindow
             if (_panes.ActivePane != activePane) ShowActivatedPane();
             else SwitchSelectedSession();
             UpdateSessionArea();
+            // The terminal that takes over was already on show, so it does not ask for the keyboard.
+            if (panesHadKeyboard) QueueActivePaneFocus();
             QueueWorkspaceSnapshot();
 
             if (tab.DataContext is SessionView view)

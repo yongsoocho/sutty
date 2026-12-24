@@ -191,6 +191,8 @@ public sealed class TerminalRendererControl : UserControl
     public event EventHandler<string>? RendererFailed;
     internal event EventHandler<ScreenCopyResult>? ScreenCopyCompleted;
     public event EventHandler? RecordingStopped;
+    /// <summary>Raised before a paste that the user asked for in this terminal is read.</summary>
+    internal event EventHandler? PasteRequested;
 
     internal async Task<string> TranscriptActionAsync(string action)
     {
@@ -257,6 +259,7 @@ public sealed class TerminalRendererControl : UserControl
         RendererFailed = null;
         ScreenCopyCompleted = null;
         RecordingStopped = null;
+        PasteRequested = null;
 
         try
         {
@@ -642,6 +645,8 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "pasteRequest":
                     if (!IsLoaded) break;
+                    // A right click in another pane asks before XAML reports the focus change.
+                    PasteRequested?.Invoke(this, EventArgs.Empty);
                     await _paste.RequestAsync(ClipboardHelper.GetTextAsync, text =>
                     {
                         if (!IsClosed && IsLoaded)

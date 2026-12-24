@@ -302,6 +302,22 @@ public sealed partial class MainWindow
         if (!IsInside(focused, ActivePaneView) || IsInside(focused, ActivePaneView.Tabs)) FocusActivePane();
     });
 
+    // The user pointed at this terminal, so its pane is the active one from here on.
+    private void Terminal_PasteRequested(object? sender, EventArgs e)
+    {
+        if (OpenTabs.FirstOrDefault(tab => ReferenceEquals(TerminalOf(tab), sender)) is { } tab &&
+            _panes.PaneOf(tab) is { } pane && ReferenceEquals(_panes.SelectedIn(pane), tab) &&
+            pane != _panes.ActivePane)
+        {
+            ActivatePane(pane);
+            QueueActivePaneFocus();
+        }
+    }
+
+    /// <summary>True while the keyboard is in the panes, or nowhere, rather than in a tool beside them.</summary>
+    private bool PanesHaveKeyboard() => Root.XamlRoot is { } root &&
+        (FocusManager.GetFocusedElement(root) is not { } focused || IsInside(focused, PaneArea));
+
     private void Pane_EmptyPaneTapped(object? sender, EventArgs e)
     {
         if (sender is not PaneView view) return;

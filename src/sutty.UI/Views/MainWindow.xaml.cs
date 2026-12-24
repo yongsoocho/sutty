@@ -2727,6 +2727,7 @@ namespace sutty.UI.Views
                 FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle, () => null);
 
             _panes.Add(tab);
+            view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
             // Set before the terminal starts: when the caller's only tab ends or is
             // closed, the window closes instead of falling back to a local shell.
             if (launchOwned) AdoptLaunchTab(tab);
@@ -3054,6 +3055,7 @@ namespace sutty.UI.Views
 
             if (launchOwned) AdoptLaunchTab(tab);
             _panes.Add(tab);
+            view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
             TrackShellTabLifetime(tab);
             SelectTab(tab);
             SwitchSelectedSession();
