@@ -28,9 +28,8 @@ public sealed partial class MainWindow
     private readonly PaneWorkspace<TabViewItem> _panes = new();
     private readonly PaneTabDrag<TabViewItem> _tabDrag;
     private readonly Dictionary<int, PaneView> _paneViews = [];
-    private readonly string _tabDragToken = Guid.NewGuid().ToString("N");
+    private Action? _endTabDrag;
     private DispatcherQueueTimer? _paneNoticeTimer;
-    private DispatcherQueueTimer? _dragTimer;
     private bool _holdingPaneFocus;
     private int _paneFocusVersion;
 
@@ -48,9 +47,6 @@ public sealed partial class MainWindow
         _paneNoticeTimer.Interval = TimeSpan.FromSeconds(3);
         _paneNoticeTimer.IsRepeating = false;
         _paneNoticeTimer.Tick += (_, _) => PaneNotice.Visibility = Visibility.Collapsed;
-        _dragTimer = DispatcherQueue.CreateTimer();
-        _dragTimer.Interval = TimeSpan.FromMilliseconds(10);
-        _dragTimer.Tick += DragTimer_Tick;
         SyncPanes();
     }
 
@@ -82,7 +78,7 @@ public sealed partial class MainWindow
         {
             // A session can end while its tab is being dragged. Releasing its strip below also
             // stops the event that would have ended the drag.
-            if (_tabDrag.CancelIfGone()) ClearDropFeedback();
+            if (_tabDrag.CancelIfGone()) _endTabDrag?.Invoke();
 
             // Before anything is shown again: a terminal asks for the keyboard when it loads.
             foreach (var tab in OpenTabs)
@@ -185,7 +181,6 @@ public sealed partial class MainWindow
         view.Tabs.SelectionChanged += Pane_SelectionChanged;
         view.Tabs.TabCloseRequested += Pane_TabCloseRequested;
         view.Tabs.TabDragStarting += Pane_TabDragStarting;
-        view.Tabs.TabDragCompleted += Pane_TabDragCompleted;
         view.Tabs.TabStripDragOver += Pane_TabStripDragOver;
         view.Tabs.TabStripDrop += Pane_TabStripDrop;
         view.GotFocus += Pane_GotFocus;
@@ -203,7 +198,6 @@ public sealed partial class MainWindow
         view.Tabs.SelectionChanged -= Pane_SelectionChanged;
         view.Tabs.TabCloseRequested -= Pane_TabCloseRequested;
         view.Tabs.TabDragStarting -= Pane_TabDragStarting;
-        view.Tabs.TabDragCompleted -= Pane_TabDragCompleted;
         view.Tabs.TabStripDragOver -= Pane_TabStripDragOver;
         view.Tabs.TabStripDrop -= Pane_TabStripDrop;
         view.GotFocus -= Pane_GotFocus;
@@ -479,20 +473,56 @@ public sealed partial class MainWindow
 
     private void Pane_TabDragStarting(TabView sender, TabViewTabDragStartingEventArgs args)
     {
-        if (!_tabDrag.Begin(args.Tab)) return;
+        if (_windowClosing || !_tabDrag.Begin(args.Tab, out var operation))
+        {
+            args.Cancel = true;
+            return;
+        }
+
+        // TabDragCompleted has no DataPackage. Bind the handler to this start and
+        // allow only one outstanding native drag, even after Escape.
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(10);
+        timer.Tick += Tick;
+        sender.TabDragCompleted += Completed;
+        _endTabDrag = End;
+        timer.Start();
         _ = GetAsyncKeyState(VirtualKeyEscape); // Forget an Escape from before the drag.
-        _dragTimer?.Start();
         // No text or file format: a terminal or file list cannot take a tab as its own drop.
-        args.Data.Properties[TabDragKey] = _tabDragToken;
+        args.Data.Properties[TabDragKey] = operation.ToString("N");
         args.Data.RequestedOperation = DataPackageOperation.Move;
+
+        void Tick(DispatcherQueueTimer clock, object _) => DragTimer_Tick(clock, operation);
+
+        void Completed(TabView strip, TabViewTabDragCompletedEventArgs result)
+        {
+            if (!_tabDrag.IsCurrent(operation) || ViewOf(strip) is not { } source ||
+                !_tabDrag.Complete(operation, result.Tab, source.PaneId, strip.TabItems.OfType<TabViewItem>().ToArray()))
+                return;
+            End();
+            if (_windowClosing) return;
+            ShowActivatedPane();
+            QueueActivePaneFocus();
+        }
+
+        void End()
+        {
+            if (_endTabDrag != End) return;
+            _endTabDrag = null;
+            _tabDrag.Cancel(operation);
+            timer.Stop();
+            timer.Tick -= Tick;
+            sender.TabDragCompleted -= Completed;
+            ClearDropFeedback();
+        }
     }
 
     // A terminal is a web view in another process and keeps the keyboard during a drag, so
     // neither XAML nor its drag operation sees Escape. Ask Windows for the key instead. A strip
     // is also told only when a drag enters it, so the mark follows the pointer from here.
-    private void DragTimer_Tick(DispatcherQueueTimer sender, object args)
+    private void DragTimer_Tick(DispatcherQueueTimer sender, Guid operation)
     {
-        if (!_tabDrag.IsActive || _windowClosing)
+        if (!_tabDrag.IsCurrent(operation) || _windowClosing)
         {
             sender.Stop();
             return;
@@ -503,7 +533,7 @@ public sealed partial class MainWindow
             return;
         }
         sender.Stop();
-        _tabDrag.Refuse();
+        _tabDrag.Refuse(operation);
         ClearDropFeedback();
     }
 
@@ -533,14 +563,17 @@ public sealed partial class MainWindow
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);
 
-    private bool IsForeignTabDrag(DragEventArgs e, PaneView target) =>
-        _tabDrag.CanDropOn(target.PaneId) &&
-        e.DataView.Properties.TryGetValue(TabDragKey, out var token) && token as string == _tabDragToken;
+    private bool IsForeignTabDrag(DragEventArgs e, PaneView target, out Guid operation)
+    {
+        operation = default;
+        return e.DataView.Properties.TryGetValue(TabDragKey, out var token) &&
+            Guid.TryParseExact(token as string, "N", out operation) && _tabDrag.CanDropOn(operation, target.PaneId);
+    }
 
     // Inside one strip TabView shows the gap and reorders the tabs itself.
     private void Pane_TabStripDragOver(object sender, DragEventArgs e)
     {
-        if (ViewOf(sender) is not { } view || !IsForeignTabDrag(e, view)) return;
+        if (ViewOf(sender) is not { } view || !IsForeignTabDrag(e, view, out _)) return;
         e.AcceptedOperation = DataPackageOperation.Move;
         view.ShowInsertion(e.GetPosition(view).X);
     }
@@ -549,15 +582,15 @@ public sealed partial class MainWindow
     // strip. The move itself waits for the source's TabDragCompleted.
     private void Pane_TabStripDrop(object sender, DragEventArgs e)
     {
-        if (ViewOf(sender) is not { } view || !IsForeignTabDrag(e, view)) return;
+        if (ViewOf(sender) is not { } view || !IsForeignTabDrag(e, view, out var operation)) return;
         e.AcceptedOperation = DataPackageOperation.Move;
-        _tabDrag.ReserveDrop(view.PaneId, view.ShowInsertion(e.GetPosition(view).X));
+        _tabDrag.ReserveDrop(operation, view.PaneId, view.ShowInsertion(e.GetPosition(view).X));
         view.ClearDropFeedback();
     }
 
     private void Pane_EmptyPaneDragOver(object? sender, DragEventArgs e)
     {
-        if (sender is not PaneView view || !IsForeignTabDrag(e, view)) return;
+        if (sender is not PaneView view || !IsForeignTabDrag(e, view, out _)) return;
         e.AcceptedOperation = DataPackageOperation.Move;
         view.ShowEmptyDropTarget(true);
         e.Handled = true;
@@ -565,23 +598,11 @@ public sealed partial class MainWindow
 
     private void Pane_EmptyPaneDrop(object? sender, DragEventArgs e)
     {
-        if (sender is not PaneView view || !IsForeignTabDrag(e, view)) return;
+        if (sender is not PaneView view || !IsForeignTabDrag(e, view, out var operation)) return;
         e.AcceptedOperation = DataPackageOperation.Move;
-        _tabDrag.ReserveDrop(view.PaneId, 0);
+        _tabDrag.ReserveDrop(operation, view.PaneId, 0);
         view.ClearDropFeedback();
         e.Handled = true;
-    }
-
-    private void Pane_TabDragCompleted(TabView sender, TabViewTabDragCompletedEventArgs args)
-    {
-        // A report that comes after its drag was cancelled must not touch the next one.
-        if (ViewOf(sender) is not { } source ||
-            !_tabDrag.Complete(args.Tab, source.PaneId, source.Tabs.TabItems.OfType<TabViewItem>().ToArray()))
-            return;
-        ClearDropFeedback();
-        if (_windowClosing) return;
-        ShowActivatedPane();
-        QueueActivePaneFocus();
     }
 
     private void ClearDropFeedback()

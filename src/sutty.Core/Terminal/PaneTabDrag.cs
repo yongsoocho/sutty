@@ -14,6 +14,7 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
 {
     private readonly record struct Selection(int ActivePane, int PaneId, TTab? Tab);
 
+    private Guid _operation;
     private TTab? _tab;
     private int _sourcePane;
     private (int PaneId, int Index)? _drop;
@@ -32,21 +33,26 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
 
     public void ForgetPress() => _beforePress = null;
 
-    public bool Begin(TTab tab)
+    public bool Begin(TTab tab, out Guid operation)
     {
+        operation = Guid.Empty;
+        if (IsActive) return false;
         var press = _beforePress;
-        Cancel();
+        Reset();
         if (panes.PaneOf(tab) is not { } source) return false;
+        operation = _operation = Guid.NewGuid();
         (_tab, _sourcePane, _restore) = (tab, source, press);
         return true;
     }
 
-    /// <summary>A pane accepts the drag unless the tab is already there.</summary>
-    public bool CanDropOn(int paneId) => IsActive && !_refused && paneId != _sourcePane && panes.HasPane(paneId);
+    public bool IsCurrent(Guid operation) => IsActive && operation == _operation;
 
-    public bool ReserveDrop(int paneId, int index)
+    /// <summary>A pane accepts the drag unless the tab is already there.</summary>
+    public bool CanDropOn(Guid operation, int paneId) => IsCurrent(operation) && !_refused && paneId != _sourcePane && panes.HasPane(paneId);
+
+    public bool ReserveDrop(Guid operation, int paneId, int index)
     {
-        if (!CanDropOn(paneId)) return false;
+        if (!CanDropOn(operation, paneId)) return false;
         _drop = (paneId, index);
         return true;
     }
@@ -55,15 +61,20 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
     /// The user pressed Escape. The pointer may still be down, so the drag stays current until
     /// its strip reports the end, but from here it can only return to where it began.
     /// </summary>
-    public void Refuse()
+    public void Refuse(Guid operation)
     {
-        if (!IsActive) return;
+        if (!IsCurrent(operation)) return;
         _refused = true;
         _drop = null;
     }
 
     /// <summary>Ends the drag without moving anything. Safe to call again.</summary>
-    public void Cancel() =>
+    public void Cancel(Guid operation)
+    {
+        if (IsCurrent(operation)) Reset();
+    }
+
+    private void Reset() =>
         (_tab, _drop, _beforePress, _restore, _refused) = (null, null, null, null, false);
 
     /// <summary>
@@ -76,7 +87,7 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
         if (_tab is not { } tab) return false;
         if (panes.PaneOf(tab) != _sourcePane)
         {
-            Cancel();
+            Reset();
             return true;
         }
         if (_drop is { } drop && !panes.HasPane(drop.PaneId)) _drop = null;
@@ -88,13 +99,13 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
     /// the order the user gave its own strip, or restores the selection from before the press.
     /// Returns false, and changes nothing, for a report that is not about the current drag.
     /// </summary>
-    public bool Complete(TTab tab, int sourcePane, IReadOnlyList<TTab> sourceOrder)
+    public bool Complete(Guid operation, TTab tab, int sourcePane, IReadOnlyList<TTab> sourceOrder)
     {
-        if (!ReferenceEquals(tab, _tab) || sourcePane != _sourcePane) return false;
+        if (!IsCurrent(operation) || !ReferenceEquals(tab, _tab) || sourcePane != _sourcePane) return false;
         CancelIfGone();
         if (!IsActive) return false;
         var (drop, restore, refused) = (_drop, _restore, _refused);
-        Cancel();
+        Reset();
 
         if (drop is { } target && panes.Move(tab, target.PaneId, target.Index)) return true;
         if (!refused && panes.Reorder(sourcePane, sourceOrder))
