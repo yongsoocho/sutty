@@ -2472,8 +2472,16 @@ namespace sutty.UI.Views
                 return;
             }
 
-            // Alt+8 still returns to a selected local terminal. Alt+9 is deliberately
-            // consumed for local tabs because there is no remote filesystem.
+            // Without an SSH workspace, Files is the Transfers page: it follows the folder of
+            // the selected local shell. Like Alt+9 on an SSH tab, a second press keeps it open.
+            if (navigationNumber == 9)
+            {
+                if (!_navigation.IsGlobalPageOpen(AppGlobalPage.Transfers))
+                    SelectNavigationItem(AppGlobalPage.Transfers.ToString());
+                return;
+            }
+
+            // Alt+8 still returns to a selected local terminal.
             if (navigationNumber == 8 && SelectedTab is not null)
             {
                 ActivateSelectedSession();
