@@ -11,6 +11,7 @@ using sutty.UI.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace sutty.UI.Views;
@@ -29,6 +30,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<int, PaneView> _paneViews = [];
     private readonly string _tabDragToken = Guid.NewGuid().ToString("N");
     private DispatcherQueueTimer? _paneNoticeTimer;
+    private DispatcherQueueTimer? _dragEscapeTimer;
     private bool _holdingPaneFocus;
     private int _paneFocusVersion;
 
@@ -46,6 +48,9 @@ public sealed partial class MainWindow
         _paneNoticeTimer.Interval = TimeSpan.FromSeconds(3);
         _paneNoticeTimer.IsRepeating = false;
         _paneNoticeTimer.Tick += (_, _) => PaneNotice.Visibility = Visibility.Collapsed;
+        _dragEscapeTimer = DispatcherQueue.CreateTimer();
+        _dragEscapeTimer.Interval = TimeSpan.FromMilliseconds(30);
+        _dragEscapeTimer.Tick += DragEscapeTimer_Tick;
         SyncPanes();
     }
 
@@ -453,10 +458,32 @@ public sealed partial class MainWindow
     private void Pane_TabDragStarting(TabView sender, TabViewTabDragStartingEventArgs args)
     {
         if (!_tabDrag.Begin(args.Tab)) return;
+        _ = GetAsyncKeyState(VirtualKeyEscape); // Forget an Escape from before the drag.
+        _dragEscapeTimer?.Start();
         // No text or file format: a terminal or file list cannot take a tab as its own drop.
         args.Data.Properties[TabDragKey] = _tabDragToken;
         args.Data.RequestedOperation = DataPackageOperation.Move;
     }
+
+    // A terminal is a web view in another process and keeps the keyboard during a drag, so
+    // neither XAML nor its drag operation sees Escape. Ask Windows for the key instead.
+    private void DragEscapeTimer_Tick(DispatcherQueueTimer sender, object args)
+    {
+        if (!_tabDrag.IsActive || _windowClosing)
+        {
+            sender.Stop();
+            return;
+        }
+        if (GetAsyncKeyState(VirtualKeyEscape) == 0) return;
+        sender.Stop();
+        _tabDrag.Refuse();
+        ClearDropFeedback();
+    }
+
+    private const int VirtualKeyEscape = 0x1B;
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
 
     private bool IsForeignTabDrag(DragEventArgs e, PaneView target) =>
         _tabDrag.CanDropOn(target.PaneId) &&

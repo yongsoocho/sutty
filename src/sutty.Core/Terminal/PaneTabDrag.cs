@@ -19,6 +19,7 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
     private (int PaneId, int Index)? _drop;
     private Selection? _beforePress;
     private Selection? _restore;
+    private bool _refused;
 
     public bool IsActive => _tab is not null;
 
@@ -41,7 +42,7 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
     }
 
     /// <summary>A pane accepts the drag unless the tab is already there.</summary>
-    public bool CanDropOn(int paneId) => IsActive && paneId != _sourcePane && panes.HasPane(paneId);
+    public bool CanDropOn(int paneId) => IsActive && !_refused && paneId != _sourcePane && panes.HasPane(paneId);
 
     public bool ReserveDrop(int paneId, int index)
     {
@@ -50,8 +51,20 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
         return true;
     }
 
+    /// <summary>
+    /// The user pressed Escape. The pointer may still be down, so the drag stays current until
+    /// its strip reports the end, but from here it can only return to where it began.
+    /// </summary>
+    public void Refuse()
+    {
+        if (!IsActive) return;
+        _refused = true;
+        _drop = null;
+    }
+
     /// <summary>Ends the drag without moving anything. Safe to call again.</summary>
-    public void Cancel() => (_tab, _drop, _beforePress, _restore) = (null, null, null, null);
+    public void Cancel() =>
+        (_tab, _drop, _beforePress, _restore, _refused) = (null, null, null, null, false);
 
     /// <summary>
     /// Call after tabs or panes were removed and before their views are released. Ends the drag
@@ -80,11 +93,11 @@ public sealed class PaneTabDrag<TTab>(PaneWorkspace<TTab> panes) where TTab : cl
         if (!ReferenceEquals(tab, _tab) || sourcePane != _sourcePane) return false;
         CancelIfGone();
         if (!IsActive) return false;
-        var (drop, restore) = (_drop, _restore);
+        var (drop, restore, refused) = (_drop, _restore, _refused);
         Cancel();
 
         if (drop is { } target && panes.Move(tab, target.PaneId, target.Index)) return true;
-        if (panes.Reorder(sourcePane, sourceOrder))
+        if (!refused && panes.Reorder(sourcePane, sourceOrder))
         {
             panes.Select(tab);
             return true;

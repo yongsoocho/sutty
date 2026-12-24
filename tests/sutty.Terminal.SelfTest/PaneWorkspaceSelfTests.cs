@@ -282,6 +282,14 @@ internal static class PaneWorkspaceSelfTests
 
         Check(drag.Begin("1") && drag.Complete("1", a, ["3", "1"]) && Tabs(panes, a) == "3,1" && panes.ActiveTab == "1",
             "a drop in the same strip keeps the new order");
+
+        // The strip can still report a drop, or its own new order, after Escape.
+        Check(drag.Begin("3") && drag.ReserveDrop(b, 0), "a drop is reserved before Escape");
+        drag.Refuse();
+        Check(drag.IsActive && !drag.CanDropOn(b) && !drag.ReserveDrop(b, 0) && drag.Complete("3", a, ["1", "3"]) &&
+              Tabs(panes, a) == "3,1" && Tabs(panes, b) == "2" && panes.ActiveTab == "1", "Escape refuses every drop");
+        Check(drag.Begin("3") && drag.CanDropOn(b), "the next drag is accepted again");
+        drag.Cancel();
     }
 
     private static void DragSurvivesALostSource()
