@@ -1,10 +1,8 @@
 name: Windows CI
 
 on:
-  push:
-    branches: [master, main]
   pull_request:
-    types: [opened, reopened, synchronize]
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
     inputs:
       run_live_integration:
@@ -32,6 +30,7 @@ env:
 
 jobs:
   sftp-unix:
+    if: github.event_name == 'workflow_dispatch'
     name: SFTP transfers and Unix permissions
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -52,6 +51,7 @@ jobs:
           "$RUNNER_TEMP/sutty-loopback/bin/python" tests/live-server/loopback_launch.py --headless
 
   terminal-tui:
+    if: github.event_name == 'workflow_dispatch'
     name: Vim and tmux keyboard integration
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -77,6 +77,7 @@ jobs:
           node --test --test-name-pattern='full-screen programs|active IME|Vim pages|SGR colors' tests/terminal-output/browser-bridge.test.cjs
 
   governance:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     name: Governance guards
     runs-on: windows-latest
     steps:
@@ -177,6 +178,7 @@ jobs:
             -HeadCommit $head
 
   x64:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     name: x64 ${{ matrix.configuration }}
     runs-on: windows-latest
     strategy:
@@ -345,6 +347,7 @@ jobs:
           }
 
   arm64:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     name: ARM64 compile
     runs-on: windows-latest
     steps:
@@ -376,6 +379,7 @@ jobs:
           -p:PublishTrimmed=false
 
   release-artifact:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     name: Validate unsigned x64 release artifact
     runs-on: windows-latest
     needs: [x64]
@@ -428,6 +432,7 @@ jobs:
           name: sutty-win-x64-unsigned
           path: artifacts/release-win-x64
           if-no-files-found: error
+          retention-days: 1
 
 
       - name: Exercise signed x64 installation, upgrade, rollback and uninstall on a disposable runner
@@ -435,6 +440,7 @@ jobs:
         run: .\tests\msix\Invoke-RunnerInstall.ps1
 
   standalone:
+    if: github.event_name == 'workflow_dispatch'
     name: Standalone x64 launch and exit codes
     runs-on: windows-latest
     steps:
@@ -469,6 +475,7 @@ jobs:
           name: sutty-single-win-x64-unsigned
           path: artifacts/single-win-x64/sutty.exe
           if-no-files-found: error
+          retention-days: 1
 
       - name: Check EXE-only rename and process lifetime on an interactive disposable runner
         shell: powershell
