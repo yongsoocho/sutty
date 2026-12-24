@@ -108,6 +108,7 @@
   let cursorBlink = true;
   let backspaceControlH = false;
   let homeEndTilde = false;
+  let paneShortcuts = [];
   function keepCursorBlink(params) {
     if (!params.some(value => value === 12)) {
       return false;
@@ -490,9 +491,40 @@
     return event.isComposing || event.keyCode === 229 || event.getModifierState?.('AltGraph');
   }
 
+  // Text such as "Ctrl+Shift+Backslash". Every modifier must match, so the combination with
+  // Shift is never taken for the one without it. An empty text turns the shortcut off.
+  function parsePaneShortcut(action, text) {
+    const parts = typeof text === 'string' ? text.slice(0, 64).split('+') : [''];
+    const code = parts.pop();
+    if (!code) return null;
+    return { action, code, ctrl: parts.includes('Ctrl'), alt: parts.includes('Alt'), shift: parts.includes('Shift') };
+  }
+
+  // The Korean won key and the English backslash key are both "Backslash". Keyboards with an
+  // extra backslash or yen key report their own code for the same character.
+  function physicalKey(event) {
+    return event.code === 'IntlBackslash' || event.code === 'IntlYen' ? 'Backslash' : event.code;
+  }
+
+  function handlePaneShortcut(event) {
+    if (event.metaKey || event.target === searchInput) return false;
+    const code = physicalKey(event);
+    const shortcut = paneShortcuts.find(item => item.code === code &&
+      item.ctrl === event.ctrlKey && item.alt === event.altKey && item.shift === event.shiftKey);
+    if (!shortcut) return false;
+    // Taken by the app, also in full-screen programs, so the remote side never sees the key.
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) post({ type: 'appShortcut', action: shortcut.action });
+    return true;
+  }
+
   function handleAppShortcut(event) {
     if (composing(event)) {
       return false;
+    }
+    if (handlePaneShortcut(event)) {
+      return true;
     }
     // Full-screen programs keep their own keys, except tab selection: Ctrl+1..9
     // switches tabs in every screen mode, as it does in a browser.
@@ -624,6 +656,10 @@
     terminal.options.cursorBlink = cursorBlink;
     backspaceControlH = message.backspaceControlH === true;
     homeEndTilde = message.homeEndTilde === true;
+    paneShortcuts = [
+      parsePaneShortcut('splitPane', message.splitPaneShortcut),
+      parsePaneShortcut('mergePane', message.mergePaneShortcut)
+    ].filter(Boolean);
     terminal.options.scrollback = Number.isInteger(message.scrollback)
       ? Math.max(100, Math.min(50000, message.scrollback))
       : 5000;

@@ -351,6 +351,77 @@ internal static class ShellStateSelfTests
         navigation.ActivateSession(null);
         Assert(navigation.SessionSection == SessionWorkspaceSection.Terminal,
             "explicit return to local shell closes the supporting tool");
+
+        // Two sessions side by side: moving between their panes changes neither one's tool.
+        first.SelectSection(SessionWorkspaceSection.Files);
+        second.SelectSection(SessionWorkspaceSection.Terminal);
+        navigation.ActivateSession(first);
+        navigation.SetDetailsPaneOpen(false);
+        navigation.FocusSession(second);
+        Assert(ReferenceEquals(shell.ActiveWorkspace, second) &&
+               first.CurrentSection == SessionWorkspaceSection.Files &&
+               second.CurrentSection == SessionWorkspaceSection.Terminal,
+            "a pane change keeps the tool open in each session");
+        navigation.FocusSession(first);
+        navigation.FocusSession(null);
+        Assert(shell.ActiveWorkspace is null && navigation.SessionSection == SessionWorkspaceSection.Terminal,
+            "a pane with a local shell or no tab does not open the other pane's tool");
+        navigation.NavigateGlobal(AppGlobalPage.Commands);
+        navigation.FocusSession(second);
+        Assert(shell.Mode == AppShellMode.Global && shell.GlobalPage == AppGlobalPage.Commands,
+            "a pane change keeps the open page");
+        CommandResultsRespectLaterNavigation();
+    }
+
+    // MainWindow opens a finished command's results only while the revision is unchanged.
+    private static void CommandResultsRespectLaterNavigation()
+    {
+        (NavigationService Navigation, SessionWorkspaceViewModel A, SessionWorkspaceViewModel B, long Started) Start()
+        {
+            var navigation = new NavigationService(new AppShellViewModel());
+            var (a, b) = (CreateWorkspace(), CreateWorkspace());
+            navigation.ActivateSession(b);
+            navigation.ActivateSession(a);
+            navigation.NavigateGlobal(AppGlobalPage.Commands);
+            return (navigation, a, b, navigation.Revision);
+        }
+
+        var (idle, a, _, started) = Start();
+        idle.FocusSession(a);
+        idle.SwitchSession(a);
+        idle.NavigateGlobal(AppGlobalPage.Commands);
+        Assert(idle.Revision == started, "results open when the user stayed where the command started");
+
+        var moves = new (string Name, Action<NavigationService, SessionWorkspaceViewModel, SessionWorkspaceViewModel> Move)[]
+        {
+            ("another pane", (navigation, _, b) => navigation.FocusSession(b)),
+            ("another tab and its Files", (navigation, _, b) =>
+                navigation.NavigateWorkspace(b, SessionWorkspaceSection.Files)),
+            ("another pane and back", (navigation, a, b) => { navigation.FocusSession(b); navigation.FocusSession(a); }),
+            ("another tool of the same session", (_, a, _) => a.SelectSection(SessionWorkspaceSection.Files)),
+            ("a tool opened and closed again", (_, a, _) =>
+            {
+                a.SelectSection(SessionWorkspaceSection.Files);
+                a.SelectSection(SessionWorkspaceSection.Terminal);
+            }),
+            ("a local shell", (navigation, _, _) => navigation.FocusSession(null)),
+            ("Settings", (navigation, _, _) => navigation.NavigateGlobal(AppGlobalPage.Settings)),
+            ("Multi Command", (navigation, _, _) => navigation.NavigateGlobal(AppGlobalPage.MultiCommand)),
+            ("the closed panel", (navigation, a, _) => navigation.ActivateSession(a)),
+            ("a closed session", (navigation, a, _) => navigation.ForgetWorkspace(a)),
+        };
+        foreach (var (name, move) in moves)
+        {
+            var (navigation, first, second, before) = Start();
+            move(navigation, first, second);
+            Assert(navigation.Revision != before, $"late results do not replace {name}");
+        }
+
+        var (left, old, current, _) = Start();
+        left.FocusSession(current);
+        var now = left.Revision;
+        old.SelectSection(SessionWorkspaceSection.Files);
+        Assert(left.Revision == now, "a session that is no longer active is not the user's navigation");
     }
 
     private static void MultiCommandOwnsTheCenterWhileRetainingSessionState()

@@ -3,6 +3,7 @@
     x:Class="sutty.UI.Views.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:sutty.UI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:h="using:sutty.UI.Helpers"
     xmlns:local="using:sutty.UI.Views"
@@ -17,6 +18,49 @@
         Background="{ThemeResource AppBg}"
         KeyboardAcceleratorPlacementMode="Hidden"
         PreviewKeyDown="Root_PreviewKeyDown">
+        <Grid.Resources>
+            <MenuFlyout x:Name="NewTabMenu" Placement="BottomEdgeAlignedLeft">
+                <MenuFlyoutItem
+                    AutomationProperties.Name="{x:Bind h:Loc.T('새 SSH 연결', 'New SSH connection')}"
+                    Click="NewSshConnection_Click"
+                    FontWeight="SemiBold"
+                    Icon="Add"
+                    Text="{x:Bind h:Loc.T('새 SSH 연결', 'New SSH connection')}" />
+                <MenuFlyoutItem
+                    AutomationProperties.Name="{x:Bind h:Loc.T('저장 호스트 열기', 'Open saved host')}"
+                    Click="OpenSavedHost_Click"
+                    Icon="OpenFile"
+                    Text="{x:Bind h:Loc.T('저장 호스트 열기', 'Open saved host')}" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem
+                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 PowerShell', 'Local PowerShell')}"
+                    Click="OpenLocalPowerShell_Click"
+                    Text="{x:Bind h:Loc.T('로컬 PowerShell', 'Local PowerShell')}">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE756;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem
+                    AutomationProperties.Name="{x:Bind h:Loc.T('로컬 CMD', 'Local CMD')}"
+                    Click="OpenLocalCommandPrompt_Click"
+                    Text="{x:Bind h:Loc.T('로컬 CMD', 'Local CMD')}">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE756;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem
+                    AutomationProperties.Name="{x:Bind h:Loc.T('호스트 가져오기', 'Import hosts')}"
+                    Click="ImportHosts_Click"
+                    Icon="Upload"
+                    Text="{x:Bind h:Loc.T('호스트 가져오기', 'Import hosts')}" />
+            </MenuFlyout>
+            <MenuFlyout x:Name="SplitMenu" Opening="SplitMenu_Opening" Placement="BottomEdgeAlignedLeft">
+                <MenuFlyoutItem x:Name="SplitRightItem" Click="SplitRight_Click" />
+                <MenuFlyoutItem x:Name="SplitDownItem" Click="SplitDown_Click" />
+                <MenuFlyoutItem x:Name="MergePaneItem" Click="MergePane_Click" />
+                <MenuFlyoutItem x:Name="SplitReasonItem" IsEnabled="False" />
+            </MenuFlyout>
+        </Grid.Resources>
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator
                 Key="Number1"
@@ -279,112 +323,11 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!--
-                세션 탭: Connect 할 때마다 코드에서 TabViewItem이 추가된다.
-                실제 탭 목록과 + 버튼만 입력 영역으로 등록하고 빈 공간은 드래그 영역으로 둔다.
-            -->
-            <TabView
-                x:Name="TitleTabs"
-                Grid.Row="0"
-                Height="38"
-                Margin="8,0,132,0"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Stretch"
-                IsAddTabButtonVisible="True"
-                AddTabButtonClick="TitleTabs_AddTabButtonClick"
-                SelectionChanged="TitleTabs_SelectionChanged"
-                TabCloseRequested="TitleTabs_TabCloseRequested"
-                TabWidthMode="SizeToContent">
-                <TabView.Resources>
-                    <!-- Reuse the current preset's mutable brushes so theme switches
-                         update both selected outlines and inactive tab separators. -->
-                    <StaticResource x:Key="TabViewItemBorderBrush" ResourceKey="ShellBorder" />
-                    <StaticResource x:Key="TabViewSelectedItemBorderBrush" ResourceKey="CardBorder" />
-                    <StaticResource x:Key="TabViewItemSeparator" ResourceKey="ShellBorder" />
-                    <MenuFlyout x:Name="NewTabMenu" Placement="BottomEdgeAlignedLeft">
-                        <MenuFlyoutItem
-                            AutomationProperties.Name="{x:Bind h:Loc.T('새 SSH 연결', 'New SSH connection')}"
-                            Click="NewSshConnection_Click"
-                            FontWeight="SemiBold"
-                            Icon="Add"
-                            Text="{x:Bind h:Loc.T('새 SSH 연결', 'New SSH connection')}" />
-                        <MenuFlyoutItem
-                            AutomationProperties.Name="{x:Bind h:Loc.T('저장 호스트 열기', 'Open saved host')}"
-                            Click="OpenSavedHost_Click"
-                            Icon="OpenFile"
-                            Text="{x:Bind h:Loc.T('저장 호스트 열기', 'Open saved host')}" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem
-                            AutomationProperties.Name="{x:Bind h:Loc.T('로컬 PowerShell', 'Local PowerShell')}"
-                            Click="OpenLocalPowerShell_Click"
-                            Text="{x:Bind h:Loc.T('로컬 PowerShell', 'Local PowerShell')}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE756;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem
-                            AutomationProperties.Name="{x:Bind h:Loc.T('로컬 CMD', 'Local CMD')}"
-                            Click="OpenLocalCommandPrompt_Click"
-                            Text="{x:Bind h:Loc.T('로컬 CMD', 'Local CMD')}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE756;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem
-                            AutomationProperties.Name="{x:Bind h:Loc.T('호스트 가져오기', 'Import hosts')}"
-                            Click="ImportHosts_Click"
-                            Icon="Upload"
-                            Text="{x:Bind h:Loc.T('호스트 가져오기', 'Import hosts')}" />
-                    </MenuFlyout>
-                </TabView.Resources>
-                <TabView.TabStripHeader>
-                    <!--
-                        Brief startup placeholder until the default or restored shell tab exists.
-                    -->
-                    <Border
-                        x:Name="EmptyTabHeader"
-                        Width="156"
-                        Height="32"
-                        Margin="2,6,0,0"
-                        VerticalAlignment="Bottom"
-                        AutomationProperties.Name="PowerShell"
-                        Background="{ThemeResource PanelBg}"
-                        BorderBrush="{ThemeResource CardBorder}"
-                        BorderThickness="1,1,1,0"
-                        CornerRadius="8,8,0,0"
-                        IsHitTestVisible="False">
-                        <StackPanel
-                            Margin="12,0,10,0"
-                            VerticalAlignment="Center"
-                            Orientation="Horizontal"
-                            Spacing="8">
-                            <Ellipse
-                                Width="7"
-                                Height="7"
-                                VerticalAlignment="Center"
-                                Fill="{ThemeResource StatusIdle}" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12"
-                                FontWeight="SemiBold"
-                                Foreground="{ThemeResource TextPrimary}"
-                                Text="PowerShell" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="10.5"
-                                Foreground="{ThemeResource TextFaint}"
-                                Text="{x:Bind h:Loc.T('로컬', 'Local')}" />
-                        </StackPanel>
-                    </Border>
-                </TabView.TabStripHeader>
-            </TabView>
+            <!-- One or more panes, each with its own tab strip. The upper strips sit in the title bar. -->
+            <controls:PanePanel x:Name="PaneArea" Grid.RowSpan="2" />
 
-            <!-- The shell stays mounted; Multi Command uses this same central area for its session grid. -->
-            <Grid Grid.Row="1" Background="{ThemeResource PanelBg}">
-                <ContentControl
-                    x:Name="SessionHost"
-                    HorizontalContentAlignment="Stretch"
-                    VerticalContentAlignment="Stretch" />
+            <!-- The shells stay mounted; Multi Command covers them with its session grid. -->
+            <Grid Grid.Row="1">
                 <local:MultiSessionGrid x:Name="MultiGrid" Visibility="Collapsed" />
                 <StackPanel
                     x:Name="NoSessionState"
@@ -407,6 +350,24 @@
                         Foreground="{ThemeResource TextMuted}"
                         Text="{x:Bind h:Loc.T('+ 메뉴에서 PowerShell 또는 CMD를 열 수 있습니다.', 'Open PowerShell or CMD from the + menu.')}" />
                 </StackPanel>
+                <Border
+                    x:Name="PaneNotice"
+                    Margin="16"
+                    Padding="14,8"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Background="{ThemeResource CardBg}"
+                    BorderBrush="{ThemeResource CardBorder}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed">
+                    <TextBlock
+                        x:Name="PaneNoticeText"
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource TextPrimary}"
+                        TextWrapping="Wrap" />
+                </Border>
                 <Grid x:Name="FullPageOverlay" Background="{ThemeResource PanelBg}" Visibility="Collapsed">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />

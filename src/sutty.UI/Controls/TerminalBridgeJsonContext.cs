@@ -24,6 +24,8 @@ internal sealed class TerminalBridgeMessage
     public bool ContrastCorrection { get; set; }
     public bool BackspaceControlH { get; set; }
     public bool HomeEndTilde { get; set; }
+    public string? SplitPaneShortcut { get; set; }
+    public string? MergePaneShortcut { get; set; }
     public int Scrollback { get; set; }
     public bool ScreenReaderMode { get; set; }
     public string? Language { get; set; }
