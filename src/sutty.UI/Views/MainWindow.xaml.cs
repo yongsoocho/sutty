@@ -100,6 +100,7 @@ namespace sutty.UI.Views
             _hostOnly = hostOnly;
             _launchWindow = hostOnly || _launchRequest.Action != sutty.Command.SuttyLaunchAction.Default;
             _navigation = new NavigationService(_shellState);
+            _tabDrag = new PaneTabDrag<TabViewItem>(_panes);
             ViewModel = new sutty.UI.ViewModels.MainViewModel();
             InitializeComponent();
             InitializePanes();
@@ -2348,8 +2349,12 @@ namespace sutty.UI.Views
                 await dialog.ShowThemedAsync();
                 return;
             }
+            var revision = _navigation.Revision;
             await view.RunExternalCommandAsync(command);
-            if (_sessionWorkspaces.TryGetValue(view, out var workspace))
+            // The result is already in this session's Commands. Open them only if the user is
+            // still where the command was started; anything chosen since then stays.
+            if (!_windowClosing && _navigation.Revision == revision && ReferenceEquals(ActiveSessionView, view) &&
+                _sessionWorkspaces.TryGetValue(view, out var workspace))
                 ActivateWorkspace(workspace, SessionWorkspaceSection.Commands);
         }
 
@@ -2543,19 +2548,18 @@ namespace sutty.UI.Views
             return Apply;
         }
 
-        // Ctrl+1..8 select that tab of the active pane in visual order. Ctrl+9 is its last tab.
+        // Ctrl+1..8 count every tab of the window from the leftmost pane on, so a dragged tab takes
+        // the number of its new place. Ctrl+9 is always the last tab.
         private bool SelectTabWithShortcut(int tabNumber)
         {
-            var tabs = _panes.TabsIn(_panes.ActivePane);
+            var tabs = OpenTabs;
             var index = tabNumber == 9 ? tabs.Count - 1 : tabNumber - 1;
             if (index < 0 || index >= tabs.Count)
                 return false;
 
             if (!ReferenceEquals(SelectedTab, tabs[index]))
             {
-                SelectTab(tabs[index]);
-                SwitchSelectedSession();
-                UpdateSessionArea();
+                ShowChosenTab(tabs[index]);
             }
             // The next key typed belongs to the tab just selected.
             DispatcherQueue.TryEnqueue(FocusActivePane);

@@ -1,5 +1,6 @@
 using sutty.UI.ViewModels;
 using System;
+using System.ComponentModel;
 
 namespace sutty.UI.Services;
 
@@ -9,11 +10,42 @@ namespace sutty.UI.Services;
 public sealed class NavigationService
 {
     private readonly AppShellViewModel _shell;
+    private SessionWorkspaceViewModel? _observedWorkspace;
     private SessionWorkspaceSection _sessionSection = SessionWorkspaceSection.Terminal;
 
     public NavigationService(AppShellViewModel shell)
     {
         _shell = shell ?? throw new ArgumentNullException(nameof(shell));
+        _observedWorkspace = shell.ActiveWorkspace;
+        if (_observedWorkspace is not null)
+            _observedWorkspace.PropertyChanged += Workspace_PropertyChanged;
+        _shell.PropertyChanged += Shell_PropertyChanged;
+    }
+
+    /// <summary>
+    /// Grows whenever the visible page, the active session, or that session's tool changes.
+    /// Work that finishes later compares it to tell whether the user moved on meanwhile, also
+    /// when they came back to the same session.
+    /// </summary>
+    public long Revision { get; private set; }
+
+    private void Shell_PropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is not (nameof(AppShellViewModel.Mode) or nameof(AppShellViewModel.GlobalPage) or
+            nameof(AppShellViewModel.ActiveWorkspace)))
+            return;
+        Revision++;
+        if (ReferenceEquals(_observedWorkspace, _shell.ActiveWorkspace)) return;
+        if (_observedWorkspace is not null)
+            _observedWorkspace.PropertyChanged -= Workspace_PropertyChanged;
+        _observedWorkspace = _shell.ActiveWorkspace;
+        if (_observedWorkspace is not null)
+            _observedWorkspace.PropertyChanged += Workspace_PropertyChanged;
+    }
+
+    private void Workspace_PropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(SessionWorkspaceViewModel.CurrentSection)) Revision++;
     }
 
     public AppShellViewModel Shell => _shell;

@@ -2,7 +2,7 @@
 
 | Shortcut | 한국어 | English |
 | --- | --- | --- |
-| `Ctrl+1` … `Ctrl+9` | 활성 영역의 1–9번째 탭으로 전환 | Switch to tab 1–9 of the active pane |
+| `Ctrl+1` … `Ctrl+9` | 창 전체에서 왼쪽부터 센 탭으로 전환. `Ctrl+9`는 마지막 탭 | Switch to a tab counted from the left across all panes; `Ctrl+9` is the last tab |
 | `Ctrl+₩` (`Ctrl+Backslash`) | 활성 영역을 좌우로 분할 | Split the active pane, adding one to the right |
 | `Ctrl+Shift+₩` (`Ctrl+Shift+Backslash`) | 가장 최근에 추가한 영역을 원래 영역으로 합치기 | Join the newest pane back into the pane it came from |
 | `Ctrl+T` | 새 탭 `+` 메뉴 열기 | Open the new-tab `+` menu |
@@ -48,7 +48,8 @@ to, so Home stays.
 테두리로 표시한 활성 영역의 탭만 대상으로 합니다. 분할 배치는 다음 실행 때 복원하지 않고, 탭은 한 영역에 모입니다.
 
 두 단축키는 Vim·tmux 같은 전체 화면 프로그램에서도 앱이 처리하고 원격으로 보내지 않습니다. 입력칸과 터미널 검색창에
-포커스가 있으면 동작하지 않습니다. `Ctrl+₩`는 터미널의 SIGQUIT 키이기도 하므로, 그 키가 필요하면 Settings → Terminal에서
+포커스가 있으면 동작하지 않습니다. `Ctrl+1`~`Ctrl+8`은 왼쪽 영역의 첫 탭부터 오른쪽으로, 위아래로 나눈 곳은 위에서
+아래로 셉니다. 탭을 끌어 옮기면 번호도 새 위치를 따릅니다. `Ctrl+₩`는 터미널의 SIGQUIT 키이기도 하므로, 그 키가 필요하면 Settings → Terminal에서
 바꾸거나 해제하세요. 해제한 키는 다시 터미널로 전달됩니다.
 
 The split button in the tab strip offers right, down, and join. A new pane is empty; drag a tab header
@@ -59,6 +60,8 @@ of the outlined active pane. The layout is not restored on the next start; the t
 
 The app takes both shortcuts in full-screen programs such as Vim and tmux as well, and does not send
 them to the remote side. They do nothing in text fields and the terminal search box.
+`Ctrl+1` to `Ctrl+8` count from the first tab of the leftmost pane to the right, and from top to bottom
+where panes are stacked. A dragged tab takes the number of its new place.
 `Ctrl+Backslash` is also the terminal key for SIGQUIT. Change it or turn it off in Settings → Terminal
 if you need it. A key that is turned off goes to the terminal again.
 

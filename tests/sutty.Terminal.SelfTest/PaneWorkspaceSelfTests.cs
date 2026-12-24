@@ -19,6 +19,9 @@ internal static class PaneWorkspaceSelfTests
         MovesAndReorders();
         RestoresRatios();
         SurvivesRandomUse();
+        DragEndsOnce();
+        DragSurvivesALostSource();
+        NumbersTabsFromTheLeft();
     }
 
     private static (PaneWorkspace<string> Panes, int A) Create(params string[] tabs)
@@ -254,6 +257,92 @@ internal static class PaneWorkspaceSelfTests
             Check(!panes.MergeNewest() && panes.PaneCount == 1 && (active is null || panes.ActiveTab == active),
                 "joining everything keeps the session in use");
         }
+    }
+
+    private static void DragEndsOnce()
+    {
+        var (panes, a) = Create("1", "2", "3");
+        var b = Split(panes, a);
+        var drag = new PaneTabDrag<string>(panes);
+        Check(!drag.Begin("none") && !drag.IsActive, "an unknown tab starts no drag");
+
+        Check(drag.Begin("2") && !drag.CanDropOn(a) && drag.CanDropOn(b) && drag.ReserveDrop(b, 0),
+            "another pane accepts the tab");
+        Check(Tabs(panes, a) == "1,2,3", "a reserved drop moves nothing yet");
+        Check(drag.Complete("2", a, panes.TabsIn(a)) && Tabs(panes, b) == "2" && panes.ActiveTab == "2" && !drag.IsActive,
+            "the end of the drag moves the tab");
+        Check(!drag.Complete("2", a, panes.TabsIn(a)) && Tabs(panes, a) == "1,3", "a repeated end changes nothing");
+
+        // The press on 1 selected it. Escape, or a drop outside a pane, undoes that.
+        panes.Select("2");
+        drag.RememberPress(panes.ActivePane, a, panes.SelectedIn(a));
+        panes.Select("1");
+        Check(drag.Begin("1") && drag.Complete("1", a, panes.TabsIn(a)) && panes.ActiveTab == "2" &&
+              panes.SelectedIn(a) == "3" && Tabs(panes, a) == "1,3", "a cancelled drag restores place, selection, and pane");
+
+        Check(drag.Begin("1") && drag.Complete("1", a, ["3", "1"]) && Tabs(panes, a) == "3,1" && panes.ActiveTab == "1",
+            "a drop in the same strip keeps the new order");
+    }
+
+    private static void DragSurvivesALostSource()
+    {
+        // A has two tabs, B one whose session ends by itself, and C was split from A last.
+        // The end is either never reported, reported late, or preceded by a reserved drop.
+        foreach (var reserved in new[] { false, true })
+        foreach (var late in new[] { false, true })
+        {
+            var (panes, a) = Create("1", "2", "b", "c");
+            var b = Split(panes, a);
+            panes.Move("b", b, 0);
+            var c = Split(panes, a);
+            panes.Move("c", c, 0);
+            var drag = new PaneTabDrag<string>(panes);
+            Check(drag.Begin("b"), "B's last tab is dragged");
+            if (reserved) Check(drag.ReserveDrop(a, 1), "a drop on A is reserved");
+
+            Check(panes.Remove("b") && drag.CancelIfGone() && !drag.IsActive && !drag.CancelIfGone(),
+                "the end of the session ends its drag once");
+            Check(panes.PaneIds.SequenceEqual([a, c]), "B folds");
+            Check(panes.Select("1") && panes.Select("2") && panes.ActivatePane(c), "tabs and panes can be chosen");
+
+            Check(drag.Begin("1") && drag.ReserveDrop(c, 1), "the next drag starts");
+            if (late)
+                Check(!drag.Complete("b", b, []) && drag.IsActive && Tabs(panes, a) == "1,2",
+                    "a late end of the old drag leaves the new one alone");
+            Check(drag.Complete("1", a, panes.TabsIn(a)) && Tabs(panes, c) == "c,1", "the next drag moves its tab");
+            Check(panes.MergeNewest() && Tabs(panes, a) == "2,c,1" && !panes.MergeNewest(), "C still joins A");
+            Split(panes, a);
+            Check(panes.AllTabs.Order().SequenceEqual(["1", "2", "c"]), "no tab is lost or doubled after the next split");
+        }
+
+        // Closing something else leaves the drag running, except for a drop on a closed pane.
+        var (others, first) = Create("1", "2", "3", "4");
+        var second = Split(others, first);
+        others.Move("4", second, 0);
+        var running = new PaneTabDrag<string>(others);
+        running.RememberPress(second, first, "3");
+        Check(running.Begin("1") && running.ReserveDrop(second, 0), "a drop on the second pane is reserved");
+        others.Remove("2");
+        Check(!running.CancelIfGone() && running.IsActive, "an unrelated closed tab does not end the drag");
+        others.Remove("4");
+        Check(!running.CancelIfGone() && !running.CanDropOn(second), "a closed target pane takes no drop");
+        others.Remove("3");
+        running.CancelIfGone();
+        Check(running.Complete("1", first, others.TabsIn(first)) && Tabs(others, first) == "1" && others.ActiveTab == "1",
+            "the drag ends without returning to a closed tab or pane");
+    }
+
+    private static void NumbersTabsFromTheLeft()
+    {
+        var (panes, a) = Create("1", "2", "3");
+        var b = Split(panes, a);
+        var c = Split(panes, b, Down);
+        panes.Move("3", b, 0);
+        Check(string.Join(',', panes.AllTabs) == "1,2,3", "tabs count from the left pane to the right one");
+        panes.Move("1", b, 1);
+        Check(string.Join(',', panes.AllTabs) == "2,3,1", "a dragged tab takes the number of its new place");
+        panes.Move("2", c, 0);
+        Check(string.Join(',', panes.AllTabs) == "3,1,2", "the upper pane comes before the lower one");
     }
 
     private static string Tabs(PaneWorkspace<string> panes, int pane) => string.Join(',', panes.TabsIn(pane));
