@@ -12,9 +12,11 @@
     Title="Sutty"
     mc:Ignorable="d">
     <!--  테마(Dark/Light)는 코드에서 설정값으로 지정하고, 우상단 토글로 전환한다  -->
+    <!--  Hidden: WinUI가 첫 번째 단축키(Alt+1)를 창 전체의 자동 툴팁으로 띄우지 않게 한다  -->
     <Grid
         x:Name="Root"
         Background="{ThemeResource AppBg}"
+        KeyboardAcceleratorPlacementMode="Hidden"
         PreviewKeyDown="Root_PreviewKeyDown">
         <Grid.Resources>
             <MenuFlyout x:Name="NewTabMenu" Placement="BottomEdgeAlignedLeft">

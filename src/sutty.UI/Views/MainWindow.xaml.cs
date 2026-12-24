@@ -3514,6 +3514,15 @@ namespace sutty.UI.Views
             if (ReferenceEquals(LeftNav.SelectedItem, item) &&
                 Enum.TryParse<AppGlobalPage>(tag, out var page))
             {
+                // Removing and re-adding the page on screen can deliver its Unloaded late, which
+                // empties the file browser. Refresh it in place instead.
+                if (_navigation.IsGlobalPageOpen(page) &&
+                    (_shellState.IsDetailsPaneOpen || _shellState.IsFullPageVisible))
+                {
+                    GetGlobalPage(page);
+                    UpdateSessionArea();
+                    return;
+                }
                 NavigateGlobal(page);
             }
             else
