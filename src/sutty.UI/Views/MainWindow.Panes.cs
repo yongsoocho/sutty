@@ -341,10 +341,16 @@ public sealed partial class MainWindow
         QueueActivePaneFocus();
     }
 
-    private static string DescribeSplit(PaneSplitCheck check) => check == PaneSplitCheck.TooManyPanes
-        ? Loc.T($"영역은 최대 {PaneWorkspace<TabViewItem>.MaxPanes}개까지 나눌 수 있습니다.",
-            $"You can have up to {PaneWorkspace<TabViewItem>.MaxPanes} panes.")
-        : Loc.T("영역이 작아 더 나눌 수 없습니다.", "This pane is too small to split.");
+    private static string DescribeSplit(PaneSplitCheck check) => check switch
+    {
+        PaneSplitCheck.TooManyColumns => Loc.T($"좌우 최대 {PaneWorkspace<TabViewItem>.MaxColumns}열입니다.",
+            $"Limit of {PaneWorkspace<TabViewItem>.MaxColumns} columns reached."),
+        PaneSplitCheck.TooManyRows => Loc.T($"상하 최대 {PaneWorkspace<TabViewItem>.MaxRows}행입니다.",
+            $"Limit of {PaneWorkspace<TabViewItem>.MaxRows} rows reached."),
+        PaneSplitCheck.TooManyPanes => Loc.T($"최대 {PaneWorkspace<TabViewItem>.MaxPanes}개 영역입니다.",
+            $"Limit of {PaneWorkspace<TabViewItem>.MaxPanes} panes reached."),
+        _ => Loc.T("분할할 공간이 부족합니다.", "Not enough space to split."),
+    };
 
     private void ShowPaneNotice(string text)
     {

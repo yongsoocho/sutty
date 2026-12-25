@@ -44,8 +44,14 @@ to, so Home stays.
 ### 화면 분할 / Split panes
 
 탭 바의 분할 버튼에서 오른쪽·아래 분할과 합치기를 고를 수 있습니다. 새 영역은 비어 있으며, 탭 헤더를 끌어 다른
-영역으로 옮깁니다. 분할, 이동, 합치기는 배치만 바꾸고 연결은 그대로 둡니다. 영역은 최대 4개이며, 너무 작으면
-나누지 않고 이유를 표시합니다. 마지막 탭이 떠난 영역은 접힙니다. 입력과 붙여넣기, 저장 명령, Files, AI 화면 캡처는
+영역으로 옮깁니다. 분할, 이동, 합치기는 배치만 바꾸고 연결은 그대로 둡니다.
+
+좌우로 최대 4열, 위아래로 최대 2행까지 나눌 수 있습니다. 빈 영역을 포함해 최대 8개이며, 일부 열이나 행만
+나눠도 됩니다. 한 방향이 한도에 도달해도 다른 방향은 계속 사용할 수 있습니다. 활성 영역을 반으로 나눌 때
+각 영역에 최소 240×200 논리 픽셀, 경계선마다 6픽셀이 필요합니다. 한도나 공간 때문에 나눌 수 없으면 메뉴에
+이유가 표시됩니다. 창을 줄여도 세션은 유지됩니다.
+
+마지막 탭이 떠난 영역은 접힙니다. 입력과 붙여넣기, 저장 명령, Files, AI 화면 캡처는
 테두리로 표시한 활성 영역의 탭만 대상으로 합니다. 분할 배치는 다음 실행 때 복원하지 않고, 탭은 한 영역에 모입니다.
 
 두 단축키는 Vim·tmux 같은 전체 화면 프로그램에서도 앱이 처리하고 원격으로 보내지 않습니다. 입력칸과 터미널 검색창에
@@ -55,8 +61,15 @@ to, so Home stays.
 
 The split button in the tab strip offers right, down, and join. A new pane is empty; drag a tab header
 to move a session there. Splitting, moving, and joining change only the layout and keep every
-connection. There are at most four panes, and a pane that is too small is not split and says why. A pane
-folds when its last tab leaves. Typing, pasting, saved commands, Files, and AI capture use only the tab
+connection.
+
+Split side by side into up to 4 columns and vertically into up to 2 rows, for up to 8 panes including
+empty ones. You can split just some rows or columns. Reaching one limit leaves the other direction
+available if there is room. Halving the active pane requires at least 240×200 logical pixels per pane
+plus 6 for each divider. The menu explains any limit or lack of space. Shrinking the window keeps
+sessions open.
+
+A pane folds when its last tab leaves. Typing, pasting, saved commands, Files, and AI capture use only the tab
 of the outlined active pane. The layout is not restored on the next start; the tabs return in one pane.
 
 The app takes both shortcuts in full-screen programs such as Vim and tmux as well, and does not send
