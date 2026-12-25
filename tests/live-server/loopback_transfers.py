@@ -1,5 +1,6 @@
 """Run real SSH/SFTP through two temporary loopback endpoints on the Windows CI runner."""
 
+import argparse
 import asyncio
 import hashlib
 import os
@@ -164,7 +165,7 @@ async def run_case(direction, local, remote_root, size, settings, forwards):
             raise AssertionError("Upload changed executable permissions")
 
 
-async def main(root):
+async def main(root, pages_only=False):
     remote_root = root / "target-files"
     remote_root.mkdir()
     browse = remote_root / "browse-check"
@@ -188,6 +189,9 @@ async def main(root):
     echo_port = echo.sockets[0].getsockname()[1]
     async with echo, asyncssh.listen(
         LOOPBACK, 0, server_factory=partial(OperatorTarget, target_secret, client_key.convert_to_public(), code, echo_port),
+        # Direct and forwarded connections share this target. Allow the 16-session
+        # SSH/SFTP burst without AsyncSSH 2.25's probabilistic pre-banner drops.
+        max_startups=32,
         server_host_keys=[keys[0]], process_factory=destination_command,
         sftp_factory=lambda channel: MetadataServer(channel, chroot=str(remote_root)),
     ) as target:
@@ -209,6 +213,8 @@ async def main(root):
             )
             if await pages.wait() != 0:
                 raise RuntimeError("16-session page acceptance failed")
+            if pages_only:
+                return
             for route in ("direct", "jump"):
                 process = await asyncio.create_subprocess_exec(
                     "dotnet", "run", "--project", str(PROJECT), "--configuration", "Debug", "--no-build",
@@ -229,5 +235,8 @@ async def main(root):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pages-only", action="store_true", help="Run only the 16-session command and file checks")
+    args = parser.parse_args()
     with TemporaryDirectory(prefix="sutty-transfer-") as temporary:
-        asyncio.run(main(Path(temporary)))
+        asyncio.run(main(Path(temporary), args.pages_only))

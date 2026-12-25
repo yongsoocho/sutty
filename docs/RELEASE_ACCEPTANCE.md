@@ -97,6 +97,18 @@ Run against each supported server family and record the server version, route, a
 - Saved-host route and tunnel reload without plaintext credentials in JSON or SQLite.
 - OpenSSH config, Windows saved-session registry, and legacy INI import with duplicate suppression and no secret import.
 
+## 16-session loopback check / 16세션 루프백 검사
+
+Build `tests/sutty.LiveServer.SelfTest` in Debug. With AsyncSSH 2.25.0 installed, run
+`python tests/live-server/loopback_transfers.py --pages-only`. The full transfer suite includes the same check.
+All 8 direct and 8 jump sessions start together. Each page starts with zero selected targets.
+The test checks SSH and SFTP readiness before selecting 9 then 7 sessions for command and file round trips.
+Failure indices start at zero (even for direct, odd for jump).
+
+Both routes reach one temporary target. AsyncSSH 2.25.0's default `10:30:100` can reject connections before
+the SSH identification string when 10 unauthenticated connections are pending. The loopback target sets
+`max_startups=32` to allow room for SSH and SFTP for all 16 sessions. The gateway keeps its defaults.
+
 ## Credentialed live harness / 자격증명 실서버 테스트
 
 The project `tests/sutty.LiveServer.SelfTest` uses only environment-provided credentials. It fails closed unless an expected SHA-256 host-key fingerprint is supplied or new-host trust is explicitly enabled for an isolated test server.
