@@ -104,7 +104,12 @@
                     <ToolTipService.ToolTip>
                         <ToolTip Opened="SplitToolTip_Opened" />
                     </ToolTipService.ToolTip>
-                    <FontIcon FontSize="12" Glyph="&#xE89F;" />
+                    <!-- Align the glyph with TabView's add icon without moving the hit target. -->
+                    <FontIcon FontSize="12" Glyph="&#xE89F;">
+                        <FontIcon.RenderTransform>
+                            <TranslateTransform Y="1.6" />
+                        </FontIcon.RenderTransform>
+                    </FontIcon>
                 </Button>
             </TabView.TabStripFooter>
         </TabView>
