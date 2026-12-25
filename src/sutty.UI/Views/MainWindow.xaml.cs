@@ -123,6 +123,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
+                CancelHostsFocus();
                 _endTabDrag?.Invoke();
                 CompleteLaunchRuns();
                 if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
@@ -803,8 +804,15 @@ namespace sutty.UI.Views
             finally { _updatingDetailsLayout = false; }
         }
 
+        private void CancelHostsFocus()
+        {
+            if (RightPanel.Content is Border { Child: HostListPanel hosts })
+                hosts.CancelSearchFocus();
+        }
+
         private void HideDetailsPane()
         {
+            CancelHostsFocus();
             FlushRightPanelWidth();
             RightPanelHost.Visibility = Visibility.Collapsed;
             RightPanelSplitter.Visibility = Visibility.Collapsed;
@@ -827,7 +835,7 @@ namespace sutty.UI.Views
         {
             ActivateSelectedSession();
             UpdateSessionArea();
-            DispatcherQueue.TryEnqueue(FocusActivePane);
+            QueueActivePaneFocus(force: true);
         }
 
         // ── 테마 (전환 UI는 Setting > Appearance에 있음) ──
@@ -892,11 +900,28 @@ namespace sutty.UI.Views
         private TerminalRendererControl? ActiveTerminal() =>
             _windowClosing || !_shellState.IsSessionContentVisible ? null : TerminalOf(SelectedTab);
 
+        private TerminalRendererControl? CaptureTarget()
+        {
+            var open = SelectedTab?.DataContext switch
+            {
+                SessionView ssh => ssh.HasOpenInteractiveTerminal,
+                LocalTerminalView local => local.Terminal.TerminalState == TerminalState.Open,
+                _ => false,
+            };
+            return open && ActiveTerminal() is { CanCapture: true } target ? target : null;
+        }
+
+        private void RefreshCapture()
+        {
+            if (RightPanel.Content is ChatWorkspace chat)
+                chat.SetCaptureAvailable(CaptureTarget() is not null);
+        }
+
         private async Task<byte[]> CaptureTerminalAsync(CancellationToken token)
         {
-            var terminal = ActiveTerminal() ?? throw new InvalidOperationException();
+            var terminal = CaptureTarget() ?? throw new InvalidOperationException();
             var png = await terminal.CapturePngAsync(token);
-            if (!ReferenceEquals(terminal, ActiveTerminal())) throw new InvalidOperationException();
+            if (!ReferenceEquals(terminal, CaptureTarget())) throw new InvalidOperationException();
             return png;
         }
 
@@ -2452,13 +2477,14 @@ namespace sutty.UI.Views
                 }
 
                 SelectNavigationItem(page.ToString());
-                if (page == AppGlobalPage.Hosts)
-                    DispatcherQueue.TryEnqueue(() =>
-                    {
-                        if (RightPanelHost.Visibility == Visibility.Visible &&
-                            RightPanel.Content is Border { Child: HostListPanel hosts })
-                            hosts.FocusSearch();
-                    });
+                if (page == AppGlobalPage.Hosts && RightPanel.Content is Border { Child: HostListPanel hosts })
+                {
+                    var revision = _navigation.Revision;
+                    // Move keyboard input off WebView2 even while the search template loads.
+                    RightPanel.Focus(FocusState.Programmatic);
+                    hosts.FocusSearch(() => !_windowClosing && revision == _navigation.Revision &&
+                        _navigation.IsGlobalPageOpen(AppGlobalPage.Hosts) && RightPanelHost.Visibility == Visibility.Visible);
+                }
                 return;
             }
 
@@ -2486,8 +2512,8 @@ namespace sutty.UI.Views
             {
                 ActivateSelectedSession();
                 UpdateSessionArea();
-                if (SelectedTab?.DataContext is LocalTerminalView local)
-                    DispatcherQueue.TryEnqueue(local.FocusTerminal);
+                if (SelectedTab?.DataContext is LocalTerminalView)
+                    QueueActivePaneFocus(force: true);
             }
         }
 
@@ -2574,7 +2600,7 @@ namespace sutty.UI.Views
                 ShowChosenTab(tabs[index]);
             }
             // The next key typed belongs to the tab just selected.
-            DispatcherQueue.TryEnqueue(FocusActivePane);
+            QueueActivePaneFocus(force: true);
             return true;
         }
 
@@ -2737,6 +2763,8 @@ namespace sutty.UI.Views
             tab.Tapped += SessionTab_Tapped;
             if (view.IsTelnet)
                 FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle, () => null);
+            else
+                ToolTipService.SetToolTip(tab, view.DisplayTitle);
 
             _panes.Add(tab);
             view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
@@ -4276,7 +4304,7 @@ namespace sutty.UI.Views
                 return;
             SelectTab(tab);
             ActivateWorkspace(workspace, SessionWorkspaceSection.Terminal);
-            DispatcherQueue.TryEnqueue(workspace.SessionView.FocusTerminal);
+            QueueActivePaneFocus(force: true);
         }
 
         private void ClearCachedHomeSecrets()
@@ -4301,10 +4329,13 @@ namespace sutty.UI.Views
             var target = ActiveTerminal();
             if (!ReferenceEquals(_pasteTarget, target))
             {
+                if (_pasteTarget is not null) _pasteTarget.CaptureAvailabilityChanged -= RefreshCapture;
                 _pasteTarget?.SetPasteActive(false);
                 _pasteTarget = target;
                 _pasteTarget?.SetPasteActive(true);
+                if (_pasteTarget is not null) _pasteTarget.CaptureAvailabilityChanged += RefreshCapture;
             }
+            RefreshCapture();
 
             NoSessionState.Visibility = _shellState.IsSessionContentVisible && _panes.PaneCount == 1 && OpenTabs.Count == 0
                 ? Visibility.Visible

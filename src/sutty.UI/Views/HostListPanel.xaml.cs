@@ -369,7 +369,32 @@ public sealed partial class HostListPanel : UserControl
     private static string ConnectionKey(string host, int port, string username) =>
         $"{host.Trim().ToLowerInvariant()}\u001f{port}\u001f{username.Trim().ToLowerInvariant()}";
 
-    internal void FocusSearch() => SearchBox.Focus(Microsoft.UI.Xaml.FocusState.Keyboard);
+    private Func<bool>? _focusRequest;
+
+    internal void CancelSearchFocus()
+    {
+        SearchBox.Loaded -= SearchBox_Ready;
+        _focusRequest = null;
+    }
+
+    internal void FocusSearch(Func<bool> stillCurrent)
+    {
+        CancelSearchFocus();
+        if (SearchBox.IsLoaded)
+        {
+            if (stillCurrent()) SearchBox.Focus(FocusState.Keyboard);
+            return;
+        }
+        _focusRequest = stillCurrent;
+        SearchBox.Loaded += SearchBox_Ready;
+    }
+
+    private void SearchBox_Ready(object sender, RoutedEventArgs args)
+    {
+        var request = _focusRequest;
+        CancelSearchFocus();
+        if (request?.Invoke() == true) SearchBox.Focus(FocusState.Keyboard);
+    }
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {

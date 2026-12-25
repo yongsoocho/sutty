@@ -7,8 +7,6 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace sutty.UI.Helpers;
 
-internal enum ScreenCopyResult { Copied, Empty, Failed }
-
 internal static class ClipboardHelper
 {
     public static async Task<bool> CopyTextAsync(

@@ -23,6 +23,8 @@
   }
 
   const protocolVersion = 1;
+  const maxPasteLength = 4 * 1024 * 1024;
+  const maxInputLength = maxPasteLength + 12; // Both bracketed paste markers (TerminalPaste).
   const bridge = window.chrome && window.chrome.webview;
   const terminalRoot = document.getElementById('terminal-root');
   const terminalElement = document.getElementById('terminal');
@@ -539,6 +541,9 @@
         if (event.repeat) {
           return true;
         }
+        // The host handles Alt+2 asynchronously. Do not type into the old shell
+        // between this shortcut and WinUI taking focus for the Hosts search box.
+        if (navigationMatch[1] === '2' && terminalElement.contains(event.target)) terminal.blur();
         post({ type: 'appShortcut', action: 'navigate', number: Number(navigationMatch[1]) });
         return true;
       }
@@ -625,7 +630,7 @@
   });
 
   terminal.onData(function (data) {
-    if (typeof data === 'string' && data.length <= 4 * 1024 * 1024) {
+    if (typeof data === 'string' && data.length <= maxInputLength) {
       post({ type: 'input', data: data });
     }
   });
@@ -738,9 +743,9 @@
           post({ type: 'optionsApplied' });
           break;
         case 'paste':
-          if (typeof message.text === 'string' && message.text.length <= 4 * 1024 * 1024) {
-            terminal.paste(message.text);
-          }
+          if (typeof message.text !== 'string') break;
+          if (message.text.length > maxPasteLength) post({ type: 'pasteTooLarge' });
+          else terminal.paste(message.text);
           break;
         case 'focus':
           terminal.focus();

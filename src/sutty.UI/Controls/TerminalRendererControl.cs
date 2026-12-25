@@ -29,7 +29,8 @@ public sealed class TerminalRendererControl : UserControl
 {
     private const int ProtocolVersion = 1;
     private const int MaxQueuedOutputBytes = 4 * 1024 * 1024;
-    private const int MaxBridgeJsonCharacters = 6 * 1024 * 1024;
+    // Each input unit can occupy six JSON characters (\uXXXX), plus the envelope.
+    private const int MaxBridgeJsonCharacters = 6 * TerminalPaste.MaxInputLength + 1024;
     private const string VirtualHost = "sutty-terminal.local";
     // Only the packaged page's own start-up is timed: creating the web view, loading the
     // page, and its first applied theme. No connection or sign-in is part of that.
@@ -53,10 +54,7 @@ public sealed class TerminalRendererControl : UserControl
     private bool _initializing;
     private bool _failed;
     private TerminalBridgeMessage? _pendingOptions;
-    private long _outputCopyId;
-    private bool _outputCopyRequested;
-    private StringBuilder? _outputCopy;
-    private CancellationTokenSource? _outputCopyCancellation;
+    private readonly TerminalScreenCopy _screenCopy = new();
     private readonly TerminalPaste _paste = new();
     private ContentDialog? _pasteDialog;
     private int _closed;
@@ -64,7 +62,11 @@ public sealed class TerminalRendererControl : UserControl
     internal void SetPasteActive(bool active)
     {
         _paste.SetActive(active && !IsClosed);
-        if (!active) DismissPasteDialog();
+        if (!active)
+        {
+            _screenCopy.Cancel();
+            DismissPasteDialog();
+        }
     }
 
     private void InvalidatePaste()
@@ -80,6 +82,10 @@ public sealed class TerminalRendererControl : UserControl
         _pasteDialog = null;
         dialog?.Hide();
     }
+
+    private void ShowPasteLimit() => ClipboardHelper.ShowCopyFeedback(this, Loc.T(
+        "붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.",
+        "Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent."), seconds: 4);
 
     private async Task<bool> ConfirmPasteAsync(string text)
     {
@@ -173,6 +179,9 @@ public sealed class TerminalRendererControl : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsTabStop = true;
+        _webView.Loaded += (_, _) => CaptureAvailabilityChanged?.Invoke();
+        _webView.Unloaded += (_, _) => CaptureAvailabilityChanged?.Invoke();
+        _webView.SizeChanged += (_, _) => CaptureAvailabilityChanged?.Invoke();
         _root.Children.Add(_webView);
         ShowLoadingLogo();
         Content = _root;
@@ -210,11 +219,14 @@ public sealed class TerminalRendererControl : UserControl
 
     public bool IsRendererReady => _rendererReady;
 
+    internal event Action? CaptureAvailabilityChanged;
+    internal bool CanCapture => !IsClosed && _started && _rendererReady && !_failed &&
+        _webView.IsLoaded && _webView.ActualWidth > 0 && _webView.ActualHeight > 0;
+
     // Capture only the active xterm viewport, never the desktop or scrollback.
     internal async Task<byte[]> CapturePngAsync(CancellationToken token)
     {
-        if (IsClosed || !_rendererReady || _failed || !_webView.IsLoaded ||
-            _webView.ActualWidth <= 0 || _webView.ActualHeight <= 0)
+        if (!CanCapture)
             throw new InvalidOperationException();
         using var stream = new InMemoryRandomAccessStream();
         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream)
@@ -242,7 +254,7 @@ public sealed class TerminalRendererControl : UserControl
         _rendererReady = false;
         StopStartupTimer();
         RemoveLoadingLogo();
-        CancelOutputCopy();
+        _screenCopy.Cancel();
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
         _inFlightId = 0;
@@ -257,6 +269,8 @@ public sealed class TerminalRendererControl : UserControl
         AppShortcutRequested = null;
         RendererReady = null;
         RendererFailed = null;
+        CaptureAvailabilityChanged?.Invoke();
+        CaptureAvailabilityChanged = null;
         ScreenCopyCompleted = null;
         RecordingStopped = null;
         PasteRequested = null;
@@ -314,7 +328,7 @@ public sealed class TerminalRendererControl : UserControl
 
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
-        CancelOutputCopy();
+        _screenCopy.Cancel();
         InvalidatePaste(); // A paste still reading the clipboard belongs to the old shell.
         _resetPending = true;
         _resetText = notice;
@@ -378,69 +392,23 @@ public sealed class TerminalRendererControl : UserControl
     public void CopyVisibleScreen()
     {
         if (IsClosed) return;
-        CancelOutputCopy();
         if (!_rendererReady || _failed)
         {
-            ReportNothingToCopy();
+            _screenCopy.Cancel();
+            ScreenCopyCompleted?.Invoke(this, ScreenCopyResult.Empty);
             return;
         }
 
-        _outputCopyRequested = true;
-        Post(new TerminalBridgeMessage { Type = "copyScreen", Id = _outputCopyId });
-    }
-
-    // The clipboard is left alone.
-    private void ReportNothingToCopy()
-    {
-        _outputCopyRequested = false;
-        _outputCopy = null;
-        ScreenCopyCompleted?.Invoke(this, ScreenCopyResult.Empty);
+        Post(new TerminalBridgeMessage { Type = "copyScreen", Id = _screenCopy.Request() });
     }
 
     private void TerminalRendererControl_Unloaded(object sender, RoutedEventArgs e)
     {
         InvalidatePaste();
-        CancelOutputCopy();
+        _screenCopy.Cancel();
         // A tab that is not shown may start slowly, which is no fault of the renderer.
         // The start-up limit only runs while the control is shown and starts over on return.
         StopStartupTimer();
-    }
-
-    private async Task CopyOutputAsync(long copyId, string output)
-    {
-        if (string.IsNullOrWhiteSpace(output))
-        {
-            ReportNothingToCopy();
-            return;
-        }
-        _outputCopyRequested = false;
-        _outputCopy = null;
-        _outputCopyCancellation?.Cancel();
-        using var cancellation = new CancellationTokenSource();
-        _outputCopyCancellation = cancellation;
-        try
-        {
-            var copied = await ClipboardHelper.CopyTextAsync(output, allowEmpty: false, cancellation.Token);
-            if (!IsClosed && copyId == _outputCopyId)
-                ScreenCopyCompleted?.Invoke(this, copied ? ScreenCopyResult.Copied : ScreenCopyResult.Failed);
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        finally
-        {
-            if (ReferenceEquals(_outputCopyCancellation, cancellation))
-                _outputCopyCancellation = null;
-        }
-    }
-
-    private void CancelOutputCopy()
-    {
-        ++_outputCopyId; // Reject late clipboard chunks from a previous terminal generation.
-        var pending = _outputCopyRequested || _outputCopyCancellation is not null;
-        _outputCopyCancellation?.Cancel();
-        _outputCopyCancellation = null;
-        _outputCopy = null;
-        _outputCopyRequested = false;
-        if (pending && !IsClosed) ScreenCopyCompleted?.Invoke(this, ScreenCopyResult.Failed);
     }
 
     public void FindNext(string? text = null)
@@ -569,6 +537,7 @@ public sealed class TerminalRendererControl : UserControl
                 case "optionsApplied":
                     // The page now paints the selected theme, so the terminal can be shown.
                     _started = true;
+                    CaptureAvailabilityChanged?.Invoke();
                     StopStartupTimer();
                     RemoveLoadingLogo();
                     break;
@@ -583,7 +552,7 @@ public sealed class TerminalRendererControl : UserControl
                     break;
 
                 case "input":
-                    if (message.Data is { Length: > 0 and <= 4 * 1024 * 1024 })
+                    if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength })
                         InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(message.Data));
                     break;
 
@@ -608,10 +577,11 @@ public sealed class TerminalRendererControl : UserControl
                 case "copy":
                     // Tell this terminal only after the clipboard really holds the text.
                     if (IsLoaded && message.Id > 0 &&
-                        message.Text is { Length: > 0 and <= 4 * 1024 * 1024 } &&
-                        ClipboardHelper.CopyText(message.Text))
+                        message.Text is { Length: > 0 and <= 4 * 1024 * 1024 })
                     {
-                        Post(new TerminalBridgeMessage { Type = "copied", Id = message.Id });
+                        _screenCopy.Cancel();
+                        if (ClipboardHelper.CopyText(message.Text))
+                            Post(new TerminalBridgeMessage { Type = "copied", Id = message.Id });
                     }
                     break;
 
@@ -620,28 +590,18 @@ public sealed class TerminalRendererControl : UserControl
                     break;
 
                 case "outputCopyStart":
-                    if (message.Id == _outputCopyId)
-                        _outputCopy = new StringBuilder();
+                    _screenCopy.Start(message.Id);
                     break;
 
                 case "outputCopyChunk":
-                    if (message.Id == _outputCopyId && _outputCopy is not null &&
-                        message.Text is { Length: <= 256 * 1024 })
-                    {
-                        _outputCopy.Append(message.Text);
-                    }
+                    _screenCopy.Append(message.Id, message.Text);
                     break;
 
                 case "outputCopyEnd":
-                    if (message.Id == _outputCopyId && _outputCopy is not null)
-                    {
-                        await CopyOutputAsync(message.Id, _outputCopy.ToString());
-                    }
-                    break;
-
                 case "outputCopyUnavailable":
-                    if (message.Id == _outputCopyId)
-                        ReportNothingToCopy();
+                    var result = await _screenCopy.FinishAsync(message.Id, message.Type == "outputCopyUnavailable",
+                        static (text, token) => ClipboardHelper.CopyTextAsync(text, cancellationToken: token));
+                    if (result is { } completed && !IsClosed) ScreenCopyCompleted?.Invoke(this, completed);
                     break;
 
                 case "pasteRequest":
@@ -652,7 +612,11 @@ public sealed class TerminalRendererControl : UserControl
                     {
                         if (!IsClosed && IsLoaded)
                             Post(new TerminalBridgeMessage { Type = "paste", Text = text });
-                    }, ConfirmPasteAsync);
+                    }, ConfirmPasteAsync, ShowPasteLimit);
+                    break;
+
+                case "pasteTooLarge":
+                    ShowPasteLimit();
                     break;
 
                 case "appShortcut":
@@ -739,7 +703,7 @@ public sealed class TerminalRendererControl : UserControl
 
     private void RequestOverflowReset()
     {
-        CancelOutputCopy();
+        _screenCopy.Cancel();
         _resetPending = true;
         _resetText = Loc.T(
             $"\r\n[sutty: 터미널 출력 대기열 한도를 초과하여 {_droppedOutputBytes:N0}바이트를 버리고 화면을 재설정했습니다.]\r\n",
@@ -794,9 +758,10 @@ public sealed class TerminalRendererControl : UserControl
         _rendererReady = false;
         StopStartupTimer();
         RemoveLoadingLogo();
-        CancelOutputCopy();
+        _screenCopy.Cancel();
         _pendingWrites.Clear();
         _queuedOutputBytes = 0;
+        CaptureAvailabilityChanged?.Invoke();
         RendererFailed?.Invoke(this, message);
     }
 

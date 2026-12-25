@@ -47,6 +47,10 @@ internal static class LongPaste
 // Owned by one renderer and accessed on its UI thread.
 internal sealed class TerminalPaste
 {
+    // UTF-16 units. xterm may enable bracketed paste during the confirmation.
+    internal const int MaxTextLength = 4 * 1024 * 1024;
+    internal const int MaxInputLength = MaxTextLength + 12; // ESC[200~ and ESC[201~
+
     private long _generation;
     private bool _active;
     private bool _pending;
@@ -68,7 +72,8 @@ internal sealed class TerminalPaste
     /// or asking discards the paste, even if the answer was yes.
     /// </summary>
     public async Task RequestAsync(
-        Func<Task<string?>> read, Action<string> send, Func<string, Task<bool>>? confirm = null)
+        Func<Task<string?>> read, Action<string> send, Func<string, Task<bool>>? confirm = null,
+        Action? tooLarge = null)
     {
         if (!_active || _pending) return;
         var generation = _generation;
@@ -76,8 +81,12 @@ internal sealed class TerminalPaste
         try
         {
             var text = await read();
-            if (generation != _generation || text is not { Length: > 0 and <= 4 * 1024 * 1024 })
+            if (generation != _generation || string.IsNullOrEmpty(text)) return;
+            if (text.Length > MaxTextLength)
+            {
+                tooLarge?.Invoke();
                 return;
+            }
             if (confirm is not null && (!await confirm(text) || generation != _generation))
                 return;
             send(text);

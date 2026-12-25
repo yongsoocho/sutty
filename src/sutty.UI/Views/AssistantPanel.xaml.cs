@@ -293,6 +293,14 @@ public sealed partial class AssistantPanel : UserControl
     private void Question_FocusChanged(object sender, RoutedEventArgs e) =>
         ComposerFrame.Style = (Style)Resources[Question.FocusState == FocusState.Unfocused ? "ComposerIdle" : "ComposerFocused"];
 
+    private bool _captureAvailable;
+
+    internal void SetCaptureAvailable(bool available)
+    {
+        _captureAvailable = available;
+        Capture.IsEnabled = !_closed && _active is null && available;
+    }
+
     private void SetBusy(CancellationTokenSource? operation)
     {
         _active = operation;
@@ -300,7 +308,8 @@ public sealed partial class AssistantPanel : UserControl
         bool ready = operation == null;
         SettingsDone.IsEnabled = ready;
         Refresh.IsEnabled = ModelPicker.IsEnabled = Provider.IsEnabled = Model.IsEnabled =
-            Effort.IsEnabled = Key.IsEnabled = Capture.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
+            Effort.IsEnabled = Key.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
+        SetCaptureAvailable(_captureAvailable);
         Question.IsReadOnly = !ready;
         Send.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
         Cancel.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
@@ -313,7 +322,7 @@ public sealed partial class AssistantPanel : UserControl
 
     private async Task AddFilesAsync(bool capture)
     {
-        if (_closed || _active != null) return;
+        if (_closed || _active != null || (capture && !_captureAvailable)) return;
         using var pending = new CancellationTokenSource();
         ShowOptions(false);
         SetBusy(pending);

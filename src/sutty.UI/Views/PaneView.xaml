@@ -15,7 +15,7 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="38" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -38,6 +38,11 @@
             IsAddTabButtonVisible="True"
             TabWidthMode="SizeToContent">
             <TabView.Resources>
+                <!-- Leave space for a selected tab and its close button at 240 DIP. -->
+                <x:Double x:Key="TabViewItemScrollButtonWidth">24</x:Double>
+                <Thickness x:Key="TabViewItemLeftScrollButtonContainerPadding">0,0,0,3</Thickness>
+                <Thickness x:Key="TabViewItemRightScrollButtonContainerPadding">0,0,0,3</Thickness>
+                <x:Double x:Key="TabViewItemMinWidth">88</x:Double>
                 <!-- Reuse the current preset's mutable brushes so theme switches
                      update both selected outlines and inactive tab separators. -->
                 <StaticResource x:Key="TabViewItemBorderBrush" ResourceKey="ShellBorder" />

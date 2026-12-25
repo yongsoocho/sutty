@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         EventHandler<TerminalState> terminalChanged = (_, state) =>
         {
             policy.ObserveTerminal(state);
+            DispatcherQueue.TryEnqueue(RefreshCapture);
             if (policy.HasEnded)
                 DispatcherQueue.TryEnqueue(() => QueueEndedShellTab(tab, policy));
         };

@@ -29,6 +29,7 @@ public sealed partial class PaneView : UserControl
     {
         PaneId = paneId;
         InitializeComponent();
+        TabStrip.SizeChanged += (_, _) => FitTabHeaders();
         RefreshLanguage();
     }
 
@@ -48,6 +49,26 @@ public sealed partial class PaneView : UserControl
         // Without a connected terminal the pane itself takes the keyboard, so that typing
         // never stays with the session of another pane.
         IsTabStop = !onlyPane;
+        FitTabHeaders();
+    }
+
+    // SizeToContent otherwise lets a long header push its own close button out
+    // of the viewport. Reserve both scroll arrows, add and split, even on overflow.
+    private void FitTabHeaders()
+    {
+        if (TabStrip.ActualWidth <= 0) return;
+        var compact = TabStrip.ActualWidth < 400;
+        var arrows = TabStrip.TabItems.Count > 1 ? 48 : 0;
+        var width = Math.Max(88, TabStrip.ActualWidth - 86 - arrows);
+        foreach (TabViewItem tab in TabStrip.TabItems)
+        {
+            if (tab.Header is not StackPanel header || header.Children.Count < 2 ||
+                header.Children[1] is not TextBlock title) continue;
+            tab.MaxWidth = compact ? width : double.PositiveInfinity;
+            title.MaxWidth = compact ? Math.Max(24, width - 68) : 240;
+            if (header.Children.Count > 2 && tab.DataContext is LocalTerminalView { IsTelnet: false })
+                header.Children[2].Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        }
     }
 
     internal void RefreshLanguage()

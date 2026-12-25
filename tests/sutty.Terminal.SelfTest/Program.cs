@@ -163,6 +163,7 @@ if (OperatingSystem.IsWindows())
         "the Consolas family shipped with Windows is offered in Settings");
 }
 
+await VerifyScreenCopyAsync();
 await VerifyDelayedPasteAsync();
 await VerifyLongPasteAsync();
 VerifyPackagedRenderer();
@@ -192,6 +193,19 @@ return;
 
 static async Task VerifyLongPasteAsync()
 {
+    var limits = new TerminalPaste();
+    limits.SetActive(true);
+    foreach (int length in new[] { 4194292, 4194293, 4194304, 4194305 })
+    {
+        var value = new string('한', length - 4) + "😀\r\n";
+        int sent = 0, asked = 0, rejected = 0;
+        await limits.RequestAsync(() => Task.FromResult<string?>(value),
+            text => { Assert(text == value, "paste is complete"); sent++; },
+            _ => { asked++; return Task.FromResult(true); }, () => rejected++);
+        Assert(length <= 4194304 ? (sent, asked, rejected) == (1, 1, 0) :
+            (sent, asked, rejected) == (0, 0, 1), "paste limit before confirmation");
+    }
+    Assert(TerminalPaste.MaxInputLength == 4194316, "room for bracketed paste markers");
     Assert(LongPaste.CountLines("") == 0 && LongPaste.CountLines("one") == 1 &&
         LongPaste.CountLines("one\r\n") == 1 && LongPaste.CountLines("a\nb\rc\r\nd") == 4 &&
         LongPaste.CountLines("a\n\n") == 2, "paste lines count every newline style once");
@@ -225,6 +239,53 @@ static async Task VerifyLongPasteAsync()
         paste.SetActive(true);
         await paste.RequestAsync(() => Task.FromResult<string?>("next"), sent.Add);
         Assert(sent[^1] == "next", $"pasting works again after {outcome}");
+    }
+}
+
+static async Task VerifyScreenCopyAsync()
+{
+    var copy = new TerminalScreenCopy();
+    string clipboard = "previous";
+    Task<bool> Write(string text, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        clipboard = text;
+        return Task.FromResult(true);
+    }
+    foreach (var next in new[] { "selection", "switch", "close", "reset", "screen", "empty" })
+    {
+        var old = copy.Request();
+        copy.Start(old);
+        copy.Append(old, "old");
+        var retry = new TaskCompletionSource();
+        var pending = copy.FinishAsync(old, false, async (text, token) =>
+        {
+            await retry.Task;
+            return await Write(text, token);
+        });
+        if (next is "screen" or "empty")
+        {
+            var id = copy.Request();
+            copy.Start(id);
+            copy.Append(id, "new");
+            var result = await copy.FinishAsync(id, next == "empty", Write);
+            Assert(result == (next == "empty" ? ScreenCopyResult.Empty : ScreenCopyResult.Copied), next);
+        }
+        else
+        {
+            copy.Cancel();
+            clipboard = next;
+        }
+        var expected = clipboard;
+        retry.SetResult();
+        Assert(await pending is null && clipboard == expected && clipboard != "old", "cancel retry: " + next);
+        var current = copy.Request();
+        copy.Start(old);
+        copy.Append(old, "late");
+        Assert(await copy.FinishAsync(old, false, Write) is null &&
+            await copy.FinishAsync(old, true, Write) is null && clipboard == expected, "late response: " + next);
+        Assert(await copy.FinishAsync(current, true, Write) == ScreenCopyResult.Empty &&
+            clipboard == expected, "empty screen leaves clipboard intact");
     }
 }
 

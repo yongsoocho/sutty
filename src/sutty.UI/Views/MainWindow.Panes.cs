@@ -289,12 +289,18 @@ public sealed partial class MainWindow
     }
 
     // Leaves the focus alone when it is already in the active pane, for example in Files.
-    private void QueueActivePaneFocus() => DispatcherQueue.TryEnqueue(() =>
+    private void QueueActivePaneFocus(bool force = false)
     {
-        if (_windowClosing || Root.XamlRoot is null || !_shellState.IsSessionContentVisible) return;
-        var focused = FocusManager.GetFocusedElement(Root.XamlRoot);
-        if (!IsInside(focused, ActivePaneView) || IsInside(focused, ActivePaneView.Tabs)) FocusActivePane();
-    });
+        var revision = _navigation.Revision;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_windowClosing || revision != _navigation.Revision || Root.XamlRoot is null ||
+                !_shellState.IsSessionContentVisible) return;
+            var focused = FocusManager.GetFocusedElement(Root.XamlRoot);
+            if (force || !IsInside(focused, ActivePaneView) || IsInside(focused, ActivePaneView.Tabs))
+                FocusActivePane();
+        });
+    }
 
     // The user pointed at this terminal, so its pane is the active one from here on.
     private void Terminal_PasteRequested(object? sender, EventArgs e)
@@ -557,7 +563,8 @@ public sealed partial class MainWindow
         var pointer = Root.TransformToVisual(view).TransformPoint(new Windows.Foundation.Point(
             cursor.X / root.RasterizationScale, cursor.Y / root.RasterizationScale));
         // A drag by touch or pen leaves the mouse cursor somewhere else.
-        if (pointer.X >= 0 && pointer.X <= view.ActualWidth && pointer.Y >= 0 && pointer.Y <= view.Tabs.ActualHeight)
+        var top = view.Tabs.Margin.Top;
+        if (pointer.X >= 0 && pointer.X <= view.ActualWidth && pointer.Y >= top && pointer.Y <= top + view.Tabs.ActualHeight)
             view.ShowInsertion(pointer.X);
     }
 

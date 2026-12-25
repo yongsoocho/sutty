@@ -66,15 +66,19 @@ public sealed partial class MainWindow
             if (!arrangement.Panes.TryGetValue(id, out var pane)) continue;
             var tabs = view.Tabs;
             var inTitleBar = pane.Y < 1;
-            var rightMargin = inTitleBar && pane.X + pane.Width >= PaneArea.ActualWidth - 1 ? captionMargin : 8;
-            if (Math.Abs(tabs.Margin.Right - rightMargin) > 0.01)
+            var besideCaption = inTitleBar && pane.X + pane.Width >= PaneArea.ActualWidth - 1;
+            // A narrow corner pane gets its own strip below the native drag/caption band.
+            var belowCaption = besideCaption && pane.Width - captionMargin < 240;
+            var top = belowCaption ? TitleBarDragRegion.ActualHeight : 0;
+            var rightMargin = besideCaption && !belowCaption ? captionMargin : 8;
+            if (Math.Abs(tabs.Margin.Right - rightMargin) > 0.01 || Math.Abs(tabs.Margin.Top - top) > 0.01)
             {
                 var margin = tabs.Margin;
-                tabs.Margin = new Thickness(margin.Left, margin.Top, rightMargin, margin.Bottom);
+                tabs.Margin = new Thickness(margin.Left, top, rightMargin, margin.Bottom);
                 marginsChanged = true;
                 continue;
             }
-            if (!inTitleBar || !tabs.IsLoaded || tabs.ActualWidth <= 0 || tabs.ActualHeight <= 0) continue;
+            if (!inTitleBar || belowCaption || !tabs.IsLoaded || tabs.ActualWidth <= 0 || tabs.ActualHeight <= 0) continue;
 
             var tabBounds = tabs.TransformToVisual(Root).TransformBounds(
                 new Rect(0, 0, tabs.ActualWidth, tabs.ActualHeight));

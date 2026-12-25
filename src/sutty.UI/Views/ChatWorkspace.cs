@@ -26,6 +26,13 @@ internal sealed class ChatWorkspace : UserControl
         VerticalContentAlignment = VerticalAlignment.Stretch
     };
     private int _number;
+    private bool _captureAvailable;
+
+    internal void SetCaptureAvailable(bool available)
+    {
+        _captureAvailable = available;
+        SelectedChat?.SetCaptureAvailable(available);
+    }
 
     internal ChatWorkspace(Func<CancellationToken, Task<byte[]>> capture)
     {
@@ -43,6 +50,7 @@ internal sealed class ChatWorkspace : UserControl
         _tabs.SelectionChanged += (sender, _) =>
         {
             _body.Content = SelectedChat;
+            SelectedChat?.SetCaptureAvailable(_captureAvailable);
             DispatcherQueue.TryEnqueue(() => SelectedChat?.FocusQuestion());
         };
         NewChat();

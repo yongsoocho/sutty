@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- VtScreenBuffer has no WinUI dependency; link the production source directly. -->
+    <Compile Include="..\..\src\sutty.UI\Helpers\TerminalScreenCopy.cs" Link="TerminalScreenCopy.cs" />
     <Compile Include="..\..\src\sutty.UI\Helpers\TerminalPaste.cs" Link="TerminalPaste.cs" />
     <Compile Include="..\..\src\sutty.UI\Helpers\VtScreenBuffer.cs" Link="VtScreenBuffer.cs" />
     <Compile Include="..\..\src\sutty.UI\Helpers\TerminalBroadcastCapture.cs" Link="TerminalBroadcastCapture.cs" />
