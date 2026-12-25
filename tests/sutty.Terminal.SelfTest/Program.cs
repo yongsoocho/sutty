@@ -252,8 +252,23 @@ static async Task VerifyScreenCopyAsync()
         clipboard = text;
         return Task.FromResult(true);
     }
-    foreach (var next in new[] { "selection", "switch", "close", "reset", "screen", "empty" })
+    var first = copy.Request();
+    copy.Start(first);
+    copy.Append(first, "stale");
+    copy.Cancel(); // The old renderer can stay loaded across a pane switch.
+    var nextId = copy.Request();
+    copy.Start(nextId);
+    copy.Append(nextId, "one");
+    copy.Append(first, "late");
+    Assert(await copy.FinishAsync(first, false, Write) is null, "late end does not finish new chunks");
+    copy.Append(nextId, "two");
+    Assert(await copy.FinishAsync(nextId, false, Write) == ScreenCopyResult.Copied &&
+        clipboard == "onetwo", "only current chunks are copied");
+    Assert(await copy.FinishAsync(nextId, false, Write) is null, "no duplicate completion");
+
+    foreach (var next in new[] { "selection", "deactivate", "screen", "empty" })
     {
+        clipboard = "prior";
         var old = copy.Request();
         copy.Start(old);
         copy.Append(old, "old");
@@ -274,11 +289,11 @@ static async Task VerifyScreenCopyAsync()
         else
         {
             copy.Cancel();
-            clipboard = next;
+            if (next == "selection") await Write("selected", CancellationToken.None);
         }
-        var expected = clipboard;
+        var expected = next switch { "screen" => "new", "selection" => "selected", _ => "prior" };
         retry.SetResult();
-        Assert(await pending is null && clipboard == expected && clipboard != "old", "cancel retry: " + next);
+        Assert(await pending is null && clipboard == expected, "cancel retry: " + next);
         var current = copy.Request();
         copy.Start(old);
         copy.Append(old, "late");

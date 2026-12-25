@@ -374,6 +374,19 @@ public sealed class TerminalRendererControl : UserControl
             Post(_pendingOptions);
     }
 
+    // A shell or WebView can finish opening after Alt+2. Only an explicit
+    // request (for example Ctrl+9) should move focus out of Hosts then.
+    internal void FocusOnReady()
+    {
+        if (IsClosed || !AllowsFocus || XamlRoot is not { } root) return;
+        for (var element = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject;
+             element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is HostListPanel) return;
+        }
+        FocusTerminal();
+    }
+
     public void FocusTerminal()
     {
         if (IsClosed || !AllowsFocus) return;
@@ -431,7 +444,7 @@ public sealed class TerminalRendererControl : UserControl
             StartStartupTimer();
         if (_rendererReady)
         {
-            FocusTerminal();
+            FocusOnReady();
             return;
         }
 
@@ -531,7 +544,7 @@ public sealed class TerminalRendererControl : UserControl
                     ApplyCurrentSettings();
                     SendNextWrite();
                     RendererReady?.Invoke(this, EventArgs.Empty);
-                    FocusTerminal();
+                    FocusOnReady();
                     break;
 
                 case "optionsApplied":

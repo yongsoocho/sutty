@@ -48,3 +48,24 @@ clipboard API or click the button in a running Sutty window.
 Clipboard text reflects the terminal's rendered output. ConPTY can encode blank
 cells as erase operations, and trailing blanks are dropped;
 the original stdout byte stream is not available from the rendered PTY screen.
+
+## Windows regression checks for #135
+
+Use an isolated test window and synthetic sessions. Follow the PID and focus checks
+in AGENTS.md. Use a fake clipboard for contention and large inputs.
+
+- Open Hosts with Alt+2 just after a split or tab change. Complete a delayed
+  shell startup while the search box has focus. Type one character and Enter.
+  Expect only the search box to receive them. Switch tabs explicitly with Ctrl+9
+  and verify that the new terminal takes focus. Repeat with rapid panel toggles.
+- Fail the first screen write. Before retry, select text by drag, double-click or
+  Ctrl+Insert, or switch A → B → A. Expect no stale write or completion bubble.
+- In the top-right pane at 240, 242 and 310 DIP, check a single tab and overflow.
+  Select, scroll, add, close, split and join. Check the native caption buttons
+  and drag area after maximizing and restoring at each display scale.
+- Capture two different terminals, then select an empty pane. Verify that the
+  draft and both images remain, and only capture is disabled. Repeat during
+  startup, failure, close and a target change during capture.
+- While confirming a paste of 4,194,304 ASCII characters, change bracketed mode.
+  Expect one input of 4,194,304 or 4,194,316 units according to the final mode.
+  One extra source character must produce a localized warning and no input.
