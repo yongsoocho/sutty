@@ -58,6 +58,8 @@ in AGENTS.md. Use a fake clipboard for contention and large inputs.
   shell startup while the search box has focus. Type one character and Enter.
   Expect only the search box to receive them. Switch tabs explicitly with Ctrl+9
   and verify that the new terminal takes focus. Repeat with rapid panel toggles.
+  Send Alt+2, a character and Enter in one input batch before the next render.
+  Check both the search text and Enter target on first open and reopen.
 - Fail the first screen write. Before retry, select text by drag, double-click or
   Ctrl+Insert, or switch A → B → A. Expect no stale write or completion bubble.
 - In the top-right pane at 240, 242 and 310 DIP, check a single tab and overflow.

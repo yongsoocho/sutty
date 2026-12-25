@@ -380,9 +380,11 @@ public sealed partial class HostListPanel : UserControl
     internal void FocusSearch(Func<bool> stillCurrent)
     {
         CancelSearchFocus();
-        if (SearchBox.IsLoaded)
+        if (!stillCurrent()) return;
+        // WinUI can arrange the search box before it dispatches Loaded.
+        if (SearchBox.IsLoaded || SearchBox is { XamlRoot: not null, ActualWidth: > 0 })
         {
-            if (stillCurrent()) SearchBox.Focus(FocusState.Keyboard);
+            SearchBox.Focus(FocusState.Keyboard);
             return;
         }
         _focusRequest = stillCurrent;

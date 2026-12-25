@@ -2482,6 +2482,8 @@ namespace sutty.UI.Views
                     var revision = _navigation.Revision;
                     // Move keyboard input off WebView2 even while the search template loads.
                     RightPanel.Focus(FocusState.Programmatic);
+                    // Finish inserting the panel before the next queued keystroke.
+                    RightPanel.UpdateLayout();
                     hosts.FocusSearch(() => !_windowClosing && revision == _navigation.Revision &&
                         _navigation.IsGlobalPageOpen(AppGlobalPage.Hosts) && RightPanelHost.Visibility == Visibility.Visible);
                 }
