@@ -59,7 +59,7 @@ to, so Home stays.
 포커스가 있으면 동작하지 않습니다. `Ctrl+1`~`Ctrl+8`은 왼쪽 영역의 첫 탭부터 오른쪽으로, 위아래로 나눈 곳은 위에서
 아래로 셉니다. 탭을 끌어 옮기면 번호도 새 위치를 따릅니다.
 
-새 설정에서 `Ctrl+₩`는 터미널로 전달됩니다(SIGQUIT). 이전 기본값인 `Ctrl+₩`도 저장된 경우에는 그대로 유지합니다.
+새 설정이나 기본값 복원 후에는 `Ctrl+₩`가 터미널로 전달됩니다(SIGQUIT). 이전 기본값인 `Ctrl+₩`도 저장된 경우에는 그대로 유지합니다.
 Settings → Terminal에서 세 단축키를 각각 바꾸거나 해제할 수 있습니다. Vim·tmux에서 `Alt+₩` 등을 쓰려면 해당 키를 해제하세요.
 저장된 키와 해제 상태가 새 기본값보다 우선합니다. 설정 파일에 같은 키를 여러 번 지정하면 오른쪽 분할, 합치기, 아래 분할 순으로 첫 동작만 유지합니다.
 
@@ -81,7 +81,7 @@ them to the remote side. They do nothing in text fields and the terminal search 
 `Ctrl+1` to `Ctrl+8` count from the first tab of the leftmost pane to the right, and from top to bottom
 where panes are stacked. A dragged tab takes the number of its new place.
 
-New settings pass `Ctrl+Backslash` to the terminal (SIGQUIT). Saved bindings, including the old
+New or restored defaults pass `Ctrl+Backslash` to the terminal (SIGQUIT). Saved bindings, including the old
 default `Ctrl+Backslash`, and disabled shortcuts take priority over new defaults. Change or turn off
 any of the three in Settings → Terminal to use keys like `Alt+Backslash` in Vim or tmux. For duplicate
 keys in a settings file, the first action wins in this order — split right, join, split down.
@@ -102,9 +102,9 @@ now returns to the selected terminal instead of opening Multi Command.
 | 선택한 터미널 / Selected terminal | `Alt+6` | `Alt+8` |
 | 선택한 셸의 Files / Files of the selected shell | `Alt+7` | `Alt+9` |
 
-Vim, less, tmux가 대체 화면을 쓰는 동안 터미널에 포커스가 있으면 앱의 탭·이동 단축키도 해당 프로그램에 전달됩니다. 터미널 밖의 컨트롤로 포커스를 옮기면 앱 단축키를 쓸 수 있습니다.
+Vim·less·tmux가 대체 화면을 쓰는 동안에도 탭 이동(`Ctrl+1`~`Ctrl+9`)과 설정된 분할·합치기는 앱이 처리합니다. 터미널에 포커스가 있으면 `Alt+숫자`는 해당 프로그램으로 전달됩니다.
 
-While a focused terminal uses the alternate screen, Vim, less and tmux receive the tab and navigation keystrokes. Move focus to an app control to use the app shortcuts.
+On the alternate screen, Sutty still handles tab selection (`Ctrl+1` through `Ctrl+9`) and configured split and join keys. A focused terminal sends `Alt+number` to the program.
 
 상단 `+` 버튼과 `Ctrl+T`는 동일한 메뉴를 엽니다. 기본 강조 항목은 **New SSH
 connection**이며, **Open saved host**, **Local PowerShell**, **Local CMD**, **Import hosts**를 함께
@@ -131,6 +131,8 @@ terminal. Switching shell tabs preserves the selected supporting pane. Workspace
 동작하며 Enter를 따로 보내지 않습니다. Vim이나 tmux처럼 마우스를 직접 쓰는 프로그램에서는
 클릭, 드래그와 우클릭이 그 프로그램으로 전달됩니다. `Shift`를 누르면 터미널에서 선택하고 복사합니다.
 
+일반·bracketed paste 모두 원문 한도는 UTF-16 코드 단위 4,194,304개입니다. 브리지는 제어문자 12개를 추가로 허용합니다. 확인을 꺼도 한도를 넘으면 전송 전에 안내하며 일부만 보내지 않습니다.
+
 터미널에 붙여넣을 내용이 10줄 이상이거나 1,000자 이상이면 줄 수와 글자 수를 보여주고 예/아니요를
 묻습니다. 내용은 **내용 보기**를 눌렀을 때만 읽기 전용으로 표시합니다. 기본 선택은 ‘아니요’이며, 답하기
 전에 탭을 바꾸거나 다시 연결하면 붙여넣지 않습니다. 기준과 사용 여부는 Settings → Terminal에서
@@ -142,6 +144,8 @@ clipboard; it is not shown for a paste, an empty selection, or a failure. A held
 pastes once, and no Enter is sent. Programs that read the mouse themselves, such as Vim or tmux,
 keep clicks, drags and the right click; hold `Shift` to select and copy in the terminal instead.
 
+Both normal and bracketed paste accept up to 4,194,304 UTF-16 code units of clipboard text. The bridge reserves 12 more units for framing. Larger pastes show a warning and send nothing, even with confirmation disabled.
+
 Pasting at least 10 lines or 1,000 characters into a terminal first shows the line and character
 counts and asks Yes or No. The text appears, read-only, only after **Show text**. No is the default,
 and switching tabs or reconnecting before answering discards the paste. Change the limits or turn
@@ -150,24 +154,22 @@ runs nothing.
 
 `CONPTY` / `PTY` 크기 옆의 클립보드 아이콘은 **현재 화면 텍스트 복사**입니다. 활성 터미널에서
 지금 보이는 영역을 프롬프트와 입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하고,
-스크롤을 올렸다면 보고 있는 위치를 복사합니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
+스크롤을 올렸다면 보고 있는 위치를 복사합니다. SGR 8로 숨긴 셀은 표시 폭만큼 공백으로 바꿉니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
 `Ctrl+Insert`의 선택 영역 복사와는 별도 동작입니다. 테마는 Settings → Appearance의 [36개 팔레트](THEMES.md)에서 고릅니다.
 
 The clipboard icon beside `CONPTY` / `PTY` dimensions is **Copy visible screen text**. It copies
-what the active terminal shows right now as plain text, including prompts and typed commands.
+what the active terminal shows right now as plain text, including prompts and typed commands. Spaces replace SGR 8 hidden cells at their displayed width.
 Scrollback outside the view is left out, and a scrolled-back view copies the rows being read. A
 blank screen only shows a notice and leaves the clipboard unchanged. `Ctrl+Insert` continues to copy
 the selection. Choose among [36 palettes](THEMES.md) in Settings → Appearance.
 
 `Alt+1` … `Alt+9`는 문자 키 위의 상단 숫자열을 사용합니다. 숫자 키패드의 숫자는 이
 단축키에 포함되지 않습니다. `Alt+9`는 SSH에서는 같은 세션의 Files, PowerShell/CMD에서는
-프롬프트가 알린 현재 로컬 폴더를 엽니다. 선택한 셸이나 경로가 없으면 안내를 표시하며
-다른 서버를 대신 선택하지 않습니다. `Alt+8`은 선택한 로컬 터미널 탭으로도 돌아갑니다.
+프롬프트가 알린 현재 로컬 폴더를 엽니다. 선택한 셸이나 경로가 없으면 로컬 홈만 열며 다른 서버를 대신 선택하지 않습니다. `Alt+8`은 선택한 터미널로 돌아갑니다. 빈 분할 영역에서는 Files가 열린 채로 유지됩니다.
 
 `Alt+1` … `Alt+9` use the top number row above the letter keys; numeric-keypad digits are not
 included. `Alt+9` opens the same SSH session's Files or the current local directory reported by
-a PowerShell/CMD prompt. Missing shells or unknown paths show an explanation without selecting
-another server. `Alt+8` can also return to the selected local-terminal tab.
+a PowerShell/CMD prompt. Without a selected shell or known path, Files opens the local home folder and never chooses another server. `Alt+8` returns to a selected terminal and leaves Files open in an empty pane.
 
 사용자에게 보이는 이름은 **Commands**입니다. 기존 설정과 작업 공간 복원 호환성을 위해
 내부 저장값 `Repl`은 유지되며, 사용자가 변경할 필요는 없습니다. Commands에서 현재 줄이

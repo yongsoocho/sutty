@@ -299,7 +299,7 @@ namespace sutty.UI.Views
                 }
                 UpdateTerminalStatus(state);
                 if (state == TerminalState.Open)
-                    TerminalSurface.FocusTerminal();
+                    TerminalSurface.FocusOnReady();
             });
         }
 

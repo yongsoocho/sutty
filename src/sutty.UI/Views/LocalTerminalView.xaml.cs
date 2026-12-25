@@ -312,7 +312,7 @@ public sealed partial class LocalTerminalView : UserControl
 
             UpdateTerminalStatus(state);
             if (state == TerminalState.Open)
-                TerminalSurface.FocusTerminal();
+                TerminalSurface.FocusOnReady();
         });
     }
 
@@ -659,7 +659,7 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _requestedTerminalSize = TerminalSurface.ViewportSize;
-        TerminalSurface.FocusTerminal();
+        TerminalSurface.FocusOnReady();
         _ = EnsureTerminalStartedAsync();
     }
 

@@ -113,6 +113,8 @@ test('full-screen programs receive control and meta keys and search remains avai
     assert.equal((await events('input')).map(message => message.data).join(''), '\x06\x02%\x14\x1b1');
     assert.equal((await events('appShortcut')).length, 0);
     assert.equal(await f.page.locator('#search').isVisible(), false);
+    await f.page.keyboard.press('Control+9');
+    assert.deepEqual((await events('appShortcut')).map(m => [m.action, m.number]), [['selectTab', 9]]);
     await f.page.keyboard.press('Control+Shift+f');
     assert.equal(await f.page.locator('#search-input').evaluate(el => el === document.activeElement), true);
     await f.page.keyboard.press('Escape');
@@ -191,6 +193,7 @@ test('full-screen programs and shells give the split keys to the app once and ge
       .filter(m => m.type === 'appShortcut' || m.type === 'input')
       .map(m => [m.action, m.number]), navigationStart), expected);
 
+    await f.send({ type: 'focus' }); // Return from Hosts.
     // Plain typing, copy, and the search box are untouched.
     let next = await count();
     await keyboard.press('Backslash');
@@ -273,6 +276,49 @@ test('active IME keeps Enter and Escape inside search until composition ends', {
     }
     await f.page.keyboard.press('Escape');
     assert.equal(await input.isVisible(), false);
+  } finally { await f.close(); }
+});
+
+test('Hosts shortcut releases input before the host responds and leaves terminal reports intact', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.send({ type: 'focus' });
+    await f.page.keyboard.press('Alt+2');
+    await f.page.keyboard.press('x');
+    await f.page.keyboard.press('Enter');
+    await f.write('\x1b[5n');
+    assert.deepEqual(await f.page.evaluate(() => window.__suttyTest.messages
+      .filter(m => m.type === 'input' || m.type === 'appShortcut')
+      .map(m => m.data || [m.action, m.number])), [['navigate', 2], '\x1b[0n']);
+    await f.send({ type: 'focus' });
+    await f.page.keyboard.press('y');
+    assert.equal(await f.page.evaluate(() => window.__suttyTest.messages.at(-1).data), 'y');
+  } finally { await f.close(); }
+});
+
+test('paste limits preserve one complete input across bracketed mode and buffer changes', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    for (const alternate of [false, true]) {
+      await f.write(alternate ? '\x1b[?1049h' : '\x1b[?1049l');
+      for (const bracketed of [true, false]) {
+        await f.write(bracketed ? '\x1b[?2004h' : '\x1b[?2004l');
+        for (const size of [4194292, 4194293, 4194304, 4194305]) {
+          const actual = await f.page.evaluate(({ size, alternate, bracketed }) => {
+            const state = window.__suttyTest;
+            const tail = alternate ? '한글😀\r\n' : '';
+            const text = 'x'.repeat(size - tail.length) + tail;
+            const offset = state.messages.length;
+            state.hostMessage({ data: { type: 'paste', version: 1, text } });
+            const normalized = text.replaceAll('\r\n', '\r');
+            const expected = bracketed ? '\x1b[200~' + normalized + '\x1b[201~' : normalized;
+            return state.messages.splice(offset).map(m =>
+              m.type === 'input' && m.data !== expected ? 'incomplete' : m.type);
+          }, { size, alternate, bracketed });
+          assert.deepEqual(actual, [size > 4194304 ? 'pasteTooLarge' : 'input']);
+        }
+      }
+    }
   } finally { await f.close(); }
 });
 
@@ -429,6 +475,19 @@ test('the copy button sends only the rows on show and reports a blank screen as 
     assert.equal(await f.copy(), 'tmux');
     await f.write('\x1b[2J');
     assert.deepEqual(await request(9002), ['outputCopyUnavailable']);
+    let hiddenId = 9003;
+    for (const buffer of ['\x1b[?1049l', '\x1b[?1049h']) {
+      await f.write(buffer + '\x1b[H\x1b[2J\x1b[8mDEMO\x1b[28m');
+      await f.page.evaluate(() => window.__suttyTest.terminal.scrollToBottom());
+      assert.deepEqual(await request(hiddenId++), ['outputCopyUnavailable']);
+      await f.write('\rleft\x1b[8m한글\x1b[28mright');
+      assert.equal(await f.copy(), 'left    right');
+      assert.equal(await f.page.evaluate(() => {
+        const t = window.__suttyTest.terminal;
+        t.select(4, t.buffer.active.viewportY, 4);
+        return t.getSelection();
+      }), '한글');
+    }
   } finally { await f.close(); }
 });
 

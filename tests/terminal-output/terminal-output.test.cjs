@@ -44,6 +44,23 @@ test('recording stops at the memory limit without splitting a surrogate pair', a
   f.terminal.dispose();
 });
 
+test('screen copy masks invisible cells by display width, including wraps and scrolled rows', async () => {
+  const f = fixture(20);
+  f.capture.startRecording();
+  await f.write(' a \x1b[8m한글Ａe\u0301😀\x1b[28m b  ');
+  assert.equal(f.capture.stopRecording(), ' a 한글Ａe\u0301😀 b  ');
+  const line = f.terminal.buffer.active.getLine(0);
+  const end = Array.from({ length: line.length }, (_, i) => line.getCell(i).getChars()).indexOf('b');
+  const expected = ' a' + ' '.repeat(end - 2) + 'b';
+  assert.equal(f.capture.visibleText(), expected);
+  await f.write('\r\n123456789012345678\x1b[8m한숨\x1b[28m끝');
+  assert.equal(f.capture.visibleText(), expected + '\r\n123456789012345678\r\n  끝');
+  await f.write('\r\n4\r\n5\r\n6');
+  f.terminal.scrollToTop();
+  assert.equal(f.capture.visibleText(), expected + '\r\n123456789012345678\r\n  끝\r\n4\r\n5');
+  f.terminal.dispose();
+});
+
 test('the visible screen keeps prompts, commands, indentation, blank rows and wide characters', async () => {
   const f = fixture();
   await f.write('user@server:~$ ls\r\n  \x1b[31m한글 😀\x1b[0m\r\n\r\na\tb\r\nuser@server:~$ ');

@@ -124,7 +124,14 @@
       const rows = [];
       for (let row = 0; row < this.terminal.rows; row += 1) {
         const line = buffer.getLine(buffer.viewportY + row);
-        rows.push(line ? line.translateToString(true).trimEnd() : '');
+        let text = '';
+        for (let column = 0; line && column < line.length; column++) {
+          const cell = line.getCell(column);
+          const width = cell.getWidth();
+          if (!width) continue; // Continuation of a wide glyph.
+          text += cell.isInvisible() ? ' '.repeat(width) : cell.getChars() || ' ';
+        }
+        rows.push(text.trimEnd());
       }
       while (rows.length && !rows[rows.length - 1]) rows.pop();
       return rows.join('\r\n');
