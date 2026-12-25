@@ -664,7 +664,10 @@
     paneShortcuts = [
       parsePaneShortcut('splitPane', message.splitPaneShortcut),
       parsePaneShortcut('splitPaneDown', message.splitPaneDownShortcut),
-      parsePaneShortcut('mergePane', message.mergePaneShortcut)
+      parsePaneShortcut('mergePane', message.mergePaneShortcut),
+      ...['Left', 'Right', 'Up', 'Down'].map(direction => ({
+        action: 'focus' + direction, code: 'Arrow' + direction, ctrl: true, alt: true, shift: false
+      }))
     ].filter(Boolean);
     terminal.options.scrollback = Number.isInteger(message.scrollback)
       ? Math.max(100, Math.min(50000, message.scrollback))

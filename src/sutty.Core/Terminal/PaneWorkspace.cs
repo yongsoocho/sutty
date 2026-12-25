@@ -8,6 +8,8 @@ public enum PaneSplitDirection
     Down,
 }
 
+public enum PaneFocusDirection { Left, Right, Up, Down }
+
 public enum PaneSplitCheck
 {
     Allowed,
@@ -82,6 +84,34 @@ public sealed class PaneWorkspace<TTab> where TTab : class
     public IReadOnlyList<int> PaneIds => Panes(_root).Select(pane => pane.Id).ToArray();
 
     public int PaneCount => Panes(_root).Count();
+    // Prefer the nearest edge, then the largest shared span. Layout order breaks ties.
+    public int? Neighbor(PaneFocusDirection direction, double width, double height)
+    {
+        var panes = Arrange(width, height).Panes;
+        var source = panes[ActivePane];
+        var horizontal = direction is PaneFocusDirection.Left or PaneFocusDirection.Right;
+        int? best = null;
+        double bestGap = double.PositiveInfinity, bestSpan = 0;
+        foreach (var (id, target) in panes)
+        {
+            if (id == ActivePane) continue;
+            var gap = direction switch
+            {
+                PaneFocusDirection.Left => source.X - (target.X + target.Width),
+                PaneFocusDirection.Right => target.X - (source.X + source.Width),
+                PaneFocusDirection.Up => source.Y - (target.Y + target.Height),
+                PaneFocusDirection.Down => target.Y - (source.Y + source.Height),
+                _ => throw new ArgumentOutOfRangeException(nameof(direction)),
+            };
+            var span = horizontal
+                ? Math.Min(source.Y + source.Height, target.Y + target.Height) - Math.Max(source.Y, target.Y)
+                : Math.Min(source.X + source.Width, target.X + target.Width) - Math.Max(source.X, target.X);
+            if (gap < 0 || span <= 0 || gap > bestGap || (gap == bestGap && span <= bestSpan)) continue;
+            (best, bestGap, bestSpan) = (id, gap, span);
+        }
+        return best;
+    }
+
     public int ActivePane => _active.Id;
     public TTab? ActiveTab => _active.Selected;
     public IReadOnlyList<TTab> AllTabs => Panes(_root).SelectMany(pane => pane.Tabs).ToArray();

@@ -651,6 +651,10 @@ public sealed class TerminalRendererControl : UserControl
                             TerminalAppShortcutAction.SplitPane),
                         "splitPaneDown" => new TerminalAppShortcutRequest(
                             TerminalAppShortcutAction.SplitPaneDown),
+                        "focusLeft" => new TerminalAppShortcutRequest(TerminalAppShortcutAction.FocusLeft),
+                        "focusRight" => new TerminalAppShortcutRequest(TerminalAppShortcutAction.FocusRight),
+                        "focusUp" => new TerminalAppShortcutRequest(TerminalAppShortcutAction.FocusUp),
+                        "focusDown" => new TerminalAppShortcutRequest(TerminalAppShortcutAction.FocusDown),
                         "mergePane" => new TerminalAppShortcutRequest(
                             TerminalAppShortcutAction.MergePane),
                         _ => (TerminalAppShortcutRequest?)null,

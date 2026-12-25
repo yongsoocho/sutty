@@ -411,19 +411,45 @@ public sealed partial class MainWindow
     private void SplitDown_Click(object sender, RoutedEventArgs e) => SplitActivePane(PaneSplitDirection.Down);
     private void MergePane_Click(object sender, RoutedEventArgs e) => MergeNewestPane();
 
+    private void FocusNeighbor(PaneFocusDirection direction)
+    {
+        if (!_shellState.IsSessionContentVisible || _tabDrag.IsActive ||
+            _panes.Neighbor(direction, PaneArea.ActualWidth, PaneArea.ActualHeight) is not int id) return;
+        ActivatePane(id);
+        QueueActivePaneFocus(force: true);
+    }
+
     /// <summary>Handles pane shortcuts outside a terminal. Text fields keep every key.</summary>
     private bool TryHandlePaneShortcut(KeyRoutedEventArgs e, bool controlDown, bool altDown)
     {
         if (IsKeyDown(Windows.System.VirtualKey.LeftWindows) || IsKeyDown(Windows.System.VirtualKey.RightWindows) ||
-            PaneShortcut.FromKeyPress((int)e.Key, controlDown, altDown,
+            FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or PasswordBox or RichEditBox)
+            return false;
+        if (controlDown && altDown && !IsKeyDown(Windows.System.VirtualKey.Shift) &&
+            _shellState.IsSessionContentVisible)
+        {
+            PaneFocusDirection? direction = e.Key switch
+            {
+                Windows.System.VirtualKey.Left => PaneFocusDirection.Left,
+                Windows.System.VirtualKey.Right => PaneFocusDirection.Right,
+                Windows.System.VirtualKey.Up => PaneFocusDirection.Up,
+                Windows.System.VirtualKey.Down => PaneFocusDirection.Down,
+                _ => null,
+            };
+            if (direction is { } move)
+            {
+                if (!e.KeyStatus.WasKeyDown) FocusNeighbor(move);
+                return true;
+            }
+        }
+        if (PaneShortcut.FromKeyPress((int)e.Key, controlDown, altDown,
                 IsKeyDown(Windows.System.VirtualKey.Shift)) is not { } pressed)
             return false;
         var text = pressed.ToString();
         var settings = SettingsService.Current;
         var right = text == settings.SplitPaneShortcut;
         var down = text == settings.SplitPaneDownShortcut;
-        if ((!right && !down && text != settings.MergePaneShortcut) ||
-            FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or PasswordBox or RichEditBox)
+        if (!right && !down && text != settings.MergePaneShortcut)
             return false;
         // A held key acts once.
         if (e.KeyStatus.WasKeyDown) return true;
