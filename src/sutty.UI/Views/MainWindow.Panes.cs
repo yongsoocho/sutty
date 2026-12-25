@@ -81,10 +81,14 @@ public sealed partial class MainWindow
             if (_tabDrag.CancelIfGone()) _endTabDrag?.Invoke();
 
             // Before anything is shown again: a terminal asks for the keyboard when it loads.
+            var split = _panes.PaneCount > 1;
             foreach (var tab in OpenTabs)
             {
                 if (TerminalOf(tab) is { } terminal)
+                {
                     terminal.AllowsFocus = _panes.PaneOf(tab) == _panes.ActivePane;
+                    terminal.SetPaneNavigation(split);
+                }
             }
 
             // A tab and its session have one parent at a time, so take everything out first.
@@ -425,7 +429,8 @@ public sealed partial class MainWindow
         if (IsKeyDown(Windows.System.VirtualKey.LeftWindows) || IsKeyDown(Windows.System.VirtualKey.RightWindows) ||
             FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or PasswordBox or RichEditBox)
             return false;
-        if (controlDown && (altDown != IsKeyDown(Windows.System.VirtualKey.Shift)) &&
+        if (controlDown && altDown && !IsKeyDown(Windows.System.VirtualKey.Shift) &&
+            _panes.PaneCount > 1 && PanesHaveKeyboard() &&
             _shellState.IsSessionContentVisible)
         {
             PaneFocusDirection? direction = e.Key switch

@@ -165,6 +165,16 @@ public sealed class TerminalRendererControl : UserControl
         }
     }
 
+    private bool _paneNavigation;
+
+    internal void SetPaneNavigation(bool enabled)
+    {
+        if (_paneNavigation == enabled) return;
+        _paneNavigation = enabled;
+        if (_rendererReady && !IsClosed)
+            Post(new TerminalBridgeMessage { Type = "paneNavigation", PaneNavigation = enabled });
+    }
+
     /// <summary>
     /// False while this terminal is on show in a pane the user is not working in. A terminal
     /// takes the keyboard by itself when it opens or is shown again, and must not do so there.
@@ -360,6 +370,7 @@ public sealed class TerminalRendererControl : UserControl
             ContrastCorrection = settings.TerminalContrastCorrection,
             BackspaceControlH = settings.TerminalBackspaceSendsControlH,
             HomeEndTilde = settings.TerminalHomeEndSendsTilde,
+            PaneNavigation = _paneNavigation,
             SplitPaneShortcut = settings.SplitPaneShortcut,
             SplitPaneDownShortcut = settings.SplitPaneDownShortcut,
             MergePaneShortcut = settings.MergePaneShortcut,

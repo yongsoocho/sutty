@@ -147,17 +147,31 @@ test('full-screen programs and shells give the split keys to the app once and ge
       await keyboard.press('Control+Shift+Backslash');
       assert.deepEqual(await since(start), ['\x1c', 'splitPane', 'splitPaneDown', 'mergePane']);
 
-      for (const modifier of ['Alt', 'Shift']) {
-        start = await count();
+      const arrows = async modifiers => {
+        const offset = await count();
         for (const direction of ['Left', 'Right', 'Up', 'Down'])
-          await keyboard.press('Control+' + modifier + '+Arrow' + direction);
-        assert.deepEqual(await since(start), ['focusLeft', 'focusRight', 'focusUp', 'focusDown']);
-      }
+          await keyboard.press(modifiers + '+Arrow' + direction);
+        return since(offset);
+      };
+      const single = await arrows('Control+Alt');
+      assert.equal(single.length, 4);
+      assert.ok(single.every(data => data.startsWith('\x1b')));
+      await f.send({ type: 'paneNavigation', paneNavigation: true });
+      assert.deepEqual(await arrows('Control+Alt'), ['focusLeft', 'focusRight', 'focusUp', 'focusDown']);
+      for (const keys of ['Control+Shift', 'Control', 'Alt'])
+        assert.ok((await arrows(keys)).every(data => !data.startsWith('focus')));
       start = await count();
       await f.page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
         key: 'ArrowLeft', ctrlKey: true, altKey: true, bubbles: true, cancelable: true
       })));
       assert.deepEqual(await since(start), ['focusLeft']);
+      start = await count();
+      await f.page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'ArrowRight', ctrlKey: true, altKey: true, isComposing: true, bubbles: true
+      })));
+      assert.ok((await since(start)).every(data => !data.startsWith('focus')));
+      await f.send({ type: 'paneNavigation', paneNavigation: false });
+      assert.deepEqual(await arrows('Control+Alt'), single);
 
       for (const [modifier, shift, action] of [
         ['Alt', false, 'splitPane'], ['Alt', true, 'splitPaneDown'], ['Control', true, 'mergePane']
@@ -206,6 +220,7 @@ test('full-screen programs and shells give the split keys to the app once and ge
       .map(m => [m.action, m.number]), navigationStart), expected);
 
     await f.send({ type: 'focus' }); // Return from Hosts.
+    await f.send({ type: 'options', ...defaults, paneNavigation: true });
     // Plain typing, copy, and the search box are untouched.
     let next = await count();
     await keyboard.press('Backslash');
@@ -215,6 +230,8 @@ test('full-screen programs and shells give the split keys to the app once and ge
     next = await count();
     await keyboard.press('Alt+Backslash');
     await keyboard.press('Alt+Shift+Backslash');
+    await keyboard.press('Control+Alt+ArrowRight');
+    assert.equal(await f.page.locator('#search-input').evaluate(el => el === document.activeElement), true);
     assert.deepEqual(await since(next), []);
     await keyboard.press('Escape');
 
