@@ -10,6 +10,10 @@ public enum TerminalAppShortcutAction
     SplitPane,
     SplitPaneDown,
     MergePane,
+    FocusLeft,
+    FocusRight,
+    FocusUp,
+    FocusDown,
 }
 
 /// <summary>

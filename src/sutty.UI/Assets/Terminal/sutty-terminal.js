@@ -111,6 +111,7 @@
   let backspaceControlH = false;
   let homeEndTilde = false;
   let paneShortcuts = [];
+  let paneNavigation = false;
   function keepCursorBlink(params) {
     if (!params.some(value => value === 12)) {
       return false;
@@ -510,7 +511,9 @@
 
   function handlePaneShortcut(event) {
     if (event.metaKey || event.target === searchInput) return false;
-    const code = physicalKey(event);
+    // Some Windows input sources provide the arrow name without a physical scan code.
+    const code = /^Arrow(Left|Right|Up|Down)$/.test(event.key) ? event.key : physicalKey(event);
+    if (!paneNavigation && code?.startsWith('Arrow')) return false;
     const shortcut = paneShortcuts.find(item => item.code === code &&
       item.ctrl === event.ctrlKey && item.alt === event.altKey && item.shift === event.shiftKey);
     if (!shortcut) return false;
@@ -661,10 +664,13 @@
     terminal.options.cursorBlink = cursorBlink;
     backspaceControlH = message.backspaceControlH === true;
     homeEndTilde = message.homeEndTilde === true;
+    paneNavigation = message.paneNavigation === true;
     paneShortcuts = [
       parsePaneShortcut('splitPane', message.splitPaneShortcut),
       parsePaneShortcut('splitPaneDown', message.splitPaneDownShortcut),
-      parsePaneShortcut('mergePane', message.mergePaneShortcut)
+      parsePaneShortcut('mergePane', message.mergePaneShortcut),
+      ...['Left', 'Right', 'Up', 'Down'].map(direction =>
+        parsePaneShortcut('focus' + direction, 'Ctrl+Alt+Arrow' + direction))
     ].filter(Boolean);
     terminal.options.scrollback = Number.isInteger(message.scrollback)
       ? Math.max(100, Math.min(50000, message.scrollback))
@@ -737,6 +743,9 @@
           post({ type: 'outputCopyEnd', id: message.id });
           break;
         }
+        case 'paneNavigation':
+          paneNavigation = message.paneNavigation === true;
+          break;
         case 'options':
           applyOptions(message);
           // Lets the host remove its loading logo once the selected theme is painted.

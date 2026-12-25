@@ -2554,6 +2554,18 @@ namespace sutty.UI.Views
                 case TerminalAppShortcutAction.SplitPaneDown:
                     SplitActivePane(PaneSplitDirection.Down);
                     break;
+                case TerminalAppShortcutAction.FocusLeft:
+                    FocusNeighbor(PaneFocusDirection.Left);
+                    break;
+                case TerminalAppShortcutAction.FocusRight:
+                    FocusNeighbor(PaneFocusDirection.Right);
+                    break;
+                case TerminalAppShortcutAction.FocusUp:
+                    FocusNeighbor(PaneFocusDirection.Up);
+                    break;
+                case TerminalAppShortcutAction.FocusDown:
+                    FocusNeighbor(PaneFocusDirection.Down);
+                    break;
                 case TerminalAppShortcutAction.MergePane:
                     MergeNewestPane();
                     break;

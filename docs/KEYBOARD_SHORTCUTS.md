@@ -3,6 +3,7 @@
 | Shortcut | 한국어 | English |
 | --- | --- | --- |
 | `Ctrl+1` … `Ctrl+9` | 창 전체에서 왼쪽부터 센 탭으로 전환. `Ctrl+9`는 마지막 탭 | Switch to a tab counted from the left across all panes; `Ctrl+9` is the last tab |
+| `Ctrl+Alt+←/→/↑/↓` | 분할 중 인접 영역으로 포커스 이동. 가장자리에서는 이동하지 않음 | Focus the adjacent pane in a split layout. Stops at the edge |
 | `Alt+₩` (`Alt+Backslash`) | 활성 영역을 좌우로 분할 | Split the active pane, adding one to the right |
 | `Alt+Shift+₩` (`Alt+Shift+Backslash`) | 활성 영역을 상하로 분할 | Split the active pane, adding one below |
 | `Ctrl+Shift+₩` (`Ctrl+Shift+Backslash`) | 가장 최근에 추가한 영역을 원래 영역으로 합치기 | Join the newest pane back into the pane it came from |
@@ -43,6 +44,10 @@ acts once, and tabs and connections are kept. With no open tab there is no termi
 to, so Home stays.
 
 ### 화면 분할 / Split panes
+
+단일 영역에서는 방향키 조합을 기존대로 처리합니다. 그래픽 유틸리티가 화면 회전 단축키를 먼저 처리하면 Ctrl+Alt+방향키가 앱에 전달되지 않을 수 있습니다.
+
+A single pane keeps its usual arrow key handling. A graphics utility may intercept Ctrl+Alt+Arrow for display rotation before Sutty receives it.
 
 탭 바의 분할 버튼에서 오른쪽·아래 분할과 합치기를 고를 수 있습니다. 새 영역은 비어 있으며, 탭 헤더를 끌어 다른
 영역으로 옮깁니다. 분할, 이동, 합치기는 배치만 바꾸고 연결은 그대로 둡니다.

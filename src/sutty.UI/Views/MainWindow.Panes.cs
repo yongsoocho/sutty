@@ -81,10 +81,14 @@ public sealed partial class MainWindow
             if (_tabDrag.CancelIfGone()) _endTabDrag?.Invoke();
 
             // Before anything is shown again: a terminal asks for the keyboard when it loads.
+            var split = _panes.PaneCount > 1;
             foreach (var tab in OpenTabs)
             {
                 if (TerminalOf(tab) is { } terminal)
+                {
                     terminal.AllowsFocus = _panes.PaneOf(tab) == _panes.ActivePane;
+                    terminal.SetPaneNavigation(split);
+                }
             }
 
             // A tab and its session have one parent at a time, so take everything out first.
@@ -411,19 +415,46 @@ public sealed partial class MainWindow
     private void SplitDown_Click(object sender, RoutedEventArgs e) => SplitActivePane(PaneSplitDirection.Down);
     private void MergePane_Click(object sender, RoutedEventArgs e) => MergeNewestPane();
 
+    private void FocusNeighbor(PaneFocusDirection direction)
+    {
+        if (!_shellState.IsSessionContentVisible || _tabDrag.IsActive ||
+            _panes.Neighbor(direction, PaneArea.ActualWidth, PaneArea.ActualHeight) is not int id) return;
+        ActivatePane(id);
+        QueueActivePaneFocus(force: true);
+    }
+
     /// <summary>Handles pane shortcuts outside a terminal. Text fields keep every key.</summary>
     private bool TryHandlePaneShortcut(KeyRoutedEventArgs e, bool controlDown, bool altDown)
     {
         if (IsKeyDown(Windows.System.VirtualKey.LeftWindows) || IsKeyDown(Windows.System.VirtualKey.RightWindows) ||
-            PaneShortcut.FromKeyPress((int)e.Key, controlDown, altDown,
+            FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or PasswordBox or RichEditBox)
+            return false;
+        if (controlDown && altDown && !IsKeyDown(Windows.System.VirtualKey.Shift) &&
+            _panes.PaneCount > 1 && PanesHaveKeyboard() &&
+            _shellState.IsSessionContentVisible)
+        {
+            PaneFocusDirection? direction = e.Key switch
+            {
+                Windows.System.VirtualKey.Left => PaneFocusDirection.Left,
+                Windows.System.VirtualKey.Right => PaneFocusDirection.Right,
+                Windows.System.VirtualKey.Up => PaneFocusDirection.Up,
+                Windows.System.VirtualKey.Down => PaneFocusDirection.Down,
+                _ => null,
+            };
+            if (direction is { } move)
+            {
+                if (!e.KeyStatus.WasKeyDown) FocusNeighbor(move);
+                return true;
+            }
+        }
+        if (PaneShortcut.FromKeyPress((int)e.Key, controlDown, altDown,
                 IsKeyDown(Windows.System.VirtualKey.Shift)) is not { } pressed)
             return false;
         var text = pressed.ToString();
         var settings = SettingsService.Current;
         var right = text == settings.SplitPaneShortcut;
         var down = text == settings.SplitPaneDownShortcut;
-        if ((!right && !down && text != settings.MergePaneShortcut) ||
-            FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or PasswordBox or RichEditBox)
+        if (!right && !down && text != settings.MergePaneShortcut)
             return false;
         // A held key acts once.
         if (e.KeyStatus.WasKeyDown) return true;

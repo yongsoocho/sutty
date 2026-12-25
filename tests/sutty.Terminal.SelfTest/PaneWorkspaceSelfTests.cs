@@ -11,6 +11,7 @@ internal static class PaneWorkspaceSelfTests
     {
         MergesInReverseOrderOfCreation(Right);
         MergesInReverseOrderOfCreation(Down);
+        FindsNeighbors();
         KeepsTabOrderAndSelection();
         PromotesTheSiblingOfAFoldedPane();
         PromotesAWholeLayout();
@@ -27,6 +28,24 @@ internal static class PaneWorkspaceSelfTests
         ConsecutiveDragsAreIndependent();
         DragSurvivesALostSource();
         NumbersTabsFromTheLeft();
+    }
+
+    private static void FindsNeighbors()
+    {
+        var (panes, left) = Create("shell");
+        int? Find(PaneFocusDirection direction) => panes.Neighbor(direction, Width, Height);
+        Check(Find(PaneFocusDirection.Right) is null, "single pane");
+        var top = Split(panes, left);
+        var bottom = Split(panes, top, Down);
+        Check(Find(PaneFocusDirection.Down) == bottom, "move down");
+        panes.ActivatePane(bottom);
+        Check(Find(PaneFocusDirection.Up) == top && Find(PaneFocusDirection.Left) == left, "move up or left");
+        Check(Find(PaneFocusDirection.Right) is null, "no wrap");
+        panes.ActivatePane(left);
+        Check(Find(PaneFocusDirection.Right) == top, "equal spans prefer first");
+        var divider = panes.Arrange(Width, Height).Boundaries.Single(b => b.Direction == Down);
+        panes.MoveBoundary(divider.SplitId, 300, Width, Height);
+        Check(Find(PaneFocusDirection.Right) == bottom && panes.ActiveTab == "shell", "prefer larger overlap");
     }
 
     private static (PaneWorkspace<string> Panes, int A) Create(params string[] tabs)
