@@ -347,6 +347,7 @@ public sealed class TerminalRendererControl : UserControl
             BackspaceControlH = settings.TerminalBackspaceSendsControlH,
             HomeEndTilde = settings.TerminalHomeEndSendsTilde,
             SplitPaneShortcut = settings.SplitPaneShortcut,
+            SplitPaneDownShortcut = settings.SplitPaneDownShortcut,
             MergePaneShortcut = settings.MergePaneShortcut,
             Scrollback = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000),
             ScreenReaderMode = settings.TerminalScreenReaderMode,
@@ -671,6 +672,8 @@ public sealed class TerminalRendererControl : UserControl
                             TerminalAppShortcutAction.Settings),
                         "splitPane" => new TerminalAppShortcutRequest(
                             TerminalAppShortcutAction.SplitPane),
+                        "splitPaneDown" => new TerminalAppShortcutRequest(
+                            TerminalAppShortcutAction.SplitPaneDown),
                         "mergePane" => new TerminalAppShortcutRequest(
                             TerminalAppShortcutAction.MergePane),
                         _ => (TerminalAppShortcutRequest?)null,

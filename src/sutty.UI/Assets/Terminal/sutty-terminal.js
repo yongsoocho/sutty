@@ -658,6 +658,7 @@
     homeEndTilde = message.homeEndTilde === true;
     paneShortcuts = [
       parsePaneShortcut('splitPane', message.splitPaneShortcut),
+      parsePaneShortcut('splitPaneDown', message.splitPaneDownShortcut),
       parsePaneShortcut('mergePane', message.mergePaneShortcut)
     ].filter(Boolean);
     terminal.options.scrollback = Number.isInteger(message.scrollback)

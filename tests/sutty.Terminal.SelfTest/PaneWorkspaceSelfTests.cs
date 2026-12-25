@@ -9,7 +9,8 @@ internal static class PaneWorkspaceSelfTests
 
     public static void Run()
     {
-        MergesInReverseOrderOfCreation();
+        MergesInReverseOrderOfCreation(Right);
+        MergesInReverseOrderOfCreation(Down);
         KeepsTabOrderAndSelection();
         PromotesTheSiblingOfAFoldedPane();
         PromotesAWholeLayout();
@@ -44,12 +45,12 @@ internal static class PaneWorkspaceSelfTests
         return panes.PaneIds.Except(before).Single();
     }
 
-    private static void MergesInReverseOrderOfCreation()
+    private static void MergesInReverseOrderOfCreation(PaneSplitDirection direction)
     {
         var (panes, a) = Create("a");
         var b = Split(panes, a);
-        var c = Split(panes, b);
-        var d = Split(panes, a);
+        var c = Split(panes, b, direction);
+        var d = Split(panes, a, direction);
         Check(panes.PaneIds.SequenceEqual([a, d, b, c]), "each new pane is beside the pane it came from");
         foreach (var (pane, tab) in new[] { (b, "b"), (c, "c"), (d, "d") })
         {

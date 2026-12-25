@@ -132,24 +132,32 @@ test('full-screen programs and shells give the split keys to the app once and ge
       .filter(message => message.type === 'appShortcut' || message.type === 'input')
       .map(message => message.action || message.data), start);
     const keyboard = f.page.keyboard;
-    const defaults = { splitPaneShortcut: 'Ctrl+Backslash', mergePaneShortcut: 'Ctrl+Shift+Backslash' };
+    const defaults = { splitPaneShortcut: 'Alt+Backslash', splitPaneDownShortcut: 'Alt+Shift+Backslash',
+      mergePaneShortcut: 'Ctrl+Shift+Backslash' };
     await f.send({ type: 'options', ...defaults });
     for (const screen of ['\x1b[?1049l', '\x1b[?1049h']) {
       await f.write(screen);
       await f.page.locator('.xterm-helper-textarea').focus();
       let start = await count();
       await keyboard.press('Control+Backslash');
+      await keyboard.press('Alt+Backslash');
+      await keyboard.press('Alt+Shift+Backslash');
       await keyboard.press('Control+Shift+Backslash');
-      assert.deepEqual(await since(start), ['splitPane', 'mergePane']);
+      assert.deepEqual(await since(start), ['\x1c', 'splitPane', 'splitPaneDown', 'mergePane']);
 
-      start = await count();
-      await keyboard.down('Control');
-      await keyboard.down('Backslash');
-      await keyboard.down('Backslash');
-      await keyboard.down('Backslash');
-      await keyboard.up('Backslash');
-      await keyboard.up('Control');
-      assert.deepEqual(await since(start), ['splitPane'], 'a held key acts once');
+      for (const [modifier, shift, action] of [
+        ['Alt', false, 'splitPane'], ['Alt', true, 'splitPaneDown'], ['Control', true, 'mergePane']
+      ]) {
+        start = await count();
+        await keyboard.down(modifier);
+        if (shift) await keyboard.down('Shift');
+        await keyboard.down('Backslash');
+        await keyboard.down('Backslash');
+        await keyboard.up('Backslash');
+        if (shift) await keyboard.up('Shift');
+        await keyboard.up(modifier);
+        assert.deepEqual(await since(start), [action], 'a held key acts once');
+      }
     }
     await f.write('\x1b[?1049l');
 
@@ -157,9 +165,31 @@ test('full-screen programs and shells give the split keys to the app once and ge
     const start = await count();
     for (const [key, code] of [['₩', 'Backslash'], ['\\', 'IntlBackslash'], ['\\', 'IntlYen']]) {
       await f.page.evaluate(([key, code]) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
-        { key, code, ctrlKey: true, bubbles: true, cancelable: true })), [key, code]);
+        { key, code, altKey: true, bubbles: true, cancelable: true })), [key, code]);
     }
     assert.deepEqual(await since(start), ['splitPane', 'splitPane', 'splitPane']);
+
+    for (const extra of [{ ctrlKey: true }, { metaKey: true }, { isComposing: true }]) {
+      const actions = await f.page.evaluate(extra => {
+        const messages = window.__suttyTest.messages;
+        const offset = messages.length;
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+          { code: 'Backslash', altKey: true, bubbles: true, cancelable: true, ...extra }));
+        return messages.slice(offset).filter(m => m.type === 'appShortcut');
+      }, extra);
+      assert.deepEqual(actions, []);
+    }
+
+    const navigationStart = await count();
+    const expected = [];
+    for (let number = 1; number <= 9; number++) {
+      await keyboard.press('Alt+' + number);
+      await keyboard.press('Control+' + number);
+      expected.push(['navigate', number], ['selectTab', number]);
+    }
+    assert.deepEqual(await f.page.evaluate(offset => window.__suttyTest.messages.slice(offset)
+      .filter(m => m.type === 'appShortcut' || m.type === 'input')
+      .map(m => [m.action, m.number]), navigationStart), expected);
 
     // Plain typing, copy, and the search box are untouched.
     let next = await count();
@@ -168,15 +198,23 @@ test('full-screen programs and shells give the split keys to the app once and ge
     assert.deepEqual(await since(next), ['\\', '\x03']);
     await keyboard.press('Control+f');
     next = await count();
-    await keyboard.press('Control+Backslash');
+    await keyboard.press('Alt+Backslash');
+    await keyboard.press('Alt+Shift+Backslash');
     assert.deepEqual(await since(next), []);
     await keyboard.press('Escape');
 
-    await f.send({ type: 'options', splitPaneShortcut: '', mergePaneShortcut: 'Alt+KeyD' });
+    await f.send({ type: 'options', splitPaneShortcut: 'Ctrl+Backslash', splitPaneDownShortcut: 'Alt+KeyD' });
     next = await count();
     await keyboard.press('Control+Backslash');
     await keyboard.press('Alt+d');
-    assert.deepEqual(await since(next), ['\x1c', 'mergePane'], 'an unassigned key reaches the shell again');
+    assert.deepEqual(await since(next), ['splitPane', 'splitPaneDown']);
+
+    await f.send({ type: 'options', splitPaneShortcut: '', splitPaneDownShortcut: '', mergePaneShortcut: 'Alt+KeyD' });
+    next = await count();
+    await keyboard.press('Control+Backslash');
+    await keyboard.press('Alt+d');
+    await keyboard.press('Alt+Backslash');
+    assert.deepEqual(await since(next), ['\x1c', 'mergePane', '\x1b\\'], 'an unassigned key reaches the shell again');
   } finally { await f.close(); }
 });
 

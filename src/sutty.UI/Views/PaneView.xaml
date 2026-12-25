@@ -95,8 +95,10 @@
                     VerticalAlignment="Center"
                     AutomationProperties.Name="{x:Bind h:Loc.T('화면 분할 메뉴', 'Split menu')}"
                     Click="SplitMenuButton_Click"
-                    Style="{StaticResource SubtleButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind h:Loc.T('화면 분할 (최대 4열 × 2행)', 'Split panes (up to 4 columns × 2 rows)')}">
+                    Style="{StaticResource SubtleButtonStyle}">
+                    <ToolTipService.ToolTip>
+                        <ToolTip Opened="SplitToolTip_Opened" />
+                    </ToolTipService.ToolTip>
                     <FontIcon FontSize="12" Glyph="&#xE89F;" />
                 </Button>
             </TabView.TabStripFooter>

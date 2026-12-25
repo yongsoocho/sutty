@@ -392,6 +392,8 @@ public sealed partial class MainWindow
         MergePaneItem.IsEnabled = visible && _panes.PaneCount > 1;
         SplitRightItem.KeyboardAcceleratorTextOverride =
             PaneShortcut.Display(SettingsService.Current.SplitPaneShortcut, korean);
+        SplitDownItem.KeyboardAcceleratorTextOverride =
+            PaneShortcut.Display(SettingsService.Current.SplitPaneDownShortcut, korean);
         MergePaneItem.KeyboardAcceleratorTextOverride =
             PaneShortcut.Display(SettingsService.Current.MergePaneShortcut, korean);
         // A disabled item cannot show a tooltip, so the reason is a line of its own.
@@ -403,20 +405,23 @@ public sealed partial class MainWindow
     private void SplitDown_Click(object sender, RoutedEventArgs e) => SplitActivePane(PaneSplitDirection.Down);
     private void MergePane_Click(object sender, RoutedEventArgs e) => MergeNewestPane();
 
-    /// <summary>Handles the two pane shortcuts outside a terminal. Text fields keep every key.</summary>
+    /// <summary>Handles pane shortcuts outside a terminal. Text fields keep every key.</summary>
     private bool TryHandlePaneShortcut(KeyRoutedEventArgs e, bool controlDown, bool altDown)
     {
-        if (PaneShortcut.FromKeyPress((int)e.Key, controlDown, altDown,
+        if (IsKeyDown(Windows.System.VirtualKey.LeftWindows) || IsKeyDown(Windows.System.VirtualKey.RightWindows) ||
+            PaneShortcut.FromKeyPress((int)e.Key, controlDown, altDown,
                 IsKeyDown(Windows.System.VirtualKey.Shift)) is not { } pressed)
             return false;
         var text = pressed.ToString();
-        var split = text == SettingsService.Current.SplitPaneShortcut;
-        if ((!split && text != SettingsService.Current.MergePaneShortcut) ||
+        var settings = SettingsService.Current;
+        var right = text == settings.SplitPaneShortcut;
+        var down = text == settings.SplitPaneDownShortcut;
+        if ((!right && !down && text != settings.MergePaneShortcut) ||
             FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or PasswordBox or RichEditBox)
             return false;
         // A held key acts once.
         if (e.KeyStatus.WasKeyDown) return true;
-        if (split) SplitActivePane(PaneSplitDirection.Right);
+        if (right || down) SplitActivePane(down ? PaneSplitDirection.Down : PaneSplitDirection.Right);
         else MergeNewestPane();
         return true;
     }
