@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using sutty.Setting;
 using sutty.UI.Helpers;
 using System;
 
@@ -53,6 +54,20 @@ public sealed partial class PaneView : UserControl
     {
         Bindings.Update();
         AutomationProperties.SetName(this, Loc.T("분할 영역", "Split pane"));
+    }
+
+    private void SplitToolTip_Opened(object sender, RoutedEventArgs e)
+    {
+        var settings = SettingsService.Current;
+        string Label(string action, string key) => key.Length == 0
+            ? action
+            : $"{action} ({PaneShortcut.Display(key, settings.Language != "en")})";
+
+        ((ToolTip)sender).Content = string.Join(Environment.NewLine,
+            Loc.T("화면 분할 (최대 4열 × 2행)", "Split panes (up to 4 columns × 2 rows)"),
+            Label(Loc.T("오른쪽으로 분할", "Split right"), settings.SplitPaneShortcut),
+            Label(Loc.T("아래로 분할", "Split down"), settings.SplitPaneDownShortcut),
+            Label(Loc.T("마지막 분할 합치기", "Join the newest split"), settings.MergePaneShortcut));
     }
 
     internal bool IsShowingInsertion => InsertionMark.Visibility == Visibility.Visible;

@@ -54,7 +54,7 @@ public static class SettingsService
                 {
                     if (!document.RootElement.TryGetProperty(nameof(AppSettings.TerminalCursorPreferenceVersion), out _))
                         loaded.TerminalCursorPreferenceVersion = 0;
-                    return _current = Normalize(loaded);
+                    return _current = Normalize(loaded, document.RootElement);
                 }
             }
         }
@@ -123,7 +123,30 @@ public static class SettingsService
 
     internal static void ResetForTests() => _current = null;
 
-    private static AppSettings Normalize(AppSettings settings)
+    private static void NormalizePaneShortcuts(AppSettings settings, JsonElement? source)
+    {
+        // Reserve explicit keys first. Older files may use the new down shortcut for either original action.
+        var used = new HashSet<string>();
+        string? Reserve(string name, string value)
+        {
+            if (source is { } json && !json.TryGetProperty(name, out _)) return null;
+            if (value == "") return "";
+            if (!PaneShortcut.TryParse(value, out var shortcut)) return null;
+            var key = shortcut.ToString();
+            return used.Add(key) ? key : "";
+        }
+
+        string DefaultIfFree(string key) => used.Add(key) ? key : "";
+
+        var right = Reserve(nameof(settings.SplitPaneShortcut), settings.SplitPaneShortcut);
+        var merge = Reserve(nameof(settings.MergePaneShortcut), settings.MergePaneShortcut);
+        var down = Reserve(nameof(settings.SplitPaneDownShortcut), settings.SplitPaneDownShortcut);
+        settings.SplitPaneShortcut = right ?? DefaultIfFree(PaneShortcut.DefaultSplit);
+        settings.MergePaneShortcut = merge ?? DefaultIfFree(PaneShortcut.DefaultMerge);
+        settings.SplitPaneDownShortcut = down ?? DefaultIfFree(PaneShortcut.DefaultSplitDown);
+    }
+
+    private static AppSettings Normalize(AppSettings settings, JsonElement? source = null)
     {
         settings.Theme = string.IsNullOrWhiteSpace(settings.Theme) || settings.Theme.Length > 64
             ? "Dark"
@@ -149,12 +172,7 @@ public static class SettingsService
         settings.TerminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000);
         settings.TerminalLongPasteLines = Math.Clamp(settings.TerminalLongPasteLines, 2, 10_000);
         settings.TerminalLongPasteCharacters = Math.Clamp(settings.TerminalLongPasteCharacters, 100, 1_000_000);
-        settings.SplitPaneShortcut = PaneShortcut.Normalize(settings.SplitPaneShortcut, PaneShortcut.DefaultSplit);
-        settings.MergePaneShortcut = PaneShortcut.Normalize(settings.MergePaneShortcut, PaneShortcut.DefaultMerge);
-        // One key press cannot mean both.
-        if (settings.SplitPaneShortcut.Length > 0 && settings.SplitPaneShortcut == settings.MergePaneShortcut)
-            (settings.SplitPaneShortcut, settings.MergePaneShortcut) =
-                (PaneShortcut.DefaultSplit, PaneShortcut.DefaultMerge);
+        NormalizePaneShortcuts(settings, source);
         settings.DefaultSshPort = Math.Clamp(settings.DefaultSshPort, 1, 65_535);
         settings.DefaultKeepAliveSeconds = Math.Clamp(settings.DefaultKeepAliveSeconds, 0, 3_600);
         settings.SftpRetryCount = Math.Clamp(settings.SftpRetryCount, 0, 10);

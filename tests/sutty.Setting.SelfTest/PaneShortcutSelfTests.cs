@@ -4,7 +4,8 @@ internal static class PaneShortcutSelfTests
 {
     public static void Run()
     {
-        Check(PaneShortcut.FromKeyPress(0xDC, true, false, false)?.ToString() == PaneShortcut.DefaultSplit &&
+        Check(PaneShortcut.FromKeyPress(0xDC, false, true, false)?.ToString() == PaneShortcut.DefaultSplit &&
+              PaneShortcut.FromKeyPress(0xDC, false, true, true)?.ToString() == PaneShortcut.DefaultSplitDown &&
               PaneShortcut.FromKeyPress(0xE2, true, false, true)?.ToString() == PaneShortcut.DefaultMerge,
             "the won and backslash keys give the defaults, and Shift tells them apart");
         Check(PaneShortcut.FromKeyPress(0x09, true, false, false) is null &&

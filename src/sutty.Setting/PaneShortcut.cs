@@ -7,7 +7,8 @@ namespace sutty.Setting;
 /// </summary>
 public readonly record struct PaneShortcut(string Key, bool Ctrl, bool Alt, bool Shift)
 {
-    public const string DefaultSplit = "Ctrl+Backslash";
+    public const string DefaultSplit = "Alt+Backslash";
+    public const string DefaultSplitDown = "Alt+Shift+Backslash";
     public const string DefaultMerge = "Ctrl+Shift+Backslash";
 
     // Win32 virtual keys. The Korean won key and the English backslash key are both VK_OEM_5.

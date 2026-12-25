@@ -2523,6 +2523,9 @@ namespace sutty.UI.Views
                 case TerminalAppShortcutAction.SplitPane:
                     SplitActivePane(PaneSplitDirection.Right);
                     break;
+                case TerminalAppShortcutAction.SplitPaneDown:
+                    SplitActivePane(PaneSplitDirection.Down);
+                    break;
                 case TerminalAppShortcutAction.MergePane:
                     MergeNewestPane();
                     break;
