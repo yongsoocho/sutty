@@ -46,7 +46,7 @@ jobs:
       - name: Exercise Direct and Bastion transfers on a Unix filesystem
         run: |
           python3 -m venv "$RUNNER_TEMP/sutty-loopback"
-          "$RUNNER_TEMP/sutty-loopback/bin/pip" install --disable-pip-version-check asyncssh==2.24.1
+          "$RUNNER_TEMP/sutty-loopback/bin/pip" install --disable-pip-version-check asyncssh==2.25.0
           "$RUNNER_TEMP/sutty-loopback/bin/python" tests/live-server/loopback_transfers.py
           "$RUNNER_TEMP/sutty-loopback/bin/python" tests/live-server/loopback_launch.py --headless
 
@@ -278,7 +278,7 @@ jobs:
           python -m venv "$env:RUNNER_TEMP/sutty-loopback"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $python = "$env:RUNNER_TEMP/sutty-loopback/Scripts/python.exe"
-          & $python -m pip install --disable-pip-version-check asyncssh==2.24.1
+          & $python -m pip install --disable-pip-version-check asyncssh==2.25.0
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $python tests/live-server/loopback_transfers.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
