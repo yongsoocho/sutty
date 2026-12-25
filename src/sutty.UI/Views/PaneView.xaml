@@ -90,22 +90,30 @@
                 </Border>
             </TabView.TabStripHeader>
             <TabView.TabStripFooter>
-                <Button
-                    x:Name="SplitMenuButton"
-                    Width="32"
-                    Height="24"
-                    Margin="4,0,0,0"
-                    Padding="0"
+                <Border
                     HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="{x:Bind h:Loc.T('화면 분할 메뉴', 'Split menu')}"
-                    Click="SplitMenuButton_Click"
-                    Style="{StaticResource SubtleButtonStyle}">
-                    <ToolTipService.ToolTip>
-                        <ToolTip Opened="SplitToolTip_Opened" />
-                    </ToolTipService.ToolTip>
-                    <FontIcon FontSize="12" Glyph="&#xE89F;" />
-                </Button>
+                    Margin="1,0,0,0"
+                    Padding="{ThemeResource TabViewItemAddButtonContainerPadding}"
+                    VerticalAlignment="Bottom">
+                    <Button
+                        x:Name="SplitMenuButton"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="{x:Bind h:Loc.T('화면 분할 메뉴', 'Split menu')}"
+                        Click="SplitMenuButton_Click"
+                        Content="&#xE89F;"
+                        HighContrastAdjustment="None"
+                        IsTextScaleFactorEnabled="False"
+                        Loaded="SplitMenuButton_Loaded"
+                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                        FontSize="{ThemeResource TabViewItemAddButtonFontSize}"
+                        Width="{ThemeResource TabViewItemAddButtonWidth}"
+                        Height="{ThemeResource TabViewItemAddButtonHeight}">
+                        <ToolTipService.ToolTip>
+                            <ToolTip Opened="SplitToolTip_Opened" />
+                        </ToolTipService.ToolTip>
+                    </Button>
+                </Border>
             </TabView.TabStripFooter>
         </TabView>
 

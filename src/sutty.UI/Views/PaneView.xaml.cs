@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using sutty.Setting;
 using sutty.UI.Helpers;
 using System;
@@ -75,6 +76,15 @@ public sealed partial class PaneView : UserControl
     {
         Bindings.Update();
         AutomationProperties.SetName(this, Loc.T("분할 영역", "Split pane"));
+    }
+
+    private void SplitMenuButton_Loaded(object sender, RoutedEventArgs args)
+    {
+        // WinUI keeps TabViewButtonStyle private to its template.
+        if (VisualTreeHelper.GetChildrenCount(TabStrip) > 0 &&
+            VisualTreeHelper.GetChild(TabStrip, 0) is FrameworkElement root &&
+            root.FindName("AddButton") is Button add)
+            SplitMenuButton.Style = add.Style;
     }
 
     private void SplitToolTip_Opened(object sender, RoutedEventArgs e)
