@@ -425,7 +425,7 @@ public sealed partial class MainWindow
         if (IsKeyDown(Windows.System.VirtualKey.LeftWindows) || IsKeyDown(Windows.System.VirtualKey.RightWindows) ||
             FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or PasswordBox or RichEditBox)
             return false;
-        if (controlDown && altDown && !IsKeyDown(Windows.System.VirtualKey.Shift) &&
+        if (controlDown && (altDown != IsKeyDown(Windows.System.VirtualKey.Shift)) &&
             _shellState.IsSessionContentVisible)
         {
             PaneFocusDirection? direction = e.Key switch

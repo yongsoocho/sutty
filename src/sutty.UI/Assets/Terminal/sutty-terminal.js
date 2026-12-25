@@ -510,7 +510,8 @@
 
   function handlePaneShortcut(event) {
     if (event.metaKey || event.target === searchInput) return false;
-    const code = physicalKey(event);
+    // Some Windows input sources provide the arrow name without a physical scan code.
+    const code = /^Arrow(Left|Right|Up|Down)$/.test(event.key) ? event.key : physicalKey(event);
     const shortcut = paneShortcuts.find(item => item.code === code &&
       item.ctrl === event.ctrlKey && item.alt === event.altKey && item.shift === event.shiftKey);
     if (!shortcut) return false;
@@ -665,9 +666,10 @@
       parsePaneShortcut('splitPane', message.splitPaneShortcut),
       parsePaneShortcut('splitPaneDown', message.splitPaneDownShortcut),
       parsePaneShortcut('mergePane', message.mergePaneShortcut),
-      ...['Left', 'Right', 'Up', 'Down'].map(direction => ({
-        action: 'focus' + direction, code: 'Arrow' + direction, ctrl: true, alt: true, shift: false
-      }))
+      ...['Left', 'Right', 'Up', 'Down'].flatMap(direction => [
+        parsePaneShortcut('focus' + direction, 'Ctrl+Alt+Arrow' + direction),
+        parsePaneShortcut('focus' + direction, 'Ctrl+Shift+Arrow' + direction)
+      ])
     ].filter(Boolean);
     terminal.options.scrollback = Number.isInteger(message.scrollback)
       ? Math.max(100, Math.min(50000, message.scrollback))

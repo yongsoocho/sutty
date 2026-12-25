@@ -147,10 +147,17 @@ test('full-screen programs and shells give the split keys to the app once and ge
       await keyboard.press('Control+Shift+Backslash');
       assert.deepEqual(await since(start), ['\x1c', 'splitPane', 'splitPaneDown', 'mergePane']);
 
+      for (const modifier of ['Alt', 'Shift']) {
+        start = await count();
+        for (const direction of ['Left', 'Right', 'Up', 'Down'])
+          await keyboard.press('Control+' + modifier + '+Arrow' + direction);
+        assert.deepEqual(await since(start), ['focusLeft', 'focusRight', 'focusUp', 'focusDown']);
+      }
       start = await count();
-      for (const direction of ['Left', 'Right', 'Up', 'Down'])
-        await keyboard.press('Control+Alt+Arrow' + direction);
-      assert.deepEqual(await since(start), ['focusLeft', 'focusRight', 'focusUp', 'focusDown']);
+      await f.page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'ArrowLeft', ctrlKey: true, altKey: true, bubbles: true, cancelable: true
+      })));
+      assert.deepEqual(await since(start), ['focusLeft']);
 
       for (const [modifier, shift, action] of [
         ['Alt', false, 'splitPane'], ['Alt', true, 'splitPaneDown'], ['Control', true, 'mergePane']
