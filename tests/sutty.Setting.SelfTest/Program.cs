@@ -40,6 +40,27 @@ try
     Assert(new AppSettings { TerminalMode = "Repl" }.TerminalMode == "Repl",
         "legacy Repl preference preserved");
 
+    foreach (var (shortcutJson, right, down, merge) in new[]
+    {
+        ("{}", "Alt+Backslash", "Alt+Shift+Backslash", "Ctrl+Shift+Backslash"),
+        ("""{"SplitPaneShortcut":"Ctrl+Backslash","MergePaneShortcut":""}""",
+            "Ctrl+Backslash", "Alt+Shift+Backslash", ""),
+        ("""{"SplitPaneShortcut":"","MergePaneShortcut":"Shift+Alt+Backslash"}""",
+            "", "", "Alt+Shift+Backslash"),
+        ("""{"MergePaneShortcut":"Alt+Backslash","SplitPaneDownShortcut":"Alt+KeyD"}""",
+            "", "Alt+KeyD", "Alt+Backslash"),
+        ("""{"SplitPaneShortcut":"Alt+KeyD","MergePaneShortcut":"Alt+KeyD","SplitPaneDownShortcut":""}""",
+            "Alt+KeyD", "", ""),
+    })
+    {
+        File.WriteAllText(SettingsService.SettingsPath, shortcutJson);
+        var shortcutSettings = SettingsService.Load();
+        Assert(SettingsService.Save(shortcutSettings).Succeeded, "save pane shortcuts");
+        var reloaded = SettingsService.Load();
+        Assert((reloaded.SplitPaneShortcut, reloaded.SplitPaneDownShortcut, reloaded.MergePaneShortcut) ==
+            (right, down, merge), "pane shortcuts survive migration, collisions, and reload");
+    }
+
     foreach (var (settingsJson, expectedCursor) in new[]
     {
         ("{}", "bar"),

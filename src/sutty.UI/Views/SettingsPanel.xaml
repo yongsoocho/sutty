@@ -348,7 +348,7 @@
                                 <StackPanel>
                                     <TextBlock
                                         Style="{StaticResource SettingsLabel}"
-                                        Text="{x:Bind h:Loc.T('화면 분할 단축키', 'SPLIT SHORTCUT')}" />
+                                        Text="{x:Bind h:Loc.T('오른쪽으로 분할 단축키', 'SPLIT RIGHT SHORTCUT')}" />
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -356,7 +356,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBox
                                             x:Name="SplitShortcutBox"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('화면 분할 단축키', 'SPLIT SHORTCUT')}"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽으로 분할 단축키', 'SPLIT RIGHT SHORTCUT')}"
                                             IsReadOnly="True"
                                             PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
                                             PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
@@ -366,6 +366,29 @@
                                             Click="ClearPaneShortcut_Click"
                                             Content="{x:Bind h:Loc.T('해제', 'Turn off')}"
                                             Tag="Split" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock
+                                        Style="{StaticResource SettingsLabel}"
+                                        Text="{x:Bind h:Loc.T('아래로 분할 단축키', 'SPLIT DOWN SHORTCUT')}" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            x:Name="SplitDownShortcutBox"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('아래로 분할 단축키', 'SPLIT DOWN SHORTCUT')}"
+                                            IsReadOnly="True"
+                                            PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
+                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
+                                            Tag="Down" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Click="ClearPaneShortcut_Click"
+                                            Content="{x:Bind h:Loc.T('해제', 'Turn off')}"
+                                            Tag="Down" />
                                     </Grid>
                                 </StackPanel>
                                 <StackPanel>
@@ -392,7 +415,7 @@
                                     </Grid>
                                 </StackPanel>
                                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('칸을 선택하고 새 키 조합을 누르세요. 지정한 키는 원격으로 보내지 않습니다. 기본값인 Ctrl+₩(Ctrl+Backslash)은 터미널에서 프로그램을 강제 종료하는 SIGQUIT 키이기도 합니다. 그 키가 필요하면 해제하거나 바꾸세요.', 'Select a box and press the new keys. Assigned keys are not sent to the remote side. The default, Ctrl+Backslash, is also the terminal key for SIGQUIT, which ends a program. Turn it off or change it if you need that key.')}" />
+                                    Text="{x:Bind h:Loc.T('칸을 선택하고 새 키 조합을 누르세요. 지정한 키는 터미널로 전달되지 않습니다. Vim이나 tmux에서 Alt+₩ 등을 쓰려면 해당 단축키를 바꾸거나 해제하세요.', 'Select a box and press the new keys. Assigned keys do not reach the terminal. Change or turn off a shortcut if you use it in Vim or tmux, including Alt+Backslash.')}" />
                                 <TextBlock x:Name="PaneShortcutMessage" TextWrapping="Wrap" Visibility="Collapsed"
                                     AutomationProperties.LiveSetting="Polite"
                                     Foreground="{ThemeResource StatusRed}" />
