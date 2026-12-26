@@ -838,7 +838,14 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             BaseClient client = Info.Mode == SessionMode.SftpOnly
                 ? new SftpClient(BuildConnectionInfo(ct))
                 : new SshClient(BuildConnectionInfo(ct));
-            stageChanged?.Invoke(ConnectionDiagnosticStage.SshHandshake);
+            // SSH.NET applies one timeout to the socket and the handshake. On a direct route,
+            // count a server that has not identified itself yet as unreachable, so the outcome
+            // never claims a TCP connection that nobody observed.
+            stageChanged?.Invoke(_route.Type == ConnectionRouteType.Direct
+                ? ConnectionDiagnosticStage.DnsAndTcp
+                : ConnectionDiagnosticStage.SshHandshake);
+            client.ServerIdentificationReceived += (_, _) =>
+                stageChanged?.Invoke(ConnectionDiagnosticStage.SshHandshake);
             if (Info.KeepAliveSeconds > 0)
                 client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
             var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RequiredHostKey);
@@ -847,7 +854,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             try
             {
                 using var diagnosticCapture = _diagnosticLoggerFactory.BeginCapture();
-                await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
+                await ConnectClientAsync(client, ct, stageChanged).ConfigureAwait(false);
                 var negotiatedInfo = CaptureNegotiatedInfo(client, verifier);
                 TryMarkHostKeyUsed(verifier, _hostEndpoint);
                 client.ErrorOccurred += PrimarySsh_ErrorOccurred;
@@ -1084,7 +1091,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             try
             {
                 using var diagnosticCapture = _diagnosticLoggerFactory.BeginCapture();
-                await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
+                await ConnectClientAsync(client, ct).ConfigureAwait(false);
                 if (verifier.LastVerification is not { State: HostKeyTrustState.Trusted } verified ||
                     !string.Equals(verified.PresentedKey.Sha256Fingerprint, NegotiatedInfo?.HostKeySha256Fingerprint, StringComparison.Ordinal))
                     throw new System.Security.SecurityException("The SFTP host key differs from the active SSH session.");
@@ -1243,6 +1250,33 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         }
     }
 
+    /// <summary>
+    /// While SSH.NET negotiates with a proxy, its timeout and the caller's cancellation both
+    /// close the socket and surface only as a disposed socket. Restore what happened.
+    /// </summary>
+    private async Task ConnectClientAsync(
+        BaseClient client,
+        CancellationToken ct,
+        Action<ConnectionDiagnosticStage>? stageChanged = null)
+    {
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException error) when (_route.Type is
+            ConnectionRouteType.HttpConnect or ConnectionRouteType.Socks4 or ConnectionRouteType.Socks5)
+        {
+            if (ct.IsCancellationRequested)
+                throw new OperationCanceledException("The proxy connection was cancelled.", error, ct);
+            // Timers may fire slightly early. Any earlier disposal is a different failure.
+            if (Stopwatch.GetElapsedTime(started) < client.ConnectionInfo.Timeout - TimeSpan.FromSeconds(1))
+                throw;
+            stageChanged?.Invoke(ConnectionDiagnosticStage.ProxyOrJumpRoute);
+            throw new SshOperationTimeoutException("The proxy did not complete the connection in time.", error);
+        }
+    }
+
     private Renci.SshNet.ConnectionInfo BuildConnectionInfo(CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(Info.Username))
@@ -1356,8 +1390,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 methods.Add(new PrivateKeyAuthenticationMethod(
                     user,
                     LoadPrivateKey(privateKeyPath, passphrase)));
-                if (!string.IsNullOrEmpty(password))
-                    methods.Add(new PasswordAuthenticationMethod(user, password));
+                // A leftover password must never turn a rejected key into a password login.
                 break;
             case SshAuthMethod.Agent:
                 IPrivateKeySource[] keys;

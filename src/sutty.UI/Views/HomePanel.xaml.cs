@@ -805,9 +805,12 @@ public sealed partial class HomePanel : UserControl
             DisplayName = DisplayNameBox.Text.Trim(),
             Username = UsernameBox.Text.Trim(),
             AuthMethod = _authMethod,
-            Password = PasswordBox.Password,
+            // Hidden fields keep their text while the user compares methods. Send only what the
+            // selected method uses.
+            Password = _authMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
+                ? PasswordBox.Password : "",
             PrivateKeyPath = _authMethod == SshAuthMethod.PublicKey ? KeyPathBox.Text.Trim() : "",
-            Passphrase = PassphraseBox.Password,
+            Passphrase = _authMethod == SshAuthMethod.PublicKey ? PassphraseBox.Password : "",
             KeepAliveSeconds = double.IsNaN(KeepAliveBox.Value) ? 0 : (int)KeepAliveBox.Value,
             Tags = [.. Tags],
             PortForwardings = forwardings,
