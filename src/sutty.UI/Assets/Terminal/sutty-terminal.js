@@ -594,7 +594,7 @@
       if (action) {
         event.preventDefault();
         event.stopPropagation();
-        post({ type: 'appShortcut', action: action, number: number });
+        if (!event.repeat) post({ type: 'appShortcut', action: action, number: number });
         return true;
       }
     }
