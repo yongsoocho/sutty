@@ -83,8 +83,9 @@ final class TerminalSurface: TerminalView {
             \(PastePolicy.lineCount(text)) lines, \(text.count) characters. \
             Line breaks can run commands immediately.
             """)
-        // The first button is the default. Return must not run the text by accident.
-        alert.addButton(withTitle: String(localized: "Cancel"))
+        // Return must not run the text by accident. AppKit gives a button named Cancel only the
+        // Escape key, so Return is set here and Escape is kept by the panel itself.
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
         alert.addButton(withTitle: String(localized: "Paste"))
         guard let window else { return }
         alert.beginSheetModal(for: window) { [weak self] response in

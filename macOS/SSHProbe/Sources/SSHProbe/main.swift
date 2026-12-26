@@ -27,14 +27,15 @@ final class Connection {
     let session: OpaquePointer
 
     init() throws {
-        socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        let descriptor = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        socket = descriptor
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = port.bigEndian
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
         let connected = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(socket, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
         guard connected == 0, let created = libssh2_session_init_ex(nil, nil, nil, nil) else {

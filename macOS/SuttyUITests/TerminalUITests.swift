@@ -66,13 +66,32 @@ final class TerminalUITests: XCTestCase {
     }
 
     func testLongPasteAsksFirst() {
-        copy(String(repeating: "echo pasted\n", count: 12))
-        app.typeKey("v", modifierFlags: .command)
-        XCTAssertTrue(app.sheets.buttons["Paste"].waitForExistence(timeout: 5))
-        app.typeKey(.return, modifierFlags: [])
-        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "Return cancels")
+        let text = String(repeating: "echo pasted\n", count: 12)
+        for (key, name) in [(XCUIKeyboardKey.return, "Return"), (.escape, "Escape")] {
+            copy(text)
+            app.typeKey("v", modifierFlags: .command)
+            XCTAssertTrue(app.sheets.buttons["Paste"].waitForExistence(timeout: 5))
+            app.typeKey(key, modifierFlags: [])
+            if !app.sheets.firstMatch.waitForNonExistence(timeout: 5) {
+                XCTFail("\(name) does not cancel")
+                app.sheets.buttons["Cancel"].click()
+            }
+        }
         expectScreen("nothing was pasted", after: "printf 'count=%s\\n' $((1+1))\r", "count=2")
         XCTAssertFalse(screen().contains("pasted"))
+
+        copy(text)
+        app.typeKey("v", modifierFlags: .command)
+        app.sheets.buttons["Paste"].click()
+        expectScreen("a confirmed paste runs", "echo pasted\npasted")
+    }
+
+    func testDarkAppearance() {
+        app.terminate()
+        app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
+        app.launch()
+        expectScreen("the shell is ready", after: "printf '\\e[31mred \\e[32mgreen \\e[0m%s\\n' $((40+4))\r", "red green 44")
+        keepPicture("Dark")
     }
 
     func testVimResizeAndRestart() {

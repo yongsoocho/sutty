@@ -151,12 +151,14 @@ final class LocalShellTests: XCTestCase {
                         ("tmux -L sutty-tests -f /dev/null new-session 'printf tmux=%s $((7*7)); read'", "tmux=49", "\r")]
         for (command, shown, quit) in programs {
             let name = String(command.prefix { $0 != " " })
-            guard execute("/usr/bin/which", [name]).status == 0 else {
+            // Homebrew is not on the PATH of a test host.
+            let folders = ["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+            guard let folder = folders.first(where: { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }) else {
                 print("NOT TESTED: \(name) is not installed")
                 continue
             }
             let shell = try await TestShell("/bin/zsh")
-            shell.send(command + "\r")
+            shell.send("\(folder)/\(command)\r")
             await shell.expect(nil, shown)
             try await Task.sleep(for: .milliseconds(500))
             shell.send(quit)
