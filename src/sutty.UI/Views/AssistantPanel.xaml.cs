@@ -519,6 +519,12 @@ public sealed partial class AssistantPanel : UserControl
         if (reply.InputTokens is int input && reply.OutputTokens is int output)
             details += T($" · 입력 {input:N0} · 출력 {output:N0} 토큰", $" · {input:N0} in · {output:N0} out tokens");
         var answer = new StackPanel { Spacing = 10 };
+        if (reply.Limit is { } limit)
+            answer.Children.Add(Wrapped(limit == AiReplyLimit.Length
+                ? T("응답이 길이 제한으로 중단되었습니다. 아래는 부분 응답입니다.",
+                    "The response was truncated due to the length limit. Partial answer follows.")
+                : T("콘텐츠 필터로 인해 응답이 제한되었습니다. 아래는 부분 응답입니다.",
+                    "The response was restricted by the content filter. Partial answer follows.")));
         foreach (var segment in AiReplyText.Split(reply.Text))
             answer.Children.Add(ReplySegment(segment));
         answer.Children.Add(Bubble("ReplyFooterTemplate", new ChatReply(reply.Text, details)));
@@ -526,7 +532,7 @@ public sealed partial class AssistantPanel : UserControl
         block.Children.Add(answer);
         if (Messages.Children.Count > 60) Messages.Children.RemoveAt(0);
 
-        _history.Add(new AiTurn(question, reply.Text));
+        if (reply.HistoryTurn(question) is { } turn) _history.Add(turn);
         while (_history.Count > AiAssistantClient.MaxTurns ||
                _history.Sum(t => t.Question.Length + t.Answer.Length) > AiAssistantClient.MaxHistoryChars)
             _history.RemoveAt(0);
@@ -600,6 +606,10 @@ public sealed partial class AssistantPanel : UserControl
         {
             if (!_closed) ShowStatus(error.Failure switch
             {
+                AssistantFailure.IncompatibleModel => T("이 모델은 Chat Completions를 지원하지 않습니다. 다른 모델을 선택하세요.",
+                    "This model does not support Chat Completions. Select another model."),
+                AssistantFailure.ContentFilter => T("콘텐츠 필터로 인해 응답이 제한되었습니다.",
+                    "The response was restricted by the content filter."),
                 AssistantFailure.InvalidInput => T("질문, 모델 ID와 API 키를 확인하세요.", "Check the question, model ID and API key."),
                 AssistantFailure.Unauthorized => T("API 인증 또는 접근 권한을 확인하세요.", "Check API credentials and permissions."),
                 AssistantFailure.RateLimit => T("요청 한도에 도달했습니다.", "Request limit reached."),

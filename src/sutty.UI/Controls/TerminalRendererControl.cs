@@ -87,6 +87,12 @@ public sealed class TerminalRendererControl : UserControl
         "붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.",
         "Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent."), seconds: 4);
 
+    private Task RequestPasteAsync() => _paste.RequestAsync(ClipboardHelper.GetTextAsync, text =>
+    {
+        if (!IsClosed && IsLoaded)
+            Post(new TerminalBridgeMessage { Type = "paste", Text = text });
+    }, ConfirmPasteAsync, ShowPasteLimit);
+
     private async Task<bool> ConfirmPasteAsync(string text)
     {
         var settings = SettingsService.Current;
@@ -166,6 +172,24 @@ public sealed class TerminalRendererControl : UserControl
     }
 
     private bool _paneNavigation;
+    private long _moveId;
+    private PaneKeyRoute<TerminalRendererControl>? _moveTarget;
+
+    internal bool BeginMove(TerminalRendererControl? active)
+    {
+        var valid = active != null &&
+            (active == this || (_moveTarget is { } previous && previous.Resolve(previous.Id) == active));
+        _moveTarget = null;
+        return valid;
+    }
+
+    internal void RouteMoveKeys(TerminalRendererControl target, Func<TerminalRendererControl?> active)
+    {
+        _moveTarget = new(_moveId, target, active);
+        // An edge or a quick return to this pane produces no blur.
+        if (target == this)
+            Post(new TerminalBridgeMessage { Type = "moveStay", Id = _moveId });
+    }
 
     internal void SetPaneNavigation(bool enabled)
     {
@@ -272,6 +296,7 @@ public sealed class TerminalRendererControl : UserControl
         _pendingOptions = null;
         _resetPending = false;
         _resetText = null;
+        _moveTarget = null;
         InputReceived = null;
         TerminalSizeChanged = null;
         TitlePathChanged = null;
@@ -575,6 +600,16 @@ public sealed class TerminalRendererControl : UserControl
                     }
                     break;
 
+                case "moveEnd":
+                    if (message.Id == _moveTarget?.Id) _moveTarget = null;
+                    break;
+
+                case "moveKey":
+                    if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength } &&
+                        _moveTarget?.Resolve(message.Id) is { IsClosed: false, IsLoaded: true, _failed: false } target)
+                        target.InputReceived?.Invoke(target, Encoding.UTF8.GetBytes(message.Data));
+                    break;
+
                 case "input":
                     if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength })
                         InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(message.Data));
@@ -630,13 +665,13 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "pasteRequest":
                     if (!IsLoaded) break;
-                    // A right click in another pane asks before XAML reports the focus change.
-                    PasteRequested?.Invoke(this, EventArgs.Empty);
-                    await _paste.RequestAsync(ClipboardHelper.GetTextAsync, text =>
-                    {
-                        if (!IsClosed && IsLoaded)
-                            Post(new TerminalBridgeMessage { Type = "paste", Text = text });
-                    }, ConfirmPasteAsync, ShowPasteLimit);
+                    // Only a pointer can select another pane. A stale move must never fall back
+                    // to the WebView that still had keyboard focus.
+                    var pasteTarget = message.Id == 0 ? this : _moveTarget?.Resolve(message.Id);
+                    if (pasteTarget is not { IsClosed: false, IsLoaded: true, _failed: false }) break;
+                    if (message.Action == "pointer" && message.Id == 0)
+                        PasteRequested?.Invoke(this, EventArgs.Empty);
+                    await pasteTarget.RequestPasteAsync();
                     break;
 
                 case "pasteTooLarge":
@@ -671,7 +706,11 @@ public sealed class TerminalRendererControl : UserControl
                         _ => (TerminalAppShortcutRequest?)null,
                     };
                     if (shortcut is { } request)
+                    {
+                        if (request.Action is >= TerminalAppShortcutAction.FocusLeft and <= TerminalAppShortcutAction.FocusDown)
+                            _moveId = message.Id;
                         AppShortcutRequested?.Invoke(this, request);
+                    }
                     break;
 
                 case "title":

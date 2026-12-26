@@ -112,6 +112,16 @@
   let homeEndTilde = false;
   let paneShortcuts = [];
   let paneNavigation = false;
+  let nextMove = 0;
+  let move = 0;
+  let moveKey = null;
+
+  function endMove() {
+    if (move) post({ type: 'moveEnd', id: move });
+    move = 0;
+    moveKey = null;
+  }
+  window.addEventListener('blur', endMove);
   function keepCursorBlink(params) {
     if (!params.some(value => value === 12)) {
       return false;
@@ -271,7 +281,7 @@
     event.preventDefault();
     const rightClick = rightButtonDown && event.button === 2;
     rightButtonDown = false;
-    if (rightClick && !mouseOwnedByProgram()) post({ type: 'pasteRequest' });
+    if (rightClick && !mouseOwnedByProgram()) post({ type: 'pasteRequest', action: 'pointer' });
   });
   function clearClipboardState() {
     drag = null;
@@ -520,7 +530,12 @@
     // Taken by the app, also in full-screen programs, so the remote side never sees the key.
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) post({ type: 'appShortcut', action: shortcut.action });
+    if (!event.repeat) {
+      if (shortcut.action.startsWith('focus')) {
+        move = ++nextMove;
+        post({ type: 'appShortcut', action: shortcut.action, id: move });
+      } else post({ type: 'appShortcut', action: shortcut.action });
+    }
     return true;
   }
 
@@ -599,7 +614,7 @@
       }
       if (sequence) {
         event.preventDefault();
-        post({ type: 'input', data: sequence });
+        sendKey(sequence);
         return false;
       }
     }
@@ -625,14 +640,27 @@
     if ((insert && event.shiftKey && !event.ctrlKey) ||
         (event.ctrlKey && event.shiftKey && key === 'v')) {
       event.preventDefault();
-      if (!event.repeat) post({ type: 'pasteRequest' });
+      if (!event.repeat) post({ type: 'pasteRequest', id: move });
       return false;
     }
 
     return true;
   });
 
+  function sendKey(data) {
+    post(move ? { type: 'moveKey', id: move, data } : { type: 'input', data });
+  }
+
+  // Only the onData immediately paired with a non-IME onKey is a move candidate.
+  terminal.onKey(function ({ key, domEvent }) {
+    if (move && !composing(domEvent)) moveKey = key;
+  });
   terminal.onData(function (data) {
+    if (moveKey !== null) {
+      const matches = moveKey === data;
+      moveKey = null;
+      if (matches && data.length <= maxInputLength) return sendKey(data);
+    }
     if (typeof data === 'string' && data.length <= maxInputLength) {
       post({ type: 'input', data: data });
     }
@@ -743,8 +771,12 @@
           post({ type: 'outputCopyEnd', id: message.id });
           break;
         }
+        case 'moveStay':
+          if (message.id === move) endMove();
+          break;
         case 'paneNavigation':
           paneNavigation = message.paneNavigation === true;
+          if (!paneNavigation) endMove();
           break;
         case 'options':
           applyOptions(message);

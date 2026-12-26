@@ -333,6 +333,34 @@ static async Task VerifyDelayedPasteAsync()
         Assert(sent.SequenceEqual(["new"]), $"fresh paste sent once after {transition}");
     }
 
+    var source = new TerminalPaste();
+    var destination = new TerminalPaste();
+    destination.SetActive(true);
+    var active = destination;
+    var route = new sutty.UI.Controls.PaneKeyRoute<TerminalPaste>(42, destination, () => active);
+    var approved = new List<string>();
+    var sentTo = new List<TerminalPaste>();
+    async Task Paste(long id, Task<bool> confirmation)
+    {
+        if (route.Resolve(id) is not { } target) return;
+        await target.RequestAsync(() => Task.FromResult<string?>("one\ntwo"), _ => sentTo.Add(target),
+            text => { approved.Add(text); return confirmation; });
+    }
+    await Paste(41, Task.FromResult(true));
+    await Paste(42, Task.FromResult(true));
+    Assert(approved.SequenceEqual(["one\ntwo"]) && sentTo.SequenceEqual([destination]),
+        "only the current move asks and pastes once into the destination");
+    var pending = new TaskCompletionSource<bool>();
+    var inFlight = Paste(42, pending.Task);
+    destination.SetActive(false);
+    active = source;
+    source.SetActive(true);
+    pending.SetResult(true);
+    await inFlight;
+    await Paste(42, Task.FromResult(true));
+    Assert(approved.Count == 2 && sentTo.SequenceEqual([destination]),
+        "changing panes during approval cancels paste without falling back to the source");
+
     var first = new TerminalPaste();
     var second = new TerminalPaste();
     first.SetActive(true);
@@ -538,7 +566,8 @@ static void VerifyPackagedRenderer()
     Assert(bridge.Contains("rightClickSelectsWord: false", StringComparison.Ordinal) &&
            bridge.Contains("addEventListener('contextmenu'", StringComparison.Ordinal) &&
            bridge.Contains("rightButtonDown && event.button === 2", StringComparison.Ordinal) &&
-           bridge.Contains("if (!event.repeat) post({ type: 'pasteRequest' })", StringComparison.Ordinal) &&
+           bridge.Contains("if (!event.repeat) post({ type: 'pasteRequest', id: move })", StringComparison.Ordinal) &&
+           bridge.Contains("if (rightClick && !mouseOwnedByProgram()) post({ type: 'pasteRequest', action: 'pointer' })", StringComparison.Ordinal) &&
            bridge.Contains("if (!event.repeat) copySelection(selectionAnchor())", StringComparison.Ordinal) &&
            bridge.Contains("case 'copied':", StringComparison.Ordinal),
         "terminal bridge pastes once per key press or right click and shows the copy bubble only after the host confirms");

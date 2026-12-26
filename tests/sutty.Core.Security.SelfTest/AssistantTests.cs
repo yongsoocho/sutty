@@ -27,9 +27,58 @@ internal static class AssistantTests
         throw new Exception($"Expected assistant error {expected}");
     }
 
+    private static async Task OpenAiCompletionAsync()
+    {
+        const AiProvider cloud = AiProvider.OpenAi;
+        string[] blocked = ["omni-moderation-latest", "text-moderation-stable", "gpt-image-1",
+            "chatgpt-image-latest", "dall-e-3", "text-embedding-3-small", "whisper-1", "tts-1",
+            "gpt-4o-mini-tts", "gpt-4o-transcribe", "gpt-5.4-pro", "gpt-5.4-pro-2026-03-05"];
+        string[] allowed = [.. AiModel.Presets(cloud), "gpt-future-pro"];
+        var catalog = JsonSerializer.SerializeToElement(new { data = blocked.Concat(allowed).Select(id => new { id }) });
+        Check(AiAssistantClient.ParseModels(cloud, catalog).Select(m => m.Id).SequenceEqual(allowed));
+
+        string? reason = "stop", content = "answer";
+        var handler = new Handler((_, _) => Task.FromResult(new HttpResponseMessage
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new
+            {
+                choices = new[] { new { finish_reason = reason, message = new { content } } }
+            }))
+        }));
+        using var client = new HttpClient(handler);
+        Task<AiReply> Send(string id, AiProvider provider = cloud) => AiAssistantClient.SendAsync(
+            client, TimeSpan.FromSeconds(5), provider, id, "question", "mock-key", true, default);
+        foreach (var id in blocked)
+            await Expect(AssistantFailure.IncompatibleModel, () => Send(id));
+        Check(handler.Calls == 0);
+        foreach (var id in allowed)
+            Check((await Send(id)).HistoryTurn("question") == new AiTurn("question", "answer"));
+        foreach (var value in new[] { "length", "content_filter", "unknown", null })
+        {
+            reason = value;
+            var reply = await Send("future-model");
+            AiReplyLimit? expected = value switch
+            {
+                "length" => AiReplyLimit.Length,
+                "content_filter" => AiReplyLimit.ContentFilter,
+                _ => null
+            };
+            Check(reply.Text == content && reply.Limit == expected);
+            Check((reply.HistoryTurn("question") == null) == (expected != null));
+        }
+        reason = "content_filter";
+        foreach (var provider in new[] { AiProvider.Ollama, AiProvider.LmStudio })
+            Check((await Send("gpt-5.4-pro", provider)).Limit == null);
+        content = null;
+        await Expect(AssistantFailure.ContentFilter, () => Send("gpt-test"));
+        reason = "stop";
+        await Expect(AssistantFailure.InvalidResponse, () => Send("gpt-test"));
+    }
+
     public static async Task RunAsync()
     {
         await ChatAsync();
+        await OpenAiCompletionAsync();
         await CatalogAndFilesAsync();
         const string question = "이 오류는?\n\"line\"";
         var key = Guid.NewGuid().ToString("N");

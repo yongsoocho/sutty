@@ -118,6 +118,23 @@ public static partial class AiAssistantClient
         return options.Distinct().ToArray();
     }
 
+    // The catalog has additional discovery filters. Keep unfamiliar manual IDs usable.
+    private static bool IncompatibleOpenAiModel(string model)
+    {
+        var id = model.ToLowerInvariant();
+        return id == "gpt-5.4-pro" ||
+            (id.StartsWith("gpt-5.4-pro-", StringComparison.Ordinal) &&
+             DateOnly.TryParseExact(id["gpt-5.4-pro-".Length..], "yyyy-MM-dd",
+                 System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)) ||
+            id.StartsWith("omni-moderation", StringComparison.Ordinal) ||
+            id.StartsWith("text-moderation", StringComparison.Ordinal) ||
+            id.StartsWith("dall-e", StringComparison.Ordinal) ||
+            id.StartsWith("whisper", StringComparison.Ordinal) ||
+            id.StartsWith("tts-", StringComparison.Ordinal) ||
+            id.Contains("embedding") || id.Contains("-image") ||
+            id.Contains("-transcribe") || id.Contains("-tts");
+    }
+
     internal static List<AiModel> ParseModels(AiProvider provider, JsonElement root)
     {
         var result = new List<AiModel>();
@@ -133,7 +150,7 @@ public static partial class AiAssistantClient
                     !methods.EnumerateArray().Any(x => x.GetString() == "generateContent")) continue;
             }
             if (!ValidModel(provider, id) || id.Contains("embed", StringComparison.OrdinalIgnoreCase)) continue;
-            if (provider == AiProvider.OpenAi && (!id.StartsWith("gpt-") && !id.StartsWith('o') ||
+            if (provider == AiProvider.OpenAi && (IncompatibleOpenAiModel(id) || !id.StartsWith("gpt-") && !id.StartsWith('o') ||
                 new[] { "realtime", "audio", "image", "transcribe", "tts", "codex", "search-api" }.Any(id.Contains))) continue;
             if (provider == AiProvider.LmStudio && item.TryGetProperty("type", out var type) && type.GetString() != "llm") continue;
             var levels = AiModel.Levels(provider, id);

@@ -40,9 +40,13 @@ namespace sutty.UI.Views
             ShowPage();
         }
 
+        private void UpdateTabNumbers() => _selection.UpdateTabNumbers(
+            slot => (slot.Title, slot.HostText), (slot, suffix) => slot.TabSuffix = suffix);
+
         public void RefreshLanguage()
         {
             Bindings.Update();
+            UpdateTabNumbers();
             foreach (var slot in _selection.AllSlots)
                 slot.RefreshSessionDetails();
             UpdateSummary();
@@ -75,6 +79,7 @@ namespace sutty.UI.Views
             }
 
             _selection.SetSessions(views.Where(view => view is SessionView or LocalTerminalView).ToArray());
+            UpdateTabNumbers();
 
             foreach (var slot in _selection.AllSlots)
             {
@@ -89,6 +94,7 @@ namespace sutty.UI.Views
         {
             if (_watchSessionStates) return;
             _watchSessionStates = true;
+            UpdateTabNumbers();
             foreach (var slot in _selection.AllSlots)
             {
                 WatchSessionState(slot);
@@ -126,6 +132,7 @@ namespace sutty.UI.Views
         private void RefreshSessionStates() => DispatcherQueue.TryEnqueue(() =>
         {
             if (!_watchSessionStates) return;
+            UpdateTabNumbers();
             foreach (var slot in _selection.AllSlots)
                 slot.RefreshSessionDetails();
         });
@@ -185,6 +192,7 @@ namespace sutty.UI.Views
 
         private void SelectPage_Click(object sender, RoutedEventArgs e)
         {
+            UpdateTabNumbers();
             foreach (var slot in _selection.AllSlots) slot.RefreshSessionDetails();
             _selection.SelectEligibleOnPage();
             UpdateSummary();

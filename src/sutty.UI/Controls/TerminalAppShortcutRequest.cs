@@ -1,3 +1,5 @@
+using System;
+
 namespace sutty.UI.Controls;
 
 /// <summary>Validated application commands captured inside the terminal WebView.</summary>
@@ -23,3 +25,14 @@ public enum TerminalAppShortcutAction
 public readonly record struct TerminalAppShortcutRequest(
     TerminalAppShortcutAction Action,
     int Number = 0);
+
+/// <summary>Only keys from this move may reach its original, still active terminal.</summary>
+internal sealed class PaneKeyRoute<T>(long id, T target, Func<T?> active) where T : class
+{
+    private readonly WeakReference<T> _target = new(target);
+    public long Id => id;
+
+    public T? Resolve(long moveId) =>
+        moveId == id && _target.TryGetTarget(out var original) && ReferenceEquals(original, active())
+            ? original : null;
+}

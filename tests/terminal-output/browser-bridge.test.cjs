@@ -100,6 +100,47 @@ async function fixture() {
   return { page, send, write, input, copy, close };
 }
 
+test('full-screen programs and shells isolate keys until pane focus settles', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.send({ type: 'paneNavigation', paneNavigation: true });
+    const keys = f.page.keyboard;
+    const events = () => f.page.evaluate(() => window.__suttyTest.messages.splice(0)
+      .filter(m => ['appShortcut', 'moveKey', 'input', 'moveEnd', 'pasteRequest'].includes(m.type))
+      .map(m => [m.type, m.id, m.action || m.data]));
+    for (const screen of ['\x1b[?1049l', '\x1b[?1049h']) {
+      await f.write(screen);
+      await f.page.locator('.xterm-helper-textarea').focus();
+      for (const direction of ['Right', 'Left']) {
+        await keys.press('Control+Alt+Arrow' + direction);
+        const [[type, id, action]] = await events();
+        assert.deepEqual([type, action], ['appShortcut', 'focus' + direction]);
+        await keys.press('Shift+Insert');
+        await keys.press('Control+Shift+v');
+        assert.deepEqual(await events(), [
+          ['pasteRequest', id, undefined], ['pasteRequest', id, undefined]
+        ]);
+        await keys.type('xabc');
+        await f.input('report');
+        assert.deepEqual(await events(), [
+          ...Array.from('xabc', c => ['moveKey', id, c]), ['input', undefined, 'report']
+        ]);
+        await keys.press('Control+Alt+Arrow' + direction);
+        const [[, latest]] = await events();
+        await f.send({ type: 'moveStay', id });
+        await keys.press('x');
+        await keys.press('Shift+Insert');
+        if (direction === 'Right') await f.send({ type: 'moveStay', id: latest });
+        else await f.page.evaluate(() => window.dispatchEvent(new Event('blur')));
+        await keys.press('z');
+        await keys.press('Control+Shift+v');
+        assert.deepEqual(await events(), [['moveKey', latest, 'x'], ['pasteRequest', latest, undefined],
+          ['moveEnd', latest, undefined], ['input', undefined, 'z'], ['pasteRequest', 0, undefined]]);
+      }
+    }
+  } finally { await f.close(); }
+});
+
 test('full-screen programs receive control and meta keys and search remains available', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
@@ -980,7 +1021,9 @@ test('selection gestures, Insert and copy acknowledgements use the clipboard bri
     await f.send({ type: 'copied', id: id + 1 });
     assert.equal(await toast.isVisible(), true);
     for (const mode of ['right', 'paste']) {
-      assert.deepEqual((await gestures(mode)).map(m => m.type), ['pasteRequest']);
+      const requests = await gestures(mode);
+      assert.deepEqual(requests.map(m => m.type), ['pasteRequest']);
+      assert.equal(requests[0].action, mode === 'right' ? 'pointer' : undefined);
     }
     assert.deepEqual(await gestures('menu'), []);
     await f.write('\x1b[?1000h');
