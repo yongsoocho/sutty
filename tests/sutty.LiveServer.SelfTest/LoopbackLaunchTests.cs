@@ -183,19 +183,27 @@ internal static class LoopbackLaunchTests
     // Local peers accept the connection and then stall, before or after identifying as SSH.
     private static async Task TestTimeoutsAsync(string root)
     {
-        await Task.WhenAll(
-            StallAsync("", false, ConnectionDiagnosticErrorCodes.TcpTimedOut),
-            StallAsync("SSH-2.0-stalled\r\n", false, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut),
-            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled),
-            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.HttpConnect),
-            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.Socks4),
-            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.Socks5),
-            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.HttpConnect),
-            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.Socks4),
-            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.Socks5),
-            // The proxy opens the tunnel, then the server behind it stays silent.
-            StallAsync("HTTP/1.1 200 OK\r\n\r\n", false, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut,
-                ConnectionRouteType.HttpConnect));
+        // Each stalled connection holds a pool thread. A 4-core runner starts with four and adds them
+        // slowly, so later connections would miss their own deadlines before reaching the peer.
+        ThreadPool.GetMinThreads(out var workers, out var completionPorts);
+        ThreadPool.SetMinThreads(Math.Max(workers, 32), completionPorts);
+        try
+        {
+            await Task.WhenAll(
+                StallAsync("", false, ConnectionDiagnosticErrorCodes.TcpTimedOut),
+                StallAsync("SSH-2.0-stalled\r\n", false, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut),
+                StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled),
+                StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.HttpConnect),
+                StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.Socks4),
+                StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.Socks5),
+                StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.HttpConnect),
+                StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.Socks4),
+                StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.Socks5),
+                // The proxy opens the tunnel, then the server behind it stays silent.
+                StallAsync("HTTP/1.1 200 OK\r\n\r\n", false, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut,
+                    ConnectionRouteType.HttpConnect));
+        }
+        finally { ThreadPool.SetMinThreads(workers, completionPorts); }
         Console.WriteLine("Connection timeouts and user cancellation are reported separately.");
 
         async Task StallAsync(string banner, bool cancel, string expected,
