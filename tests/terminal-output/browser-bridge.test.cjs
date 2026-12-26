@@ -321,7 +321,7 @@ test('held app shortcuts act once per press and never reach the shell', { skip: 
   } finally { await f.close(); }
 });
 
-test('alternate screen keeps repeated Alt digits, Ctrl+T and terminal bells', { skip: !chromium }, async () => {
+test('full-screen programs keep repeated Alt digits, Ctrl+T and terminal bells', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
     await f.write('\x1b[?1049h');
