@@ -281,7 +281,7 @@
     event.preventDefault();
     const rightClick = rightButtonDown && event.button === 2;
     rightButtonDown = false;
-    if (rightClick && !mouseOwnedByProgram()) post({ type: 'pasteRequest' });
+    if (rightClick && !mouseOwnedByProgram()) post({ type: 'pasteRequest', action: 'pointer' });
   });
   function clearClipboardState() {
     drag = null;
@@ -640,7 +640,7 @@
     if ((insert && event.shiftKey && !event.ctrlKey) ||
         (event.ctrlKey && event.shiftKey && key === 'v')) {
       event.preventDefault();
-      if (!event.repeat) post({ type: 'pasteRequest' });
+      if (!event.repeat) post({ type: 'pasteRequest', id: move });
       return false;
     }
 

@@ -87,6 +87,12 @@ public sealed class TerminalRendererControl : UserControl
         "붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.",
         "Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent."), seconds: 4);
 
+    private Task RequestPasteAsync() => _paste.RequestAsync(ClipboardHelper.GetTextAsync, text =>
+    {
+        if (!IsClosed && IsLoaded)
+            Post(new TerminalBridgeMessage { Type = "paste", Text = text });
+    }, ConfirmPasteAsync, ShowPasteLimit);
+
     private async Task<bool> ConfirmPasteAsync(string text)
     {
         var settings = SettingsService.Current;
@@ -659,13 +665,13 @@ public sealed class TerminalRendererControl : UserControl
 
                 case "pasteRequest":
                     if (!IsLoaded) break;
-                    // A right click in another pane asks before XAML reports the focus change.
-                    PasteRequested?.Invoke(this, EventArgs.Empty);
-                    await _paste.RequestAsync(ClipboardHelper.GetTextAsync, text =>
-                    {
-                        if (!IsClosed && IsLoaded)
-                            Post(new TerminalBridgeMessage { Type = "paste", Text = text });
-                    }, ConfirmPasteAsync, ShowPasteLimit);
+                    // Only a pointer can select another pane. A stale move must never fall back
+                    // to the WebView that still had keyboard focus.
+                    var pasteTarget = message.Id == 0 ? this : _moveTarget?.Resolve(message.Id);
+                    if (pasteTarget is not { IsClosed: false, IsLoaded: true, _failed: false }) break;
+                    if (message.Action == "pointer" && message.Id == 0)
+                        PasteRequested?.Invoke(this, EventArgs.Empty);
+                    await pasteTarget.RequestPasteAsync();
                     break;
 
                 case "pasteTooLarge":
