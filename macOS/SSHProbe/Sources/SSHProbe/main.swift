@@ -8,7 +8,8 @@ import Foundation
 // and the channel a jump host needs.
 
 let arguments = CommandLine.arguments
-guard arguments.count == 5, let port = UInt16(arguments[1]) else { fatalError("port user folder fingerprint") }
+precondition(arguments.count == 5, "port user folder fingerprint")
+let port = UInt16(arguments[1])!
 let user = arguments[2]
 let folder = URL(fileURLWithPath: arguments[3])
 let fingerprint = arguments[4]
@@ -81,7 +82,8 @@ func run() throws {
 
     guard let known = libssh2_knownhost_init(main.session) else { throw main.error("known hosts") }
     let plain = LIBSSH2_KNOWNHOST_TYPE_PLAIN | LIBSSH2_KNOWNHOST_KEYENC_RAW
-    let type = plain | (keyType << LIBSSH2_KNOWNHOST_KEY_SHIFT_BITS)
+    // The known-host key types are the host key types plus one, in the bits above the encoding.
+    let type = plain | ((keyType + 1) << LIBSSH2_KNOWNHOST_KEY_SHIFT)
     func compare(_ bytes: UnsafePointer<CChar>, _ length: Int) -> Int32 {
         libssh2_knownhost_checkp(known, "127.0.0.1", Int32(port), bytes, length, plain, nil)
     }

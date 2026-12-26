@@ -55,11 +55,15 @@ final class LocalShellTests: XCTestCase {
     func testLargeInputArrivesUnchanged() async throws {
         let shell = try await TestShell("/bin/bash")
         // Letters only, so the count and sum do not depend on terminal settings.
-        let input = Data((0..<2_000_000).map { UInt8(97 + ($0 * 7 + $0 / 26) % 26) })
+        let input = Data((0..<2_000_000).map { (index: Int) -> UInt8 in
+            let letter = (index * 7 + index / 26) % 26
+            return UInt8(97 + letter)
+        })
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try input.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
-        shell.send("stty raw -echo; head -c \(input.count) | cmp - '\(file.path)'; r=$?; stty sane; printf 'same=%s\\n' $r-$((8+1))\r")
+        let compare = "head -c \(input.count) | cmp - '\(file.path)'"
+        shell.send("stty raw -echo; " + compare + "; r=$?; stty sane; printf 'same=%s\\n' $r-$((8+1))\r")
         try await Task.sleep(for: .milliseconds(700))
         shell.shell.write(Array(input))
         await shell.expect(nil, "same=0-9", seconds: 60)
@@ -147,7 +151,7 @@ final class LocalShellTests: XCTestCase {
                         ("tmux -L sutty-tests -f /dev/null new-session 'printf tmux=%s $((7*7)); read'", "tmux=49", "\r")]
         for (command, shown, quit) in programs {
             let name = String(command.prefix { $0 != " " })
-            guard run("/usr/bin/which", [name]).status == 0 else {
+            guard execute("/usr/bin/which", [name]).status == 0 else {
                 print("NOT TESTED: \(name) is not installed")
                 continue
             }
@@ -187,7 +191,7 @@ final class LocalShellTests: XCTestCase {
     }
 
     private func childCount() -> Int {
-        run("/usr/bin/pgrep", ["-P", "\(getpid())"]).output.split(separator: "\n").count
+        execute("/usr/bin/pgrep", ["-P", "\(getpid())"]).output.split(separator: "\n").count
     }
 }
 
@@ -238,7 +242,7 @@ private func eventually(_ what: String, _ condition: () -> Bool) async {
     XCTFail("Not in time: \(what)")
 }
 
-private func run(_ program: String, _ arguments: [String]) -> (status: Int32, output: String) {
+private func execute(_ program: String, _ arguments: [String]) -> (status: Int32, output: String) {
     let process = Process()
     let pipe = Pipe()
     process.executableURL = URL(fileURLWithPath: program)
@@ -250,11 +254,11 @@ private func run(_ program: String, _ arguments: [String]) -> (status: Int32, ou
     return (process.terminationStatus, String(decoding: output, as: UTF8.self))
 }
 
-private func isRunning(_ process: pid_t) -> Bool { run("/bin/ps", ["-p", "\(process)"]).status == 0 }
+private func isRunning(_ process: pid_t) -> Bool { execute("/bin/ps", ["-p", "\(process)"]).status == 0 }
 
 /// Processes whose whole command line is this test's own random sleep.
 private func sleeps(_ marker: Int) -> [pid_t] {
-    run("/bin/ps", ["-axo", "pid=,args="]).output.split(separator: "\n").compactMap { line in
+    execute("/bin/ps", ["-axo", "pid=,args="]).output.split(separator: "\n").compactMap { line in
         let parts = line.split(separator: " ", maxSplits: 1)
         return parts.count == 2 && parts[1].trimmingCharacters(in: .whitespaces) == "sleep \(marker)" ? pid_t(parts[0]) : nil
     }

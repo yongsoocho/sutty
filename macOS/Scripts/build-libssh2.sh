@@ -49,7 +49,15 @@ git -C "$work/libssh2" checkout -q FETCH_HEAD
 cmake -S "$work/libssh2" -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_ARCHITECTURES="$architecture" -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
   -DCRYPTO_BACKEND=OpenSSL -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON \
+  -DOPENSSL_INCLUDE_DIR="$prefix/include" -DOPENSSL_CRYPTO_LIBRARY="$prefix/lib/libcrypto.a" \
+  -DOPENSSL_SSL_LIBRARY="$prefix/lib/libssl.a" -DCMAKE_IGNORE_PREFIX_PATH="/usr/local;/opt/homebrew" \
+  -DLIBSSH2_USE_PKGCONFIG=OFF -DPICKY_COMPILER=OFF \
   -DBUILD_SHARED_LIBS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DENABLE_ZLIB_COMPRESSION=OFF > /dev/null
-cmake --build "$work/build" --target install -j "$jobs" > /dev/null
+cmake --build "$work/build" --target install -j "$jobs" > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
+# Headers and library must come from the same OpenSSL. Homebrew often has another version.
+if grep -rqE "/usr/local/include/openssl|/opt/homebrew" "$work/build" --include="*.d"; then
+  echo "libssh2 was built with another OpenSSL." >&2
+  exit 1
+fi
 echo "$version" > "$stamp"
 ls -l "$prefix/lib/"*.a

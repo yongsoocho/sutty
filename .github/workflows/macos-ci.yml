@@ -50,7 +50,7 @@ jobs:
           sw_vers; xcodebuild -version
           set -o pipefail
           xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=${{ matrix.architecture }}' -skipPackagePluginValidation \
+            -destination 'platform=macOS,arch=${{ matrix.architecture }}' -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile \
             | grep -E '(error|warning):|\*\* |Resolved source|SwiftTerm:|swift-' | sort -u
 
       - name: Test policies and real shells
@@ -75,7 +75,7 @@ jobs:
           set -o pipefail
           xcodebuild build -project Sutty.xcodeproj -scheme Sutty -configuration Release -derivedDataPath build \
             -destination 'generic/platform=macOS' ARCHS=${{ matrix.architecture }} ONLY_ACTIVE_ARCH=NO \
-            -skipPackagePluginValidation | grep -E '(error|warning):|\*\* ' | sort -u
+            -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E '(error|warning):|\*\* ' | sort -u
           Scripts/check-bundle.sh build/Build/Products/Release/Sutty.app ${{ matrix.architecture }}
           ditto -c -k --keepParent build/Build/Products/Release/Sutty.app build/sutty-macos-${{ matrix.architecture }}-dev.zip
           ls -l build/*.zip

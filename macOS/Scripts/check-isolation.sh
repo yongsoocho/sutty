@@ -26,8 +26,8 @@ report "no C#, .NET or Windows binary is in the macOS app" \
 if [ -n "$base" ]; then
   changed="$(git diff --name-only "$base"...HEAD -- "${others[@]}")"
   report "nothing outside the macOS paths changed" "$changed"
-  number() { printf '%s\n' "$changed" | grep -cE "$1" || true; }
-  echo "Windows source files changed: $(number '^(src|tests|extensions)/.*\.(cs|xaml|js|css|html|json|py|cjs)$')"
+  number() { printf '%s\n' "$changed" | grep -v "${2:-^$}" | grep -cE "$1" || true; }
+  echo "Windows source files changed: $(number '^(src|tests|extensions)/.*\.(cs|xaml|js|css|html|json|py|cjs)$' 'packages\.lock\.json$')"
   echo "Windows project files changed: $(number '\.(csproj|slnx|props|targets|pubxml)$|^global\.json$')"
   echo "Windows dependencies changed: $(number 'packages\.lock\.json$')"
   echo "Windows packaging files changed: $(number '\.appxmanifest$|^\.github/scripts/')"
