@@ -100,6 +100,97 @@ async function fixture() {
   return { page, send, write, input, copy, close };
 }
 
+test('active IME routes mixed text and Enter together during pane moves', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const cdp = await f.page.context().newCDPSession(f.page);
+    const keys = f.page.keyboard;
+    const compose = text => cdp.send('Input.imeSetComposition', {
+      text, selectionStart: text.length, selectionEnd: text.length
+    });
+    const events = async () => {
+      // Include deferred xterm composition output, including any duplicate.
+      await f.page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+      return f.page.evaluate(() => window.__suttyTest.messages.splice(0)
+        .filter(m => ['appShortcut', 'moveKey', 'input', 'moveEnd'].includes(m.type))
+        .map(m => [m.type, m.id, m.action || m.data]));
+    };
+    await f.send({ type: 'paneNavigation', paneNavigation: true });
+    await f.page.locator('.xterm-helper-textarea').focus();
+    for (const direction of ['Right', 'Down', 'Left', 'Up']) {
+      await keys.press('Control+Alt+Arrow' + direction);
+      const [[, id, action]] = await events();
+      assert.equal(action, 'focus' + direction);
+      await keys.press('x');
+      await compose('ㅎ');
+      await compose('한');
+      await f.input('report');
+      await keys.insertText('한');
+      await keys.press('Enter');
+      assert.deepEqual(await events(), [
+        ['moveKey', id, 'x'], ['input', undefined, 'report'],
+        ['moveKey', id, '한'], ['moveKey', id, '\r']
+      ]);
+      await f.send({ type: 'moveStay', id });
+      await events();
+    }
+    // Composition already owned by A must not follow a later shortcut.
+    await compose('전');
+    const move = () => f.page.evaluate(() => {
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+        bubbles: true, cancelable: true, ctrlKey: true, altKey: true, key: 'ArrowRight'
+      }));
+      return window.__suttyTest.messages.filter(m => m.type === 'appShortcut').at(-1).id;
+    });
+    const first = await move();
+    await keys.insertText('전');
+    await f.write('ready');
+    assert.deepEqual(await events(), [
+      ['appShortcut', first, 'focusRight'], ['input', undefined, '전']
+    ]);
+    await compose('가');
+    const second = await move();
+    await f.send({ type: 'moveStay', id: first });
+    await keys.insertText('가');
+    await f.write('next');
+    assert.deepEqual(await events(), [
+      ['appShortcut', second, 'focusRight'], ['moveKey', first, '가']
+    ]);
+    await compose('취');
+    await compose('');
+    assert.deepEqual(await events(), []);
+    await keys.insertText('A한🙂');
+    await f.write('done');
+    assert.deepEqual(await events(), [['moveKey', second, 'A한🙂']]);
+    for (const syllable of '한글한글') {
+      await compose(syllable);
+      await keys.insertText(syllable);
+    }
+    await keys.press('Space');
+    await keys.press('e');
+    await f.write('\x1b[5n');
+    assert.deepEqual(await events(), [
+      ...Array.from('한글한글 e', ch => ['moveKey', second, ch]),
+      ['input', undefined, '\x1b[0n']
+    ]);
+    await compose('끝');
+    await f.send({ type: 'moveStay', id: second });
+    await keys.insertText('끝');
+    await f.write('edge');
+    assert.deepEqual(await events(), [
+      ['moveEnd', second, undefined], ['input', undefined, '끝']
+    ]);
+    const last = await move();
+    await compose('글');
+    await f.page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await keys.insertText('글');
+    await f.write('blur');
+    assert.deepEqual(await events(), [
+      ['appShortcut', last, 'focusRight'], ['moveKey', last, '글'], ['moveEnd', last, undefined]
+    ]);
+  } finally { await f.close(); }
+});
+
 test('full-screen programs and shells isolate keys until pane focus settles', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

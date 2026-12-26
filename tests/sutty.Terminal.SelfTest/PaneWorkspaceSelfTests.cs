@@ -61,10 +61,15 @@ internal static class PaneWorkspaceSelfTests
         Check(received["A"] == "xabc", "edge preserves input order");
         var latest = Move(4, PaneFocusDirection.Right);
         Type(latest, 3, "stale");
-        Type(latest, 4, "abc");
-        Check(received["B"] == "xabc", "only the latest move delivers in order");
+        Type(latest, 4, "abc한글\r");
+        Check(received["B"] == "xabc한글\r", "only the latest move delivers in order");
+        panes.ActivatePane(left);
+        Type(latest, 4, "변경");
+        panes.ActivatePane(right);
         panes.Remove("B");
         panes.Add("replacement");
+        Type(latest, 4, "종료");
+        Check(received["A"] == "xabc" && received["B"] == "xabc한글\r", "no IME fallback after target change or close");
         Check(latest.Resolve(4) == null, "a closed target cannot redirect keys");
     }
 
