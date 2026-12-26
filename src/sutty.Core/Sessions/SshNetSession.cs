@@ -854,7 +854,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             try
             {
                 using var diagnosticCapture = _diagnosticLoggerFactory.BeginCapture();
-                await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
+                await ConnectClientAsync(client, ct, stageChanged).ConfigureAwait(false);
                 var negotiatedInfo = CaptureNegotiatedInfo(client, verifier);
                 TryMarkHostKeyUsed(verifier, _hostEndpoint);
                 client.ErrorOccurred += PrimarySsh_ErrorOccurred;
@@ -1091,7 +1091,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             try
             {
                 using var diagnosticCapture = _diagnosticLoggerFactory.BeginCapture();
-                await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
+                await ConnectClientAsync(client, ct).ConfigureAwait(false);
                 if (verifier.LastVerification is not { State: HostKeyTrustState.Trusted } verified ||
                     !string.Equals(verified.PresentedKey.Sha256Fingerprint, NegotiatedInfo?.HostKeySha256Fingerprint, StringComparison.Ordinal))
                     throw new System.Security.SecurityException("The SFTP host key differs from the active SSH session.");
@@ -1247,6 +1247,33 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 $"{endpoint.Value}의 마지막 사용 시각을 저장하지 못했습니다.",
                 $"Could not persist the last-used time for {endpoint.Value}.",
                 error.GetType().Name);
+        }
+    }
+
+    /// <summary>
+    /// While SSH.NET negotiates with a proxy, its timeout and the caller's cancellation both
+    /// close the socket and surface only as a disposed socket. Restore what happened.
+    /// </summary>
+    private async Task ConnectClientAsync(
+        BaseClient client,
+        CancellationToken ct,
+        Action<ConnectionDiagnosticStage>? stageChanged = null)
+    {
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException error) when (_route.Type is
+            ConnectionRouteType.HttpConnect or ConnectionRouteType.Socks4 or ConnectionRouteType.Socks5)
+        {
+            if (ct.IsCancellationRequested)
+                throw new OperationCanceledException("The proxy connection was cancelled.", error, ct);
+            // Timers may fire slightly early. Any earlier disposal is a different failure.
+            if (Stopwatch.GetElapsedTime(started) < client.ConnectionInfo.Timeout - TimeSpan.FromSeconds(1))
+                throw;
+            stageChanged?.Invoke(ConnectionDiagnosticStage.ProxyOrJumpRoute);
+            throw new SshOperationTimeoutException("The proxy did not complete the connection in time.", error);
         }
     }
 

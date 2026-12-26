@@ -1,5 +1,6 @@
 using sutty.Core.Diagnostics;
 using sutty.Core.Models;
+using sutty.Core.Routing;
 using sutty.Core.Security;
 using sutty.Core.Sessions;
 using sutty.Core.Sftp;
@@ -185,18 +186,32 @@ internal static class LoopbackLaunchTests
         await Task.WhenAll(
             StallAsync("", false, ConnectionDiagnosticErrorCodes.TcpTimedOut),
             StallAsync("SSH-2.0-stalled\r\n", false, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut),
-            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled));
+            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled),
+            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.HttpConnect),
+            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.Socks4),
+            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.Socks5),
+            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.HttpConnect),
+            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.Socks4),
+            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.Socks5),
+            // The proxy opens the tunnel, then the server behind it stays silent.
+            StallAsync("HTTP/1.1 200 OK\r\n\r\n", false, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut,
+                ConnectionRouteType.HttpConnect));
         Console.WriteLine("Connection timeouts and user cancellation are reported separately.");
 
-        async Task StallAsync(string banner, bool cancel, string expected)
+        async Task StallAsync(string banner, bool cancel, string expected,
+            ConnectionRouteType route = ConnectionRouteType.Direct)
         {
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             var accepting = listener.AcceptTcpClientAsync();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var direct = route == ConnectionRouteType.Direct;
             var session = new SshNetSession(new SshConnectionInfo
             {
-                Mode = SessionMode.TerminalOnly, Host = "127.0.0.1",
-                Port = ((IPEndPoint)listener.LocalEndpoint).Port, Username = "stalled", Password = "synthetic",
+                // Behind a proxy the target is only a name in the request, never contacted.
+                Mode = SessionMode.TerminalOnly, Host = direct ? "127.0.0.1" : "192.0.2.1",
+                Port = direct ? port : 22, Username = "stalled", Password = "synthetic",
+                Route = direct ? new() : new() { Id = "stalled", Type = route, Host = "127.0.0.1", Port = port },
             }, new KnownHostsStore(Path.Combine(root, "stalled-hosts.json")));
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(cancel ? 2 : 40));
             var connecting = session.ConnectAsync(limit.Token);
@@ -209,7 +224,7 @@ internal static class LoopbackLaunchTests
             }
             catch (OperationCanceledException) when (cancel && limit.IsCancellationRequested) { }
             Check(session.LastDiagnostic?.ErrorCode == expected,
-                $"Expected {expected}, got {session.LastDiagnostic?.ErrorCode}");
+                $"{route} expected {expected}, got {session.LastDiagnostic?.ErrorCode}");
             await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5));
         }
     }

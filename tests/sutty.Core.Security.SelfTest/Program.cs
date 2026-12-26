@@ -944,8 +944,11 @@ static void AssertConnectionDiagnosticsAndSupportBundle(string scratch)
     }
     Assert(ConnectionExceptionClassifier.Classify(
             new OperationCanceledException("synthetic", new SshOperationTimeoutException(sshNetTimeoutSecret)))
+            .Status == ConnectionDiagnosticStatus.Cancelled &&
+        ConnectionExceptionClassifier.Classify(
+            new OperationCanceledException("synthetic", wrappedTimeout))
             .Status == ConnectionDiagnosticStatus.Cancelled,
-        "an outer cancellation stays cancelled");
+        "an outer cancellation stays cancelled, even around a timeout with its own cancellation");
 
     var routeSecret = CreateTestSecret("route-exception-message");
     var socksFailure = ConnectionExceptionClassifier.Classify(
