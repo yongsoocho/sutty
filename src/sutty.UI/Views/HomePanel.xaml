@@ -495,7 +495,7 @@
                             Minimum="0"
                             SpinButtonPlacementMode="Hidden"
                             Value="30" />
-                        <TextBlock Style="{StaticResource FormLabel}" Text="PORT FORWARDING" />
+                        <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('포트 포워딩', 'PORT FORWARDING')}" />
                         <ComboBox
                             x:Name="ForwardingTypeCombo"
                             Height="36"

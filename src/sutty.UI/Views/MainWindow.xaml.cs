@@ -4383,40 +4383,15 @@ namespace sutty.UI.Views
 
         }
 
-        private System.Collections.Generic.List<SessionView> GetOpenSessionViews()
-        {
-            var views = new System.Collections.Generic.List<SessionView>();
-            foreach (var tab in OpenTabs)
-            {
-                if (tab.DataContext is SessionView view)
-                    views.Add(view);
-            }
-            return views;
-        }
+        private List<SessionView> GetOpenSessionViews() =>
+            OpenTabs.Select(tab => tab.DataContext).OfType<SessionView>().ToList();
 
-        private System.Collections.Generic.List<FrameworkElement> GetOpenTerminalViews()
-        {
-            var views = new System.Collections.Generic.List<FrameworkElement>();
-            foreach (var tab in OpenTabs)
-            {
-                if (tab.DataContext is SessionView sessionView)
-                    views.Add(sessionView);
-                else if (tab.DataContext is LocalTerminalView localView)
-                    views.Add(localView);
-            }
-            return views;
-        }
+        private List<LocalTerminalView> GetOpenLocalTerminalViews() =>
+            OpenTabs.Select(tab => tab.DataContext).OfType<LocalTerminalView>().ToList();
 
-        private System.Collections.Generic.List<LocalTerminalView> GetOpenLocalTerminalViews()
-        {
-            var views = new System.Collections.Generic.List<LocalTerminalView>();
-            foreach (var tab in OpenTabs)
-            {
-                if (tab.DataContext is LocalTerminalView view)
-                    views.Add(view);
-            }
-            return views;
-        }
+        private List<FrameworkElement> GetOpenTerminalViews() =>
+            OpenTabs.Select(tab => tab.DataContext).Where(view => view is SessionView or LocalTerminalView)
+                .Cast<FrameworkElement>().ToList();
 
         // ── 설정 창 ──
 
