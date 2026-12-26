@@ -90,7 +90,9 @@
                 </Border>
             </TabView.TabStripHeader>
             <TabView.TabStripFooter>
+                <!-- Full strip height: without a tab the row would shrink and lift both buttons. -->
                 <Border
+                    Height="38"
                     HorizontalAlignment="Left"
                     Margin="1,0,0,0"
                     Padding="{ThemeResource TabViewItemAddButtonContainerPadding}"
@@ -98,7 +100,7 @@
                     <Button
                         x:Name="SplitMenuButton"
                         HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
+                        VerticalAlignment="Bottom"
                         AutomationProperties.Name="{x:Bind h:Loc.T('화면 분할 메뉴', 'Split menu')}"
                         Click="SplitMenuButton_Click"
                         Content="&#xE89F;"
@@ -149,7 +151,7 @@
                     <TextBlock
                         Foreground="{ThemeResource TextMuted}"
                         HorizontalTextAlignment="Center"
-                        Text="{x:Bind h:Loc.T('탭을 여기로 드래그하세요', 'Drag a tab here')}"
+                        Text="{x:Bind h:Loc.T('+로 새 탭을 열거나 탭을 여기로 드래그하세요', 'Open a tab with + or drag one here')}"
                         TextWrapping="Wrap" />
                     <Button
                         HorizontalAlignment="Center"

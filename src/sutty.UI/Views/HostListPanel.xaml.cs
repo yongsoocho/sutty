@@ -425,6 +425,9 @@ public sealed partial class HostListPanel : UserControl
         TopHeader.Visibility = TopHosts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RecentHeader.Visibility = FilteredHosts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         StoreErrorState.Visibility = _storeUnavailable ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Text = normalizedQuery.Length > 0
+            ? Helpers.Loc.T("검색 결과가 없습니다", "No matching hosts")
+            : Helpers.Loc.T("저장된 호스트와 접속 기록이 없습니다", "No saved hosts or connection history");
         EmptyState.Visibility = !_storeUnavailable &&
                                 SavedHosts.Count == 0 && TopHosts.Count == 0 && FilteredHosts.Count == 0
             ? Visibility.Visible

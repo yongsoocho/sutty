@@ -21,6 +21,8 @@ public sealed class EndpointPathPanel : Panel
         label.Path = path ?? "";
         Children[1].Visibility = label.Visibility =
             label.Path.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A child that was never measured does not ask for a new layout when it appears.
+        InvalidateMeasure();
     }
 
     protected override Size MeasureOverride(Size availableSize)
