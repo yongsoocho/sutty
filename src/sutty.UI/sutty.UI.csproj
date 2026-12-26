@@ -35,6 +35,8 @@
     <None Remove="Views\HomePanel.xaml" />
     <!-- The .ico used by AppWindow.SetIcon (title bar / taskbar / Alt+Tab). -->
     <Content Include="Assets\sutty.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- License and trademark notices ship in the ZIP, single-file and MSIX builds. -->
+    <Content Include="..\..\THIRD_PARTY_NOTICES.txt" Link="THIRD_PARTY_NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

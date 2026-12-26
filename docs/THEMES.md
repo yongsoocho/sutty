@@ -4,14 +4,14 @@ See the [palette reference](THEME_PALETTES.md) for every color with previews, an
 [color audit](THEME_COLOR_AUDIT.md) for before/after pictures and design decisions.
 
 Sutty includes 66 named app and terminal palettes. Alongside familiar VS Code
-families, Sutty offers three original interpretations of app colors. Instagram
-uses a purple-to-pink gradient on dark plum, ChatGPT pairs white with charcoal
-and gray, and Claude pairs warm ivory with burnt orange. This is a curated local catalog,
+families, Sutty offers its own palettes. Plum Pink uses a purple-to-pink gradient
+on dark plum, Mono Light pairs white with charcoal and gray, Warm Ivory pairs ivory
+with burnt orange, and Aubergine pairs orange with dark purple. This is a curated local catalog,
 not every Marketplace extension or a live popularity ranking.
 Choose an app theme in Options →
 Appearance; **Follow application** also applies that theme's terminal background,
 foreground, cursor and 16 ANSI colors. A separate terminal selection overrides it.
-Preferences retain their existing names and ids.
+Saved preferences for renamed themes move to the new name automatically.
 
 The app keeps Sutty's gradient buttons, navigation indicators and selection tints.
 Panels, borders, control states and gradient pairs are Sutty adaptations of each
@@ -61,6 +61,8 @@ that color in every theme.
 | Family | Included choices | Palette reference |
 | --- | --- | --- |
 | Sutty | Dark, Light | Original Deep Field design |
+| Sutty | Plum Pink, Mono Light, Warm Ivory | Original Sutty palettes |
+| Sutty | Aubergine | Sutty palette with Tango terminal colors |
 | VS Code | Dark+, Light+, Dark Modern, Light Modern, Quiet Light, Abyss, Kimbie Dark, Red, Tomorrow Night Blue | Microsoft's [default themes](https://github.com/microsoft/vscode/tree/main/extensions/theme-defaults/themes), [Quiet Light](https://github.com/microsoft/vscode/tree/main/extensions/theme-quietlight), [Abyss](https://github.com/microsoft/vscode/tree/main/extensions/theme-abyss), [Kimbie Dark](https://github.com/microsoft/vscode/tree/main/extensions/theme-kimbie-dark), [Red](https://github.com/microsoft/vscode/tree/main/extensions/theme-red), [Tomorrow Night Blue](https://github.com/microsoft/vscode/tree/main/extensions/theme-tomorrow-night-blue) |
 | Dracula | Dracula | [Dracula palette and ANSI specification](https://spec.draculatheme.com/#sec-Color-Palette) |
 | Monokai | Monokai, Monokai Dimmed | Microsoft [Monokai](https://github.com/microsoft/vscode/tree/main/extensions/theme-monokai), [Monokai Dimmed](https://github.com/microsoft/vscode/tree/main/extensions/theme-monokai-dimmed) |
@@ -77,7 +79,6 @@ that color in every theme.
 | Ayu | Dark, Light, Mirage | [Ayu color palette](https://github.com/ayu-theme/ayu-colors) |
 | Cobalt2 | Cobalt2 | [Wes Bos's Cobalt2](https://github.com/wesbos/cobalt2-vscode) |
 | SynthWave | SynthWave '84 | [Robb Owen's SynthWave '84](https://github.com/robb0wen/synthwave-vscode) |
-| Ubuntu | Ubuntu | Existing Sutty Ubuntu/Tango terminal palette |
 | Rosé Pine | Rosé Pine, Moon, Dawn | [Rosé Pine's VS Code theme palettes](https://github.com/rose-pine/vscode/tree/main/themes) |
 | Everforest | Dark, Light | [Sainnhe's Everforest VS Code palettes](https://github.com/sainnhe/everforest-vscode/tree/master/themes), medium contrast variants |
 | Kanagawa | Wave, Dragon, Lotus | [Rebelot's original palette](https://github.com/rebelot/kanagawa.nvim/blob/master/lua/kanagawa/colors.lua) and [terminal mappings](https://github.com/rebelot/kanagawa.nvim/blob/master/lua/kanagawa/themes.lua); [VS Code port](https://marketplace.visualstudio.com/items?itemName=Huka.kanagawa-theme) |
@@ -102,12 +103,18 @@ that color in every theme.
   faint upstream `#90A4AE` for readable default terminal text.
 - Italic, bold, glow and border-only editor variants are not separate Sutty
   themes because they do not provide a distinct color palette for this app.
-- Existing 36 names and stable ids are unchanged. New themes only extend the
-  picker and persisted-id allowlist; unknown values still fall back to Sutty Dark
+- Four themes were renamed on 2026-12-26 so that Sutty's own palettes do not carry
+  other companies' product names: Instagram is now Plum Pink, ChatGPT is Mono Light,
+  Claude is Warm Ivory, and Ubuntu is Aubergine. Their colors did not change.
+  `ThemeCatalog.RenamedThemes` maps old saved names and ids to the new ones. All
+  other names and ids are unchanged. Unknown values still fall back to Sutty Dark
   or Follow application.
 
-Theme names identify their respective upstream projects; these are local Sutty
-palette adaptations. No editor extensions, fonts, glow injection or remote theme
+Theme names other than Sutty's own identify their respective upstream projects; these
+are local Sutty palette adaptations. The names belong to their owners, and Sutty is not
+affiliated with or endorsed by them. Licenses and copyright notices are in
+[THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt), which ships with the app; add an
+entry there with every new upstream palette. No editor extensions, fonts, glow injection or remote theme
 loading are installed. Archived themes remain static color references; no
 upstream extension code is downloaded or executed. `sutty.Setting.ThemeCatalog` is the shared source for the
 app picker, terminal picker and persisted terminal-id normalization.

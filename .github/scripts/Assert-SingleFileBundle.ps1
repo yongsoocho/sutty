@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Path,
     [string[]]$RequiredEntries = @('sutty.dll', 'sutty.Core.dll', 'sutty.Command.dll', 'sutty.deps.json',
         'sutty.runtimeconfig.json', 'Microsoft.UI.Xaml.dll', 'Microsoft.UI.pri', 'resources.pri',
-        'WebView2Loader.dll', 'Assets/sutty.ico', 'Assets/Terminal/index.html',
+        'WebView2Loader.dll', 'THIRD_PARTY_NOTICES.txt', 'Assets/sutty.ico', 'Assets/Terminal/index.html',
         'Assets/Terminal/xterm-6.0.0.js', 'Assets/Terminal/sutty-terminal.js', 'System.Private.CoreLib.dll')
 )
 $ErrorActionPreference = 'Stop'

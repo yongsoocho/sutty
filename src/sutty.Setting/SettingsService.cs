@@ -150,7 +150,7 @@ public static class SettingsService
     {
         settings.Theme = string.IsNullOrWhiteSpace(settings.Theme) || settings.Theme.Length > 64
             ? "Dark"
-            : settings.Theme.Trim();
+            : ThemeCatalog.MigrateApplicationName(settings.Theme.Trim());
         settings.Language = string.Equals(settings.Language, "en", StringComparison.OrdinalIgnoreCase)
             ? "en"
             : "ko";
