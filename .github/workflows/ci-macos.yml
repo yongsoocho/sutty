@@ -1,0 +1,159 @@
+# Independent of the Windows workflows: no required check depends on it, so a macOS failure
+# never blocks a Windows change or release. Windows-only and documentation-only changes do not
+# start it. Shared code and shared build settings start both.
+name: macOS CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - macos/**
+      - src/sutty.UI.Mac/**
+      - src/sutty.Platform.Mac/**
+      - tests/sutty.Mac.SelfTest/**
+      - .github/workflows/ci-macos.yml
+      # Shared code, and the terminal page both apps show.
+      - src/sutty.Core/**
+      - src/sutty.Command/**
+      - src/sutty.Setting/**
+      - src/sutty.SshAgent/**
+      - src/Shared/**
+      - src/sutty.UI/Assets/Terminal/**
+      # Shared build settings, and the files that could tie the two apps together.
+      - Directory.Build.*
+      - Directory.Packages.props
+      - global.json
+      - '*.slnx'
+      - '**/*.csproj'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  AVALONIA_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: true
+  ContinuousIntegrationBuild: true
+
+jobs:
+  boundary:
+    name: Platform boundary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the boundary guard
+        shell: pwsh
+        run: ./macos/Assert-PlatformBoundary.Tests.ps1
+      - name: Keep the Windows and macOS apps separate
+        shell: pwsh
+        run: ./macos/Assert-PlatformBoundary.ps1
+
+  app:
+    name: macOS ${{ matrix.architecture }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: arm64
+            runner: macos-15
+          - architecture: x64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: |
+          dotnet restore macos/sutty.mac.slnx --locked-mode
+          dotnet build macos/sutty.mac.slnx --no-restore --configuration Debug
+
+      - name: Test the local shell on real pseudoterminals
+        run: |
+          command -v tmux > /dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux
+          dotnet run --project tests/sutty.Mac.SelfTest --no-build --configuration Debug
+
+      - name: Package the development app
+        run: macos/package-app.sh ${{ matrix.architecture }}
+
+      - name: Check the packaged app in a real window
+        run: |
+          system_profiler SPSoftwareDataType | grep 'System Version'
+          "artifacts/macos-${{ matrix.architecture }}/Sutty.app/Contents/MacOS/Sutty" --smoke-test artifacts/smoke-direct
+
+      - name: Check it again as Finder starts it
+        run: |
+          # LaunchServices passes no shell environment, and its exit code is not the app's.
+          open -W -n "artifacts/macos-${{ matrix.architecture }}/Sutty.app" --args --smoke-test "$PWD/artifacts/smoke-finder"
+          cat artifacts/smoke-finder/smoke.json
+          jq -e '.passed' artifacts/smoke-finder/smoke.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-${{ matrix.architecture }}-smoke
+          path: artifacts/smoke-*
+          retention-days: 7
+
+      # A development build for testers. It is not notarized and never reaches a release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sutty-macos-${{ matrix.architecture }}-dev
+          path: artifacts/macos-${{ matrix.architecture }}/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  shared:
+    name: Shared code on macOS
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: |
+          for project in Core.Security Command Terminal Setting Sftp LiveServer; do
+            dotnet restore "tests/sutty.$project.SelfTest" --locked-mode
+            dotnet build "tests/sutty.$project.SelfTest" --no-restore
+          done
+      - name: Survey the shared self-tests
+        if: '!cancelled()'
+        run: |
+          mkdir -p artifacts/shared
+          for project in Core.Security Command Terminal Setting Sftp; do
+            ( code=0; dotnet run --project "tests/sutty.$project.SelfTest" --no-build > "artifacts/shared/$project.log" 2>&1 || code=$?
+              echo "$code" > "artifacts/shared/$project.code" ) &
+          done
+          wait
+          for project in Core.Security Command Terminal Setting Sftp; do
+            echo "=== $project exit $(cat "artifacts/shared/$project.code")"
+            tail -25 "artifacts/shared/$project.log"
+          done
+      - name: Exercise private keys and host keys against the macOS OpenSSH server
+        if: '!cancelled()'
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet putty
+          python3 tests/live-server/direct_openssh.py
+      - name: Exercise SSH, SFTP and Bastion transfers over loopback
+        if: '!cancelled()'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/loopback"
+          "$RUNNER_TEMP/loopback/bin/pip" install --quiet --disable-pip-version-check asyncssh==2.25.0
+          "$RUNNER_TEMP/loopback/bin/python" tests/live-server/loopback_transfers.py
+          "$RUNNER_TEMP/loopback/bin/python" tests/live-server/loopback_launch.py --headless
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-on-macos
+          path: artifacts/shared
+          retention-days: 7

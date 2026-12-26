@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Plain net10.0: libSystem and the Objective-C runtime are called directly, so no
+         macOS workload, Xcode project or Windows SDK is needed to compile this. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>sutty.Platform.Mac</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="macos" />
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>macos14.0</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="sutty.Mac.SelfTest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\sutty.Core\sutty.Core.csproj" />
+  </ItemGroup>
+</Project>

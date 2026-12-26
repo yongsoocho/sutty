@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
+    <AssemblyName>Sutty</AssemblyName>
+    <AssemblyTitle>Sutty</AssemblyTitle>
+    <RootNamespace>sutty.UI.Mac</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Views are built in code, so the XAML compiler has nothing to do here. -->
+    <EnableAvaloniaXamlCompilation>false</EnableAvaloniaXamlCompilation>
+    <SatelliteResourceLanguages>en;ko</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>macos14.0</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <!-- Avalonia.Desktop also brings Avalonia.Win32 and Avalonia.X11. Only the macOS backend
+       and the renderer are referenced so no other platform's code reaches the bundle. -->
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Native" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\sutty.Core\sutty.Core.csproj" />
+    <ProjectReference Include="..\sutty.Setting\sutty.Setting.csproj" />
+    <ProjectReference Include="..\sutty.Platform.Mac\sutty.Platform.Mac.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Terminal\terminal-bridge.js" LogicalName="terminal-bridge.js" />
+  </ItemGroup>
+  <!-- The terminal page is data shared by both apps. It is copied read-only and never compiled.
+       This folder is the only path under src/sutty.UI that a macOS project may name
+       (Assert-PlatformBoundary.ps1). -->
+  <ItemGroup>
+    <Content Include="..\sutty.UI\Assets\Terminal\**\*" LinkBase="Terminal"
+             CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="..\..\THIRD_PARTY_NOTICES.txt" Link="THIRD_PARTY_NOTICES.txt"
+             CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="..\..\LICENSE" Link="LICENSE"
+             CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>
