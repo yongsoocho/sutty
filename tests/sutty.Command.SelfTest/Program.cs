@@ -64,6 +64,23 @@ try
             !result.ToString().Contains("sentinel"), "invalid external request is redacted");
     }
     Assert(Launch("demo@server").Mode == SessionMode.Integrated, "rename alone has no effect");
+    // Neither name has a .role file. No network or actual cloud credentials are needed.
+    var pem = Path.Combine(scratch, "한 글", "cloud key.pem");
+    foreach (var executable in new[] { Path.Combine(scratch, "sutty.exe"), exe })
+    {
+        Assert(SuttyLaunchRequestParser.ParseForExecutable(executable,
+            ["-ssh", "ec2-user@vm.example.org", "-i", pem]) is
+            { Action: SuttyLaunchAction.OpenSsh, Mode: SessionMode.Integrated,
+              Target: { Host: "vm.example.org", Username: "ec2-user", Port: 22,
+                        AuthMethod: SshAuthMethod.PublicKey, KeyPath: var selected } } && selected == pem,
+            "direct DNS target and default SSH port with a PEM path");
+        Assert(SuttyLaunchRequestParser.ParseForExecutable(executable,
+            ["-ssh", "192.0.2.10", "-l", "ubuntu", "-P", "2222", "-i", keyFile]) is
+            { Action: SuttyLaunchAction.OpenSsh, Mode: SessionMode.Integrated,
+              Target: { Host: "192.0.2.10", Username: "ubuntu", Port: 2222,
+                        AuthMethod: SshAuthMethod.PublicKey, KeyPath: var ppk } } && ppk == keyFile,
+            "direct IP target with separate username, port and PPK path");
+    }
     File.WriteAllText(exe + ".role", "ssh");
     Assert(Launch("-ssh", "demo@server", "-P", "2222") is
         { Mode: SessionMode.TerminalOnly, Target: { Username: "demo", Host: "server", Port: 2222 } }, "terminal role");

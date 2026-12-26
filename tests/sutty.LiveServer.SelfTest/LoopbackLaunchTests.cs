@@ -1,15 +1,64 @@
+using sutty.Core.Diagnostics;
 using sutty.Core.Models;
+using sutty.Core.Routing;
 using sutty.Core.Security;
 using sutty.Core.Sessions;
 using sutty.Core.Sftp;
 using sutty.Core.Terminal;
+using System.Net;
+using System.Net.Sockets;
 
 internal static class LoopbackLaunchTests
 {
+    // A real Linux sshd, restricted to one fixed exec response. The desktop
+    // fixture separately checks the interactive PTY and process lifetime.
+    public static async Task RunOpenSshAsync(string root, string username, int port, string pin)
+    {
+        await ProbeAsync("테스트 키.pem", pin, null);
+        await ProbeAsync("ubuntu", pin, null);
+        await ProbeAsync("rsa-v2.ppk", pin, null);
+        await ProbeAsync("rsa-v3.ppk", pin, null);
+        await ProbeAsync("rejected", pin, ConnectionDiagnosticErrorCodes.AuthenticationFailed);
+        await ProbeAsync("ubuntu", "SHA256:" + new string('A', 43), ConnectionDiagnosticErrorCodes.HostKeyRejected);
+
+        async Task ProbeAsync(string identity, string requiredPin, string? expectedError)
+        {
+            var session = new SshNetSession(new SshConnectionInfo
+            {
+                Host = "127.0.0.1", Port = port, Username = username, Mode = SessionMode.TerminalOnly,
+                AuthMethod = SshAuthMethod.PublicKey, PrivateKeyPath = Path.Combine(root, identity),
+                RequiredHostKey = requiredPin,
+                HostKeyPromptAsync = (key, _) => Task.FromResult(key.PresentedKey.Sha256Fingerprint == pin
+                    ? HostKeyDecision.TrustOnce : HostKeyDecision.Cancel),
+            }, new KnownHostsStore(Path.Combine(root, "known-hosts.json")));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try
+            {
+                await session.ConnectAsync(timeout.Token);
+                if (expectedError != null)
+                {
+                    Check(session.State == SessionState.Failed && session.LastDiagnostic?.ErrorCode == expectedError &&
+                          session.NegotiatedInfo == null, $"Expected {expectedError}, got {session.LastDiagnostic?.ErrorCode}");
+                    Console.WriteLine($"OpenSSH rejection passed: {expectedError}");
+                    return;
+                }
+                Check(session.State == SessionState.Connected && session.NegotiatedInfo?.HostKeySha256Fingerprint == pin,
+                    $"Direct OpenSSH connection failed: {session.LastDiagnostic?.ErrorCode}");
+                var reply = await session.ExecuteCommandAsync("sutty-probe", timeout.Token);
+                Check(reply.Succeeded && reply.StandardOutput.Trim() == "sutty-ready", "OpenSSH exec response");
+                Console.WriteLine($"Direct OpenSSH key and exec passed: {identity}");
+            }
+            finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+        }
+    }
+
     public static async Task RunAsync(string root, int port, string pin)
     {
+        var timeouts = TestTimeoutsAsync(root);
         await TestDedicatedSessionsAsync(root, port, pin);
         await TestSavedSessionAuthenticationAsync(root, port, pin);
+        await TestKeyWithLeftoverPasswordAsync(root, port, pin);
+        await timeouts;
         var cancelled = new InteractiveLaunch();
         cancelled.Cancel();
         cancelled.ObserveSession(SessionState.Connected);
@@ -107,6 +156,79 @@ internal static class LoopbackLaunchTests
         }
     }
 
+    // The server would accept this password. Choosing a private key must not offer it.
+    private static async Task TestKeyWithLeftoverPasswordAsync(string root, int port, string pin)
+    {
+        var session = new SshNetSession(new SshConnectionInfo
+        {
+            Mode = SessionMode.TerminalOnly, Host = "127.0.0.1", Port = port, Username = "key-only",
+            AuthMethod = SshAuthMethod.PublicKey, PrivateKeyPath = Path.Combine(root, "identity"),
+            Password = File.ReadAllText(Path.Combine(root, "challenge")), RequiredHostKey = pin,
+            HostKeyPromptAsync = (_, _) => Task.FromResult(HostKeyDecision.TrustOnce),
+        }, new KnownHostsStore(Path.Combine(root, "known-hosts.json")));
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            await session.ConnectAsync(limit.Token);
+            Check(session.State == SessionState.Failed &&
+                session.LastDiagnostic?.ErrorCode == ConnectionDiagnosticErrorCodes.AuthenticationFailed,
+                "rejected key: " + session.State + "/" + session.LastDiagnostic?.ErrorCode);
+            Check(File.Exists(Path.Combine(root, "attempt-key-only")) &&
+                !File.Exists(Path.Combine(root, "password-key-only")), "a rejected key fell back to the password");
+            Console.WriteLine("Rejected key did not fall back to a leftover password.");
+        }
+        finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+    }
+
+    // Local peers accept the connection and then stall, before or after identifying as SSH.
+    private static async Task TestTimeoutsAsync(string root)
+    {
+        await Task.WhenAll(
+            StallAsync("", false, ConnectionDiagnosticErrorCodes.TcpTimedOut),
+            StallAsync("SSH-2.0-stalled\r\n", false, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut),
+            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled),
+            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.HttpConnect),
+            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.Socks4),
+            StallAsync("", false, ConnectionDiagnosticErrorCodes.RouteTimedOut, ConnectionRouteType.Socks5),
+            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.HttpConnect),
+            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.Socks4),
+            StallAsync("", true, ConnectionDiagnosticErrorCodes.ConnectionCancelled, ConnectionRouteType.Socks5),
+            // The proxy opens the tunnel, then the server behind it stays silent.
+            StallAsync("HTTP/1.1 200 OK\r\n\r\n", false, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut,
+                ConnectionRouteType.HttpConnect));
+        Console.WriteLine("Connection timeouts and user cancellation are reported separately.");
+
+        async Task StallAsync(string banner, bool cancel, string expected,
+            ConnectionRouteType route = ConnectionRouteType.Direct)
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var accepting = listener.AcceptTcpClientAsync();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var direct = route == ConnectionRouteType.Direct;
+            var session = new SshNetSession(new SshConnectionInfo
+            {
+                // Behind a proxy the target is only a name in the request, never contacted.
+                Mode = SessionMode.TerminalOnly, Host = direct ? "127.0.0.1" : "192.0.2.1",
+                Port = direct ? port : 22, Username = "stalled", Password = "synthetic",
+                Route = direct ? new() : new() { Id = "stalled", Type = route, Host = "127.0.0.1", Port = port },
+            }, new KnownHostsStore(Path.Combine(root, "stalled-hosts.json")));
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(cancel ? 2 : 40));
+            var connecting = session.ConnectAsync(limit.Token);
+            using var peer = await accepting.WaitAsync(TimeSpan.FromSeconds(10));
+            await peer.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes(banner));
+            try
+            {
+                await connecting;
+                Check(!cancel, "user cancellation was not raised");
+            }
+            catch (OperationCanceledException) when (cancel && limit.IsCancellationRequested) { }
+            Check(session.LastDiagnostic?.ErrorCode == expected,
+                $"{route} expected {expected}, got {session.LastDiagnostic?.ErrorCode}");
+            await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
     private static async Task TestDedicatedSessionsAsync(string root, int port, string pin)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -131,7 +253,24 @@ internal static class LoopbackLaunchTests
             {
                 if (state == TerminalState.Closed) closed.TrySetResult();
             };
-            await terminal.SendTerminalInputAsync("probe\nexit\n"u8.ToArray(), ct);
+            // Echoed input is not proof that the server sent a response. Allow
+            // the reply to span multiple SSH data events before requesting logout.
+            var acknowledged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var output = new System.Text.StringBuilder();
+            void OnData(object? sender, TerminalDataReceivedEventArgs args)
+            {
+                output.Append(System.Text.Encoding.ASCII.GetString(args.Data.Span));
+                if (output.ToString().Contains("fixture acknowledged", StringComparison.Ordinal))
+                    acknowledged.TrySetResult();
+            }
+            terminal.TerminalDataReceived += OnData;
+            try
+            {
+                await terminal.SendTerminalInputAsync("probe\n"u8.ToArray(), ct);
+                await acknowledged.Task.WaitAsync(ct);
+            }
+            finally { terminal.TerminalDataReceived -= OnData; }
+            await terminal.SendTerminalInputAsync("exit\n"u8.ToArray(), ct);
             await closed.Task.WaitAsync(ct);
             await terminal.DisconnectAsync();
             const string folder = "/한 글";
