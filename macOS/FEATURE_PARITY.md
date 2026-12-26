@@ -18,7 +18,7 @@
 | 왼쪽 레일, 탭 줄, 정보 줄, 가운데 터미널 | Partially Implemented. 배치와 기본 색은 같다. 레일에는 로고만 있고, 동작하지 않는 메뉴는 표시하지 않는다 | 6 |
 | 홈, 호스트, 전송, 명령, AI, Multi Command, 설정 화면 | Not Implemented | 3~6 |
 | 창 하나, 다시 실행하면 기존 창에 새 탭 | Partially Implemented. 창은 하나다. 탭 연결은 없다 | 2 |
-| 밝은·어두운 기본 테마 | Implemented. 시스템 설정을 따른다 | 1 |
+| 밝은·어두운 기본 테마 | Implemented. 시스템 설정을 따른다. 어두운 화면의 실제 창은 Not Tested이고, 색 전환은 단위 테스트로 확인했다 | 1 |
 | 앱·터미널 테마 66종, 테마 선택 | Not Implemented | 4 |
 | 한국어·영어 | Partially Implemented. 시스템 언어를 따르며 앱 안에서 바꿀 수 없다 | 4 |
 | 창 크기와 위치 복원 | Not Tested. 시스템 기본 동작에 맡긴다 | 6 |
@@ -32,6 +32,8 @@
 | 탭 최대 16개, 끌어서 이동 | Not Implemented | 2 |
 | 분할 최대 4열 × 2행, 이동, 합치기 | Not Implemented | 2 |
 | ANSI 16·256·TrueColor, 대체 화면, 붙여넣기 묶음 처리 | Implemented | 1 |
+| Vim, vi, nano, less, top | Implemented. 열고 나와서 셸로 돌아온다 | 1 |
+| tmux, htop, psql, ssh | Not Tested. tmux와 htop은 Apple Silicon 러너에서만 확인하도록 했고 아직 실행되지 못했다 | 2 |
 | 마우스 보고 | Not Tested. SwiftTerm 기능을 그대로 쓴다 | 2 |
 | 유니코드, 한글 출력과 붙여넣기 | Implemented | 1 |
 | 한글 입력기 조합 | Not Tested. 조합 신호를 흉내 낸 테스트만 있다. 실제 두벌식 입력은 확인하지 못했다 | 2 |
