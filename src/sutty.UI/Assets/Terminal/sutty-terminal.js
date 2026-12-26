@@ -115,13 +115,22 @@
   let nextMove = 0;
   let move = 0;
   let moveKey = null;
+  let composition = null;
+  let imeEcho = null;
 
   function endMove() {
     if (move) post({ type: 'moveEnd', id: move });
     move = 0;
     moveKey = null;
   }
-  window.addEventListener('blur', endMove);
+  window.addEventListener('blur', () => {
+    // The IME can commit after blur. Keep its route alive until that commit.
+    if (move && composition?.id === move) {
+      composition.blurred = true;
+      move = 0;
+      moveKey = null;
+    } else endMove();
+  });
   function keepCursorBlink(params) {
     if (!params.some(value => value === 12)) {
       return false;
@@ -647,11 +656,36 @@
     return true;
   });
 
-  function sendKey(data) {
-    post(move ? { type: 'moveKey', id: move, data } : { type: 'input', data });
+  function sendKey(data, id = move) {
+    post(id ? { type: 'moveKey', id, data } : { type: 'input', data });
   }
 
-  // Only the onData immediately paired with a non-IME onKey is a move candidate.
+  // Bind a composition to its starting pane, even if another move starts before commit.
+  const textarea = terminal.textarea;
+  textarea.addEventListener('compositionstart', () => {
+    composition = { id: move, blurred: false };
+  });
+  textarea.addEventListener('compositionend', event => {
+    const route = composition;
+    composition = null;
+    if (!route?.id) return;
+    // xterm 6 defers its textarea read by one timer. Enter can force an early
+    // read of an empty or partial value. Use the browser's final text once.
+    const data = event.data;
+    if (data && data.length <= maxInputLength) sendKey(data, route.id);
+    if (route.blurred) post({ type: 'moveEnd', id: route.id });
+    const echo = imeEcho = { data };
+    setTimeout(() => { if (imeEcho === echo) imeEcho = null; }, 0);
+  });
+
+  // Direct insertText (e.g. the Windows emoji picker) has no paired onKey.
+  terminalElement.addEventListener('input', event => {
+    if (move && event.target === textarea && !event.isComposing && event.inputType === 'insertText' && event.data) {
+      moveKey = event.data;
+    }
+  }, true);
+
+  textarea.addEventListener('input', () => { moveKey = null; });
   terminal.onKey(function ({ key, domEvent }) {
     if (move && !composing(domEvent)) moveKey = key;
   });
@@ -660,6 +694,10 @@
       const matches = moveKey === data;
       moveKey = null;
       if (matches && data.length <= maxInputLength) return sendKey(data);
+    }
+    if (imeEcho && imeEcho.data.startsWith(data)) {
+      imeEcho = null;
+      return;
     }
     if (typeof data === 'string' && data.length <= maxInputLength) {
       post({ type: 'input', data: data });
@@ -772,6 +810,7 @@
           break;
         }
         case 'moveStay':
+          if (composition?.id === message.id && message.id === move) composition.id = 0;
           if (message.id === move) endMove();
           break;
         case 'paneNavigation':
