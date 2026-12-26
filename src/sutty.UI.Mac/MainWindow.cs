@@ -96,14 +96,19 @@ internal sealed class MainWindow : Window
         view.Started += size =>
         {
             view.FocusTerminal();
-            _ = OpenTerminalAsync(shell, size);
+            _ = OpenTerminalAsync(shell, view, size);
         };
         view.Failed += message => ShowEnded(message);
         _terminalArea.Content = view;
     }
 
-    private static async Task OpenTerminalAsync(UnixPtyTerminal shell, TerminalSize size) =>
+    private static async Task OpenTerminalAsync(UnixPtyTerminal shell, TerminalView view, TerminalSize size)
+    {
         await shell.OpenTerminalAsync(size);
+        // A resize while the shell was opening had no terminal to go to.
+        if (view.ViewportSize is { } latest && latest != size)
+            await shell.ResizeTerminalAsync(latest);
+    }
 
     private void ShowState(MacShell kind, TerminalState state, string? error)
     {

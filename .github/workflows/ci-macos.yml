@@ -82,14 +82,17 @@ jobs:
           dotnet run --project tests/sutty.Mac.SelfTest --no-build --configuration Debug
 
       - name: Package the development app
+        if: '!cancelled()'
         run: macos/package-app.sh ${{ matrix.architecture }}
 
       - name: Check the packaged app in a real window
+        if: '!cancelled()'
         run: |
           system_profiler SPSoftwareDataType | grep 'System Version'
           "artifacts/macos-${{ matrix.architecture }}/Sutty.app/Contents/MacOS/Sutty" --smoke-test artifacts/smoke-direct
 
       - name: Check it again as Finder starts it
+        if: '!cancelled()'
         run: |
           # LaunchServices passes no shell environment, and its exit code is not the app's.
           open -W -n "artifacts/macos-${{ matrix.architecture }}/Sutty.app" --args --smoke-test "$PWD/artifacts/smoke-finder"
@@ -113,7 +116,8 @@ jobs:
 
   shared:
     name: Shared code on macOS
-    runs-on: macos-15
+    # Intel runners are easier to get, and this code is the same on both architectures.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

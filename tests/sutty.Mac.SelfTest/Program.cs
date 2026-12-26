@@ -39,6 +39,7 @@ await Task.WhenAll(
     Case("large input and output", LargeTransfer),
     Case("input nobody reads", BlockedInput),
     Case("close", CloseEndsProcesses),
+    Case("stubborn shell", StubbornShellIsForced),
     Case("daemon", DaemonSurvives),
     Case("exit", ExitWithBackgroundJob),
     Case("reopen", Reopen),
@@ -144,9 +145,8 @@ async Task CloseEndsProcesses()
 {
     var session = await TestShell.OpenAsync(MacShell.Zsh, new TerminalSize(80, 24));
     var marker = $"9{Random.Shared.Next(10_000, 99_999)}";
-    // The second program ignores the hangup, so only the forced end stops it.
     await session.SendAsync($"sleep {marker}1 &\r");
-    await session.SendAsync($"sh -c 'trap \"\" HUP TERM; while :; do sleep {marker}2; done'\r");
+    await session.SendAsync($"sleep {marker}2\r");
     await WaitFor(() => Processes(marker + "2") > 0);
     var shell = session.Terminal.ProcessId!.Value;
     var watch = Stopwatch.StartNew();
@@ -161,6 +161,19 @@ async Task CloseEndsProcesses()
     catch (InvalidOperationException) { refused = true; }
     Assert(refused, "input after closing is refused");
     Assert(!await session.Terminal.ResizeTerminalAsync(new TerminalSize(80, 24)), "resize after closing is refused");
+}
+
+async Task StubbornShellIsForced()
+{
+    var session = await TestShell.OpenAsync(MacShell.Bash, new TerminalSize(80, 24));
+    var marker = $"6{Random.Shared.Next(10_000, 99_999)}";
+    await session.SendAsync($"trap '' HUP TERM; while :; do sleep {marker}; done\r");
+    await WaitFor(() => Processes(marker) > 0);
+    var shell = session.Terminal.ProcessId!.Value;
+    var watch = Stopwatch.StartNew();
+    await session.Terminal.CloseTerminalAsync();
+    Assert(watch.Elapsed < TimeSpan.FromSeconds(5) && await WaitFor(() => !Exists(shell) && Processes(marker) == 0),
+        "a shell that ignores the hangup is forced to end with its job");
 }
 
 async Task DaemonSurvives()
@@ -218,13 +231,13 @@ async Task Isolation()
 
 async Task FullScreenPrograms()
 {
-    foreach (var (command, screen, quit) in new[]
+    foreach (var (command, screen, quit, left) in new[]
     {
-        ("vim -u NONE -N", "\x1b[?1049h", ":q!\r"),
-        ("nano", "\x1b[?1049h", "\x18"),
-        ("top", "Processes:", "q"),
-        ("man sh", "\x1b[?1049h", "q"),
-        ("tmux -L sutty-selftest -f /dev/null new-session 'printf tmux=%s $((7*7)); read'", "tmux=49", "\r"),
+        ("vim -u NONE -N", "\x1b[?1049h", ":q!\r", "\x1b[?1049l"),
+        ("nano", "\x1b[?1049h", "\x18", "\x1b[?1049l"),
+        ("top", "Processes:", "q", ""),
+        ("man sh", "\x1b[?1049h", "q", "\x1b[?1049l"),
+        ("tmux -L sutty-selftest -f /dev/null new-session 'printf tmux=%s $((7*7)); read'", "tmux=49", "\r", "[exited]"),
     })
     {
         var name = command.Split(' ')[0];
@@ -238,6 +251,9 @@ async Task FullScreenPrograms()
         var shown = await session.WaitAsync(screen);
         await Task.Delay(300);
         await session.SendAsync(quit);
+        // A program that is leaving throws away what is typed too early.
+        shown &= await session.WaitAsync(left);
+        await Task.Delay(500);
         Assert(shown && await session.RunAsync("printf 'back=%s\\n' $((4*4))", "back=16"), $"{name} opens and returns to the shell");
     }
 }

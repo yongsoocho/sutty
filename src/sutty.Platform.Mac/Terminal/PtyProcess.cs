@@ -13,6 +13,14 @@ namespace sutty.Platform.Mac.Terminal;
 /// </summary>
 internal sealed class PtyProcess : IAsyncDisposable
 {
+    // A terminal opened by posix_spawn itself does not become the controlling terminal of the new
+    // session, and zsh does not ask for one. Without it Control+C and resizes reach no program.
+    // The first terminal the session leader opens on its own does, so the system bash opens it
+    // and is then replaced by the shell. Its -p option ignores BASH_ENV. The values are
+    // arguments, never part of the script.
+    private const string Launcher = "/bin/bash";
+    private const string AttachTerminal = "exec -a \"$2\" \"$3\" 0<>\"$1\"";
+
     private static readonly TimeSpan HangupGrace = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan KillGrace = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan OutputDrain = TimeSpan.FromMilliseconds(200);
@@ -96,18 +104,18 @@ internal sealed class PtyProcess : IAsyncDisposable
                 LibSystem.ThrowIfError(LibSystem.posix_spawnattr_setflags(&attributes, (short)(
                     LibSystem.POSIX_SPAWN_SETSIGDEF | LibSystem.POSIX_SPAWN_SETSIGMASK |
                     LibSystem.POSIX_SPAWN_SETSID | LibSystem.POSIX_SPAWN_CLOEXEC_DEFAULT)));
-                // The first terminal a new session opens without O_NOCTTY becomes its controlling terminal.
                 LibSystem.ThrowIfError(LibSystem.posix_spawn_file_actions_addopen(
                     &actions, 0, slavePath, LibSystem.O_RDWR, 0));
                 LibSystem.ThrowIfError(LibSystem.posix_spawn_file_actions_adddup2(&actions, 0, 1));
                 LibSystem.ThrowIfError(LibSystem.posix_spawn_file_actions_adddup2(&actions, 0, 2));
                 LibSystem.ThrowIfError(LibSystem.posix_spawn_file_actions_addchdir_np(&actions, workingDirectory));
 
-                using var arguments = new NativeStrings(["-" + shell.Name]);
+                using var arguments = new NativeStrings(
+                    ["bash", "-p", "-c", AttachTerminal, "sutty", slavePath, "-" + shell.Name, shell.Path]);
                 using var environment = new NativeStrings(
                     ShellEnvironment.Create(shell).Select(entry => $"{entry.Key}={entry.Value}"));
                 LibSystem.ThrowIfError(LibSystem.posix_spawn(
-                    out var process, shell.Path, &actions, &attributes, arguments.Pointer, environment.Pointer));
+                    out var process, Launcher, &actions, &attributes, arguments.Pointer, environment.Pointer));
                 return process;
             }
             finally { LibSystem.posix_spawn_file_actions_destroy(&actions); }
@@ -275,7 +283,8 @@ internal sealed class PtyProcess : IAsyncDisposable
 
     /// <summary>
     /// Signals the shell's process group and the job in the foreground. A process that moved to
-    /// its own session, such as a tmux server, is left running, as in every macOS terminal.
+    /// its own session, such as a tmux server, or that ignores the hangup, such as nohup, is left
+    /// running, as in every macOS terminal. Only a shell that does not end is forced to.
     /// </summary>
     private void Signal(int signal)
     {
