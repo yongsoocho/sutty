@@ -276,12 +276,17 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
+				"HEADER_SEARCH_PATHS[arch=arm64]" = "$(SRCROOT)/.dependencies/arm64/include";
+				"HEADER_SEARCH_PATHS[arch=x86_64]" = "$(SRCROOT)/.dependencies/x86_64/include";
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(SRCROOT)/.dependencies/arm64/lib";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(SRCROOT)/.dependencies/x86_64/lib";
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/CLibssh2";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
@@ -298,10 +303,15 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_NO_COMMON_BLOCKS = YES;
+				"HEADER_SEARCH_PATHS[arch=arm64]" = "$(SRCROOT)/.dependencies/arm64/include";
+				"HEADER_SEARCH_PATHS[arch=x86_64]" = "$(SRCROOT)/.dependencies/x86_64/include";
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(SRCROOT)/.dependencies/arm64/lib";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(SRCROOT)/.dependencies/x86_64/lib";
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/CLibssh2";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -315,6 +325,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Sutty;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 yongsoocho. MIT License.";
@@ -323,6 +334,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.7.1;
+				OTHER_LDFLAGS = "-lcrypto";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.yongsoocho.sutty;
 				PRODUCT_NAME = Sutty;
 			};
@@ -337,6 +349,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Sutty;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 yongsoocho. MIT License.";
@@ -345,6 +358,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.7.1;
+				OTHER_LDFLAGS = "-lcrypto";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.yongsoocho.sutty;
 				PRODUCT_NAME = Sutty;
 			};

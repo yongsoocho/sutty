@@ -66,12 +66,12 @@ final class PolicyTests: XCTestCase {
     @MainActor
     func testTheMainViewIsDrawnInBothAppearances() async throws {
         for (name, theme) in [(NSAppearance.Name.darkAqua, Theme.dark), (.aqua, Theme.light)] {
-            let session = LocalSession()
+            let workspace = Workspace()
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
                                   styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: name)
-            let content = NSHostingView(rootView: MainView(session: session))
+            let content = NSHostingView(rootView: MainView(workspace: workspace))
             window.contentView = content
             window.orderFront(nil)
             try await Task.sleep(for: .seconds(2))
@@ -95,16 +95,16 @@ final class PolicyTests: XCTestCase {
             }
             try expect(theme.rail, bitmap.colorAt(x: bitmap.pixelsWide / 33, y: bitmap.pixelsHigh * 3 / 5), "The rail")
             // SwiftTerm leaves its background to the layer, which a drawn picture does not contain.
-            let layer = try XCTUnwrap(session.view.layer?.backgroundColor)
+            let layer = try XCTUnwrap(workspace.activeSession?.view.layer?.backgroundColor)
             try expect(theme.background, NSColor(cgColor: layer), "The terminal")
-            await session.close()
+            await workspace.closeAll()
             window.close()
         }
     }
 
     @MainActor
     func testProgramsCannotUseTheClipboard() {
-        let session = LocalSession()
+        let session = TerminalSession(.local)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString("mine", forType: .string)
         session.view.feed(text: "\u{1B}]52;c;aGFja2Vk\u{07}\u{1B}]52;c;?\u{07}")

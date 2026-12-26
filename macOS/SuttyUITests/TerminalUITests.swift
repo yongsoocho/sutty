@@ -92,15 +92,85 @@ final class TerminalUITests: XCTestCase {
         app.typeText(":q!\r")
         expectScreen("leaving Vim restores the screen", "up=11")
 
+        app.typeKey("r", modifierFlags: .command)
+        app.typeKey("r", modifierFlags: .command)
+        expectScreen("a restarted shell works", after: "printf 'again=%s\\n' $((5*5))\r", "again=25")
+
         app.typeText("exit\r")
-        let restart = app.windows.firstMatch.buttons["Restart Shell"]
-        XCTAssertTrue(restart.waitForExistence(timeout: 10), "The end of the shell is shown")
-        restart.click()
-        app.typeKey("r", modifierFlags: .command)
-        app.typeKey("r", modifierFlags: .command)
-        XCTAssertTrue(restart.waitForNonExistence(timeout: 10))
-        app.groups.firstMatch.click()
-        expectScreen("a new shell works", after: "printf 'again=%s\\n' $((5*5))\r", "again=25")
+        let open = app.buttons["openLocal1"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10), "The tab of an ended shell closes")
+        open.click()
+        expectScreen("a new shell works", after: "printf 'new=%s\\n' $((6*6))\r", "new=36")
+    }
+
+    func testTabsAndPanes() {
+        app.typeText("printf 'first=%s\\n' $((1+0))\r")
+        expectScreen("the first tab answers", "first=1")
+        app.typeKey("t", modifierFlags: .command)
+        XCTAssertTrue(wait { self.app.descendants(matching: .any).matching(identifier: "tab").count == 2 })
+        expectScreen("a second tab opens", after: "printf 'second=%s\\n' $((1+1))\r", "second=2")
+        XCTAssertFalse(screen().contains("first="))
+        app.typeKey("1", modifierFlags: .command)
+        expectScreen("Command+1 shows the first tab", "first=1")
+        app.typeKey("w", modifierFlags: .command)
+        expectScreen("Command+W closes only this tab", "second=2")
+
+        app.typeKey("d", modifierFlags: .command)
+        let openLocal = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'openLocal'")).firstMatch
+        XCTAssertTrue(openLocal.waitForExistence(timeout: 5), "A split adds an empty pane")
+        openLocal.click()
+        XCTAssertTrue(wait { self.app.buttons.matching(identifier: "copyScreen").count == 2 })
+        Thread.sleep(forTimeInterval: 2)
+        app.typeText("printf 'right=%s\\n' $((4+4))\r")
+        app.typeKey(.leftArrow, modifierFlags: [.command, .option])
+        app.typeText("printf 'left=%s\\n' $((5+5))\r")
+        Thread.sleep(forTimeInterval: 1)
+        let screens = app.buttons.matching(identifier: "copyScreen").allElementsBoundByIndex
+            .sorted { $0.frame.minX < $1.frame.minX }.map { button -> String in
+                copy("")
+                button.click()
+                _ = wait(seconds: 2) { !self.clipboard.isEmpty }
+                return clipboard
+            }
+        XCTAssertTrue(screens[0].contains("left=10") && !screens[0].contains("right="), screens[0])
+        XCTAssertTrue(screens[1].contains("right=8") && !screens[1].contains("left="), screens[1])
+        keepPicture("Panes")
+        app.typeKey("j", modifierFlags: [.command, .shift])
+        XCTAssertTrue(wait { self.app.buttons.matching(identifier: "copyScreen").count == 1 }, "Joining keeps both tabs in one pane")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tab").count, 2)
+    }
+
+    /// The workflow starts a server and names it in SUTTY_TEST_SSH: port, user and key file.
+    func testConnectingWithTheForm() throws {
+        let values = (ProcessInfo.processInfo.environment["SUTTY_TEST_SSH"] ?? "").split(separator: " ").map(String.init)
+        try XCTSkipUnless(values.count == 3, "NOT TESTED: SUTTY_TEST_SSH names no server")
+        app.typeKey("n", modifierFlags: .command)
+        func fill(_ field: String, _ text: String) {
+            let element = app.textFields[field]
+            XCTAssertTrue(element.waitForExistence(timeout: 5), field)
+            element.click()
+            app.typeKey("a", modifierFlags: .command)
+            element.typeText(text)
+        }
+        fill("ssh.host", "127.0.0.1")
+        fill("ssh.port", values[0])
+        fill("ssh.user", values[1])
+        app.popUpButtons["ssh.method"].click()
+        app.menuItems["Private key"].click()
+        fill("ssh.key", values[2])
+        keepPicture("Form")
+        app.buttons["connect"].click()
+
+        let trust = app.buttons["Trust and save"]
+        XCTAssertTrue(trust.waitForExistence(timeout: 20), "The host key is asked for")
+        keepPicture("HostKey")
+        trust.click()
+        XCTAssertTrue(trust.waitForNonExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2)
+        expectScreen("the remote shell answers", after: "printf 'ssh=%s,%s\\n' $((7*7)) \"${SSH_CONNECTION%% *}\"\r", "ssh=49,127.0.0.1")
+        keepPicture("Connected")
+        app.typeText("exit\r")
+        XCTAssertTrue(wait { self.app.descendants(matching: .any).matching(identifier: "tab").count == 1 }, "Logging out closes the tab")
     }
 
     func testLaunchPerformance() {

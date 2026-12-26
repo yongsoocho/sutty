@@ -171,15 +171,15 @@ final class LocalShellTests: XCTestCase {
 
     @MainActor
     func testSimultaneousRestartsOpenOneShell() async throws {
-        let session = LocalSession()
+        let session = TerminalSession(.local)
         session.start()
         try await waitForMain { session.state == .running }
         let before = childCount()
-        session.restart()
-        session.restart()
-        session.restart()
+        session.reopen()
+        session.reopen()
+        session.reopen()
         try await waitForMain { session.state == .running && childCount() == before }
-        session.restart()
+        session.reopen()
         await session.close()
         try await Task.sleep(for: .seconds(1))
         XCTAssertEqual(childCount(), before - 1, "Closing during a restart leaves no shell")
@@ -209,7 +209,7 @@ private final class TestShell: @unchecked Sendable {
     var text: String { String(decoding: received, as: UTF8.self) }
     var exitCode: Int32? { lock.withLock { code } }
 
-    init(_ path: String, size: LocalShell.Size = .init(columns: 100, rows: 30)) async throws {
+    init(_ path: String, size: TerminalSize = .init(columns: 100, rows: 30)) async throws {
         let configuration = ShellConfiguration(path: path, inherited: ProcessInfo.processInfo.environment)
         name = configuration.name
         shell = try LocalShell(configuration, size: size) { [weak self] chunk in
@@ -244,7 +244,7 @@ private func eventually(_ what: String, _ condition: () -> Bool) async {
     XCTFail("Not in time: \(what)")
 }
 
-private func execute(_ program: String, _ arguments: [String]) -> (status: Int32, output: String) {
+func execute(_ program: String, _ arguments: [String]) -> (status: Int32, output: String) {
     let process = Process()
     let pipe = Pipe()
     process.executableURL = URL(fileURLWithPath: program)

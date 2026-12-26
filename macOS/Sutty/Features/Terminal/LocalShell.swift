@@ -7,12 +7,7 @@ import SwiftTerm
 /// Reading, writing and waiting happen off the main thread. The handlers run on the main queue.
 /// Output is read only as fast as the main queue takes it, so a noisy program is slowed down
 /// instead of filling memory.
-final class LocalShell: @unchecked Sendable {
-    struct Size: Equatable {
-        var columns: Int
-        var rows: Int
-    }
-
+final class LocalShell: TerminalBackend, @unchecked Sendable {
     private static let hangupLimit = 1.0
     private static let forcedLimit = 2.0
     private static let lastOutputLimit = 0.2
@@ -38,7 +33,7 @@ final class LocalShell: @unchecked Sendable {
     /// - Parameter onEnd: The exit status as a shell shows it: 128 plus the number for a signal.
     ///   Not called after `close()`.
     init(
-        _ configuration: ShellConfiguration, size: Size,
+        _ configuration: ShellConfiguration, size: TerminalSize,
         onOutput: @escaping (ArraySlice<UInt8>) -> Void, onEnd: @escaping (Int32) -> Void
     ) throws {
         self.onOutput = onOutput
@@ -91,7 +86,7 @@ final class LocalShell: @unchecked Sendable {
         }
     }
 
-    func resize(to size: Size) {
+    func resize(to size: TerminalSize) {
         lock.lock()
         defer { lock.unlock() }
         guard !isClosing else { return }
@@ -196,7 +191,7 @@ final class LocalShell: @unchecked Sendable {
         return body()
     }
 
-    private static func windowSize(_ size: Size) -> winsize {
+    private static func windowSize(_ size: TerminalSize) -> winsize {
         winsize(ws_row: UInt16(clamping: size.rows), ws_col: UInt16(clamping: size.columns), ws_xpixel: 0, ws_ypixel: 0)
     }
 

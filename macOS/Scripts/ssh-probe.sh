@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 architecture="$(uname -m)"
 Scripts/build-libssh2.sh "$architecture"
 prefix="$PWD/.dependencies/$architecture"
-swift build --package-path SSHProbe -Xcc "-I$prefix/include" -Xswiftc "-I$prefix/include" -Xlinker "-L$prefix/lib"
+swift build --package-path SSHProbe -Xcc "-I$prefix/include" -Xswiftc "-I$PWD/CLibssh2" -Xlinker "-L$prefix/lib"
 
 # sshd checks every parent of authorized_keys, so a world-writable /tmp does not work.
 folder="$(mktemp -d "$HOME/sutty-ssh-probe.XXXXXX")"

@@ -41,11 +41,25 @@ final class TerminalSurface: TerminalView {
         return last.map { lines[...$0].joined(separator: "\n") } ?? ""
     }
 
+    /// The user clicked into this terminal.
+    var onFocus: () -> Void = {}
+
+    /// Sends the text an input method is still composing, before the keyboard goes elsewhere.
+    /// Otherwise the last Korean syllable would be lost or typed into the next terminal.
+    func commitComposition() {
+        guard hasMarkedText() else { return }
+        let text = attributedSubstring(forProposedRange: NSRange(location: 0, length: .max), actualRange: nil)?.string ?? ""
+        inputContext?.discardMarkedText()
+        unmarkText()
+        if !text.isEmpty { insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+    }
+
     // Releasing a selection copies it: a drag, a double click (word) or a triple click (line).
     private var isDragging = false
 
     override func mouseDown(with event: NSEvent) {
         isDragging = false
+        onFocus()
         super.mouseDown(with: event)
     }
 
@@ -64,6 +78,7 @@ final class TerminalSurface: TerminalView {
 
     // A program that reads the mouse, such as Vim or tmux, keeps its own right click.
     override func rightMouseDown(with event: NSEvent) {
+        onFocus()
         window?.makeFirstResponder(self)
         if terminal.mouseMode == .off { paste(self) } else { super.rightMouseDown(with: event) }
     }
