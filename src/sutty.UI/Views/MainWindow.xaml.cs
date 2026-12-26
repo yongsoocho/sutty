@@ -2072,7 +2072,11 @@ namespace sutty.UI.Views
 
         private sealed record BroadcastTarget(
             MultiSlotVm Slot, ISshSession? Session, LocalTerminalView? LocalView,
-            BroadcastCommandMode Mode, string Identity, string Title, bool IsProduction);
+            BroadcastCommandMode Mode, string Identity, string Title, bool IsProduction, string TabSuffix)
+        {
+            public string CommandHeader(string command) =>
+                TabSuffix.Length == 0 ? $"$ {command}" : $"{Title} · {Identity}\n$ {command}";
+        }
 
         private void RequestBroadcastCancellation()
         {
@@ -2160,7 +2164,7 @@ namespace sutty.UI.Views
 
             var targets = selected.Select(slot => new BroadcastTarget(
                 slot, slot.View?.Session, slot.LocalView, slot.ExecutionMode,
-                slot.HostText, slot.Title, slot.IsProduction)).ToArray();
+                slot.HostText, slot.DisplayTitle, slot.IsProduction, slot.TabSuffix)).ToArray();
             var terminalInputCount = targets.Count(target => target.Mode == BroadcastCommandMode.TerminalInput);
             var sshExecCount = targets.Length - terminalInputCount;
             var review = new StackPanel { Spacing = 10 };
@@ -2284,8 +2288,10 @@ namespace sutty.UI.Views
             if (_windowClosing || cancellationToken.IsCancellationRequested ||
                 targets.Any(target => target.Mode == BroadcastCommandMode.SshExec
                     ? target.Session?.State != SessionState.Connected || target.Slot.View is null ||
+                      !ReferenceEquals(target.Slot.View.Session, target.Session) ||
                       !_sessionWorkspaces.ContainsKey(target.Slot.View)
                     : target.LocalView?.Terminal.TerminalState != TerminalState.Open ||
+                      !ReferenceEquals(target.Slot.LocalView, target.LocalView) ||
                       !OpenTabs.Any(tab => ReferenceEquals(tab.DataContext, target.LocalView))))
                 return Helpers.Loc.T("대상이 닫혔거나 연결 상태가 바뀌었습니다. 실행하지 않았습니다. 초안을 유지합니다.",
                     "A target closed or its connection changed. Nothing was executed. Draft retained.");
@@ -2295,7 +2301,7 @@ namespace sutty.UI.Views
                 $"Running on {targets.Length} approved targets · waiting up to 60 seconds"));
             foreach (var target in targets)
             {
-                target.Slot.LastOutput = $"$ {command}";
+                target.Slot.LastOutput = target.CommandHeader(command);
                 target.Slot.ResultText = Helpers.Loc.T("대기", "waiting");
             }
             await Task.WhenAll(targets.Select(target => RunBroadcastOnTargetAsync(
@@ -2332,7 +2338,7 @@ namespace sutty.UI.Views
             if (string.IsNullOrWhiteSpace(output)) output = Helpers.Loc.T("(출력 없음)", "(no output)");
             if (output.Length > BroadcastOutputPreviewLimit)
                 output = output[..BroadcastOutputPreviewLimit] + "\n" + Helpers.Loc.T("[출력 잘림]", "[output truncated]");
-            slot.LastOutput = $"$ {command}\n\n{output}";
+            slot.LastOutput = $"{target.CommandHeader(command)}\n\n{output}";
         }
 
         private async Task RunCommandOnActiveSessionAsync(string command)

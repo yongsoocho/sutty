@@ -22,6 +22,17 @@ internal sealed class MultiSessionSelectionState<TSession, TSlot>(
     public int PageCount => Math.Max(1, (_slots.Count + PageSize - 1) / PageSize);
     public int EligibleCount => CurrentPageSlots().Count(CanSelect);
 
+    public void UpdateTabNumbers(Func<TSlot, (string Title, string Host)> label, Action<TSlot, string> setSuffix)
+    {
+        foreach (var group in _slots.Select((slot, index) => (slot, number: index + 1))
+                     .GroupBy(item => label(item.slot)))
+        {
+            var duplicate = group.Count() > 1;
+            foreach (var item in group)
+                setSuffix(item.slot, duplicate ? $" #{item.number}" : "");
+        }
+    }
+
     public void SetSessions(IReadOnlyList<TSession> sessions)
     {
         var previous = new Dictionary<TSession, TSlot>(ReferenceEqualityComparer.Instance);

@@ -32,6 +32,15 @@ internal static class MultiSessionSelectionSelfTests
         Assert(state.GetSelectedSlots().Count == 0,
             "new sessions remain unchecked even if a slot factory defaults to selected");
 
+        var suffixes = new Dictionary<Slot, string>();
+        state.UpdateTabNumbers(_ => ("PowerShell", "local"), (slot, suffix) => suffixes[slot] = suffix);
+        Assert(state.AllSlots.Select(slot => suffixes[slot]).SequenceEqual(
+            Enumerable.Range(1, 16).Select(number => $" #{number}")), "absolute tab numbers span pages");
+        state.UpdateTabNumbers(slot => ("SSH", slot == state.AllSlots[0] ? "root@other" : "root@host"),
+            (slot, suffix) => suffixes[slot] = suffix);
+        Assert(suffixes[state.AllSlots[0]] == "" && suffixes[state.AllSlots[1]] == " #2" &&
+            suffixes[state.AllSlots[15]] == " #16", "only identical SSH labels share numbering");
+
         var firstPage = state.GetPageSlots();
         Assert(firstPage.Count == 9 && firstPage.All(slot => slot is not null),
             "the first page has exactly nine session cards");

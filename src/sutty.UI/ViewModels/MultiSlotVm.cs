@@ -77,6 +77,14 @@ public sealed class MultiSlotVm : ObservableObject
     public string Title => View?.Session.Info.Title
         ?? LocalView?.DisplayTitle ?? "";
 
+    private string _tabSuffix = "";
+    public string TabSuffix
+    {
+        get => _tabSuffix;
+        internal set => SetProperty(ref _tabSuffix, value);
+    }
+    public string DisplayTitle => Title + TabSuffix;
+
     public string HostText => View is not null
         ? $"{View.Session.Info.Username}@{View.Session.Info.Host}:{View.Session.Info.Port}"
         : LocalView?.ConnectionIdentity ?? "";
@@ -125,6 +133,7 @@ public sealed class MultiSlotVm : ObservableObject
     {
         if (!CanBroadcast) IsSelected = false;
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(DisplayTitle));
         OnPropertyChanged(nameof(HostText));
         OnPropertyChanged(nameof(StateText));
         OnPropertyChanged(nameof(StateBrush));
