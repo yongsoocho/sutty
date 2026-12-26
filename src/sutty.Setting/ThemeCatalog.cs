@@ -24,12 +24,22 @@ public sealed record ThemeDefinition(
     IReadOnlyDictionary<string, string> Overrides);
 
 /// <summary>
-/// Familiar editor palettes adapted to Sutty's gradient UI. Names and terminal ids are stable;
-/// existing saved preferences remain compatible. Palette sources are in docs/THEMES.md.
+/// Familiar editor palettes adapted to Sutty's gradient UI. Names and terminal ids are persisted:
+/// when one changes, add the old value to RenamedThemes so saved preferences keep their palette.
+/// Palette sources are in docs/THEMES.md and licenses in THIRD_PARTY_NOTICES.txt.
 /// </summary>
 public static class ThemeCatalog
 {
     public const string FollowApplication = "FollowApplication";
+
+    // Saved value -> current id. For these four themes the old name and the old id were the same text.
+    private static readonly Dictionary<string, string> RenamedThemes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Instagram"] = "PlumPink",
+        ["ChatGPT"] = "MonoLight",
+        ["Claude"] = "WarmIvory",
+        ["Ubuntu"] = "Aubergine",
+    };
 
     private const string VsDarkAnsi = "000000 CD3131 0DBC79 E5E510 2472C8 BC3FBC 11A8CD E5E5E5 666666 F14C4C 23D18B F5F543 3B8EEA D670D6 29B8DB FFFFFF";
     private const string VsLightAnsi = "000000 CD3131 008000 795E26 0451A5 BC05BC 0598BC 555555 666666 CD3131 008000 795E26 0451A5 BC05BC 0598BC A5A5A5";
@@ -57,11 +67,11 @@ public static class ThemeCatalog
                 ["CardBg"] = "#FFFFFF", ["CardBgHover"] = "#E4E9EE", ["ActiveTabBg"] = "#FFFFFF",
                 ["PillBg"] = "#EDF0F3", ["TextPrimary"] = "#1C2530",
             }),
-        Create("Instagram", "Instagram", true, "191122", "F8EFFB", "AE72FF", "FF509D", "E695FF",
+        Create("PlumPink", "Plum Pink", true, "191122", "F8EFFB", "AE72FF", "FF509D", "E695FF",
             "251930 FF7189 66DFAD FFC86A 91A6FF F77BDC 67D9F0 EADDF2 95849F FF97A8 93F1CA FFDB96 B3C0FF FFA1E2 98EFFA FFFFFF"),
-        Create("ChatGPT", "ChatGPT", false, "FFFFFF", "212121", "171717", "555555", "454545", VsLightAnsi,
+        Create("MonoLight", "Mono Light", false, "FFFFFF", "212121", "171717", "555555", "454545", VsLightAnsi,
             overrides: new() { ["SelectionForeground"] = "#171717" }),
-        Create("Claude", "Claude", false, "FAF7F0", "352F29", "B54F2B", "914120", "945338",
+        Create("WarmIvory", "Warm Ivory", false, "FAF7F0", "352F29", "B54F2B", "914120", "945338",
             "302B26 B63830 367044 865811 315E99 884A78 176B70 635B52 766C61 C33D27 447634 94521E 4165A5 994A73 147077 81776C"),
         Create("VSCodeDarkPlus", "VS Code Dark+", true, "1E1E1E", "D4D4D4", "569CD6", "4EC9B0", "C586C0", VsDarkAnsi),
         Create("VSCodeLightPlus", "VS Code Light+", false, "FFFFFF", "000000", "0451A5", "008577", "AF00DB", VsLightAnsi),
@@ -144,7 +154,7 @@ public static class ThemeCatalog
         Create("SynthWave84", "SynthWave '84", true, "262335", "F0EFF1", "FF7EDB", "36F9F6", "B893CE",
             "241B2F FE4450 72F1B8 F97E72 03EDF9 FF7EDB 36F9F6 F0EFF1 614D85 FE4450 72F1B8 FFEA00 03EDF9 FF7EDB 36F9F6 FFFFFF",
             gradientEnd: "F97E72", overrides: new() { ["SelectionForeground"] = "#FF7EDB" }),
-        Create("Ubuntu", "Ubuntu", true, "300A24", "EEEEEC", "E95420", "AD7FA8", "729FCF",
+        Create("Aubergine", "Aubergine", true, "300A24", "EEEEEC", "E95420", "AD7FA8", "729FCF",
             "2E3436 CC0000 4E9A06 C4A000 3465A4 75507B 06989A D3D7CF 555753 EF2929 8AE234 FCE94F 729FCF AD7FA8 34E2E2 EEEEEC"),
         Create("RosePine", "Rosé Pine", true, "191724", "E0DEF4", "EBBCBA", "9CCFD8", "C4A7E7",
             "26233A EB6F92 31748F F6C177 9CCFD8 C4A7E7 EBBCBA E0DEF4 908CAA EB6F92 31748F F6C177 9CCFD8 C4A7E7 EBBCBA E0DEF4",
@@ -190,16 +200,27 @@ public static class ThemeCatalog
     ]);
 
     public static ThemeDefinition FindApplication(string? name) =>
-        Presets.FirstOrDefault(preset => string.Equals(preset.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))
+        FindRenamed(name)
+        ?? Presets.FirstOrDefault(preset => string.Equals(preset.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))
         ?? Presets[0];
 
+    /// <summary>Moves a renamed theme to its current name. Any other value is returned unchanged.</summary>
+    public static string MigrateApplicationName(string name) => FindRenamed(name)?.Name ?? name;
+
     public static ThemeDefinition ResolveTerminal(string? id, string? applicationTheme) =>
-        Presets.FirstOrDefault(preset => string.Equals(preset.Id, id?.Trim(), StringComparison.OrdinalIgnoreCase))
-        ?? FindApplication(applicationTheme);
+        FindTerminal(id) ?? FindApplication(applicationTheme);
 
     public static string NormalizeTerminalId(string? id) =>
-        Presets.FirstOrDefault(preset => string.Equals(preset.Id, id?.Trim(), StringComparison.OrdinalIgnoreCase))?.Id
-        ?? FollowApplication;
+        FindTerminal(id)?.Id ?? FollowApplication;
+
+    private static ThemeDefinition? FindTerminal(string? id) =>
+        FindRenamed(id)
+        ?? Presets.FirstOrDefault(preset => string.Equals(preset.Id, id?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private static ThemeDefinition? FindRenamed(string? saved) =>
+        saved is not null && RenamedThemes.TryGetValue(saved.Trim(), out var id)
+            ? Presets.First(preset => preset.Id == id)
+            : null;
 
     private static ThemeDefinition Create(
         string id, string name, bool isDark, string background, string foreground,

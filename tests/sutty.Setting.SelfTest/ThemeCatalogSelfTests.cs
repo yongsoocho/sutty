@@ -46,9 +46,10 @@ internal static class ThemeCatalogSelfTests
             "GitHubDark", "GitHubLight", "GitHubDarkDimmed", "SolarizedDark", "SolarizedLight", "Nord",
             "TokyoNight", "TokyoNightStorm", "TokyoNightLight", "CatppuccinMocha", "CatppuccinMacchiato",
             "CatppuccinFrappe", "CatppuccinLatte", "GruvboxDark", "GruvboxLight", "NightOwl", "LightOwl",
-            "Material", "MaterialPalenight", "AyuDark", "AyuLight", "AyuMirage", "Cobalt2", "SynthWave84", "Ubuntu",
+            "Material", "MaterialPalenight", "AyuDark", "AyuLight", "AyuMirage", "Cobalt2", "SynthWave84",
         ];
         Assert(legacyIds.All(id => ThemeCatalog.NormalizeTerminalId(id) == id), "legacy terminal ids survive");
+        VerifyRenamedThemes();
         Assert(ThemeCatalog.NormalizeTerminalId("untrusted-theme") == ThemeCatalog.FollowApplication,
             "unknown terminal ids fall back safely");
         Assert(ThemeCatalog.ResolveTerminal("unknown", "Dracula").Id == "Dracula",
@@ -119,6 +120,34 @@ internal static class ThemeCatalogSelfTests
         Assert(colors.OrderBy(pair => pair.Key).SequenceEqual(repeated.Colors.OrderBy(pair => pair.Key)) &&
                palette.RailTop == repeated.RailTop && palette.RailBottom == repeated.RailBottom,
             $"{preset.Name} deterministic derived colors");
+    }
+
+    private static void VerifyRenamedThemes()
+    {
+        (string Old, string Id, string Name)[] renamed =
+        [
+            ("Instagram", "PlumPink", "Plum Pink"), ("ChatGPT", "MonoLight", "Mono Light"),
+            ("Claude", "WarmIvory", "Warm Ivory"), ("Ubuntu", "Aubergine", "Aubergine"),
+        ];
+        foreach (var (old, id, name) in renamed)
+        {
+            Assert(ThemeCatalog.Presets.All(preset => preset.Id != old && preset.Name != old), $"{old} is not offered");
+            Assert(ThemeCatalog.FindApplication(old).Id == id && ThemeCatalog.ResolveTerminal(old, "Dark").Id == id,
+                $"{old} lookup finds {name}");
+            // A settings file written before the rename, including hand-edited case.
+            foreach (var saved in new[] { old, old.ToLowerInvariant() })
+            {
+                File.WriteAllText(SettingsService.SettingsPath, $$"""{"Theme":"{{saved}}","TerminalTheme":"{{saved}}"}""");
+                SettingsService.ResetForTests();
+                var loaded = SettingsService.Load();
+                Assert(loaded.Theme == name && loaded.TerminalTheme == id, $"saved {saved} loads as {name}");
+                Assert(SettingsService.Save(loaded).Succeeded, $"{name} migrated settings save");
+                SettingsService.ResetForTests();
+                Assert(SettingsService.Load().Theme == name && !File.ReadAllText(SettingsService.SettingsPath).Contains(saved),
+                    $"{saved} is rewritten as {name}");
+            }
+        }
+        Assert(ThemeCatalog.MigrateApplicationName("Nord") == "Nord", "other names are not migrated");
     }
 
     private static void VerifyGradient(IReadOnlyDictionary<string, string> colors, string startKey, string endKey, string theme)

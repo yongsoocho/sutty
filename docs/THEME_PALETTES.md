@@ -8,7 +8,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 
 앱 스크린샷이 아니라 위 값으로 그린 브라우저 미리보기입니다. 각 칸 아래의 색 띠는 터미널 ANSI 16색입니다. / Browser previews drawn from these values, not app screenshots.
 
-<details open><summary>1. Dark, Light, Instagram, ChatGPT, Claude, VS Code Dark+, VS Code Light+, VS Code Dark Modern, VS Code Light Modern</summary>
+<details open><summary>1. Dark, Light, Plum Pink, Mono Light, Warm Ivory, VS Code Dark+, VS Code Light+, VS Code Dark Modern, VS Code Light Modern</summary>
 
 ![Dark – VS Code Light Modern](images/themes/catalog-1.webp)
 
@@ -38,7 +38,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 
 </details>
 
-<details><summary>6. Ayu Mirage, Cobalt2, SynthWave '84, Ubuntu, Rosé Pine, Rosé Pine Moon, Rosé Pine Dawn, Everforest Dark, Everforest Light</summary>
+<details><summary>6. Ayu Mirage, Cobalt2, SynthWave '84, Aubergine, Rosé Pine, Rosé Pine Moon, Rosé Pine Dawn, Everforest Dark, Everforest Light</summary>
 
 ![Ayu Mirage – Everforest Light](images/themes/catalog-6.webp)
 
@@ -64,9 +64,9 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | --- | --- | --- | --- | --- | --- | --- |
 | Dark | Dark | `#0A0D10` | `#9FB0C0` | `#2BC7B5` | `#5BDCCB` | `#2E7CD6` → `#14A79C` |
 | Light | Light | `#FFFFFF` | `#48545F` | `#0FA396` | `#0B7C72` | `#2570C8` → `#0B7C72` |
-| Instagram | Dark | `#191122` | `#F8EFFB` | `#AE72FF` | `#FF509D` | `#AE72FF` → `#FF509D` |
-| ChatGPT | Light | `#FFFFFF` | `#212121` | `#171717` | `#555555` | `#171717` → `#555555` |
-| Claude | Light | `#FAF7F0` | `#352F29` | `#B54F2B` | `#914120` | `#B54F2B` → `#914120` |
+| Plum Pink | Dark | `#191122` | `#F8EFFB` | `#AE72FF` | `#FF509D` | `#AE72FF` → `#FF509D` |
+| Mono Light | Light | `#FFFFFF` | `#212121` | `#171717` | `#555555` | `#171717` → `#555555` |
+| Warm Ivory | Light | `#FAF7F0` | `#352F29` | `#B54F2B` | `#914120` | `#B54F2B` → `#914120` |
 | VS Code Dark+ | Dark | `#1E1E1E` | `#D4D4D4` | `#569CD6` | `#4EC9B0` | `#569CD6` → `#4EC9B0` |
 | VS Code Light+ | Light | `#FFFFFF` | `#000000` | `#0451A5` | `#008577` | `#0450A4` → `#008476` |
 | VS Code Dark Modern | Dark | `#1F1F1F` | `#CCCCCC` | `#4DAAFC` | `#4EC9B0` | `#4DAAFC` → `#4EC9B0` |
@@ -110,7 +110,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | Ayu Mirage | Dark | `#1F2430` | `#CCCAC2` | `#FFCC66` | `#73D0FF` | `#FFCC66` → **`#F28779`** |
 | Cobalt2 | Dark | `#193549` | `#FFFFFF` | `#FFC600` | `#00BBFF` | `#FFC600` → **`#FF9D00`** |
 | SynthWave '84 | Dark | `#262335` | `#F0EFF1` | `#FF7EDB` | `#36F9F6` | `#FF7EDB` → **`#F97E72`** |
-| Ubuntu | Dark | `#300A24` | `#EEEEEC` | `#E95420` | `#AD7FA8` | `#E95420` → `#AD7FA8` |
+| Aubergine | Dark | `#300A24` | `#EEEEEC` | `#E95420` | `#AD7FA8` | `#E95420` → `#AD7FA8` |
 | Rosé Pine | Dark | `#191724` | `#E0DEF4` | `#EBBCBA` | `#9CCFD8` | `#EBBCBA` → **`#C4A7E7`** |
 | Rosé Pine Moon | Dark | `#232136` | `#E0DEF4` | `#EA9A97` | `#9CCFD8` | `#EA9A97` → **`#C4A7E7`** |
 | Rosé Pine Dawn | Light | `#FAF4ED` | `#575279` | `#D7827E` | `#56949F` | `#A46360` → **`#806D96`** |
@@ -139,9 +139,9 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dark | `#0B0E11` | `#0A0D10` | `#10141A` | `#12171D` | `#161C22` | `#151B22` | `#0C1015` |
 | Light | `#EDF0F3` | `#FFFFFF` | `#F7F9FA` | `#FFFFFF` | `#E4E9EE` | `#FFFFFF` | `#FFFFFF` |
-| Instagram | `#160F1D` | `#191122` | `#21192A` | `#251D2E` | `#2C2434` | `#271F30` | `#17101F` |
-| ChatGPT | `#F6F6F6` | `#FFFFFF` | `#FCFCFC` | `#FDFDFD` | `#F3F3F3` | `#FDFDFD` | `#FFFFFF` |
-| Claude | `#F1EEE7` | `#FAF7F0` | `#F7F4ED` | `#F8F5EE` | `#EFECE5` | `#F8F5EE` | `#FAF7F0` |
+| Plum Pink | `#160F1D` | `#191122` | `#21192A` | `#251D2E` | `#2C2434` | `#271F30` | `#17101F` |
+| Mono Light | `#F6F6F6` | `#FFFFFF` | `#FCFCFC` | `#FDFDFD` | `#F3F3F3` | `#FDFDFD` | `#FFFFFF` |
+| Warm Ivory | `#F1EEE7` | `#FAF7F0` | `#F7F4ED` | `#F8F5EE` | `#EFECE5` | `#F8F5EE` | `#FAF7F0` |
 | VS Code Dark+ | `#1A1A1A` | `#1E1E1E` | `#242424` | `#282828` | `#2E2E2E` | `#2A2A2A` | `#1C1C1C` |
 | VS Code Light+ | `#F6F6F6` | `#FFFFFF` | `#FBFBFB` | `#FCFCFC` | `#F1F1F1` | `#FCFCFC` | `#FFFFFF` |
 | VS Code Dark Modern | `#1B1B1B` | `#1F1F1F` | `#252525` | `#292929` | `#2F2F2F` | `#2A2A2A` | `#1D1D1D` |
@@ -185,7 +185,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | Ayu Mirage | `#1B1F29` | `#1F2430` | `#252A35` | `#292D38` | `#2F333D` | `#2A2F39` | `#1D212C` |
 | Cobalt2 | `#162E3F` | `#193549` | `#213C4F` | `#264053` | `#2D4658` | `#284255` | `#173143` |
 | SynthWave '84 | `#211E2E` | `#262335` | `#2D2A3C` | `#312E3F` | `#373445` | `#333041` | `#232031` |
-| Ubuntu | `#29091F` | `#300A24` | `#37122B` | `#3A172F` | `#401D35` | `#3C1931` | `#2C0921` |
+| Aubergine | `#29091F` | `#300A24` | `#37122B` | `#3A172F` | `#401D35` | `#3C1931` | `#2C0921` |
 | Rosé Pine | `#16141F` | `#191724` | `#201E2B` | `#24222F` | `#2A2836` | `#262432` | `#171521` |
 | Rosé Pine Moon | `#1E1C2E` | `#232136` | `#2A283D` | `#2D2B40` | `#333146` | `#2F2D42` | `#201E32` |
 | Rosé Pine Dawn | `#F1EBE7` | `#FAF4ED` | `#F8F2EB` | `#F8F2EC` | `#F0EAE6` | `#F8F2EC` | `#FAF4ED` |
@@ -212,9 +212,9 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | --- | --- | --- | --- | --- | --- |
 | Dark | `#E8EDF2` | `#AEB3B7` | `#8D9195` | `#000000` | `#5BDCCB` |
 | Light | `#1C2530` | `#4F565E` | `#5C5F65` | `#FFFFFF` | `#096A62` |
-| Instagram | `#F8EFFB` | `#BEB5C3` | `#9D94A2` | `#000000` | `#FF509D` |
-| ChatGPT | `#212121` | `#575757` | `#616161` | `#FFFFFF` | `#171717` |
-| Claude | `#352F29` | `#5C5752` | `#65615D` | `#FFFFFF` | `#914120` |
+| Plum Pink | `#F8EFFB` | `#BEB5C3` | `#9D94A2` | `#000000` | `#FF509D` |
+| Mono Light | `#212121` | `#575757` | `#616161` | `#FFFFFF` | `#171717` |
+| Warm Ivory | `#352F29` | `#5C5752` | `#65615D` | `#FFFFFF` | `#914120` |
 | VS Code Dark+ | `#D4D4D4` | `#A5A5A5` | `#999999` | `#000000` | `#4EC9B0` |
 | VS Code Light+ | `#000000` | `#424242` | `#646464` | `#FFFFFF` | `#007165` |
 | VS Code Dark Modern | `#CCCCCC` | `#A5A5A5` | `#9A9A9A` | `#000000` | `#4EC9B0` |
@@ -258,7 +258,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | Ayu Mirage | `#CECCC4` | `#AFAFAB` | `#A3A4A4` | `#000000` | `#FFCC66` |
 | Cobalt2 | `#FFFFFF` | `#C3CAD0` | `#A6B1B8` | `#000000` | `#FF9D00` |
 | SynthWave '84 | `#F0EFF1` | `#BBBAC0` | `#A09EA6` | `#000000` | `#FF7EDB` |
-| Ubuntu | `#EEEEEC` | `#BDB3B8` | `#A0919A` | `#000000` | `#AE81A9` |
+| Aubergine | `#EEEEEC` | `#BDB3B8` | `#A0919A` | `#000000` | `#AE81A9` |
 | Rosé Pine | `#E0DEF4` | `#ACAABE` | `#9896A7` | `#000000` | `#C4A7E7` |
 | Rosé Pine Moon | `#E0DEF4` | `#AFADC3` | `#9F9EB0` | `#000000` | `#C4A7E7` |
 | Rosé Pine Dawn | `#464261` | `#59556A` | `#64606E` | `#FFFFFF` | `#6C5B7F` |
@@ -285,9 +285,9 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | --- | --- | --- | --- | --- | --- |
 | Dark | `#2B3137` | `#20252A` | `#63676C` | `#1D2227` | `#22272C` |
 | Light | `#D7D9DC` | `#E4E5E7` | `#848587` | `#E7E9EA` | `#E2E4E5` |
-| Instagram | `#4A4252` | `#3A3243` | `#746E7A` | `#362E3E` | `#3D3545` |
-| ChatGPT | `#CECECE` | `#DEDEDE` | `#8C8C8C` | `#E2E2E2` | `#DBDBDB` |
-| Claude | `#CFCBC4` | `#DCD9D2` | `#8A8783` | `#E0DDD6` | `#DAD7D0` |
+| Plum Pink | `#4A4252` | `#3A3243` | `#746E7A` | `#362E3E` | `#3D3545` |
+| Mono Light | `#CECECE` | `#DEDEDE` | `#8C8C8C` | `#E2E2E2` | `#DBDBDB` |
+| Warm Ivory | `#CFCBC4` | `#DCD9D2` | `#8A8783` | `#E0DDD6` | `#DAD7D0` |
 | VS Code Dark+ | `#464646` | `#393939` | `#777777` | `#363636` | `#3B3B3B` |
 | VS Code Light+ | `#C7C7C7` | `#D9D9D9` | `#8B8B8B` | `#DEDEDE` | `#D6D6D6` |
 | VS Code Dark Modern | `#454545` | `#393939` | `#787878` | `#353535` | `#3B3B3B` |
@@ -331,7 +331,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | Ayu Mirage | `#454950` | `#393D46` | `#797C81` | `#353A43` | `#3B3F47` |
 | Cobalt2 | `#4C6171` | `#3C5364` | `#81909B` | `#374F61` | `#3E5566` |
 | SynthWave '84 | `#52505E` | `#444251` | `#7F7E88` | `#403E4D` | `#464453` |
-| Ubuntu | `#5A3C50` | `#4C2C42` | `#826B7B` | `#49283E` | `#4E2E44` |
+| Aubergine | `#5A3C50` | `#4C2C42` | `#826B7B` | `#49283E` | `#4E2E44` |
 | Rosé Pine | `#454352` | `#373543` | `#72717C` | `#33313F` | `#393745` |
 | Rosé Pine Moon | `#4D4B60` | `#3F3D52` | `#7C7A8A` | `#3C3A4F` | `#413F54` |
 | Rosé Pine Dawn | `#D6D0D3` | `#E2DCDC` | `#8A8688` | `#E5DFDE` | `#E0DADA` |
@@ -358,9 +358,9 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dark | `#2E7CD6` | `#14A79C` | `#3F86D9` | `#27AEA4` | `#2E7CD6` | `#121F2D` | `#132334` |
 | Light | `#2570C8` | `#0B7C72` | `#2267B8` | `#0A7269` | `#2570C8` | `#D5DFEB` | `#CDDAE9` |
-| Instagram | `#AE72FF` | `#FF509D` | `#B47DFF` | `#FF5EA5` | `#AE72FF` | `#2B1C3C` | `#301F44` |
-| ChatGPT | `#171717` | `#555555` | `#151515` | `#4E4E4E` | `#171717` | `#E4E4E4` | `#DCDCDC` |
-| Claude | `#B54F2B` | `#914120` | `#A74928` | `#853C1D` | `#B54F2B` | `#ECE1D8` | `#EADBD1` |
+| Plum Pink | `#AE72FF` | `#FF509D` | `#B47DFF` | `#FF5EA5` | `#AE72FF` | `#2B1C3C` | `#301F44` |
+| Mono Light | `#171717` | `#555555` | `#151515` | `#4E4E4E` | `#171717` | `#E4E4E4` | `#DCDCDC` |
+| Warm Ivory | `#B54F2B` | `#914120` | `#A74928` | `#853C1D` | `#B54F2B` | `#ECE1D8` | `#EADBD1` |
 | VS Code Dark+ | `#569CD6` | `#4EC9B0` | `#64A4D9` | `#5CCDB6` | `#569CD6` | `#242F38` | `#26333E` |
 | VS Code Light+ | `#0450A4` | `#008476` | `#044B98` | `#007A6D` | `#0450A4` | `#E3E9F0` | `#DAE3ED` |
 | VS Code Dark Modern | `#4DAAFC` | `#4EC9B0` | `#5BB1FC` | `#5CCDB6` | `#4DAAFC` | `#222F3A` | `#243442` |
@@ -404,7 +404,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | Ayu Mirage | `#FFCC66` | `#F28779` | `#FFD072` | `#F39184` | `#FFCC66` | `#363430` | `#3E3A32` |
 | Cobalt2 | `#FFC600` | `#FF9D00` | `#FFCB14` | `#FFA514` | `#FFC600` | `#324037` | `#3A4535` |
 | SynthWave '84 | `#FF7EDB` | `#F97E72` | `#FF88DE` | `#F9887D` | `#FF7EDB` | `#3F2B45` | `#472E4B` |
-| Ubuntu | `#E95420` | `#AD7FA8` | `#EB6232` | `#B489AF` | `#E95420` | `#40121F` | `#47151F` |
+| Aubergine | `#E95420` | `#AD7FA8` | `#EB6232` | `#B489AF` | `#E95420` | `#40121F` | `#47151F` |
 | Rosé Pine | `#EBBCBA` | `#C4A7E7` | `#EDC1C0` | `#C9AEE9` | `#EBBCBA` | `#302832` | `#372E37` |
 | Rosé Pine Moon | `#EA9A97` | `#C4A7E7` | `#ECA29F` | `#C9AEE9` | `#EA9A97` | `#3C2E3D` | `#433241` |
 | Rosé Pine Dawn | `#A46360` | `#806D96` | `#995C59` | `#78658C` | `#A46360` | `#EEDFDB` | `#EDD9D5` |
@@ -431,9 +431,9 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dark | `#2BC7B5` | `#5BDCCB` | `#78A9EE` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#8D9195` |
 | Light | `#0A6A62` | `#096A62` | `#1F5FAA` | `#156C46` | `#815600` | `#B91E29` | `#5C5F65` |
-| Instagram | `#AE72FF` | `#FF509D` | `#E695FF` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#9D94A2` |
-| ChatGPT | `#171717` | `#555555` | `#454545` | `#166F48` | `#845800` | `#BD1F2A` | `#616161` |
-| Claude | `#A14626` | `#914120` | `#915137` | `#167048` | `#855900` | `#BF1F2A` | `#65615D` |
+| Plum Pink | `#AE72FF` | `#FF509D` | `#E695FF` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#9D94A2` |
+| Mono Light | `#171717` | `#555555` | `#454545` | `#166F48` | `#845800` | `#BD1F2A` | `#616161` |
+| Warm Ivory | `#A14626` | `#914120` | `#915137` | `#167048` | `#855900` | `#BF1F2A` | `#65615D` |
 | VS Code Dark+ | `#5B9FD7` | `#4EC9B0` | `#C586C0` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#999999` |
 | VS Code Light+ | `#0451A5` | `#007165` | `#A800D2` | `#17734A` | `#895C00` | `#C4202C` | `#646464` |
 | VS Code Dark Modern | `#4DAAFC` | `#4EC9B0` | `#C586C0` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#9A9A9A` |
@@ -477,7 +477,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | Ayu Mirage | `#FFCC66` | `#73D0FF` | `#D4BFFF` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#A3A4A4` |
 | Cobalt2 | `#FFC600` | `#02BCFF` | `#FF9D00` | `#66D9A6` | `#F6C76A` | `#FF8F98` | `#A6B1B8` |
 | SynthWave '84 | `#FF7EDB` | `#36F9F6` | `#B893CE` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#A09EA6` |
-| Ubuntu | `#EB6738` | `#AE81A9` | `#729FCF` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#A0919A` |
+| Aubergine | `#EB6738` | `#AE81A9` | `#729FCF` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#A0919A` |
 | Rosé Pine | `#EBBCBA` | `#9CCFD8` | `#C4A7E7` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#9896A7` |
 | Rosé Pine Moon | `#EA9A97` | `#9CCFD8` | `#C4A7E7` | `#66D9A6` | `#F6C76A` | `#FF7B86` | `#9F9EB0` |
 | Rosé Pine Dawn | `#895351` | `#3D6870` | `#6C5B7F` | `#166F48` | `#855900` | `#BE1F2A` | `#64606E` |
@@ -508,9 +508,9 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dark | *`#111827`* | `#FF6B7A` | `#66D9A6` | `#F6C76A` | `#72A7FF` | `#C792EA` | `#6EE7D8` | `#D7E2F0` |
 | Light | `#000000` | `#CD3131` | `#008000` | `#795E26` | `#0451A5` | `#BC05BC` | `#0598BC` | `#555555` |
-| Instagram | *`#251930`* | `#FF7189` | `#66DFAD` | `#FFC86A` | `#91A6FF` | `#F77BDC` | `#67D9F0` | `#EADDF2` |
-| ChatGPT | `#000000` | `#CD3131` | `#008000` | `#795E26` | `#0451A5` | `#BC05BC` | `#0598BC` | `#555555` |
-| Claude | `#302B26` | `#B63830` | `#367044` | `#865811` | `#315E99` | `#884A78` | `#176B70` | `#635B52` |
+| Plum Pink | *`#251930`* | `#FF7189` | `#66DFAD` | `#FFC86A` | `#91A6FF` | `#F77BDC` | `#67D9F0` | `#EADDF2` |
+| Mono Light | `#000000` | `#CD3131` | `#008000` | `#795E26` | `#0451A5` | `#BC05BC` | `#0598BC` | `#555555` |
+| Warm Ivory | `#302B26` | `#B63830` | `#367044` | `#865811` | `#315E99` | `#884A78` | `#176B70` | `#635B52` |
 | VS Code Dark+ | *`#000000`* | `#CD3131` | `#0DBC79` | `#E5E510` | `#2472C8` | `#BC3FBC` | `#11A8CD` | `#E5E5E5` |
 | VS Code Light+ | `#000000` | `#CD3131` | `#008000` | `#795E26` | `#0451A5` | `#BC05BC` | `#0598BC` | `#555555` |
 | VS Code Dark Modern | *`#000000`* | `#CD3131` | `#0DBC79` | `#E5E510` | `#2472C8` | `#BC3FBC` | `#11A8CD` | `#E5E5E5` |
@@ -554,7 +554,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | Ayu Mirage | *`#191E2A`* | `#F28779` | `#D5FF80` | `#FFD173` | `#73D0FF` | `#D4BFFF` | `#95E6CB` | `#CCCAC2` |
 | Cobalt2 | *`#000000`* | `#FF0000` | `#3AD900` | `#FFC600` | `#0088FF` | `#FF628C` | `#80FCFF` | `#FFFFFF` |
 | SynthWave '84 | *`#241B2F`* | `#FE4450` | `#72F1B8` | `#F97E72` | `#03EDF9` | `#FF7EDB` | `#36F9F6` | `#F0EFF1` |
-| Ubuntu | *`#2E3436`* | *`#CC0000`* | `#4E9A06` | `#C4A000` | *`#3465A4`* | *`#75507B`* | `#06989A` | `#D3D7CF` |
+| Aubergine | *`#2E3436`* | *`#CC0000`* | `#4E9A06` | `#C4A000` | *`#3465A4`* | *`#75507B`* | `#06989A` | `#D3D7CF` |
 | Rosé Pine | *`#26233A`* | `#EB6F92` | `#31748F` | `#F6C177` | `#9CCFD8` | `#C4A7E7` | `#EBBCBA` | `#E0DEF4` |
 | Rosé Pine Moon | *`#393552`* | `#EB6F92` | `#3E8FB0` | `#F6C177` | `#9CCFD8` | `#C4A7E7` | `#EA9A97` | `#E0DEF4` |
 | Rosé Pine Dawn | *`#F2E9E1`* | `#B4637A` | `#286983` | *`#EA9D34`* | `#56949F` | `#907AA9` | *`#D7827E`* | `#575279` |
@@ -581,9 +581,9 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dark | `#637083` | `#FF8793` | `#83E6BB` | `#FFDC8A` | `#93BDFF` | `#DDB3F4` | `#99F6E4` | `#FFFFFF` |
 | Light | `#666666` | `#CD3131` | `#008000` | `#795E26` | `#0451A5` | `#BC05BC` | `#0598BC` | *`#A5A5A5`* |
-| Instagram | `#95849F` | `#FF97A8` | `#93F1CA` | `#FFDB96` | `#B3C0FF` | `#FFA1E2` | `#98EFFA` | `#FFFFFF` |
-| ChatGPT | `#666666` | `#CD3131` | `#008000` | `#795E26` | `#0451A5` | `#BC05BC` | `#0598BC` | *`#A5A5A5`* |
-| Claude | `#766C61` | `#C33D27` | `#447634` | `#94521E` | `#4165A5` | `#994A73` | `#147077` | `#81776C` |
+| Plum Pink | `#95849F` | `#FF97A8` | `#93F1CA` | `#FFDB96` | `#B3C0FF` | `#FFA1E2` | `#98EFFA` | `#FFFFFF` |
+| Mono Light | `#666666` | `#CD3131` | `#008000` | `#795E26` | `#0451A5` | `#BC05BC` | `#0598BC` | *`#A5A5A5`* |
+| Warm Ivory | `#766C61` | `#C33D27` | `#447634` | `#94521E` | `#4165A5` | `#994A73` | `#147077` | `#81776C` |
 | VS Code Dark+ | *`#666666`* | `#F14C4C` | `#23D18B` | `#F5F543` | `#3B8EEA` | `#D670D6` | `#29B8DB` | `#FFFFFF` |
 | VS Code Light+ | `#666666` | `#CD3131` | `#008000` | `#795E26` | `#0451A5` | `#BC05BC` | `#0598BC` | *`#A5A5A5`* |
 | VS Code Dark Modern | *`#666666`* | `#F14C4C` | `#23D18B` | `#F5F543` | `#3B8EEA` | `#D670D6` | `#29B8DB` | `#FFFFFF` |
@@ -627,7 +627,7 @@ These are the computed colors of all 66 themes, exported from the code on 2026-1
 | Ayu Mirage | `#707A8C` | `#F28779` | `#D5FF80` | `#FFD173` | `#73D0FF` | `#D4BFFF` | `#95E6CB` | `#F3F4F5` |
 | Cobalt2 | *`#555555`* | `#FF628C` | `#A5FF90` | `#FFFF00` | `#9EFFFF` | `#FF9D00` | `#80FCFF` | `#FFFFFF` |
 | SynthWave '84 | *`#614D85`* | `#FE4450` | `#72F1B8` | `#FFEA00` | `#03EDF9` | `#FF7EDB` | `#36F9F6` | `#FFFFFF` |
-| Ubuntu | *`#555753`* | `#EF2929` | `#8AE234` | `#FCE94F` | `#729FCF` | `#AD7FA8` | `#34E2E2` | `#EEEEEC` |
+| Aubergine | *`#555753`* | `#EF2929` | `#8AE234` | `#FCE94F` | `#729FCF` | `#AD7FA8` | `#34E2E2` | `#EEEEEC` |
 | Rosé Pine | `#908CAA` | `#EB6F92` | `#31748F` | `#F6C177` | `#9CCFD8` | `#C4A7E7` | `#EBBCBA` | `#E0DEF4` |
 | Rosé Pine Moon | `#908CAA` | `#EB6F92` | `#3E8FB0` | `#F6C177` | `#9CCFD8` | `#C4A7E7` | `#EA9A97` | `#E0DEF4` |
 | Rosé Pine Dawn | `#797593` | `#B4637A` | `#286983` | *`#EA9D34`* | `#56949F` | `#907AA9` | *`#D7827E`* | `#575279` |

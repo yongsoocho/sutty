@@ -76,7 +76,7 @@ Commands includes 28 Linux templates for processes, storage, LVM, networking, se
 - Up to 16 mixed local/SSH tabs and a separate **Multi Command** destination (`Alt+6`). The fixed 3×3 grid shows up to nine tabs per page and scrolls horizontally in narrow windows. Previous and Next appear when two pages are needed. Select page checks eligible sessions on the current page. Changing pages clears selection and keeps session results. Local/external targets require separate, default-off advanced input approval for every run. New sessions start unchecked; exact-target/command and additional PROD confirmation remain required.
 - Optional restart-safe Workspace restoration remembers each local tab's PowerShell/CMD choice and opaque Saved Host ids. Older local entries default to PowerShell. SSH reconnection asks first by default, and previous commands are never stored or replayed.
 - Retained failed or disconnected SSH tabs expose an explicit Reconnect action that always creates a new shell. Saved Hosts are reloaded from the current profile and optional encrypted vault; one-off sessions return to Quick Connect with a credential-free draft. Previous commands, terminal input, transport objects, and trust-once decisions are never replayed. Reconnect is manual only. A changed destination or route requires separate review. Resume files and start tunnels explicitly.
-- Immediately applied Korean/English settings, atomic settings persistence, and [66 app and terminal themes](THEMES.md), including VS Code Dark+/Light+, Dracula, Monokai, Nord, Tokyo Night, and Catppuccin. Instagram pairs purple and pink on dark plum. ChatGPT uses white and charcoal, and Claude combines warm beige with orange. **Follow application** applies the selected named palette and ANSI colors. Cursor/scrollback/accessibility controls and optional PowerShell profile loading remain available.
+- Immediately applied Korean/English settings, atomic settings persistence, and [66 app and terminal themes](THEMES.md), including VS Code Dark+/Light+, Dracula, Monokai, Nord, Tokyo Night, and Catppuccin. Plum Pink pairs purple and pink on dark plum. Mono Light uses white and charcoal, and Warm Ivory combines warm beige with orange. **Follow application** applies the selected named palette and ANSI colors. Cursor/scrollback/accessibility controls and optional PowerShell profile loading remain available.
 - Numeric settings use direct entry without spin buttons. About provides separate red settings and SQLite reset actions, each with a Yes/No dialog defaulting to No. Settings reset atomically applies defaults; SQLite reset deletes user rows transactionally while keeping schema, migration metadata, open sessions, and separate settings/trust/vault/recovery files.
 - A clipboard icon beside the `CONPTY` / `PTY` dimensions copies what the active terminal shows right now as plain text, including prompts and typed commands. Scrollback outside the view is left out, and a scrolled-back view copies the rows being read. Full-screen programs such as Vim and tmux work the same way. A blank screen only shows a notice and leaves the clipboard unchanged.
 - Direct, HTTP CONNECT, SOCKS4, SOCKS5, SSH jump, and external ProxyCommand routes shared by SSH and SFTP. Strict route policy rejects direct routes instead of silently falling back.
@@ -183,7 +183,7 @@ See [Contributing](../CONTRIBUTING.md) for the authoritative local verification 
 
 ### License
 
-Sutty is available under the [MIT License](../LICENSE).
+Sutty is available under the [MIT License](../LICENSE). Theme palette sources are credited in the [third-party notices](../THIRD_PARTY_NOTICES.txt).
 
 ---
 
@@ -242,7 +242,7 @@ Multi Command는 중앙에 3×3 세션 그리드를 표시하고 오른쪽에 �
 - 로컬/SSH 혼합 최대 16개 탭과 독립 **Multi Command** 화면(`Alt+6`). 고정 3×3 그리드는 페이지당 최대 9개 탭을 표시하며 좁은 창에서는 가로로 스크롤합니다. 두 페이지가 필요하면 이전·다음 버튼을 표시합니다. 현재 페이지 선택은 이 페이지의 선택 가능한 세션을 모두 체크합니다. 페이지를 바꾸면 대상 선택을 해제하고 세션별 결과는 유지합니다. 로컬·외부 입력에는 매 실행마다 기본 해제된 별도 승인이 필요합니다. 새 세션은 미선택이며 대상·명령 확인과 PROD 추가 확인은 유지합니다.
 - 선택형 Workspace 복원은 로컬 탭별 PowerShell/CMD 선택과 불투명 저장 Host ID를 기억합니다. 기존 로컬 항목은 PowerShell로 복원합니다. SSH 재연결은 기본적으로 먼저 확인하며 이전 명령은 저장하거나 재실행하지 않습니다.
 - 실패하거나 끊긴 SSH 세션은 항상 새 Shell을 만드는 명시적 재연결을 제공합니다. 저장 Host는 현재 profile과 선택형 암호화 Vault를 다시 읽고, 일회성 세션은 비밀값 없는 초안을 Quick Connect로 돌려보냅니다. 이전 명령·터미널 입력·transport 객체·이번만 신뢰 결정은 재실행하거나 재사용하지 않습니다. 재연결은 수동으로만 가능합니다. 대상이나 경로가 변경되면 별도로 확인해야 하며 파일 재개와 터널 시작은 각각 직접 선택합니다.
-- 즉시 반영되는 한국어/영어 설정, 원자적 설정 저장과 [앱·터미널 테마 66개](THEMES.md). VS Code Dark+/Light+·Dracula·Monokai·Nord·Tokyo Night·Catppuccin 등을 지원합니다. Instagram은 짙은 자주색 배경에 보라색과 분홍색 그라데이션을 사용합니다. 밝은 테마인 ChatGPT는 흰색과 짙은 회색을, Claude는 따뜻한 베이지와 주황색을 조합합니다. **앱 테마에 맞춤**은 선택한 이름의 팔레트와 ANSI 색상까지 반영합니다. 커서·스크롤백·접근성 설정과 선택형 PowerShell 프로필 로딩도 유지합니다.
+- 즉시 반영되는 한국어/영어 설정, 원자적 설정 저장과 [앱·터미널 테마 66개](THEMES.md). VS Code Dark+/Light+·Dracula·Monokai·Nord·Tokyo Night·Catppuccin 등을 지원합니다. Plum Pink는 짙은 자주색 배경에 보라색과 분홍색 그라데이션을 사용합니다. 밝은 테마인 Mono Light는 흰색과 짙은 회색을, Warm Ivory는 따뜻한 베이지와 주황색을 조합합니다. **앱 테마에 맞춤**은 선택한 이름의 팔레트와 ANSI 색상까지 반영합니다. 커서·스크롤백·접근성 설정과 선택형 PowerShell 프로필 로딩도 유지합니다.
 - 숫자 설정은 증감 버튼 없이 직접 입력합니다. About의 빨간 설정·SQLite 초기화는 각각 기본 선택 No인 Yes/No 확인 뒤 실행합니다. 설정은 기본값을 원자적으로 적용하며 SQLite는 트랜잭션으로 사용자 행만 삭제하고 스키마·마이그레이션 정보·열린 세션·별도 설정·키 신뢰·금고·복구 파일을 보존합니다.
 - Transfers는 선택한 SSH의 Files 또는 PowerShell/CMD 프롬프트가 알린 현재 폴더를 전송 큐 위에 표시합니다. 다른 서버를 임의로 선택하지 않고 외부 탭이나 선택한 셸이 없으면 이 PC의 로컬 파일 목록과 별도 SSH 연결 안내를 표시합니다. 셸 탭을 바꿔도 선택한 보조 패널을 유지합니다.
 - `CONPTY` / `PTY` 크기 표시 옆의 클립보드 아이콘은 활성 터미널에서 지금 보이는 영역을 프롬프트와 입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하고, 스크롤을 올렸다면 보고 있는 위치를 복사합니다. Vim·tmux 같은 전체 화면 프로그램도 같습니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
@@ -346,4 +346,4 @@ dotnet run --project tests/sutty.Sftp.SelfTest/sutty.Sftp.SelfTest.csproj -c Deb
 
 ### 라이선스
 
-Sutty는 [MIT License](../LICENSE)로 배포합니다.
+Sutty는 [MIT License](../LICENSE)로 배포합니다. 테마 색상 출처는 [서드파티 고지](../THIRD_PARTY_NOTICES.txt)에 있습니다.
