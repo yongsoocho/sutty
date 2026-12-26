@@ -295,6 +295,62 @@ test('full-screen programs and shells isolate keys until pane focus settles', { 
   } finally { await f.close(); }
 });
 
+test('held app shortcuts act once per press and never reach the shell', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const keys = f.page.keyboard;
+    for (const [modifier, key, action, number] of [
+      ['Control', '1', 'selectTab', 1], ['Control', '9', 'selectTab', 9],
+      ['Control', 't', 'newTab', 0], ['Control', ',', 'settings', 0],
+      ['Alt', '9', 'navigate', 9]
+    ]) {
+      await f.send({ type: 'focus' });
+      const start = await f.page.evaluate(() => window.__suttyTest.messages.length);
+      await keys.down(modifier);
+      for (let press = 0; press < 2; press++) {
+        await keys.down(key);
+        await keys.down(key);
+        await keys.up(key);
+      }
+      await keys.up(modifier);
+      const events = await f.page.evaluate(start => window.__suttyTest.messages.slice(start)
+        .filter(m => m.type === 'appShortcut' || m.type === 'input' || m.type === 'binaryInput')
+        .map(m => [m.action, m.number]), start);
+      assert.deepEqual(events, [[action, number], [action, number]], modifier + '+' + key);
+    }
+  } finally { await f.close(); }
+});
+
+test('alternate screen keeps repeated Alt digits, Ctrl+T and terminal bells', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.write('\x1b[?1049h');
+    await f.send({ type: 'focus' });
+    await f.page.evaluate(() => {
+      const state = window.__suttyTest;
+      state.bells = 0;
+      state.terminal.onBell(() => state.bells++);
+    });
+    for (const [modifier, key] of [['Alt', '9'], ['Control', 't']]) {
+      await f.page.keyboard.down(modifier);
+      await f.page.keyboard.down(key);
+      await f.page.keyboard.down(key);
+      await f.page.keyboard.up(key);
+      await f.page.keyboard.up(modifier);
+    }
+    await f.write('\x07');
+    const result = await f.page.evaluate(() => {
+      const { messages, bells } = window.__suttyTest;
+      return {
+        bells,
+        actions: messages.filter(m => m.type === 'appShortcut').length,
+        input: messages.filter(m => m.type === 'input').map(m => m.data).join('')
+      };
+    });
+    assert.deepEqual(result, { bells: 1, actions: 0, input: '\x1b9\x1b9\x14\x14' });
+  } finally { await f.close(); }
+});
+
 test('full-screen programs receive control and meta keys and search remains available', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

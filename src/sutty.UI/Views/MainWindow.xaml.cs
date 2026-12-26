@@ -2433,7 +2433,7 @@ namespace sutty.UI.Views
             {
                 if (shortcutNumber is int tabNumber)
                 {
-                    if (SelectTabWithShortcut(tabNumber))
+                    if (e.KeyStatus.WasKeyDown || SelectTabWithShortcut(tabNumber))
                     {
                         e.Handled = true;
                     }
@@ -2443,7 +2443,7 @@ namespace sutty.UI.Views
                 if (e.Key == Windows.System.VirtualKey.T)
                 {
                     e.Handled = true;
-                    ShowNewTabMenu();
+                    if (!e.KeyStatus.WasKeyDown) ShowNewTabMenu();
                     return;
                 }
 
@@ -2451,7 +2451,7 @@ namespace sutty.UI.Views
                 if ((int)e.Key == 0xBC)
                 {
                     e.Handled = true;
-                    OpenSettingWindow();
+                    if (!e.KeyStatus.WasKeyDown) OpenSettingWindow();
                 }
                 return;
             }
