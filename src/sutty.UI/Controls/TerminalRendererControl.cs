@@ -166,6 +166,24 @@ public sealed class TerminalRendererControl : UserControl
     }
 
     private bool _paneNavigation;
+    private long _moveId;
+    private PaneKeyRoute<TerminalRendererControl>? _moveTarget;
+
+    internal bool BeginMove(TerminalRendererControl? active)
+    {
+        var valid = active != null &&
+            (active == this || (_moveTarget is { } previous && previous.Resolve(previous.Id) == active));
+        _moveTarget = null;
+        return valid;
+    }
+
+    internal void RouteMoveKeys(TerminalRendererControl target, Func<TerminalRendererControl?> active)
+    {
+        _moveTarget = new(_moveId, target, active);
+        // An edge or a quick return to this pane produces no blur.
+        if (target == this)
+            Post(new TerminalBridgeMessage { Type = "moveStay", Id = _moveId });
+    }
 
     internal void SetPaneNavigation(bool enabled)
     {
@@ -272,6 +290,7 @@ public sealed class TerminalRendererControl : UserControl
         _pendingOptions = null;
         _resetPending = false;
         _resetText = null;
+        _moveTarget = null;
         InputReceived = null;
         TerminalSizeChanged = null;
         TitlePathChanged = null;
@@ -575,6 +594,16 @@ public sealed class TerminalRendererControl : UserControl
                     }
                     break;
 
+                case "moveEnd":
+                    if (message.Id == _moveTarget?.Id) _moveTarget = null;
+                    break;
+
+                case "moveKey":
+                    if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength } &&
+                        _moveTarget?.Resolve(message.Id) is { IsClosed: false, IsLoaded: true, _failed: false } target)
+                        target.InputReceived?.Invoke(target, Encoding.UTF8.GetBytes(message.Data));
+                    break;
+
                 case "input":
                     if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength })
                         InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(message.Data));
@@ -671,7 +700,11 @@ public sealed class TerminalRendererControl : UserControl
                         _ => (TerminalAppShortcutRequest?)null,
                     };
                     if (shortcut is { } request)
+                    {
+                        if (request.Action is >= TerminalAppShortcutAction.FocusLeft and <= TerminalAppShortcutAction.FocusDown)
+                            _moveId = message.Id;
                         AppShortcutRequested?.Invoke(this, request);
+                    }
                     break;
 
                 case "title":

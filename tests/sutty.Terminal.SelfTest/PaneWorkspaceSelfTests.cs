@@ -1,4 +1,5 @@
 using sutty.Core.Terminal;
+using sutty.UI.Controls;
 
 internal static class PaneWorkspaceSelfTests
 {
@@ -12,6 +13,7 @@ internal static class PaneWorkspaceSelfTests
         MergesInReverseOrderOfCreation(Right);
         MergesInReverseOrderOfCreation(Down);
         FindsNeighbors();
+        RoutesOnlyPendingPaneKeys();
         KeepsTabOrderAndSelection();
         PromotesTheSiblingOfAFoldedPane();
         PromotesAWholeLayout();
@@ -28,6 +30,42 @@ internal static class PaneWorkspaceSelfTests
         ConsecutiveDragsAreIndependent();
         DragSurvivesALostSource();
         NumbersTabsFromTheLeft();
+    }
+
+    private static void RoutesOnlyPendingPaneKeys()
+    {
+        var (panes, left) = Create("A");
+        var right = Split(panes, left);
+        panes.ActivatePane(right);
+        panes.Add("B");
+        panes.ActivatePane(left);
+        var received = new Dictionary<string, string> { ["A"] = "", ["B"] = "" };
+        PaneKeyRoute<string> Move(long id, PaneFocusDirection direction)
+        {
+            if (panes.Neighbor(direction, Width, Height) is int neighbor) panes.ActivatePane(neighbor);
+            return new(id, panes.ActiveTab!, () => panes.ActiveTab);
+        }
+        void Type(PaneKeyRoute<string> route, long id, string text)
+        {
+            foreach (var key in text)
+                if (route.Resolve(id) is { } tab) received[tab] += key;
+        }
+
+        var forward = Move(1, PaneFocusDirection.Right);
+        Type(forward, 1, "x");
+        Check(received["A"] == "" && received["B"] == "x", "right delivers once");
+        var back = Move(2, PaneFocusDirection.Left);
+        Type(back, 2, "x");
+        Check(received["A"] == "x" && received["B"] == "x", "left delivers once");
+        Type(Move(3, PaneFocusDirection.Left), 3, "abc");
+        Check(received["A"] == "xabc", "edge preserves input order");
+        var latest = Move(4, PaneFocusDirection.Right);
+        Type(latest, 3, "stale");
+        Type(latest, 4, "abc");
+        Check(received["B"] == "xabc", "only the latest move delivers in order");
+        panes.Remove("B");
+        panes.Add("replacement");
+        Check(latest.Resolve(4) == null, "a closed target cannot redirect keys");
     }
 
     private static void FindsNeighbors()

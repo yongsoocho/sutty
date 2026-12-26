@@ -2525,10 +2525,26 @@ namespace sutty.UI.Views
         {
             if (!DispatcherQueue.HasThreadAccess)
             {
-                DispatcherQueue.TryEnqueue(() => HandleTerminalAppShortcut(request));
+                DispatcherQueue.TryEnqueue(() => TerminalView_AppShortcutRequested(sender, request));
                 return;
             }
 
+            if (request.Action is >= TerminalAppShortcutAction.FocusLeft and <= TerminalAppShortcutAction.FocusDown)
+            {
+                var source = sender switch
+                {
+                    SessionView ssh => ssh.ChatTerminal,
+                    LocalTerminalView local => local.ChatTerminal,
+                    _ => null,
+                };
+                if (source == null || !source.BeginMove(ActiveTerminal())) return;
+                HandleTerminalAppShortcut(request);
+                var revision = _navigation.Revision;
+                if (ActiveTerminal() is { } target)
+                    source.RouteMoveKeys(target, () =>
+                        !_tabDrag.IsActive && revision == _navigation.Revision ? ActiveTerminal() : null);
+                return;
+            }
             HandleTerminalAppShortcut(request);
         }
 
