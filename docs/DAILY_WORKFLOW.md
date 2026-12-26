@@ -40,6 +40,14 @@ A 서버 터미널에서 `ssh B`를 실행해도 Files는 A에 연결된 상태�
 
 SFTP로 파일을 주고받으면 원본의 수정 시각을 초 단위로 보존합니다. 원격 파일을 덮어쓰거나 외부 편집기로 저장할 때는 기존 Unix 권한·소유자·그룹을 임시 파일에 적용한 뒤 확인합니다. 서버가 속성을 거부하면 기존 파일을 유지하고 전송 오류를 표시합니다.
 
+## tmux 세션 유지와 재접속
+
+연결을 끊은 뒤에도 작업을 이어가려면 SSH로 Linux 호스트에 접속한 뒤 그 안에서 `tmux new -s work`를 실행하세요. 기본 키 설정에서 `Ctrl+B` 다음 `d`로 분리합니다. 원격 tmux 서버가 계속 실행 중이면 같은 호스트와 계정으로 다시 접속해 `tmux attach -t work`로 돌아갈 수 있습니다.
+
+**Windows 로컬 MSYS2에서는 세션 유지를 보장하지 않습니다.** [#145](https://github.com/yongsoocho/sutty/issues/145)의 tmux 3.8a 검사에서 Sutty 로컬 탭이 tmux 서버까지 시작한 경우, 분리 후 클라이언트가 종료되자 같은 소켓에서 서버를 찾을 수 없었습니다. Sutty는 로컬 자식 프로세스를 정리하기 위해 Windows Job Object를 사용하지만 이 정책이 직접 원인인지는 확인되지 않았습니다.
+
+로컬 작업이 필요하면 Sutty 밖의 MSYS2 셸에서 `tmux -L work new-session -d -s work`로 서버를 먼저 시작하세요. Sutty에서도 같은 MSYS2 환경과 계정으로 `tmux -L work attach -t work`를 실행합니다. 재접속할 때도 같은 소켓 이름(`-L work`)을 사용하세요. 외부 서버를 사용한 위 검사에서는 재접속 후 두 분할 영역과 편집 내용이 유지됐습니다.
+
 ## 한 줄 로컬 연결
 
 **한 줄 연결**은 Home의 새 연결 아래 독립 카드입니다. 저장한 명령은 **Hosts 즐겨찾기**에 나타납니다. 같은 명령을 다시 저장하면 기존 항목을 갱신하며, 예전 명령 즐겨찾기는 한 번만 이전하고 원본 데이터는 보존합니다. 외부 명령 즐겨찾기는 공유 JSON과 작업 공간 자동 복원에서 제외됩니다. 호스트 카드의 빈 별은 즐겨찾기에 추가하고 채운 별은 해제합니다. 최근 호스트 접속 기록은 Hosts에 남아 있습니다.
@@ -112,6 +120,14 @@ Transfers and `Alt+9` follow the selected shell: the same SSH session's Local/Re
 Folders remain browsable during a transfer. **Local folders** manages PC bookmarks and opens Explorer. **Compare folders** compares visible names, sizes and modification times to the second. Select a result in the panes and choose the transfer direction. The comparison is shallow. The folder tree expands in groups of 256. Enter a subfolder path directly for directories exceeding 100,000 entries.
 
 SFTP transfers preserve the source file's modification time to the second. When you overwrite a remote file or save an external edit, Sutty verifies the original Unix mode, owner and group on the staged file before replacing the destination. If the server declines the attributes, the transfer reports an error and keeps the existing file.
+
+### Keeping and reattaching tmux sessions
+
+To resume work after disconnecting, connect to Linux over SSH and run `tmux new -s work` on the remote host. Detach with the default `Ctrl+B`, then `d`. If the remote tmux server is still running, reconnect to the same host and account and run `tmux attach -t work`.
+
+**Local MSYS2 sessions on Windows may not survive detaching.** In the tmux 3.8a test in [#145](https://github.com/yongsoocho/sutty/issues/145), a server started inside a Sutty local tab was unreachable on the same socket after the client detached and exited. Sutty uses a Windows Job Object to clean up local child processes. Its role in this result is unconfirmed.
+
+For local work, start the server in an MSYS2 shell outside Sutty with `tmux -L work new-session -d -s work`. From the same MSYS2 environment and account in Sutty, run `tmux -L work attach -t work`. Reuse the same socket name (`-L work`) each time. In the external-server test, both panes and the edits survived reattachment.
 
 ### One-line local connections
 

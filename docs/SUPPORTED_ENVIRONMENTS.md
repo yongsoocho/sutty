@@ -85,6 +85,8 @@ Schema version 1의 `manifest.yml`에는 forwarding 전용 필드가 없습니�
 | Korean IME, CJK, emoji, and combining text | **Implemented** | Renderer and input paths exist with focused checks. | Composition, candidate selection, backspace, mixed-width cells, paste, remote round trip, and accessibility on the exact Windows build. |
 | Shared or collaborative terminal | **Unsupported** | Session relay and multi-user authorization are outside scope. | None; a scope decision is required before implementation. |
 
+On Windows, a local MSYS2 tmux server launched inside a Sutty tab may be unavailable after detach. This observation does not apply to a server running on a remote Linux host over SSH. See [tmux 세션 유지와 재접속](DAILY_WORKFLOW.md#tmux-세션-유지와-재접속) / [Keeping and reattaching tmux sessions](DAILY_WORKFLOW.md#keeping-and-reattaching-tmux-sessions) for the external-server workaround.
+
 ### SFTP matrix / SFTP 매트릭스
 
 | Scenario | Current status | Implemented boundary | Required live evidence |
