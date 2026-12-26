@@ -838,7 +838,14 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             BaseClient client = Info.Mode == SessionMode.SftpOnly
                 ? new SftpClient(BuildConnectionInfo(ct))
                 : new SshClient(BuildConnectionInfo(ct));
-            stageChanged?.Invoke(ConnectionDiagnosticStage.SshHandshake);
+            // SSH.NET applies one timeout to the socket and the handshake. On a direct route,
+            // count a server that has not identified itself yet as unreachable, so the outcome
+            // never claims a TCP connection that nobody observed.
+            stageChanged?.Invoke(_route.Type == ConnectionRouteType.Direct
+                ? ConnectionDiagnosticStage.DnsAndTcp
+                : ConnectionDiagnosticStage.SshHandshake);
+            client.ServerIdentificationReceived += (_, _) =>
+                stageChanged?.Invoke(ConnectionDiagnosticStage.SshHandshake);
             if (Info.KeepAliveSeconds > 0)
                 client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
             var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RequiredHostKey);
@@ -1356,8 +1363,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 methods.Add(new PrivateKeyAuthenticationMethod(
                     user,
                     LoadPrivateKey(privateKeyPath, passphrase)));
-                if (!string.IsNullOrEmpty(password))
-                    methods.Add(new PasswordAuthenticationMethod(user, password));
+                // A leftover password must never turn a rejected key into a password login.
                 break;
             case SshAuthMethod.Agent:
                 IPrivateKeySource[] keys;

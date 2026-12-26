@@ -927,6 +927,26 @@ static void AssertConnectionDiagnosticsAndSupportBundle(string scratch)
             StringComparison.Ordinal),
         "SSH.NET timeout diagnostics exclude the exception message");
 
+    // SSH.NET raises its connection timeout with the cancellation of its own token inside.
+    var wrappedTimeout = new SshOperationTimeoutException(sshNetTimeoutSecret, new OperationCanceledException());
+    foreach (var (stage, code) in new (ConnectionDiagnosticStage?, string)[]
+    {
+        (null, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut),
+        (ConnectionDiagnosticStage.SshHandshake, ConnectionDiagnosticErrorCodes.SshHandshakeTimedOut),
+        (ConnectionDiagnosticStage.DnsAndTcp, ConnectionDiagnosticErrorCodes.TcpTimedOut),
+        (ConnectionDiagnosticStage.ProxyOrJumpRoute, ConnectionDiagnosticErrorCodes.RouteTimedOut),
+        (ConnectionDiagnosticStage.Authentication, ConnectionDiagnosticErrorCodes.AuthenticationTimedOut),
+    })
+    {
+        var result = ConnectionExceptionClassifier.Classify(wrappedTimeout, stage);
+        Assert(result.Status == ConnectionDiagnosticStatus.Failed && result.ErrorCode == code,
+            $"a timeout that wraps a cancellation is not reported as cancelled at {stage}");
+    }
+    Assert(ConnectionExceptionClassifier.Classify(
+            new OperationCanceledException("synthetic", new SshOperationTimeoutException(sshNetTimeoutSecret)))
+            .Status == ConnectionDiagnosticStatus.Cancelled,
+        "an outer cancellation stays cancelled");
+
     var routeSecret = CreateTestSecret("route-exception-message");
     var socksFailure = ConnectionExceptionClassifier.Classify(
         new InvalidOperationException(

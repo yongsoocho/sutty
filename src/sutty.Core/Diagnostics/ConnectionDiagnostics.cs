@@ -194,7 +194,10 @@ public static class ConnectionExceptionClassifier
         if (!Enum.IsDefined(routeType))
             throw new ArgumentOutOfRangeException(nameof(routeType));
 
-        if (Find<OperationCanceledException>(error) is { } cancelled)
+        // SSH.NET reports its own connection timeout as a timeout exception that wraps the
+        // cancellation of its internal token. That is a timeout, not a user decision.
+        if (Find<OperationCanceledException>(error) is { } cancelled &&
+            Find<OperationCanceledException>(Find<SshOperationTimeoutException>(error)) is null)
         {
             return ConnectionDiagnosticResult.Cancelled(
                 stageHint ?? ConnectionDiagnosticStage.SshHandshake,
