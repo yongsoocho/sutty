@@ -171,6 +171,7 @@ namespace sutty.UI.Views
 
             _startupWorkspaceHandled = true;
             Root.Loaded -= Root_Loaded;
+            SilenceAltMenuLookup();
             _windowReady.TrySetResult();
             try
             {

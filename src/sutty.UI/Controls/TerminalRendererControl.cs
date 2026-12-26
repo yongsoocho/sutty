@@ -37,6 +37,7 @@ public sealed class TerminalRendererControl : UserControl
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(20);
 
     private readonly WebView2 _webView = new();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _keyboardFocusTimer;
     private readonly Grid _root = new();
     private Border? _loadingOverlay;
     private Storyboard? _loadingPulse;
@@ -432,7 +433,42 @@ public sealed class TerminalRendererControl : UserControl
         _webView.Focus(FocusState.Programmatic);
         if (_rendererReady)
             Post(new TerminalBridgeMessage { Type = "focus" });
+        ConfirmKeyboardFocus(5);
     }
+
+    // A web view that was hidden, for example behind Settings, refuses the keyboard until it is
+    // shown again a moment later. WinUI still reports it as focused, so every key would be lost
+    // until a click. Look at the window that really has the keyboard and ask again.
+    private void ConfirmKeyboardFocus(int attempts)
+    {
+        _keyboardFocusTimer?.Stop();
+        var timer = _keyboardFocusTimer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(50);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (IsClosed || !AllowsFocus || XamlRoot is not { } root ||
+                !ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root), _webView))
+                return;
+            var window = GetFocus();
+            if (window == 0) return; // Another application is active.
+            var name = new char[32];
+            var length = GetClassName(window, name, name.Length);
+            if (name.AsSpan(0, length).StartsWith("Chrome_WidgetWin")) return;
+            Focus(FocusState.Programmatic);
+            _webView.Focus(FocusState.Programmatic);
+            if (attempts > 1) ConfirmKeyboardFocus(attempts - 1);
+        };
+        timer.Start();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr GetFocus();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll",
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "GetClassNameW")]
+    private static extern int GetClassName(
+        IntPtr window, [System.Runtime.InteropServices.Out] char[] name, int capacity);
 
     /// <summary>
     /// Copy the text now on show in this terminal. Output still queued is not on screen
