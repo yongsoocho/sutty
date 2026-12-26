@@ -1,0 +1,115 @@
+# Only for the macOS app. No required check depends on it, so a failure here never blocks a
+# change or release of Sutty for Windows, and Windows-only changes do not start it.
+name: macOS CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - macOS/**
+      - .github/workflows/macos-ci.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-native-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolation:
+    name: Platform isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: macOS/Scripts/check-isolation.sh ${{ github.event.pull_request.base.sha }}
+
+  app:
+    name: Native app ${{ matrix.architecture }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: arm64
+            runner: macos-15
+          - architecture: x86_64
+            runner: macos-15-intel
+    defaults:
+      run:
+        working-directory: macOS
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the app and its tests
+        run: |
+          sw_vers; xcodebuild -version
+          set -o pipefail
+          xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
+            -destination 'platform=macOS,arch=${{ matrix.architecture }}' -skipPackagePluginValidation \
+            | grep -E '(error|warning):|\*\* |Resolved source|SwiftTerm:|swift-' | sort -u
+
+      - name: Test policies and real shells
+        run: |
+          if [ "$(uname -m)" = arm64 ]; then HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux htop; fi
+          set -o pipefail
+          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
+            -destination 'platform=macOS,arch=${{ matrix.architecture }}' -only-testing:SuttyTests \
+            -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
+
+      - name: Test the real window, keyboard and clipboard
+        if: '!cancelled()'
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
+            -destination 'platform=macOS,arch=${{ matrix.architecture }}' -only-testing:SuttyUITests \
+            -resultBundlePath build/ui.xcresult | grep -vE '^\s*$|^\s+t ='
+
+      - name: Build and check the release app
+        if: '!cancelled()'
+        run: |
+          set -o pipefail
+          xcodebuild build -project Sutty.xcodeproj -scheme Sutty -configuration Release -derivedDataPath build \
+            -destination 'generic/platform=macOS' ARCHS=${{ matrix.architecture }} ONLY_ACTIVE_ARCH=NO \
+            -skipPackagePluginValidation | grep -E '(error|warning):|\*\* ' | sort -u
+          Scripts/check-bundle.sh build/Build/Products/Release/Sutty.app ${{ matrix.architecture }}
+          ditto -c -k --keepParent build/Build/Products/Release/Sutty.app build/sutty-macos-${{ matrix.architecture }}-dev.zip
+          ls -l build/*.zip
+          Scripts/measure.sh build/Build/Products/Release/Sutty.app
+
+      - name: Restore the SSH library
+        if: '!cancelled()'
+        uses: actions/cache@v4
+        with:
+          path: macOS/.dependencies
+          key: libssh2-${{ matrix.architecture }}-${{ hashFiles('macOS/Scripts/build-libssh2.sh') }}
+
+      - name: Check the SSH library against OpenSSH
+        if: '!cancelled()'
+        run: Scripts/ssh-probe.sh
+
+      - name: Collect pictures
+        if: always()
+        run: |
+          mkdir -p build/pictures
+          xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/pictures || true
+          cp Sutty.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved build/pictures/ || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-native-${{ matrix.architecture }}-results
+          path: macOS/build/pictures
+          retention-days: 7
+
+      # Signed ad hoc for testers. Only a notarized build may reach a release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sutty-macos-${{ matrix.architecture }}-dev
+          path: macOS/build/*.zip
+          if-no-files-found: error
+          retention-days: 7
