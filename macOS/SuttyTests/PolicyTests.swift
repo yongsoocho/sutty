@@ -84,17 +84,19 @@ final class PolicyTests: XCTestCase {
             picture.lifetime = .keepAlways
             add(picture)
 
-            func expect(_ color: UInt32, x: Double, y: Double, _ part: String) throws {
-                let drawn = try XCTUnwrap(bitmap.colorAt(x: Int(Double(bitmap.pixelsWide) * x), y: Int(Double(bitmap.pixelsHigh) * y))?
-                    .usingColorSpace(.sRGB))
+            func expect(_ color: UInt32, _ found: NSColor?, _ part: String) throws {
+                let drawn = try XCTUnwrap(found?.usingColorSpace(.sRGB))
+                XCTAssertEqual(drawn.alphaComponent, 1, accuracy: 0.01, part)
                 let wanted = NSColor(rgb: color)
                 for (a, b) in [(drawn.redComponent, wanted.redComponent), (drawn.greenComponent, wanted.greenComponent),
                                (drawn.blueComponent, wanted.blueComponent)] {
                     XCTAssertEqual(a, b, accuracy: 0.03, "\(part) in \(picture.name ?? "")")
                 }
             }
-            try expect(theme.rail, x: 0.03, y: 0.6, "The rail")
-            try expect(theme.background, x: 0.6, y: 0.8, "The terminal")
+            try expect(theme.rail, bitmap.colorAt(x: bitmap.pixelsWide / 33, y: bitmap.pixelsHigh * 3 / 5), "The rail")
+            // SwiftTerm leaves its background to the layer, which a drawn picture does not contain.
+            let layer = try XCTUnwrap(session.view.layer?.backgroundColor)
+            try expect(theme.background, NSColor(cgColor: layer), "The terminal")
             await session.close()
             window.close()
         }
