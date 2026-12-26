@@ -83,12 +83,18 @@ final class TerminalSurface: TerminalView {
             \(PastePolicy.lineCount(text)) lines, \(text.count) characters. \
             Line breaks can run commands immediately.
             """)
-        // Return must not run the text by accident. AppKit gives a button named Cancel only the
-        // Escape key, so Return is set here and Escape is kept by the panel itself.
-        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
+        // Return must not run the text by accident. A button has one key, so Escape is handled below.
+        let cancel = alert.addButton(withTitle: String(localized: "Cancel"))
+        cancel.keyEquivalent = "\r"
         alert.addButton(withTitle: String(localized: "Paste"))
         guard let window else { return }
+        let escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window === alert.window, event.charactersIgnoringModifiers == "\u{1B}" else { return event }
+            cancel.performClick(nil)
+            return nil
+        }
         alert.beginSheetModal(for: window) { [weak self] response in
+            if let escape { NSEvent.removeMonitor(escape) }
             if response == .alertSecondButtonReturn { self?.insert(text) }
         }
     }
