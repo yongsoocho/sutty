@@ -7,9 +7,14 @@ namespace sutty.Core.Plugins;
 // The caller supplies the user's message. No terminal, filesystem or command-runner access.
 public enum AiProvider { Ollama, LmStudio, OpenAi, Claude, Gemini }
 public sealed record AiTurn(string Question, string Answer);
-public sealed record AiReply(string Text, int? InputTokens, int? OutputTokens);
+public enum AiReplyLimit { Length, ContentFilter }
+public sealed record AiReply(string Text, int? InputTokens, int? OutputTokens)
+{
+    public AiReplyLimit? Limit { get; init; }
+    public AiTurn? HistoryTurn(string question) => Limit is null ? new(question, Text) : null;
+}
 
-public enum AssistantFailure { InvalidInput, Consent, Unauthorized, RateLimit, Server, Offline, Timeout, InvalidResponse, Size }
+public enum AssistantFailure { InvalidInput, Consent, Unauthorized, RateLimit, Server, Offline, Timeout, InvalidResponse, Size, IncompatibleModel, ContentFilter }
 public sealed class AssistantException(AssistantFailure failure) : Exception(failure.ToString())
 {
     public AssistantFailure Failure { get; } = failure;
@@ -41,6 +46,8 @@ public static partial class AiAssistantClient
         if (!Enum.IsDefined(provider)) throw new ArgumentException("Unknown provider.");
         if (IsCloud(provider) && (!cloudConfirmed || LocalOnly)) throw new InvalidOperationException("Cloud confirmation required.");
         if (!ValidModel(provider, model)) throw new ArgumentException("Invalid model ID.");
+        if (provider == AiProvider.OpenAi && IncompatibleOpenAiModel(model))
+            throw new AssistantException(AssistantFailure.IncompatibleModel);
         if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > MaxPromptChars)
             throw new ArgumentException("Invalid prompt length.");
         if (!IsCloud(provider)) apiKey = "";
@@ -227,6 +234,17 @@ public static partial class AiAssistantClient
             throw new InvalidDataException("Invalid response.");
         using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = 32 });
         var root = document.RootElement;
+        AiReplyLimit? limit = null;
+        if (provider == AiProvider.OpenAi && root.GetProperty("choices")[0].TryGetProperty("finish_reason", out var reason)
+            && reason.ValueKind == JsonValueKind.String)
+        {
+            limit = reason.GetString() switch
+            {
+                "length" => AiReplyLimit.Length,
+                "content_filter" => AiReplyLimit.ContentFilter,
+                _ => null
+            };
+        }
         bool nativeStudio = provider == AiProvider.LmStudio && root.TryGetProperty("output", out _);
         string? answer = provider switch
         {
@@ -241,8 +259,14 @@ public static partial class AiAssistantClient
                 .Where(x => x.TryGetProperty("text", out _) &&
                     !(x.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True))
                 .Select(x => x.GetProperty("text").GetString())),
+            AiProvider.OpenAi when limit == AiReplyLimit.ContentFilter =>
+                root.GetProperty("choices")[0].TryGetProperty("message", out var message) &&
+                message.ValueKind == JsonValueKind.Object && message.TryGetProperty("content", out var text) &&
+                text.ValueKind == JsonValueKind.String ? text.GetString() : null,
             _ => root.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()
         };
+        if (limit == AiReplyLimit.ContentFilter && string.IsNullOrWhiteSpace(answer))
+            throw new AssistantException(AssistantFailure.ContentFilter);
         if (string.IsNullOrWhiteSpace(answer)) throw new InvalidDataException("No text response.");
         root.TryGetProperty(nativeStudio ? "stats" : provider == AiProvider.Gemini ? "usageMetadata" : "usage", out var usage);
         int? Count(string name) => usage.ValueKind == JsonValueKind.Object &&
@@ -253,7 +277,7 @@ public static partial class AiAssistantClient
             AiProvider.Gemini => new(answer, Count("promptTokenCount"), Count("candidatesTokenCount")),
             AiProvider.LmStudio when nativeStudio => new(answer, Count("input_tokens"), Count("total_output_tokens")),
             AiProvider.Claude => new(answer, Count("input_tokens"), Count("output_tokens")),
-            _ => new(answer, Count("prompt_tokens"), Count("completion_tokens"))
+            _ => new(answer, Count("prompt_tokens"), Count("completion_tokens")) { Limit = limit }
         };
     }
 }
