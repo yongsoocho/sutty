@@ -68,4 +68,5 @@ internal sealed record BridgeMessage
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(BridgeMessage))]
+[JsonSerializable(typeof(string))]
 internal sealed partial class BridgeJsonContext : JsonSerializerContext;

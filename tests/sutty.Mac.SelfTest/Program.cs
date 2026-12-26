@@ -24,6 +24,8 @@ foreach (var address in new[] { "https://example.com/index.html", "sutty-termina
     "sutty-terminal://local/", "sutty-terminal://local/../secret", "sutty-terminal://local/a%2Fb", "file:///etc/passwd", null })
     Assert(MacWebView.FileNameFor(address) is null, $"{address ?? "no address"} is refused");
 
+await Case("restart", RestartsAreJoined);
+
 if (!OperatingSystem.IsMacOS())
 {
     Console.WriteLine("NOT TESTED: the pseudoterminal needs macOS.");
@@ -49,6 +51,39 @@ await Case("descriptors", DescriptorsAreReturned);
 
 Console.WriteLine(failures == 0 ? "All macOS self-tests passed." : $"{failures} macOS self-test(s) failed.");
 return failures == 0 ? 0 : 1;
+
+async Task RestartsAreJoined()
+{
+    var opened = 0;
+    var closed = 0;
+    var ending = new TaskCompletionSource();
+    var lifetime = new ShellLifetime(() => opened++, async () => { closed++; await ending.Task; });
+    var first = lifetime.RestartAsync();
+    var second = lifetime.RestartAsync();
+    Assert(opened == 0 && closed == 1, "nothing opens while the old shell is ending");
+    ending.SetResult();
+    await Task.WhenAll(first, second);
+    Assert(opened == 1 && closed == 1, "restarts at the same time open one shell");
+    await lifetime.RestartAsync();
+    Assert(opened == 2 && closed == 2, "a later restart works again");
+
+    ending = new TaskCompletionSource();
+    var restart = lifetime.RestartAsync();
+    var close = lifetime.CloseAsync();
+    Assert(!close.IsCompleted, "closing waits for the shell a restart is ending");
+    ending.SetResult();
+    await Task.WhenAll(restart, close);
+    await lifetime.RestartAsync();
+    Assert(opened == 2, "nothing opens once the window is closing");
+
+    var failing = new ShellLifetime(() => throw new IOException("synthetic"), () => { closed++; return Task.CompletedTask; });
+    var reported = false;
+    try { await failing.RestartAsync(); }
+    catch (IOException) { reported = true; }
+    closed = 0;
+    await failing.CloseAsync();
+    Assert(reported && closed == 1, "a failed restart is reported and does not stop closing");
+}
 
 async Task ShellBasics(MacShell shell)
 {
@@ -180,25 +215,36 @@ async Task DaemonSurvives()
 {
     var session = await TestShell.OpenAsync(MacShell.Zsh, new TerminalSize(80, 24));
     var marker = $"8{Random.Shared.Next(10_000, 99_999)}";
-    // A process in its own session that still holds the terminal, as a tmux server starts out.
-    await session.SendAsync($"perl -e 'use POSIX; fork and exit; POSIX::setsid(); exec \"sleep\", \"{marker}\"' &\r");
-    var started = await WaitFor(() => Processes(marker) == 1);
-    var watch = Stopwatch.StartNew();
-    await session.Terminal.CloseTerminalAsync();
-    Assert(started && watch.Elapsed < TimeSpan.FromSeconds(5), "a daemon holding the terminal does not block closing");
-    Assert(Processes(marker) == 1, "a process in its own session keeps running");
-    Run("/usr/bin/pkill", "-f", $"sleep {marker}");
+    int? daemon = null;
+    try
+    {
+        // A process in its own session that still holds the terminal, as a tmux server starts out.
+        // The names keep the echoed command itself from looking like an answer.
+        await session.SendAsync($"perl -e 'use POSIX; $|=1; fork and exit; POSIX::setsid(); print \"daemon=\", $$, \"=\"; exec \"sleep\", \"{marker}\"' &\r");
+        daemon = await session.ReadProcessIdAsync("daemon");
+        var started = await WaitFor(() => IsSleep(daemon, marker));
+        var watch = Stopwatch.StartNew();
+        await session.Terminal.CloseTerminalAsync();
+        Assert(started && watch.Elapsed < TimeSpan.FromSeconds(5), "a daemon holding the terminal does not block closing");
+        Assert(IsSleep(daemon, marker), "a process in its own session keeps running");
+    }
+    finally { EndSleep(daemon, marker); }
 }
 
 async Task ExitWithBackgroundJob()
 {
     var session = await TestShell.OpenAsync(MacShell.Bash, new TerminalSize(80, 24));
     var marker = $"7{Random.Shared.Next(10_000, 99_999)}";
-    await session.SendAsync($"nohup sleep {marker} & sleep 0.3; printf 'last=%s\\n' $((9+9)); exit\r");
-    Assert(await WaitFor(() => session.Terminal.TerminalState == TerminalState.Closed), "the terminal closes when its shell exits");
-    Assert(session.Text.Contains("last=18"), "the last output is delivered");
-    Assert(session.Terminal.LastTerminalError is null, "a normal exit is not an error");
-    Run("/usr/bin/pkill", "-f", $"sleep {marker}");
+    int? job = null;
+    try
+    {
+        await session.SendAsync($"nohup sleep {marker} & printf 'job=%s=\\n' $(jobs -p); sleep 0.3; printf 'last=%s\\n' $((9+9)); exit\r");
+        job = await session.ReadProcessIdAsync("job");
+        Assert(await WaitFor(() => session.Terminal.TerminalState == TerminalState.Closed), "the terminal closes when its shell exits");
+        Assert(session.Text.Contains("last=18"), "the last output is delivered");
+        Assert(session.Terminal.LastTerminalError is null, "a normal exit is not an error");
+    }
+    finally { EndSleep(job, marker); }
 }
 
 async Task Reopen()
@@ -318,6 +364,23 @@ static int Processes(string marker)
     var lines = process.StandardOutput.ReadToEnd().Split('\n');
     process.WaitForExit();
     return lines.Count(line => line.StartsWith($"sleep {marker}", StringComparison.Ordinal));
+}
+
+// Only the process a test started: its reported id and its own random argument must both match.
+static bool IsSleep(int? process, string marker)
+{
+    if (process is not { } id)
+        return false;
+    using var list = Process.Start(new ProcessStartInfo("/bin/ps", ["-p", id.ToString(), "-o", "args="]) { RedirectStandardOutput = true })!;
+    var arguments = list.StandardOutput.ReadToEnd().Trim();
+    list.WaitForExit();
+    return arguments == $"sleep {marker}";
+}
+
+static void EndSleep(int? process, string marker)
+{
+    if (IsSleep(process, marker))
+        Run("/bin/kill", process!.Value.ToString());
 }
 
 static bool Exists(int process) => Run("/bin/ps", "-p", process.ToString()) == 0;

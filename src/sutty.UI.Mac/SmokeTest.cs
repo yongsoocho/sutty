@@ -51,8 +51,10 @@ internal sealed class SmokeTest
     private async Task RunAsync()
     {
         Directory.CreateDirectory(_folder);
-        await Step("the shared page starts and the shell opens", () =>
-            Task.FromResult(View.ViewportSize is not null && _window.Shell?.TerminalState == TerminalState.Open));
+        // Nothing below can work without this, and each step would wait for its own limit.
+        if (!await Step("the shared page starts and the shell opens", () =>
+            Task.FromResult(View.ViewportSize is not null && _window.Shell?.TerminalState == TerminalState.Open)))
+            return;
         var startup = DateTime.Now - Process.GetCurrentProcess().StartTime;
 
         // Typed text appears in the echo too, so every check looks for something only output has.
@@ -74,17 +76,27 @@ internal sealed class SmokeTest
         Press('\x03', 'c', 8, Modifiers.Control);
 
         var clipboard = _window.Clipboard ?? throw new InvalidOperationException("No clipboard.");
+        await CheckSearchAsync(clipboard);
+
         await clipboard.SetTextAsync("printf '%s=%s\\n' 한글 $((60+6))");
-        Press('v', 'v', 9, Modifiers.Command);
-        await StepScreen("Command+V pastes Korean text once", "한글 $((60+6))");
+        await View.PasteAsync().WaitAsync(StepLimit);
+        await StepScreen("Korean text is pasted into the terminal", "한글 $((60+6))");
         Press('\r', '\r', 36, Modifiers.None);
         await StepScreen("Korean output is decoded", "한글=66");
+
+        await clipboard.SetTextAsync("printf 'key=%s\\n' $((80+8))");
+        Press('v', 'v', 9, Modifiers.Command);
+        await Step("Command+V reaches the Paste menu item", async () =>
+            (await View.ReadScreenAsync()).Contains("key=%s"), () => SyntheticKeyboard.DescribeMenu(View.Page.Handle));
+        Press('\r', '\r', 36, Modifiers.None);
+        await StepScreen("the pasted command runs", "key=88");
 
         await clipboard.SetTextAsync("before");
         Press('a', 'a', 0, Modifiers.Command);
         Press('c', 'c', 8, Modifiers.Command);
         await Step("Command+C copies the selection", async () =>
-            await clipboard.TryGetTextAsync() is { } copied && copied.Contains("한글=66"));
+            await clipboard.TryGetTextAsync() is { } copied && copied.Contains("한글=66"),
+            () => SyntheticKeyboard.DescribeMenu(View.Page.Handle));
 
         var before = View.ViewportSize;
         _window.Width -= 180;
@@ -103,7 +115,7 @@ internal sealed class SmokeTest
         TypeLine("clear; for i in 1 2 3 4 5 6 7; do printf \"\\e[3${i}m16-color \\e[38;5;$((i*30))m256-color \\e[38;2;$((i*35));120;200mTrueColor\\e[0m\\n\"; done; echo '한글 English 日本語 ✓'; printf 'done=%s\\n' $((70+7))");
         await StepScreen("colors and wide text are painted", "done=77");
         await Task.Delay(300);
-        var picture = await View.Page.CapturePngAsync();
+        var picture = await View.Page.CapturePngAsync().WaitAsync(StepLimit);
         await File.WriteAllBytesAsync(Path.Combine(_folder, "terminal.png"), picture);
         Record("the terminal area can be captured", picture.Length > 1000, $"{picture.Length} bytes");
         await CaptureWindowAsync();
@@ -119,6 +131,34 @@ internal sealed class SmokeTest
             ["startupMilliseconds"] = (int)startup.TotalMilliseconds,
             ["workingSetMiB"] = (int)(self.WorkingSet64 / 1024 / 1024),
         });
+    }
+
+    // Text pasted while searching must stay in the search box. In the shell it could run.
+    private async Task CheckSearchAsync(IClipboard clipboard)
+    {
+        Task<string?> Ask(string script) => View.Page.EvaluateTextAsync(script).WaitAsync(StepLimit);
+
+        await clipboard.SetTextAsync("lookup text\r\nsecond\r");
+        View.ShowSearch();
+        await Step("the search box takes the keyboard", async () => await Ask("suttyEdit.target()") == "search");
+        var inputs = View.InputCount;
+        await View.PasteAsync().WaitAsync(StepLimit);
+        await Step("a paste while searching goes to the search box", async () =>
+            await Ask("document.getElementById('search-input').value") == "lookup text second");
+        await Ask("document.getElementById('search-input').select() || ''");
+        await View.CopySelectionAsync().WaitAsync(StepLimit);
+        Record("a copy while searching takes the search text",
+            await clipboard.TryGetTextAsync() == "lookup text second", "the clipboard holds other text");
+        // The focus moved between the request and the clipboard's answer.
+        Record("a paste for the terminal is refused while searching",
+            await Ask("suttyEdit.paste('late\\r', 'terminal')") == "moved", "it was accepted");
+        await Task.Delay(500);
+        Record("the shell received nothing while searching", View.InputCount == inputs,
+            $"{View.InputCount - inputs} inputs");
+        Press('\x1b', '\x1b', 53, Modifiers.None);
+        await Step("Escape returns to the terminal", async () => await Ask("suttyEdit.target()") == "terminal");
+        Record("a paste for the search box is refused in the terminal",
+            await Ask("suttyEdit.paste('late', 'search')") == "moved" && View.InputCount == inputs, "it was accepted");
     }
 
     private void Press(char character, char plain, ushort code, Modifiers modifiers) =>
@@ -137,19 +177,31 @@ internal sealed class SmokeTest
         await Step(name, async () => (screen = await View.ReadScreenAsync()).Contains(expected), () => screen);
     }
 
-    private async Task Step(string name, Func<Task<bool>> check, Func<string>? detail = null)
+    private async Task<bool> Step(string name, Func<Task<bool>> check, Func<string>? detail = null)
     {
         var watch = Stopwatch.StartNew();
-        while (watch.Elapsed < StepLimit)
+        string? problem = null;
+        while (StepLimit - watch.Elapsed is { Ticks: > 0 } left)
         {
-            if (await check())
+            try
             {
-                Record(name, true, $"{watch.ElapsedMilliseconds} ms");
-                return;
+                // A page that stops answering must not hold the step beyond its limit.
+                if (await check().WaitAsync(left))
+                {
+                    Record(name, true, $"{watch.ElapsedMilliseconds} ms");
+                    return true;
+                }
+            }
+            catch (TimeoutException) { problem = "no answer within the limit"; }
+            catch (Exception error)
+            {
+                problem = error.Message;
+                break;
             }
             await Task.Delay(100);
         }
-        Record(name, false, detail?.Invoke() ?? "timed out");
+        Record(name, false, string.Join("\n", new[] { problem, detail?.Invoke() ?? "timed out" }.OfType<string>()));
+        return false;
     }
 
     private void Record(string name, bool passed, string detail)
@@ -165,7 +217,8 @@ internal sealed class SmokeTest
         var file = Path.Combine(_folder, "window.png");
         using var process = Process.Start("/usr/sbin/screencapture",
             ["-x", "-o", $"-l{SyntheticKeyboard.WindowNumber(View.Page.Handle)}", file]);
-        await process.WaitForExitAsync().WaitAsync(StepLimit);
+        try { await process.WaitForExitAsync().WaitAsync(StepLimit); }
+        catch (TimeoutException) { process.Kill(); }
         Console.WriteLine(File.Exists(file) ? "Window picture saved." : "Window picture not available.");
     }
 

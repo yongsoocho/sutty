@@ -17,6 +17,32 @@
     value: data => { for (const listener of listeners) listener({ data }); }
   });
 
+  // The menu's Copy and Paste act on what is being edited: the terminal or the search box. The
+  // host asks for the target before it reads the clipboard. If the focus has moved since then,
+  // nothing is pasted, so text meant for a search never runs in a shell.
+  const searchInput = () => document.getElementById('search-input');
+  const target = () => document.activeElement === searchInput() ? 'search' : 'terminal';
+  Object.defineProperty(window, 'suttyEdit', { value: Object.freeze({
+    target,
+    selection: () => {
+      if (target() === 'terminal') return window.suttyTranscript.selection();
+      const input = searchInput();
+      return input.value.slice(input.selectionStart, input.selectionEnd);
+    },
+    paste: (text, requested) => {
+      if (requested !== target()) return 'moved';
+      if (requested === 'terminal') {
+        window.suttyReceive({ version: 1, type: 'paste', text });
+      } else {
+        const input = searchInput();
+        input.setRangeText(text.slice(0, 1024).replace(/[\r\n]+/g, ' ').trimEnd(),
+          input.selectionStart, input.selectionEnd, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      return requested;
+    }
+  }) });
+
   // The page takes Ctrl+T, Ctrl+F, Ctrl+digit and Alt+digit for the Windows app. On a Mac the
   // app shortcuts use Command, Control belongs to the shell and Option types a character.
   // Window capture comes before the page's own document listener.

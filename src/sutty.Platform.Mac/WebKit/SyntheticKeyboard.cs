@@ -47,6 +47,29 @@ public static partial class SyntheticKeyboard
         }
     }
 
+    /// <summary>What decides whether a Command key can reach the menu bar, for a failed check.</summary>
+    public static string DescribeMenu(nint view)
+    {
+        var application = ObjectiveC.Call(ObjectiveC.Class("NSApplication"), "sharedApplication");
+        var window = ObjectiveC.Call(view, "window");
+        var menu = ObjectiveC.Call(application, "mainMenu");
+        var titles = new List<string>();
+        for (nint index = 0; index < ObjectiveC.Call(menu, "numberOfItems"); index++)
+        {
+            var submenu = ObjectiveC.Call(ObjectiveC.Call(menu, "itemAtIndex:", index), "submenu");
+            var items = new List<string>();
+            for (nint child = 0; child < ObjectiveC.Call(submenu, "numberOfItems"); child++)
+            {
+                var item = ObjectiveC.Call(submenu, "itemAtIndex:", child);
+                items.Add($"{ObjectiveC.ReadText(ObjectiveC.Call(item, "title"), 256)}[{ObjectiveC.ReadText(ObjectiveC.Call(item, "keyEquivalent"), 8)}]");
+            }
+            titles.Add($"{ObjectiveC.ReadText(ObjectiveC.Call(submenu, "title"), 256)}: {string.Join(", ", items)}");
+        }
+        return $"active={ObjectiveC.IsTrue(ObjectiveC.Call(application, "isActive"))} " +
+            $"key={ObjectiveC.IsTrue(ObjectiveC.Call(window, "isKeyWindow"))} " +
+            $"pageFocused={ObjectiveC.Call(window, "firstResponder") == view} menu={string.Join(" | ", titles)}";
+    }
+
     /// <summary>The window server's number, for a capture of just this window.</summary>
     public static nint WindowNumber(nint view) => ObjectiveC.Call(ObjectiveC.Call(view, "window"), "windowNumber");
 }

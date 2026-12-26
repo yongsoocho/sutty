@@ -37,6 +37,8 @@ internal sealed class TerminalView : NativeControlHost, IDisposable
     private TaskCompletionSource<string>? _screen;
     private readonly StringBuilder _screenText = new();
     private long _screenId;
+    private string? _failure;
+    private long _inputs;
     private bool _ready;
     private bool _disposed;
 
@@ -59,6 +61,8 @@ internal sealed class TerminalView : NativeControlHost, IDisposable
     public event Action<string>? Failed;
 
     public MacWebView Page => _page;
+    /// <summary>How many times the page has sent input to the shell.</summary>
+    public long InputCount => _inputs;
     public TerminalSize? ViewportSize { get; private set; }
 
     public void FocusTerminal()
@@ -71,6 +75,8 @@ internal sealed class TerminalView : NativeControlHost, IDisposable
     /// <summary>The text now on show, as the page sees it. Empty for a blank screen.</summary>
     public Task<string> ReadScreenAsync()
     {
+        if (_disposed || _failure is not null)
+            return Task.FromException<string>(new InvalidOperationException(_failure ?? "The terminal is closed."));
         _screen?.TrySetResult("");
         _screen = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _screenText.Clear();
@@ -83,19 +89,27 @@ internal sealed class TerminalView : NativeControlHost, IDisposable
     public async Task CopySelectionAsync()
     {
         if (_disposed) return;
-        var text = await _page.EvaluateTextAsync("window.suttyTranscript.selection()");
+        var text = await _page.EvaluateTextAsync("suttyEdit.selection()");
         // An empty selection leaves the clipboard alone.
         if (!string.IsNullOrEmpty(text) && Clipboard is { } clipboard)
             await clipboard.SetTextAsync(text);
     }
 
+    /// <summary>Paste where the user is typing: into the terminal or the search box.</summary>
     public async Task PasteAsync()
+    {
+        if (!_disposed && await _page.EvaluateTextAsync("suttyEdit.target()") is { } target)
+            await PasteAsync(target);
+    }
+
+    private async Task PasteAsync(string target)
     {
         if (Clipboard is not { } clipboard) return;
         var text = await clipboard.TryGetTextAsync();
-        // The page adds bracketed-paste markers and enforces the size limit.
+        // The page adds bracketed-paste markers and enforces the size limit. It refuses a target
+        // that no longer has the focus.
         if (!string.IsNullOrEmpty(text) && !_disposed)
-            Post(new BridgeMessage { Type = "paste", Text = text });
+            _page.Execute($"suttyEdit.paste({JsonSerializer.Serialize(text, BridgeJsonContext.Default.String)}, '{(target == "search" ? "search" : "terminal")}')");
     }
 
     private IClipboard? Clipboard => TopLevel.GetTopLevel(this)?.Clipboard;
@@ -166,7 +180,8 @@ internal sealed class TerminalView : NativeControlHost, IDisposable
                 _ = AcknowledgeCopyAsync(text, message.Id);
                 break;
             case "pasteRequest":
-                _ = PasteAsync();
+                // Only the terminal itself sends this: a right click or Shift+Insert.
+                _ = PasteAsync("terminal");
                 break;
             case "outputCopyChunk" when message.Id == _screenId:
                 _screenText.Append(message.Text);
@@ -197,7 +212,11 @@ internal sealed class TerminalView : NativeControlHost, IDisposable
             _ = _terminal.ResizeTerminalAsync(size);
     }
 
-    private void Send(byte[] data) => _input = SendAfterAsync(_input, data);
+    private void Send(byte[] data)
+    {
+        _inputs++;
+        _input = SendAfterAsync(_input, data);
+    }
 
     private async Task SendAfterAsync(Task previous, byte[] data)
     {
@@ -252,6 +271,9 @@ internal sealed class TerminalView : NativeControlHost, IDisposable
     private void Fail(string message)
     {
         _startup.Stop();
+        _failure = message;
+        // A page that failed never answers.
+        _screen?.TrySetException(new InvalidOperationException(message));
         Failed?.Invoke(message);
     }
 

@@ -21,11 +21,13 @@ internal sealed class MainWindow : Window
     };
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _restart = new() { IsVisible = false };
+    private readonly ShellLifetime _lifetime;
     private bool _closing;
     private bool _closed;
 
     public MainWindow()
     {
+        _lifetime = new ShellLifetime(OpenShell, CloseShellAsync);
         var theme = ThemeCatalog.ResolveTerminal(SettingsService.Current.TerminalTheme, SettingsService.Current.Theme);
         Title = "Sutty";
         Width = 1000;
@@ -134,8 +136,11 @@ internal sealed class MainWindow : Window
 
     private async Task RestartAsync()
     {
-        await CloseShellAsync();
-        if (!_closing) OpenShell();
+        try { await _lifetime.RestartAsync(); }
+        catch (Exception error)
+        {
+            ShowEnded(MacText.T($"셸을 다시 시작하지 못했습니다: {error.Message}", $"The shell did not restart: {error.Message}"));
+        }
     }
 
     private async Task CloseShellAsync()
@@ -149,14 +154,14 @@ internal sealed class MainWindow : Window
         if (shell is not null) await shell.CloseTerminalAsync();
     }
 
-    // Close once every process of the shell has been told to end.
+    // Close once the shell has ended, also when a restart is still ending the one before.
     private async void OnClosing(object? sender, WindowClosingEventArgs args)
     {
         if (_closed) return;
         args.Cancel = true;
         if (_closing) return;
         _closing = true;
-        try { await CloseShellAsync(); }
+        try { await _lifetime.CloseAsync(); }
         finally
         {
             _closed = true;

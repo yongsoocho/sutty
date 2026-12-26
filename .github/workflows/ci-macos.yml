@@ -77,8 +77,11 @@ jobs:
           dotnet build macos/sutty.mac.slnx --no-restore --configuration Debug
 
       - name: Test the local shell on real pseudoterminals
+        timeout-minutes: 8
         run: |
-          command -v tmux > /dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux
+          # Homebrew has no ready-made packages for Intel. Building tmux there takes over 20
+          # minutes, so the test reports it as not tested.
+          if [ "$(uname -m)" = arm64 ]; then HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux; fi
           dotnet run --project tests/sutty.Mac.SelfTest --no-build --configuration Debug
 
       - name: Package the development app
@@ -87,12 +90,14 @@ jobs:
 
       - name: Check the packaged app in a real window
         if: '!cancelled()'
+        timeout-minutes: 5
         run: |
           system_profiler SPSoftwareDataType | grep 'System Version'
           "artifacts/macos-${{ matrix.architecture }}/Sutty.app/Contents/MacOS/Sutty" --smoke-test artifacts/smoke-direct
 
       - name: Check it again as Finder starts it
         if: '!cancelled()'
+        timeout-minutes: 5
         run: |
           # LaunchServices passes no shell environment, and its exit code is not the app's.
           open -W -n "artifacts/macos-${{ matrix.architecture }}/Sutty.app" --args --smoke-test "$PWD/artifacts/smoke-finder"
@@ -116,8 +121,7 @@ jobs:
 
   shared:
     name: Shared code on macOS
-    # Intel runners are easier to get, and this code is the same on both architectures.
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -130,19 +134,8 @@ jobs:
             dotnet restore "tests/sutty.$project.SelfTest" --locked-mode
             dotnet build "tests/sutty.$project.SelfTest" --no-restore
           done
-      - name: Survey the shared self-tests
-        if: '!cancelled()'
-        run: |
-          mkdir -p artifacts/shared
-          for project in Core.Security Command Terminal Setting Sftp; do
-            ( code=0; dotnet run --project "tests/sutty.$project.SelfTest" --no-build > "artifacts/shared/$project.log" 2>&1 || code=$?
-              echo "$code" > "artifacts/shared/$project.code" ) &
-          done
-          wait
-          for project in Core.Security Command Terminal Setting Sftp; do
-            echo "=== $project exit $(cat "artifacts/shared/$project.code")"
-            tail -25 "artifacts/shared/$project.log"
-          done
+      - name: Run the shared self-tests
+        run: macos/shared-tests.sh artifacts/shared
       - name: Exercise private keys and host keys against the macOS OpenSSH server
         if: '!cancelled()'
         run: |

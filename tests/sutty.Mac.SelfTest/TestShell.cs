@@ -2,6 +2,7 @@ using sutty.Core.Terminal;
 using sutty.Platform.Mac.Terminal;
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace sutty.Mac.SelfTest;
 
@@ -66,6 +67,19 @@ internal sealed class TestShell : IAsyncDisposable
         }
         Console.WriteLine($"Waited for {expected}. The end of the output is:\n{Text[^Math.Min(Text.Length, 1500)..]}");
         return false;
+    }
+
+    /// <summary>The number a command printed as name=123=.</summary>
+    public async Task<int?> ReadProcessIdAsync(string name)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            if (Regex.Match(Text, $"{name}=(\\d+)=") is { Success: true } match)
+                return int.Parse(match.Groups[1].Value);
+            await Task.Delay(50);
+        }
+        return null;
     }
 
     public bool Contains(byte[] expected)

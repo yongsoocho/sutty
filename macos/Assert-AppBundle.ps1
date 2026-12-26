@@ -18,9 +18,11 @@ foreach ($file in $code) {
     if ($LASTEXITCODE -or $machine -notin $architectures) { throw "$($file.Name) has no $machine code." }
     $minimum = @(& otool -arch $machine -l $file.FullName | Select-String '^\s+(?:minos|version) (\d+)\.' | ForEach-Object { [int]$_.Matches[0].Groups[1].Value })
     if (!$minimum.Count -or $minimum[0] -gt 14) { throw "$($file.Name) needs macOS $($minimum -join ', ')." }
+    # The first line of a library is its own name, not something it needs.
+    $ownName = if ($file.Extension -eq '.dylib') { @(& otool -arch $machine -D $file.FullName)[-1].Trim() } else { '' }
     # Only system libraries, or libraries shipped beside the program. Never Homebrew or Mono.
     foreach ($library in @(& otool -arch $machine -L $file.FullName | Select-Object -Skip 1 | ForEach-Object { ($_.Trim() -split ' ')[0] })) {
-        if ($library -notmatch '^(?:/usr/lib/|/System/Library/|@rpath/|@loader_path/|@executable_path/)') { throw "$($file.Name) needs $library." }
+        if ($library -ne $ownName -and $library -notmatch '^(?:/usr/lib/|/System/Library/|@rpath/|@loader_path/|@executable_path/)') { throw "$($file.Name) needs $library." }
     }
 }
 
@@ -49,7 +51,7 @@ try {
     }
 } finally { $reader.Dispose() }
 
-$foreign = '(?i)^(?:Avalonia\.(?:Win32|X11|Desktop).*|Microsoft\.(?:UI\..*|WindowsAppSDK.*|Web\.WebView2.*|Windows\..*|WinUI.*)|WebView2Loader|WinRT\.Runtime|CommunityToolkit\.WinUI.*|libEGL|av_libglesv2|libglesv2)\.dll$|\.(?:exe|pri|winmd|xbf|msix|so)$'
+$foreign = '(?i)^(?:Avalonia\.(?:Win32|X11|Desktop).*|Microsoft\.(?:UI\..*|WindowsAppSDK.*|Web\.WebView2.*|Windows\..*|WinUI.*)|WebView2Loader|WinRT\.Runtime|CommunityToolkit\.WinUI.*|libSkiaSharp|libHarfBuzzSharp|libEGL|av_libglesv2|libglesv2)\.dll$|\.(?:exe|pri|winmd|xbf|msix|so)$'
 $found = @(@($names) + @($files.Name) | Where-Object { $_ -match $foreign })
 if ($found.Count) { throw "Files of another platform are in the app: $($found -join ', ')" }
 foreach ($name in 'Sutty.dll', 'sutty.Core.dll', 'sutty.Setting.dll', 'sutty.Platform.Mac.dll', 'Renci.SshNet.dll', 'System.Private.CoreLib.dll') {
