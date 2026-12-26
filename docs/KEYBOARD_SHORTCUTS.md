@@ -45,9 +45,9 @@ to, so Home stays.
 
 ### 화면 분할 / Split panes
 
-단일 영역에서는 방향키 조합을 기존대로 처리합니다. 그래픽 유틸리티가 화면 회전 단축키를 먼저 처리하면 Ctrl+Alt+방향키가 앱에 전달되지 않을 수 있습니다.
+단일 영역에서는 방향키 조합을 기존대로 처리합니다. 한글을 조합하는 중에 단축키로 이동하면 조합하던 글자는 원래 터미널에 입력됩니다. 그래픽 유틸리티가 화면 회전 단축키를 먼저 처리하면 Ctrl+Alt+방향키가 앱에 전달되지 않을 수 있습니다.
 
-A single pane keeps its usual arrow key handling. A graphics utility may intercept Ctrl+Alt+Arrow for display rotation before Sutty receives it.
+A single pane keeps its usual arrow key handling. Moving with a shortcut while an IME composition is open commits that text to the terminal it was typed in. A graphics utility may intercept Ctrl+Alt+Arrow for display rotation before Sutty receives it.
 
 탭 바의 분할 버튼에서 오른쪽·아래 분할과 합치기를 고를 수 있습니다. 새 영역은 비어 있으며, 탭 헤더를 끌어 다른
 영역으로 옮깁니다. 분할, 이동, 합치기는 배치만 바꾸고 연결은 그대로 둡니다.
