@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="../src/sutty.Core/sutty.Core.csproj" />
+  <Project Path="../src/sutty.Setting/sutty.Setting.csproj" />
+  <Project Path="../src/sutty.SshAgent/sutty.SshAgent.csproj" />
+  <Project Path="../src/sutty.Platform.Mac/sutty.Platform.Mac.csproj" />
+  <Project Path="../src/sutty.UI.Mac/sutty.UI.Mac.csproj" />
+  <Project Path="../tests/sutty.Mac.SelfTest/sutty.Mac.SelfTest.csproj" />
+</Solution>
