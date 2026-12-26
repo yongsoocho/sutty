@@ -21,6 +21,8 @@ public sealed unsafe class MacWebView : IDisposable
     // Objective-C calls static functions, so the receiver is found by its delegate object.
     private static readonly ConcurrentDictionary<nint, MacWebView> Owners = new();
     private static readonly nint DelegateClass = CreateDelegateClass();
+    private static readonly nint BaseViewClass = ObjectiveC.Class("WKWebView");
+    private static readonly nint ViewClass = CreateViewClass();
 
     private readonly IReadOnlyDictionary<string, byte[]> _files;
     private readonly int _maximumMessageLength;
@@ -54,7 +56,7 @@ public sealed unsafe class MacWebView : IDisposable
         ObjectiveC.Call(_contentController, "addUserScript:", script);
         ObjectiveC.Release(script);
 
-        Handle = ObjectiveC.Call(ObjectiveC.Call(ObjectiveC.Class("WKWebView"), "alloc"),
+        Handle = ObjectiveC.Call(ObjectiveC.Call(ViewClass, "alloc"),
             "initWithFrame:configuration:", new ObjectiveC.Rectangle(0, 0, 800, 600), configuration);
         ObjectiveC.Release(configuration);
         ObjectiveC.Call(Handle, "setNavigationDelegate:", _delegate);
@@ -173,6 +175,32 @@ public sealed unsafe class MacWebView : IDisposable
         ".css" => "text/css",
         _ => "text/plain",
     };
+
+    // WKWebView takes Command keys for its page before the menu bar is asked. On macOS 15 Copy
+    // and Paste then never reached the menu. This view offers the keys to the menu first.
+    private static nint CreateViewClass()
+    {
+        var type = ObjectiveC.objc_allocateClassPair(BaseViewClass, "SuttyWebView", 0);
+        if (type == 0)
+            throw new InvalidOperationException("The web view class could not be created.");
+        ObjectiveC.AddMethod(type, "performKeyEquivalent:",
+            (delegate* unmanaged<nint, nint, nint, byte>)&OnKeyEquivalent, "B@:@");
+        ObjectiveC.objc_registerClassPair(type);
+        return type;
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte OnKeyEquivalent(nint self, nint selector, nint key)
+    {
+        try
+        {
+            var menu = ObjectiveC.Call(ObjectiveC.Call(ObjectiveC.Class("NSApplication"), "sharedApplication"), "mainMenu");
+            if (ObjectiveC.IsTrue(ObjectiveC.Call(menu, "performKeyEquivalent:", key)))
+                return 1;
+        }
+        catch (Exception) { }
+        return ObjectiveC.IsTrue(ObjectiveC.CallSuper(self, BaseViewClass, selector, key)) ? (byte)1 : (byte)0;
+    }
 
     private static nint CreateDelegateClass()
     {

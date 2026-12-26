@@ -56,7 +56,7 @@ jobs:
   app:
     name: macOS ${{ matrix.architecture }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -119,37 +119,32 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  shared:
-    name: Shared code on macOS
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - name: Build
+      # The same machine also checks the shared code. arm64 runners are scarce, and this code does
+      # not depend on the architecture.
+      - name: Build the shared tests
+        if: ${{ !cancelled() && matrix.architecture == 'arm64' }}
         run: |
           for project in Core.Security Command Terminal Setting Sftp LiveServer; do
             dotnet restore "tests/sutty.$project.SelfTest" --locked-mode
             dotnet build "tests/sutty.$project.SelfTest" --no-restore
           done
       - name: Run the shared self-tests
+        if: ${{ !cancelled() && matrix.architecture == 'arm64' }}
         run: macos/shared-tests.sh artifacts/shared
       - name: Exercise private keys and host keys against the macOS OpenSSH server
-        if: '!cancelled()'
+        if: ${{ !cancelled() && matrix.architecture == 'arm64' }}
         run: |
           HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet putty
           python3 tests/live-server/direct_openssh.py
       - name: Exercise SSH, SFTP and Bastion transfers over loopback
-        if: '!cancelled()'
+        if: ${{ !cancelled() && matrix.architecture == 'arm64' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/loopback"
           "$RUNNER_TEMP/loopback/bin/pip" install --quiet --disable-pip-version-check asyncssh==2.25.0
           "$RUNNER_TEMP/loopback/bin/python" tests/live-server/loopback_transfers.py
           "$RUNNER_TEMP/loopback/bin/python" tests/live-server/loopback_launch.py --headless
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && matrix.architecture == 'arm64' }}
         with:
           name: shared-on-macos
           path: artifacts/shared

@@ -147,8 +147,8 @@ async Task LargeTransfer()
     Assert(await session.WaitAsync("raw=9"), "the shell continues afterwards");
 
     session.Clear();
-    await session.SendAsync("stty -opost; seq 1 200000 | tee >(cksum | tr ' ' '-' > /tmp/sutty-$$) ; sleep 1; printf 'sum=%s=\\n' \"$(cat /tmp/sutty-$$)\"; rm /tmp/sutty-$$\r");
-    Assert(await session.WaitAsync("sum=", 40), "a long output finishes");
+    await session.SendAsync("stty -opost; seq 1 200000; stty opost; printf 'end=%s\\n' $((90+9))\r");
+    Assert(await session.WaitAsync("end=99", 40), "a long output finishes");
     var expected = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Range(1, 200_000).Select(value => $"{value}\n")));
     Assert(session.Contains(expected), "200,000 lines of output arrive complete and in order");
 }

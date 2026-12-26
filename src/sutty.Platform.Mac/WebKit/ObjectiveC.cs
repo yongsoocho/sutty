@@ -45,6 +45,12 @@ internal static unsafe partial class ObjectiveC
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")]
     private static partial nint Send(nint receiver, nint selector);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct SuperReceiver(nint Receiver, nint Superclass);
+
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSendSuper")]
+    private static partial nint SendSuper(SuperReceiver* receiver, nint selector, nint first);
+
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")]
     private static partial nint Send(nint receiver, nint selector, nint first);
 
@@ -86,6 +92,13 @@ internal static unsafe partial class ObjectiveC
 
     internal static void Call(nint receiver, string selector, double value) =>
         Send(receiver, Selector(selector), value);
+
+    /// <summary>The implementation of <paramref name="superclass"/>, from an overriding method.</summary>
+    internal static nint CallSuper(nint receiver, nint superclass, nint selector, nint first)
+    {
+        var target = new SuperReceiver(receiver, superclass);
+        return SendSuper(&target, selector, first);
+    }
 
     /// <summary>BOOL is one byte. The rest of the return register is undefined.</summary>
     internal static bool IsTrue(nint result) => (byte)result != 0;
