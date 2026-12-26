@@ -201,11 +201,8 @@ public static class SettingsService
             _ => "Password",
         };
         settings.HistoryRetentionDays = Math.Clamp(settings.HistoryRetentionDays, 1, 365);
-        settings.HistoryTopHostCount = Math.Clamp(settings.HistoryTopHostCount, 1, 16);
         settings.MainWindowWidth = Math.Clamp(settings.MainWindowWidth, 720, 7_680);
         settings.MainWindowHeight = Math.Clamp(settings.MainWindowHeight, 480, 4_320);
-        settings.SettingWindowWidth = Math.Clamp(settings.SettingWindowWidth, 420, 3_840);
-        settings.SettingWindowHeight = Math.Clamp(settings.SettingWindowHeight, 480, 2_160);
         settings.RightPanelWidth = Math.Clamp(settings.RightPanelWidth, 300, 800);
         // Unknown or hand-edited values fall back to the default page.
         if (settings.RightPanelKind is not ("Files" or "Commands"))

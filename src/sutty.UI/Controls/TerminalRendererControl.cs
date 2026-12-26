@@ -460,18 +460,6 @@ public sealed class TerminalRendererControl : UserControl
         StopStartupTimer();
     }
 
-    public void FindNext(string? text = null)
-    {
-        if (_rendererReady && !IsClosed)
-            Post(new TerminalBridgeMessage { Type = "findNext", Text = text });
-    }
-
-    public void FindPrevious(string? text = null)
-    {
-        if (_rendererReady && !IsClosed)
-            Post(new TerminalBridgeMessage { Type = "findPrevious", Text = text });
-    }
-
     private async void TerminalRendererControl_Loaded(object sender, RoutedEventArgs e)
     {
         if (IsClosed) return;

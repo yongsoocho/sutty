@@ -134,14 +134,9 @@ public sealed class AppSettings
     /// <summary>접속 히스토리 보관 일수 (append-only 로그, 지난 기록은 삭제).</summary>
     public int HistoryRetentionDays { get; set; } = 60;
 
-    /// <summary>접속 횟수 기준으로 History 상단에 표시할 호스트 수.</summary>
-    public int HistoryTopHostCount { get; set; } = 4;
-
     // ── 창 크기 (클라이언트 영역, px). Deep Field 기준 크기로 시작하고 이후 사용자 값을 기억 ──
     public int MainWindowWidth { get; set; } = 1360;
     public int MainWindowHeight { get; set; } = 850;
-    public int SettingWindowWidth { get; set; } = 520;
-    public int SettingWindowHeight { get; set; } = 660;
 
     /// <summary>오른쪽 패널 폭 (스플리터 드래그로 조절, 논리 px).</summary>
     public int RightPanelWidth { get; set; } = 316;

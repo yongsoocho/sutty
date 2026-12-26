@@ -661,6 +661,7 @@
   }
 
   // Bind a composition to its starting pane, even if another move starts before commit.
+  // Without a move (id 0) that pane is this one.
   const textarea = terminal.textarea;
   textarea.addEventListener('compositionstart', () => {
     composition = { id: move, blurred: false };
@@ -668,9 +669,10 @@
   textarea.addEventListener('compositionend', event => {
     const route = composition;
     composition = null;
-    if (!route?.id) return;
-    // xterm 6 defers its textarea read by one timer. Enter can force an early
-    // read of an empty or partial value. Use the browser's final text once.
+    if (!route) return;
+    // xterm 6 defers its textarea read by one timer. Enter can force an early read of an
+    // empty or partial value, and a blur clears it first: a shortcut that takes the focus
+    // would lose the last syllable. Use the browser's final text once.
     const data = event.data;
     if (data && data.length <= maxInputLength) sendKey(data, route.id);
     if (route.blurred) post({ type: 'moveEnd', id: route.id });
@@ -695,9 +697,17 @@
       moveKey = null;
       if (matches && data.length <= maxInputLength) return sendKey(data);
     }
-    if (imeEcho && imeEcho.data.startsWith(data)) {
-      imeEcho = null;
-      return;
+    if (imeEcho) {
+      const sent = imeEcho.data;
+      if (sent.startsWith(data)) {
+        imeEcho = null;
+        return;
+      }
+      // The deferred read can include text inserted right after the commit.
+      if (sent && data.startsWith(sent)) {
+        imeEcho = null;
+        data = data.slice(sent.length);
+      }
     }
     if (typeof data === 'string' && data.length <= maxInputLength) {
       post({ type: 'input', data: data });

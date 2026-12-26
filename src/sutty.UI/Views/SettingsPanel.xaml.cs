@@ -166,7 +166,6 @@ namespace sutty.UI.Views
                         StringComparison.OrdinalIgnoreCase))
                     ?? SftpConflictPolicyCombo.Items[0];
                 HistoryDaysBox.Value = settings.HistoryRetentionDays;
-                HistoryTopHostCountBox.Value = settings.HistoryTopHostCount;
                 RestoreWorkspaceToggle.IsOn = settings.RestoreWorkspaceOnStartup;
                 ConfirmWorkspaceRestoreToggle.IsOn = settings.ConfirmWorkspaceRestore;
                 ConfirmWorkspaceRestoreToggle.IsEnabled = settings.RestoreWorkspaceOnStartup;
@@ -662,7 +661,6 @@ namespace sutty.UI.Views
             else if (ReferenceEquals(sender, SftpRetryCountBox)) settings.SftpRetryCount = value;
             else if (ReferenceEquals(sender, SftpWorkersBox)) settings.SftpTransferWorkers = value;
             else if (ReferenceEquals(sender, HistoryDaysBox)) settings.HistoryRetentionDays = value;
-            else if (ReferenceEquals(sender, HistoryTopHostCountBox)) settings.HistoryTopHostCount = value;
             else if (ReferenceEquals(sender, MainWidthBox)) settings.MainWindowWidth = value;
             else if (ReferenceEquals(sender, MainHeightBox)) settings.MainWindowHeight = value;
             else if (ReferenceEquals(sender, PanelWidthBox)) settings.RightPanelWidth = value;
@@ -677,8 +675,7 @@ namespace sutty.UI.Views
                         ? SettingChangeKind.ConnectionKeepAlive
                         : ReferenceEquals(sender, SftpRetryCountBox) || ReferenceEquals(sender, SftpWorkersBox)
                             ? SettingChangeKind.Sftp
-                        : ReferenceEquals(sender, HistoryDaysBox) ||
-                          ReferenceEquals(sender, HistoryTopHostCountBox)
+                        : ReferenceEquals(sender, HistoryDaysBox)
                             ? SettingChangeKind.History
                             : SettingChangeKind.Window;
 

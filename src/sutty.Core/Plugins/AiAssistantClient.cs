@@ -234,17 +234,7 @@ public static partial class AiAssistantClient
             throw new InvalidDataException("Invalid response.");
         using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = 32 });
         var root = document.RootElement;
-        AiReplyLimit? limit = null;
-        if (provider == AiProvider.OpenAi && root.GetProperty("choices")[0].TryGetProperty("finish_reason", out var reason)
-            && reason.ValueKind == JsonValueKind.String)
-        {
-            limit = reason.GetString() switch
-            {
-                "length" => AiReplyLimit.Length,
-                "content_filter" => AiReplyLimit.ContentFilter,
-                _ => null
-            };
-        }
+        var limit = ReplyLimit(provider, root);
         bool nativeStudio = provider == AiProvider.LmStudio && root.TryGetProperty("output", out _);
         string? answer = provider switch
         {
@@ -254,12 +244,16 @@ public static partial class AiAssistantClient
             AiProvider.Claude => string.Join("\n", root.GetProperty("content").EnumerateArray()
                 .Where(x => x.TryGetProperty("type", out var t) && t.GetString() == "text")
                 .Select(x => x.GetProperty("text").GetString())),
+            // A filtered candidate can arrive without any content.
+            AiProvider.Gemini when limit == AiReplyLimit.ContentFilter &&
+                !(First(root, "candidates").TryGetProperty("content", out var filtered) &&
+                  filtered.ValueKind == JsonValueKind.Object && filtered.TryGetProperty("parts", out _)) => null,
             AiProvider.Gemini => string.Join("\n", root.GetProperty("candidates")[0]
                 .GetProperty("content").GetProperty("parts").EnumerateArray()
                 .Where(x => x.TryGetProperty("text", out _) &&
                     !(x.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True))
                 .Select(x => x.GetProperty("text").GetString())),
-            AiProvider.OpenAi when limit == AiReplyLimit.ContentFilter =>
+            _ when limit == AiReplyLimit.ContentFilter =>
                 root.GetProperty("choices")[0].TryGetProperty("message", out var message) &&
                 message.ValueKind == JsonValueKind.Object && message.TryGetProperty("content", out var text) &&
                 text.ValueKind == JsonValueKind.String ? text.GetString() : null,
@@ -272,12 +266,37 @@ public static partial class AiAssistantClient
         int? Count(string name) => usage.ValueKind == JsonValueKind.Object &&
             usage.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
             value.TryGetInt32(out var n) && n >= 0 ? n : null;
-        return provider switch
+        AiReply reply = provider switch
         {
             AiProvider.Gemini => new(answer, Count("promptTokenCount"), Count("candidatesTokenCount")),
             AiProvider.LmStudio when nativeStudio => new(answer, Count("input_tokens"), Count("total_output_tokens")),
             AiProvider.Claude => new(answer, Count("input_tokens"), Count("output_tokens")),
-            _ => new(answer, Count("prompt_tokens"), Count("completion_tokens")) { Limit = limit }
+            _ => new(answer, Count("prompt_tokens"), Count("completion_tokens"))
+        };
+        return reply with { Limit = limit };
+    }
+
+    // The native LM Studio API documents no stop reason, so its replies carry no limit.
+    private static AiReplyLimit? ReplyLimit(AiProvider provider, JsonElement root)
+    {
+        var (owner, name) = provider switch
+        {
+            AiProvider.Claude => (root, "stop_reason"),
+            AiProvider.Gemini => (First(root, "candidates"), "finishReason"),
+            _ => (First(root, "choices"), "finish_reason")
+        };
+        if (owner.ValueKind != JsonValueKind.Object || !owner.TryGetProperty(name, out var reason) ||
+            reason.ValueKind != JsonValueKind.String) return null;
+        return reason.GetString() switch
+        {
+            "length" or "max_tokens" or "model_context_window_exceeded" or "MAX_TOKENS" => AiReplyLimit.Length,
+            "content_filter" or "refusal" or "SAFETY" or "RECITATION" or "BLOCKLIST" or "PROHIBITED_CONTENT" or "SPII"
+                => AiReplyLimit.ContentFilter,
+            _ => null
         };
     }
+
+    private static JsonElement First(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var items) && items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0
+            ? items[0] : default;
 }

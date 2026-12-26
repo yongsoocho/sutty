@@ -191,6 +191,69 @@ test('active IME routes mixed text and Enter together during pane moves', { skip
   } finally { await f.close(); }
 });
 
+test('active IME text survives a shortcut that takes the focus and is sent once', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const cdp = await f.page.context().newCDPSession(f.page);
+    const compose = text => cdp.send('Input.imeSetComposition', {
+      text, selectionStart: text.length, selectionEnd: text.length
+    });
+    const events = async () => {
+      await f.page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+      return f.page.evaluate(() => window.__suttyTest.messages.splice(0)
+        .filter(m => ['moveKey', 'input'].includes(m.type)).map(m => [m.type, m.data]));
+    };
+    await f.send({ type: 'paneNavigation', paneNavigation: true });
+    // The host takes the focus while the last syllable is still composing.
+    for (const [key, code, modifiers] of [
+      ['ArrowRight', 'ArrowRight', { ctrlKey: true, altKey: true }],
+      ['2', 'Digit2', { ctrlKey: true }],
+      ['2', 'Digit2', { altKey: true }]
+    ]) {
+      await f.page.locator('.xterm-helper-textarea').focus();
+      await compose('한');
+      await f.page.keyboard.insertText('한');
+      await compose('글');
+      await f.page.evaluate(({ key, code, modifiers }) => {
+        const textarea = document.activeElement;
+        textarea.dispatchEvent(new KeyboardEvent('keydown', {
+          bubbles: true, cancelable: true, key, code, ...modifiers
+        }));
+        textarea.blur();
+        window.dispatchEvent(new Event('blur'));
+      }, { key, code, modifiers });
+      assert.deepEqual(await events(), [['input', '한'], ['input', '글']], `${JSON.stringify(modifiers)}+${key}`);
+    }
+
+    // Plain typing takes the same path: no duplicate, no loss, original order.
+    await f.page.locator('.xterm-helper-textarea').focus();
+    await events();
+    for (const syllable of '가가나') {
+      await compose(syllable);
+      await f.page.keyboard.insertText(syllable);
+    }
+    await f.page.keyboard.press('Space');
+    assert.deepEqual(await events(), Array.from('가가나 ', data => ['input', data]));
+    await compose('끝');
+    await events(); // A person types slower than xterm's own composition timer.
+    await f.page.keyboard.insertText('끝');
+    await f.page.keyboard.press('Enter');
+    assert.deepEqual(await events(), [['input', '끝'], ['input', '\r']]);
+    // A cancelled composition sends nothing.
+    await compose('취');
+    await compose('');
+    assert.deepEqual(await events(), []);
+    // xterm reads the textarea later. Text added in between must not repeat the syllable.
+    await compose('글');
+    await f.page.evaluate(() => {
+      const textarea = document.activeElement;
+      textarea.addEventListener('compositionend', () => { textarea.value += '!'; }, { once: true });
+    });
+    await f.page.keyboard.insertText('글');
+    assert.deepEqual(await events(), [['input', '글'], ['input', '!']]);
+  } finally { await f.close(); }
+});
+
 test('full-screen programs and shells isolate keys until pane focus settles', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

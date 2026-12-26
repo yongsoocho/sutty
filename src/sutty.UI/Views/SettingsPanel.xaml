@@ -226,7 +226,7 @@
                         x:Name="TerminalPane"
                         Spacing="10"
                         Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="Terminal" />
+                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('터미널', 'Terminal')}" />
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
                                 <StackPanel>
@@ -244,7 +244,7 @@
                                         SelectionChanged="FontFamilyCombo_SelectionChanged" />
                                 </StackPanel>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="SIZE" />
+                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('글꼴 크기', 'SIZE')}" />
                                     <NumberBox
                                         x:Name="FontSizeBox"
                                         Maximum="32"
@@ -307,6 +307,8 @@
                                 <ToggleSwitch
                                     x:Name="CursorBlinkToggle"
                                     Header="{x:Bind h:Loc.T('터미널 커서 깜박임', 'Blinking terminal cursor')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     Toggled="TerminalAppearanceToggle_Toggled" />
                                 <ToggleSwitch
                                     x:Name="ConfirmLongPasteToggle"
@@ -424,16 +426,22 @@
                                 <ToggleSwitch
                                     x:Name="BackspaceControlHToggle"
                                     Header="{x:Bind h:Loc.T('Backspace를 Ctrl+H로 보내기', 'Backspace sends Ctrl+H')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     ToolTipService.ToolTip="{x:Bind h:Loc.T('Backspace가 한 글자를 지우지 않고 공백이나 ^?를 남기는 서버에서 켜세요. 기본값은 DEL(0x7F)입니다.', 'Turn on for servers where Backspace leaves a space or ^? instead of erasing. The default is DEL (0x7F).')}"
                                     Toggled="TerminalAppearanceToggle_Toggled" />
                                 <ToggleSwitch
                                     x:Name="HomeEndTildeToggle"
                                     Header="{x:Bind h:Loc.T('Home·End를 VT220 방식으로 보내기', 'Home and End send VT220 sequences')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     ToolTipService.ToolTip="{x:Bind h:Loc.T('Home·End가 줄의 처음과 끝으로 이동하지 않는 서버에서 켜세요.', 'Turn on for servers where Home and End do not move to the start and end of the line.')}"
                                     Toggled="TerminalAppearanceToggle_Toggled" />
                                 <ToggleSwitch
                                     x:Name="ScreenReaderToggle"
                                     Header="{x:Bind h:Loc.T('화면 읽기 프로그램 모드', 'Screen reader mode')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     Toggled="TerminalAppearanceToggle_Toggled" />
                                 <ToggleSwitch
                                     x:Name="LoadShellProfileToggle"
@@ -454,18 +462,26 @@
                                 <ToggleSwitch
                                     x:Name="StructuredHighlightToggle"
                                     Header="{x:Bind h:Loc.T('JSON / YAML 문법 강조', 'JSON / YAML syntax highlighting')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     Toggled="TerminalFeatureToggle_Toggled" />
                                 <ToggleSwitch
                                     x:Name="SeverityHighlightToggle"
                                     Header="{x:Bind h:Loc.T('위험·경고 키워드 강조', 'Critical and warning highlighting')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     Toggled="TerminalFeatureToggle_Toggled" />
                                 <ToggleSwitch
                                     x:Name="CommandSuggestionToggle"
                                     Header="{x:Bind h:Loc.T('명령 자동 제안', 'Command suggestions')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     Toggled="TerminalFeatureToggle_Toggled" />
                                 <ToggleSwitch
                                     x:Name="SuggestionTabToggle"
                                     Header="{x:Bind h:Loc.T('Tab으로 제안 적용', 'Accept suggestions with Tab')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     Toggled="TerminalFeatureToggle_Toggled" />
                             </StackPanel>
                         </Border>
@@ -476,11 +492,11 @@
                         x:Name="ConnectionPane"
                         Spacing="10"
                         Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="Connection defaults" />
+                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('연결 기본값', 'Connection defaults')}" />
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="DEFAULT SSH PORT" />
+                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('기본 SSH 포트', 'DEFAULT SSH PORT')}" />
                                     <NumberBox
                                         x:Name="DefaultPortBox"
                                         Maximum="65535"
@@ -546,7 +562,7 @@
 
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="SFTP TRANSFER RETRY" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('SFTP 전송 재시도', 'SFTP TRANSFER RETRY')}" />
                                 <NumberBox x:Name="SftpWorkersBox" Minimum="1" Maximum="4"
                                     Header="{x:Bind h:Loc.T('동시 파일 전송 (모든 호스트 합계, 기본 1)', 'Concurrent file transfers (all hosts, default 1)')}"
                                     SpinButtonPlacementMode="Inline" ValueChanged="NumberBox_ValueChanged"
@@ -554,8 +570,8 @@
                                 <ToggleSwitch
                                     x:Name="SftpRetryToggle"
                                     Header="{x:Bind h:Loc.T('일시적인 SFTP 실패 자동 재시도', 'Retry transient SFTP failures')}"
-                                    OffContent="Off"
-                                    OnContent="On"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     Toggled="SftpRetryToggle_Toggled" />
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('재시도 횟수 (기본 3회)', 'Retry count (default: 3)')}" />
@@ -629,22 +645,12 @@
                         <!--  접속 히스토리 (append-only 로그) 설정  -->
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="HISTORY" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('접속 기록', 'HISTORY')}" />
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('보관 일수 (지난 기록은 자동 삭제)', 'Retention days (older logs auto-deleted)')}" />
                                     <NumberBox
                                         x:Name="HistoryDaysBox"
                                         Maximum="365"
-                                        Minimum="1"
-                                        SpinButtonPlacementMode="Hidden"
-                                        ValueChanged="NumberBox_ValueChanged"
-                                        Style="{StaticResource SettingsNumber}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('상단에 고정할 자주 접속한 호스트 수', 'Frequently used hosts shown at top')}" />
-                                    <NumberBox
-                                        x:Name="HistoryTopHostCountBox"
-                                        Maximum="16"
                                         Minimum="1"
                                         SpinButtonPlacementMode="Hidden"
                                         ValueChanged="NumberBox_ValueChanged"

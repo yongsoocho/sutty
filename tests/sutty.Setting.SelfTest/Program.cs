@@ -128,7 +128,6 @@ try
     Assert(loaded.SftpRetryCount == 10, "SFTP retry-count upper bound");
     Assert(loaded.SftpVerificationMode == "Sha256", "SFTP verification-mode normalization");
     Assert(loaded.SftpConflictPolicy == "Ask", "SFTP conflict-policy normalization");
-    Assert(loaded.HistoryTopHostCount == 16, "frequent-host setting normalization");
     Assert(loaded.RecentConnectionTags.SequenceEqual(["prod"]), "recent-tag deduplication");
     Assert(loaded.EnableStructuredTextHighlighting, "structured highlighting setting load");
     Assert(loaded.EnableSeverityHighlighting, "severity highlighting setting load");
@@ -147,7 +146,6 @@ try
     Assert(loaded.RestoreWorkspaceOnStartup && loaded.ConfirmWorkspaceRestore,
         "workspace restore settings load");
 
-    loaded.HistoryTopHostCount = 4;
     loaded.RightPanelWidth = 420;
     loaded.TerminalTheme = "AtomOneDark";
     loaded.TerminalCursorStyle = "bar";
@@ -173,7 +171,9 @@ try
     Assert(!Directory.EnumerateFiles(scratch, "*.tmp").Any(), "setting temp cleanup");
 
     var json = JsonNode.Parse(File.ReadAllText(SettingsService.SettingsPath))!.AsObject();
-    Assert(json["HistoryTopHostCount"]?.GetValue<int>() == 4, "PascalCase setting compatibility");
+    Assert(json["DefaultSshPort"]?.GetValue<int>() == 65_535, "PascalCase setting compatibility");
+    Assert(!json.ContainsKey("HistoryTopHostCount") && !json.ContainsKey("SettingWindowWidth") &&
+           !json.ContainsKey("SettingWindowHeight"), "a file with removed settings loads and drops them on save");
     Assert(json["RightPanelWidth"]?.GetValue<int>() == 420, "panel-width persistence");
     Assert(json["TerminalTheme"]?.GetValue<string>() == "AtomOneDark", "terminal-theme persistence");
     Assert(json["TerminalCursorStyle"]?.GetValue<string>() == "bar", "terminal-cursor persistence");

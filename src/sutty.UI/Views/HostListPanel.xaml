@@ -102,7 +102,6 @@
                     HorizontalAlignment="Center"
                     FontSize="12"
                     Foreground="{ThemeResource TextMuted}"
-                    Text="{x:Bind h:Loc.T('접속 기록이 없습니다', 'No hosts found')}"
                     Visibility="Collapsed" />
                 <TextBlock
                     x:Name="StoreErrorState"
