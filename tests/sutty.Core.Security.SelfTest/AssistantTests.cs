@@ -68,17 +68,57 @@ internal static class AssistantTests
         }
         reason = "content_filter";
         foreach (var provider in new[] { AiProvider.Ollama, AiProvider.LmStudio })
+        {
+            reason = "stop"; // Local servers may name any model.
             Check((await Send("gpt-5.4-pro", provider)).Limit == null);
+            reason = "length";
+            var partial = await Send("local-model", provider);
+            Check(partial.Text == content && partial.Limit == AiReplyLimit.Length && partial.HistoryTurn("question") == null);
+        }
+        reason = "content_filter";
         content = null;
         await Expect(AssistantFailure.ContentFilter, () => Send("gpt-test"));
         reason = "stop";
         await Expect(AssistantFailure.InvalidResponse, () => Send("gpt-test"));
     }
 
+    private static async Task StopReasonsAsync()
+    {
+        const string claude = """{"content":[{"type":"text","text":"part"}],"stop_reason":"REASON"}""";
+        const string gemini = """{"candidates":[{"content":{"parts":[{"text":"part"}]},"finishReason":"REASON"}]}""";
+        async Task<AiReply> Send(AiProvider provider, string body)
+        {
+            using var client = new HttpClient(new Handler((_, _) =>
+                Task.FromResult(new HttpResponseMessage { Content = new StringContent(body) })));
+            return await AiAssistantClient.SendAsync(
+                client, TimeSpan.FromSeconds(5), provider, "unit", "question", "mock-key", true, default);
+        }
+
+        foreach (var (provider, template, reason, limit) in new (AiProvider, string, string, AiReplyLimit?)[]
+        {
+            (AiProvider.Claude, claude, "end_turn", null),
+            (AiProvider.Claude, claude, "max_tokens", AiReplyLimit.Length),
+            (AiProvider.Claude, claude, "model_context_window_exceeded", AiReplyLimit.Length),
+            (AiProvider.Claude, claude, "refusal", AiReplyLimit.ContentFilter),
+            (AiProvider.Gemini, gemini, "STOP", null),
+            (AiProvider.Gemini, gemini, "MAX_TOKENS", AiReplyLimit.Length),
+            (AiProvider.Gemini, gemini, "SAFETY", AiReplyLimit.ContentFilter),
+        })
+        {
+            var reply = await Send(provider, template.Replace("REASON", reason));
+            Check(reply.Text == "part" && reply.Limit == limit && (reply.HistoryTurn("question") == null) == (limit != null));
+        }
+        // A blocked answer names the filter instead of an invalid response.
+        await Expect(AssistantFailure.ContentFilter, () => Send(AiProvider.Claude, """{"content":[],"stop_reason":"refusal"}"""));
+        await Expect(AssistantFailure.ContentFilter, () => Send(AiProvider.Gemini, """{"candidates":[{"finishReason":"SAFETY"}]}"""));
+        await Expect(AssistantFailure.InvalidResponse, () => Send(AiProvider.Gemini, """{"candidates":[{"finishReason":"MAX_TOKENS"}]}"""));
+    }
+
     public static async Task RunAsync()
     {
         await ChatAsync();
         await OpenAiCompletionAsync();
+        await StopReasonsAsync();
         await CatalogAndFilesAsync();
         const string question = "이 오류는?\n\"line\"";
         var key = Guid.NewGuid().ToString("N");
