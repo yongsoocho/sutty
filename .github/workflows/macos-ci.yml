@@ -65,8 +65,6 @@ jobs:
       - name: Test the real window, keyboard and clipboard
         if: '!cancelled()'
         run: |
-          # The two machines cover the two appearances.
-          if [ "$(uname -m)" = arm64 ]; then defaults write -g AppleInterfaceStyle Dark; fi
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
             -destination 'platform=macOS,arch=${{ matrix.architecture }}' -only-testing:SuttyUITests \
@@ -99,7 +97,9 @@ jobs:
         if: always()
         run: |
           mkdir -p build/pictures
-          xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/pictures || true
+          for result in unit ui; do
+            xcrun xcresulttool export attachments --path "build/$result.xcresult" --output-path "build/pictures/$result" || true
+          done
           cp Sutty.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved build/pictures/ || true
 
       - uses: actions/upload-artifact@v4

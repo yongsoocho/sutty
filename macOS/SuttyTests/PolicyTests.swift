@@ -1,4 +1,5 @@
 import SwiftTerm
+import SwiftUI
 import XCTest
 @testable import Sutty
 
@@ -58,6 +59,44 @@ final class PolicyTests: XCTestCase {
             surface.viewDidChangeEffectiveAppearance()
             XCTAssertEqual(surface.nativeBackgroundColor, NSColor(rgb: theme.background))
             XCTAssertEqual(surface.nativeForegroundColor, NSColor(rgb: theme.foreground))
+        }
+    }
+
+    /// Draws the whole main view, because a test cannot switch the system's appearance.
+    @MainActor
+    func testTheMainViewIsDrawnInBothAppearances() async throws {
+        for (name, theme) in [(NSAppearance.Name.darkAqua, Theme.dark), (.aqua, Theme.light)] {
+            let session = LocalSession()
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: name)
+            let content = NSHostingView(rootView: MainView(session: session))
+            window.contentView = content
+            window.orderFront(nil)
+            try await Task.sleep(for: .seconds(2))
+
+            let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+            content.cacheDisplay(in: content.bounds, to: bitmap)
+            let picture = XCTAttachment(data: try XCTUnwrap(bitmap.representation(using: .png, properties: [:])),
+                                        uniformTypeIdentifier: "public.png")
+            picture.name = name == .aqua ? "Light" : "Dark"
+            picture.lifetime = .keepAlways
+            add(picture)
+
+            func expect(_ color: UInt32, x: Double, y: Double, _ part: String) throws {
+                let drawn = try XCTUnwrap(bitmap.colorAt(x: Int(Double(bitmap.pixelsWide) * x), y: Int(Double(bitmap.pixelsHigh) * y))?
+                    .usingColorSpace(.sRGB))
+                let wanted = NSColor(rgb: color)
+                for (a, b) in [(drawn.redComponent, wanted.redComponent), (drawn.greenComponent, wanted.greenComponent),
+                               (drawn.blueComponent, wanted.blueComponent)] {
+                    XCTAssertEqual(a, b, accuracy: 0.03, "\(part) in \(picture.name ?? "")")
+                }
+            }
+            try expect(theme.rail, x: 0.03, y: 0.6, "The rail")
+            try expect(theme.background, x: 0.6, y: 0.8, "The terminal")
+            await session.close()
+            window.close()
         }
     }
 
