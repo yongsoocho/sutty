@@ -64,6 +64,8 @@ jobs:
       - name: Test the real window, keyboard and clipboard
         if: '!cancelled()'
         run: |
+          # The two machines cover the two appearances.
+          if [ "$(uname -m)" = arm64 ]; then defaults write -g AppleInterfaceStyle Dark; fi
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
             -destination 'platform=macOS,arch=${{ matrix.architecture }}' -only-testing:SuttyUITests \

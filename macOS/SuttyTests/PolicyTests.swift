@@ -51,6 +51,17 @@ final class PolicyTests: XCTestCase {
     }
 
     @MainActor
+    func testTheTerminalFollowsTheAppearance() throws {
+        let surface = TerminalSurface()
+        for (name, theme) in [(NSAppearance.Name.darkAqua, Theme.dark), (.aqua, Theme.light)] {
+            surface.appearance = NSAppearance(named: name)
+            surface.viewDidChangeEffectiveAppearance()
+            XCTAssertEqual(surface.nativeBackgroundColor, NSColor(rgb: theme.background))
+            XCTAssertEqual(surface.nativeForegroundColor, NSColor(rgb: theme.foreground))
+        }
+    }
+
+    @MainActor
     func testProgramsCannotUseTheClipboard() {
         let session = LocalSession()
         NSPasteboard.general.clearContents()

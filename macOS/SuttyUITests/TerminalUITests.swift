@@ -86,14 +86,6 @@ final class TerminalUITests: XCTestCase {
         expectScreen("a confirmed paste runs", "echo pasted\npasted")
     }
 
-    func testDarkAppearance() {
-        app.terminate()
-        app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
-        app.launch()
-        expectScreen("the shell is ready", after: "printf '\\e[31mred \\e[32mgreen \\e[0m%s\\n' $((40+4))\r", "red green 44")
-        keepPicture("Dark")
-    }
-
     func testVimResizeAndRestart() {
         app.typeText("vim -u NONE -N\r")
         expectScreen("Vim opens", "VIM - Vi IMproved")
