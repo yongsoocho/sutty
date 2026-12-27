@@ -240,14 +240,27 @@ struct TransferTests {
         try await ssh.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known-slow")))
         let browser = FileBrowser(ssh, title: { "slow" }), allowed = DispatchSemaphore(value: 0)
         browser.local.read = { _ in
-            allowed.wait()
+            #expect(allowed.wait(timeout: .now() + 5) == .success)
             return []
         }
         try await browser.open(on: #require(ssh.connection))
         #expect(browser.isReady && browser.local.path.isEmpty)
         allowed.signal()
-        while browser.local.path.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while browser.local.path.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(!browser.local.path.isEmpty)
         browser.close()
+    }
+
+    @MainActor @Test func findingTheFirstFolderRunsOffTheMainThread() async {
+        let files = LocalFiles()
+        let folder = local.path
+        files.firstFolder = {
+            #expect(!Thread.isMainThread)
+            return folder
+        }
+        await files.refresh()
+        #expect(files.path == folder)
     }
 
     @MainActor @Test func aRestoredTransferCanBeCancelled() async throws {

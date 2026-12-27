@@ -147,10 +147,12 @@ import Testing
         #expect(try press("\u{08}", 51, .control) == "\u{08}", "Control+Backspace")
         // The Korean layout names the key by its own letter.
         for (korean, letter, code) in [("ㅊ", "c", 8), ("ㅠ", "b", 11), ("ㅌ", "x", 7), ("ㅇ", "d", 2), ("ㅋ", "z", 6), ("ㅐ", "o", 31), ("ㅈ", "w", 13),
-                                       ("ㅁ", "a", 0), ("ㄱ", "r", 15), ("ㅣ", "l", 37), ("ㅔ", "p", 35), ("ㅕ", "u", 32), ("ㄷ", "e", 14)] as [(String, String, UInt16)] {
+                                       ("ㅁ", "a", 0), ("ㄱ", "r", 15), ("ㅣ", "l", 37), ("ㅔ", "p", 35), ("ㅕ", "u", 32), ("ㄷ", "e", 14),
+                                       ("ㄹ", "f", 3), ("ㅎ", "g", 5), ("ㅗ", "h", 4), ("ㅑ", "i", 34), ("ㅓ", "j", 38), ("ㅏ", "k", 40), ("ㅡ", "m", 46),
+                                       ("ㅜ", "n", 45), ("ㅂ", "q", 12), ("ㄴ", "s", 1), ("ㅅ", "t", 17), ("ㅍ", "v", 9), ("ㅛ", "y", 16)] as [(String, String, UInt16)] {
             let control = String(UnicodeScalar(letter.unicodeScalars.first!.value & 31)!)
             #expect(try press(control, code, .control, named: korean) == control, "Control+\(letter)")
-            #expect(try press(letter, code, .option, named: korean) == "\u{1B}" + letter, "Option+\(letter)")
+            #expect(try press(korean, code, .option, named: korean) == "\u{1B}" + letter, "Option+\(letter)")
         }
         #expect(try press("B", 11, [.option, .shift], named: "ㅠ") == "\u{1B}B")
         #expect(try press("ö", 41, .option) == "\u{1B}ö", "A letter of a Latin layout stays")
