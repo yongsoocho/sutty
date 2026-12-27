@@ -119,6 +119,7 @@ namespace sutty.UI.Views
             appWindow.SetIcon(_appIconPath);
             appWindow.Closing += AppWindow_Closing;
             InitializeTitleBarInteraction();
+            Activated += MainWindow_Activated;
 
             // sutty를 닫으면 설정 창도 같이 닫고, 저장 안 된 패널 폭이 있으면 마저 저장
             Closed += (_, _) =>
