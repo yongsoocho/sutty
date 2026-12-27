@@ -23,6 +23,8 @@ internal static class SettingsUnreadableSelfTests
         SettingsService.Current.RightPanelOpen = false;
         Assert(!SettingsService.Save().Succeeded && File.ReadAllText(path) == before,
             "an unread file is not replaced by defaults");
+        Assert(!SettingsService.Save(new AppSettings { Theme = "Light" }).Succeeded && File.ReadAllText(path) == before,
+            "nor by settings other than those in use");
 
         SettingsService.ResetForTests();
         Assert(SettingsService.Load().TerminalFontSize == 20, "the next start reads the kept file");
