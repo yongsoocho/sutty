@@ -204,6 +204,7 @@ async def main(root, pages_only=False):
                 "TARGET_PORT": target_port, "GATEWAY_PORT": gateway.get_port(),
                 "TARGET_PASSWORD": target_secret, "GATEWAY_PASSWORD": gateway_secret,
                 "TARGET_KEY": keys[0].get_fingerprint(), "GATEWAY_KEY": keys[1].get_fingerprint(),
+                "STATE_ROOT": root / "state",
             }
             operator_env = settings | {"CLIENT_KEY_FILE": client_key_file, "TARGET_CODE": code, "ECHO_PORT": echo_port}
             env = os.environ | {"SUTTY_LOOPBACK_" + key: str(value) for key, value in operator_env.items()}
@@ -232,6 +233,8 @@ async def main(root, pages_only=False):
                         raise AssertionError("Metadata failure changed the original file")
             await run_case("upload", root / "upload.bin", remote_root, 1024 * MIB, settings, forwards)
             await run_case("download", root / "download.bin", remote_root, 1024 * MIB, settings, forwards)
+            if not (root / "state" / "checkpoints.json").is_file():
+                raise AssertionError("Resume records were not kept in the test folder")
 
 
 if __name__ == "__main__":
