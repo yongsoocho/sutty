@@ -148,6 +148,16 @@ final class TransferQueue: @unchecked Sendable {
         }
     }
 
+    func isClaimed(_ id: String, _ target: String) -> Bool { lock.withLock { claims.contains(Self.key(id, target)) } }
+
+    /// Cancels a transfer that no worker has. False if one has it, or if it is over.
+    func cancelUnclaimed(_ id: String, _ target: String) -> Bool {
+        guard claim(id, target) else { return false }
+        defer { release(id, target) }
+        update(id, target, .cancelled)
+        return (try? job(id))?.targets.first { $0.id == target }?.state == .cancelled
+    }
+
     func release(_ id: String, _ target: String) { lock.withLock { _ = claims.remove(Self.key(id, target)) } }
 
     private static func key(_ id: String, _ target: String) -> String { "\(id)\n\(target)" }
@@ -192,12 +202,14 @@ final class TransferGate {
 
     struct Pass: Equatable {
         fileprivate let id = UUID()
+        private let job: String
         let local: String
         let remote: String
         let downloads: Bool
         let isAlone: Bool
 
         init(_ job: TransferJob) {
+            self.job = job.id
             downloads = job.direction == .download
             local = (downloads ? job.destination : job.source).lowercased()
             remote = RemotePath.normalized(downloads ? job.source : job.destination).lowercased()
@@ -206,8 +218,9 @@ final class TransferGate {
         }
 
         func conflicts(with other: Pass) -> Bool {
-            isAlone || other.isAlone || (downloads || other.downloads) && Self.overlap(local, other.local)
-                || (!downloads || !other.downloads) && Self.overlap(remote, other.remote)
+            // The targets of one job are different servers, or different folders of this Mac.
+            job != other.job && (isAlone || other.isAlone || (downloads || other.downloads) && Self.overlap(local, other.local)
+                || (!downloads || !other.downloads) && Self.overlap(remote, other.remote))
         }
 
         private static func overlap(_ a: String, _ b: String) -> Bool { RemotePath.contains(a, b) || RemotePath.contains(b, a) }

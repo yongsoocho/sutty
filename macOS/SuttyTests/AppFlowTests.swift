@@ -34,8 +34,8 @@ struct AppFlowTests {
         return (run, titles)
     }
 
-    private func trusted() throws -> SSHServer {
-        let server = try SSHServer()
+    private func trusted(offersSFTP: Bool = true) throws -> SSHServer {
+        let server = try SSHServer(offersSFTP: offersSFTP)
         let line = try String(contentsOfFile: server.key("host.pub"), encoding: .utf8).split(separator: " ")
         try KnownHosts.shared.trust(HostKey(data: #require(Data(base64Encoded: String(line[1])))), for: server.endpoint)
         return server
@@ -60,6 +60,50 @@ struct AppFlowTests {
         // An address has no place for a key, so the agent's or a password would be asked for.
         let (run, titles) = await launch(["sftp://\(SSHServer.user)@127.0.0.1:\(server.port)/tmp"])
         #expect(titles == [credentials] && run.exit == .cancelled && run.sessionID == nil)
+    }
+
+    private func files(_ server: SSHServer, _ run: LaunchRun) -> SSHRequest {
+        SSHRequest(target: SSHTarget(login: server.login()), mode: .filesOnly, initialPath: "/tmp")
+    }
+
+    @Test(arguments: [true, false]) func filesOnlyNeedsSFTP(_ offersSFTP: Bool) async throws {
+        let server = try trusted(offersSFTP: offersSFTP), run = LaunchRun()
+        _ = await answering([:]) { await model.open(files(server, run), launch: run) }
+        #expect(run.exit == (offersSFTP ? .success : .connection))
+        if let id = run.sessionID { await model.close(id) }
+    }
+
+    /// Whoever started the tab waits for the reconnected one, not for a tab that has gone.
+    @Test func areconnectedTabKeepsItsCaller() async throws {
+        let server = try trusted()
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username) = ("Again", "127.0.0.1", server.port, SSHServer.user)
+        (host.authMethod, host.privateKeyPath) = (.key, server.key("ed25519"))
+        let saved = try HostStore.shared.save(host)
+        defer { _ = try? HostStore.shared.delete(saved.id) }
+        let (run, _) = await launch(["--host", saved.id], [credentials: .primary])
+        let old = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        async let result = run.result
+        _ = try? await old.ssh?.connection?.execute("kill -9 $PPID")
+        while !model.canReconnect(old) { try await Task.sleep(for: .milliseconds(20)) }
+        _ = await answering([T("새 SSH 셸 열기", "Open a new SSH shell"): .primary, credentials: .primary]) { await model.reconnect(old) }
+        let new = try #require(run.sessionID)
+        #expect(new != old.id && model.workspace.sessions[old.id] == nil && model.workspace.sessions[new]?.ssh?.isConnected == true)
+        await model.close(new)
+        #expect(await result == .success)
+    }
+
+    /// A visit that needed a route is never repeated without one.
+    @Test func aVisitWithARouteOpensTheForm() async throws {
+        let server = try trusted(), before = model.workspace.sessions.count
+        for (route, isRequired) in [(HostRoute.Kind.jump, true), (.socks5, false), (nil, false)] as [(HostRoute.Kind?, Bool)] {
+            let entry = HistoryEntry(alias: "x", host: "127.0.0.1", username: SSHServer.user, port: server.port, authMethod: .key,
+                                     privateKeyPath: server.key("ed25519"), route: route, requiresRoute: isRequired)
+            _ = await answering([:]) { await model.open(.visit(entry, nil)) }
+            #expect(model.workspace.sessions.count == before && model.page == .home)
+            #expect(model.home.problem?.input == .route && model.home.isStrict == (route != nil))
+        }
+        model.closePage()
     }
 
     @Test(arguments: [("echo hello-$((40+2))", LaunchRun.Exit.success), ("exit 3", .remote)])

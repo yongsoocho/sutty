@@ -104,6 +104,7 @@ extension AppModel {
         let login = request.target.login
         var entry = HistoryEntry(alias: request.title, host: login.endpoint.host, username: login.user, port: login.endpoint.port, authMethod: login.method.kind)
         if case .key(let path, _) = login.method { entry.privateKeyPath = path }
+        (entry.hostID, entry.route, entry.requiresRoute) = (request.hostID, request.target.route.kind, request.target.requiresRoute)
         (entry.tags, entry.outcome, entry.errorCode) = (request.tags, outcome, failure?.code)
         entry.milliseconds = began.map { Int(Date.now.timeIntervalSince($0) * 1000) }
         do { try HistoryStore.shared.append(entry) } catch { NSLog("Sutty: the connection history could not be written") }
@@ -119,7 +120,7 @@ extension AppModel {
         }
         if request.savesHost, !request.isOneTimeBastion, let host = await persist(request) {
             session.displayName = host.displayName
-            savedHost(host.id, for: session)
+            savedHost(host, for: session)
             try? HostStore.shared.markConnected(host.id)
         } else if let id = request.hostID, !request.isOneTimeBastion { try? HostStore.shared.markConnected(id) }
     }
@@ -230,6 +231,14 @@ extension AppModel {
             let login = SSHLogin(endpoint: endpoint, user: entry.username, method: method)
             var request = SSHRequest(target: SSHTarget(login: login, keepAliveSeconds: SettingsStore.shared.current.defaultKeepAliveSeconds))
             (request.displayName, request.tags) = (entry.alias, entry.tags)
+            // The history does not know the way there, only that there was one. Going straight to the server is not a substitute.
+            if entry.route != .direct || entry.requiresRoute {
+                request.target.requiresRoute = entry.route != nil
+                edit(request)
+                return home.fail(.route, T("이 접속은 경유 경로를 사용했거나 경로가 기록되지 않았습니다. 연결 경로를 확인한 뒤 연결하세요.",
+                                           "This connection used a route, or its route was not recorded. Review the connection route before connecting."))
+            }
+            if request.isKeyMissing { return edit(request) }
             if entry.authMethod == .password, await !askPassword(&request) { return }
             await open(request)
         }
@@ -269,9 +278,12 @@ extension AppModel {
             await routeError(error.localizedDescription)
             return nil
         }
-        if request.isSecretMissing, !purpose.isReconnect {
+        let isIncomplete = request.isKeyMissing || request.target.requiresRoute && request.target.route == .direct
+        if request.isSecretMissing || isIncomplete, !purpose.isReconnect {
             let answer = await DialogCenter.shared.ask(T("저장 Host 확인 필요", "Saved Host needs attention"),
-                T("재연결에 필요할 수 있는 자격증명이 저장되어 있지 않거나 읽히지 않았습니다. 연결 편집기에서 비밀번호, 키 Passphrase, Proxy 또는 SSH Jump 자격증명을 확인한 뒤 연결하세요.",
+                isIncomplete ? T("이 Mac에서 사용할 개인 키 파일 또는 필요한 연결 경로가 지정되지 않았습니다. 연결 편집기에서 지정한 뒤 연결하세요.",
+                                 "The private-key file for this Mac or the required route has not been chosen. Choose it in the connection editor before connecting.")
+                : T("재연결에 필요할 수 있는 자격증명이 저장되어 있지 않거나 읽히지 않았습니다. 연결 편집기에서 비밀번호, 키 Passphrase, Proxy 또는 SSH Jump 자격증명을 확인한 뒤 연결하세요.",
                   "A credential that may be required for reconnect is not stored or could not be read. Review the password, key passphrase, and proxy or SSH Jump credentials in the connection editor before connecting."),
                 primary: T("연결 정보 확인", "Review connection"), standard: .primary)
             if case .launch(let run) = purpose { run.finish(.cancelled) }
@@ -285,7 +297,7 @@ extension AppModel {
         if case .restore = purpose { request.target.startsTunnels = false }
         if case .reconnect(let old) = purpose {
             request.target.startsTunnels = false
-            guard !request.isSecretMissing, let previous = old.ssh?.request, previous.isSameTarget(request) else {
+            guard !request.isSecretMissing, !isIncomplete, let previous = old.ssh?.request, previous.isSameTarget(request) else {
                 await routeError(T("저장된 대상, 인증 또는 경로를 확인하세요.", "Review the saved target, credentials and route."))
                 return nil
             }
@@ -440,7 +452,7 @@ extension AppModel {
                 primary: T("재연결", "Reconnect"))
             guard answer == .primary, canReconnect(session) else { return }
             if let new = await openHost(id, purpose: .reconnect(session)), new.ssh?.isConnected == true, workspace.sessions[session.id] != nil {
-                workspace.close(session.id)
+                replace(session.id, with: new)
             }
             return
         }
@@ -517,6 +529,13 @@ extension AppModel {
 // MARK: - Requests and saved hosts
 
 extension SSHRequest {
+    /// A shared host comes without the path of its key: everyone has their own.
+    var isKeyMissing: Bool {
+        func isMissing(_ login: SSHLogin) -> Bool { if case .key(let path, _) = login.method { path.trimmed.isEmpty } else { false } }
+        if case .jump(let jump) = target.route, isMissing(jump) { return true }
+        return isMissing(target.login)
+    }
+
     /// The parts that are kept when this connection is saved as a host.
     var profile: HostProfile {
         var host = HostProfile()

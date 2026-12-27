@@ -92,19 +92,19 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | Windows v0.7.1 | macOS |
 |---|---|
 | 로컬·원격 두 패널, 정렬, 숨김 항목, 즐겨찾는 폴더, 폴더 비교 | 원격 작업은 Implemented, 화면은 Drawn. 손으로 하는 조작은 Not Tested |
-| 업로드·다운로드, 폴더 전송, 링크 제외 | Implemented |
+| 업로드·다운로드, 폴더 전송, 링크 제외 | Implemented. 직접 고른 링크도 전송하지 않는다. 내려받아 교체한 파일은 원래 권한을 유지한다 |
 | 충돌 확인, 임시 이름으로 올린 뒤 교체, SHA-256·시각·권한 보존 | Implemented |
 | 전송 큐, 일시 정지, 재시도, 이어받기, 재시작 뒤 복구 | Implemented |
 | 새 폴더, 이름 바꾸기, 삭제, 권한 변경 | Implemented |
 | 끌어서 놓기, Finder에서 놓기 | Not Tested. Windows처럼 원격 파일을 Finder로 끌 수는 없다 |
-| Multi SFTP 1→N, N→1 | Not Tested |
+| Multi SFTP 1→N, N→1 | Not Tested. 설정의 동시 전송 수를 단일 전송과 함께 지킨다. 같은 파일을 쓰는 전송이 끝나기를 기다리는 것은 자동 테스트가 통과했다 |
 | 외부 편집기로 원격 파일 편집(8 MiB) | Not Tested. 기본 편집기는 텍스트 편집기다 |
 
 ## 호스트, 명령, 설정
 
 | Windows v0.7.1 | macOS |
 |---|---|
-| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented |
+| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented. 경유 경로를 썼던 기록은 직접 연결하지 않고 편집기에서 경로를 다시 확인한다 |
 | 비밀번호 보관(DPAPI) | macOS Specific. 키체인에 저장하며 이 Mac 밖으로 옮겨지지 않는다. Windows의 암호화 데이터는 옮길 수 없다 |
 | 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
 | 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |

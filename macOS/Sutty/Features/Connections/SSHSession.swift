@@ -69,7 +69,7 @@ final class SSHSession: ObservableObject {
     var isConnected: Bool { state == .connected }
 
     /// The host was saved after the connection was made.
-    func saved(as id: String) { (request.hostID, request.savesHost) = (id, true) }
+    func saved(as host: HostProfile) { (request.hostID, request.credentialID, request.savesHost) = (host.id, host.credentialID, true) }
 
     func note(_ stage: ConnectionStage, _ status: StageStatus) {
         stages[stage] = status

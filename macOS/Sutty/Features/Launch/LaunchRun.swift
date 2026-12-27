@@ -43,9 +43,15 @@ final class LaunchRun {
     }
 
     func connected(_ session: TerminalSession) {
-        finish(session.ssh?.request.mode == .filesOnly || session.state == .open ? .success : .terminal)
+        // Without a shell the files are all there is, and a server can refuse them after the sign-in.
+        if let ssh = session.ssh, ssh.request.mode == .filesOnly { finish(ssh.files == .ready ? .success : .connection) } else {
+            finish(session.state == .open ? .success : .terminal)
+        }
         isSettled = true
     }
+
+    /// The tab was reconnected in a new one.
+    func move(to session: TerminalSession) { sessionID = session.id }
 
     func complete() {
         guard !isComplete else { return }

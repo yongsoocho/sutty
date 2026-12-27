@@ -190,6 +190,12 @@ struct ConnectionFormView: View {
                 }
                 Note(T("포워딩은 이 SSH 탭과 함께 시작되고 탭을 닫으면 종료됩니다.", "Forwarding starts with this SSH tab and stops when the tab closes."), size: 10.5)
             }
+            if !form.otherTunnels.isEmpty {
+                HStack(spacing: 8) {
+                    Note(T("저장된 다른 포워딩 \(form.otherTunnels.count)개를 그대로 유지합니다.", "\(form.otherTunnels.count) more saved forwarding rule(s) are kept as they are."), size: 10.5)
+                    Button(T("모두 제거", "Remove all")) { form.removeOtherTunnels() }.buttonStyle(.sutty(.standard, height: 24))
+                }
+            }
         }
     }
 

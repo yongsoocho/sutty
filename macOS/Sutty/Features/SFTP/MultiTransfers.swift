@@ -172,9 +172,22 @@ final class MultiTransfers: ObservableObject {
         status = T("서버별 전송 완료 · 성공 \(completed - skipped) · 건너뜀 \(skipped) · 실패 \(failed)", "Per-server transfer complete · \(completed - skipped) succeeded · \(skipped) skipped · \(failed) failed")
     }
 
+    /// Where the file or folder ends up. `folder` is the server's own one below the chosen folder of this Mac.
+    static func destination(_ job: TransferJob, folder: String) -> String {
+        guard job.direction == .download else { return RemotePath.join(job.destination, (job.source as NSString).lastPathComponent) }
+        let name = RemotePath.name(job.source)
+        return URL(fileURLWithPath: job.destination).appendingPathComponent(folder)
+            .appendingPathComponent(name.isEmpty || name == "/" ? "root" : safe(name)).path
+    }
+
     private func copy(_ job: TransferJob, _ server: Server, _ row: TransferRow) async {
         let queue = queue, meter = Meter(), target = server.identity
         do {
+            // The same gate as in Files, with the real destination, so that no other transfer uses the same partial file.
+            var one = job
+            one.destination = Self.destination(job, folder: server.folder)
+            let pass = try await TransferGate.shared.enter(one)
+            defer { TransferGate.shared.leave(pass) }
             try Task.checkCancellation()
             row.start()
             queue.update(job.id, target, .running)
@@ -186,13 +199,10 @@ final class MultiTransfers: ObservableObject {
             }
             let result: TransferResult
             if job.direction == .upload {
-                let name = (job.source as NSString).lastPathComponent
-                result = try await engine.upload(job.source, to: RemotePath.join(job.destination, name), options: job.options, report: report)
+                result = try await engine.upload(job.source, to: one.destination, options: job.options, report: report)
             } else {
-                let folder = URL(fileURLWithPath: job.destination).appendingPathComponent(server.folder)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let name = RemotePath.name(job.source)
-                result = try await engine.download(job.source, to: folder.appendingPathComponent(name.isEmpty || name == "/" ? "root" : Self.safe(name)).path, options: job.options, report: report)
+                try FileManager.default.createDirectory(atPath: (one.destination as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                result = try await engine.download(job.source, to: one.destination, options: job.options, report: report)
             }
             row.complete(result)
             queue.update(job.id, target, .completed, bytes: meter.progress.total, total: meter.progress.total, result: result)

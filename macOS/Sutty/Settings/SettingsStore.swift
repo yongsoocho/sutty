@@ -3,13 +3,22 @@ import Foundation
 /// Where Sutty keeps its files: ~/Library/Application Support/Sutty.
 /// SUTTY_DATA points tests and a second copy at a folder of their own.
 enum AppFolder {
-    static let url: URL = {
-        if let path = ProcessInfo.processInfo.environment["SUTTY_DATA"], !path.isEmpty {
-            return URL(fileURLWithPath: path, isDirectory: true)
+    static let url = location(ProcessInfo.processInfo.environment)
+
+    /// macOS starts the app that hosts unit tests this way.
+    static func isTestHost(_ environment: [String: String]) -> Bool {
+        ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"].contains { environment[$0] != nil }
+    }
+
+    /// A test never gets the user's own files, whoever starts it and however.
+    static func location(_ environment: [String: String]) -> URL {
+        if let path = environment["SUTTY_DATA"], !path.isEmpty { return URL(fileURLWithPath: path, isDirectory: true) }
+        if isTestHost(environment) {
+            return FileManager.default.temporaryDirectory.appendingPathComponent("sutty-tests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
         }
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Sutty", isDirectory: true)
-    }()
+    }
 
     static func file(_ name: String) -> URL { url.appendingPathComponent(name) }
 

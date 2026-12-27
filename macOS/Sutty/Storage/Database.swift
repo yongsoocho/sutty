@@ -186,6 +186,11 @@ final class Database {
         CREATE TABLE IF NOT EXISTS linux_command_preferences (
             id INTEGER PRIMARY KEY CHECK (id < 0), dismissed INTEGER NOT NULL DEFAULT 0, usage_count INTEGER NOT NULL DEFAULT 0);
         """)
+        // Added later. Older entries keep NULL, which means that their route is not known.
+        let columns = try query("SELECT name FROM pragma_table_info('connection_log')") { $0.text(0) }
+        for (name, type) in [("host_id", "TEXT"), ("route_type", "TEXT"), ("requires_route", "INTEGER NOT NULL DEFAULT 0")] where !columns.contains(name) {
+            try execute("ALTER TABLE connection_log ADD COLUMN \(name) \(type)")
+        }
     }
 
     // Fixed-width UTC text, so that text order is time order.

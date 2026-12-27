@@ -54,6 +54,10 @@ final class ConnectionForm: ObservableObject {
     @Published var destinationHost = "127.0.0.1"
     @Published var destinationPort = "" { didSet { digits(\.destinationPort, oldValue) } }
 
+    /// What the form does not show but keeps: the tunnels after the first one, and who looks up names for a proxy.
+    @Published private(set) var otherTunnels: [HostTunnel] = []
+    private var proxyResolvesNames = true
+
     @Published private(set) var bastions: [HostProfile] = []
     @Published private(set) var bastion: String?
     @Published private(set) var bastionNote: (text: String, role: Palette.Role)?
@@ -121,7 +125,10 @@ final class ConnectionForm: ObservableObject {
     }
 
     private func routeChanged() {
-        if !isFilling { clearRouteSecrets() }
+        if !isFilling {
+            clearRouteSecrets()
+            proxyResolvesNames = true
+        }
         problem = nil
         if route.usesServer, routePort.isEmpty { routePort = route == .http ? "8080" : route == .jump ? "22" : "1080" }
         if route == .jump { loadBastions() }
@@ -339,11 +346,13 @@ final class ConnectionForm: ObservableObject {
         }
         fill {
             (routeHost, routePort, routeUser, routePassword, jumpMethod, jumpKey, jumpPassphrase, command) = ("", "", "", "", .password, "", "", "")
+            proxyResolvesNames = true
             route = draft.target.route.kind
             switch draft.target.route {
             case .direct: break
             case .http(let proxy), .socks4(let proxy), .socks5(let proxy):
                 (routeHost, routePort, routeUser, routePassword) = (proxy.host, String(proxy.port), proxy.user, proxy.password)
+                proxyResolvesNames = proxy.resolvesNames
             case .jump(let jump):
                 (routeHost, routePort, routeUser, jumpMethod) = (jump.endpoint.host, String(jump.endpoint.port), jump.user, jump.method.kind)
                 if case .password(let text) = jump.method { routePassword = text }
@@ -356,6 +365,7 @@ final class ConnectionForm: ObservableObject {
         keepAlive = String(draft.target.keepAliveSeconds)
         let rule = draft.target.tunnels.first
         tunnel = rule?.kind
+        otherTunnels = Array(draft.target.tunnels.dropFirst())
         if let rule {
             (bindHost, bindPort) = (rule.bindHost, String(rule.bindPort))
             (destinationHost, destinationPort) = (rule.destinationHost, rule.destinationPort > 0 ? String(rule.destinationPort) : "")
@@ -364,12 +374,15 @@ final class ConnectionForm: ObservableObject {
         savesHost = draft.savesHost || hostID != nil
         remembersSecrets = draft.remembersSecrets && credentialID != nil
         (group, isFavorite, environment) = (draft.group.trimmed, draft.isFavorite, draft.environment)
-        tags = HostProfile.tags(draft.tags, limit: Self.maximumTags)
+        tags = HostProfile.tags(draft.tags)
         isOrganizing = draft.savesHost || hostID != nil || !displayName.isEmpty || !group.isEmpty || !tags.isEmpty || isFavorite
         isAdvanced = route != .direct || isStrict || tunnel != nil
         problem = nil
+        if draft.target.route.kind == .jump, jumpMethod == .key, jumpKey.trimmed.isEmpty { return moveFocus(to: .jumpKey) }
         moveFocus(to: host.isEmpty ? .host : method == .password ? .password : method == .key ? (keyPath.isEmpty ? .keyPath : .passphrase) : .host)
     }
+
+    func removeOtherTunnels() { otherTunnels = [] }
 
     func clearSecrets() {
         (password, passphrase, routePassword, jumpPassphrase, bastion, bastionNote) = ("", "", "", "", nil, nil)
@@ -405,7 +418,7 @@ final class ConnectionForm: ObservableObject {
         let login = SSHLogin(endpoint: endpoint, user: user.trimmed, method: method(method, password, keyPath, passphrase))
         var target = SSHTarget(login: login, route: try chosenRoute(port), requiresRoute: isStrict,
                                keepAliveSeconds: min(Int(keepAlive) ?? 0, 3600))
-        if let tunnel { target.tunnels = [try rule(tunnel, port)] }
+        target.tunnels = try (tunnel.map { [try rule($0, port)] } ?? []) + otherTunnels
         var request = SSHRequest(target: target)
         request.displayName = displayName.trimmed
         request.tags = tags
@@ -441,7 +454,7 @@ final class ConnectionForm: ObservableObject {
         guard let number = port(routePort), let endpoint = Endpoint(host: routeHost, port: number) else {
             throw Problem(input: .routeHost, text: T("프록시 주소와 포트를 확인하세요.", "Check the proxy host and port."))
         }
-        let proxy = ProxyServer(host: endpoint.host, port: number, user: routeUser.trimmed, password: routePassword, resolvesNames: true)
+        let proxy = ProxyServer(host: endpoint.host, port: number, user: routeUser.trimmed, password: routePassword, resolvesNames: proxyResolvesNames)
         switch route {
         case .http: return .http(proxy)
         case .socks4: return .socks4(proxy)

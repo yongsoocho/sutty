@@ -38,7 +38,7 @@ final class RemoteEdit: ObservableObject, Identifiable {
     @Published fileprivate(set) var isDirty = false
     @Published var uploadsOnSave = false
 
-    fileprivate init(remote: String, server: String, environment: String, version: Int) {
+    init(remote: String, server: String, environment: String, version: Int) {
         (self.remote, self.server, self.environment, self.version) = (remote, server, environment, version)
         folder = Self.root.appendingPathComponent(UUID().uuidString)
     }
@@ -164,7 +164,7 @@ extension FileBrowser {
     }
 
     /// Downloads the file to a new place. The earlier working copy stays where it was.
-    private func fetch(_ edit: RemoteEdit) async throws {
+    func fetch(_ edit: RemoteEdit) async throws {
         guard isConnected(edit), let before = try await stamp(edit.remote) else {
             throw TransferError(.other, "원격 파일이 없습니다.", "The remote file no longer exists.")
         }
@@ -173,7 +173,10 @@ extension FileBrowser {
         let folder = edit.isReady ? RemoteEdit.root.appendingPathComponent(UUID().uuidString) : edit.folder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let name = edit.name.count <= 100 && TransferEngine.isSafe(edit.name) ? edit.name : "remote-file.txt"
-        let file = folder.appendingPathComponent(name)
+        // In a folder of its own: the server's file can have the name of the recovery note or of a snapshot.
+        let place = folder.appendingPathComponent("file")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let file = place.appendingPathComponent(name)
         try await copy(edit, .download, edit.remote, file.path, before.size, .ask)
         let data = try RemoteEdit.read(file)
         let after = try await stamp(edit.remote)

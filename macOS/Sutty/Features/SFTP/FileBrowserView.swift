@@ -474,7 +474,7 @@ private struct TransferRows: View {
             }
             .frame(minHeight: 24)
             ScrollView {
-                LazyVStack(spacing: 6) { ForEach(browser.rows) { TransferRowView(row: $0) { browser.resume($0) } } }
+                LazyVStack(spacing: 6) { ForEach(browser.rows) { TransferRowView(row: $0, resume: browser.resume, cancel: browser.cancel) } }
             }
             .frame(height: min(100, CGFloat(browser.rows.count) * 34))
         }
@@ -486,6 +486,7 @@ private struct TransferRows: View {
 private struct TransferRowView: View {
     @ObservedObject var row: TransferRow
     let resume: (TransferRow) -> Void
+    let cancel: (TransferRow) -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -501,8 +502,8 @@ private struct TransferRowView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if row.canPause { button("pause.fill", T("전송 일시 정지", "Pause transfer")) { row.pause() } }
-            if row.state == .paused { button("play.fill", T("전송 재개", "Resume transfer")) { resume(row) } }
-            if row.canCancel { button("xmark", T("전송 취소", "Cancel transfer")) { row.cancel() } }
+            if row.canResume { button("play.fill", T("전송 재개", "Resume transfer")) { resume(row) } }
+            if row.canCancel { button("xmark", T("전송 취소", "Cancel transfer")) { cancel(row) } }
         }
     }
 

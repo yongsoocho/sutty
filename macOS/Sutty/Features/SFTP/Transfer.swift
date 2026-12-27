@@ -97,6 +97,9 @@ struct TransferEngine: Sendable {
         guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isFolder) else {
             throw TransferError(.other, "업로드 원본이 더 이상 존재하지 않습니다.", "The upload source no longer exists.")
         }
+        guard try FileManager.default.attributesOfItem(atPath: source.path)[.type] as? FileAttributeType != .typeSymbolicLink else {
+            throw TransferError(.link, "심볼릭 링크는 올리지 않습니다: \(source.path)", "Symbolic-link uploads are not followed: \(source.path)")
+        }
         let channel = Channel(connection)
         defer { channel.close() }
         var folders: [String] = [], files = [(path: "", size: try Self.size(source))]
@@ -121,7 +124,8 @@ struct TransferEngine: Sendable {
         let destination = URL(fileURLWithPath: local).standardizedFileURL
         let channel = Channel(connection)
         defer { channel.close() }
-        let attributes = try await retrying(channel, options, report) { sftp, _ in try sftp.attributes(source) }
+        let attributes = try await retrying(channel, options, report) { sftp, _ in try sftp.attributes(source, followingLinks: false) }
+        guard !attributes.isLink else { throw Self.link(source) }
         var files = [(path: "", size: Int64(attributes.size))]
         if attributes.isDirectory {
             report(TransferProgress(phase: .enumerating))
@@ -347,7 +351,7 @@ struct TransferEngine: Sendable {
     private func downloadFile(_ source: String, to requested: URL, _ options: TransferOptions, _ sftp: SFTPSession, _ report: Report) throws -> TransferResult {
         let attributes = try sftp.attributes(source, followingLinks: false)
         guard !attributes.isLink else {
-            throw TransferError(.link, "심볼릭 링크는 내려받지 않습니다: \(source)", "Symbolic-link downloads are not followed: \(source)")
+            throw Self.link(source)
         }
         guard attributes.isFile else { throw TransferError(.other, "일반 파일이 아닙니다: \(source)", "Remote path is not a regular file: \(source)") }
         let size = Int64(attributes.size), modified = attributes.modified ?? Date(timeIntervalSince1970: 0)
@@ -355,6 +359,8 @@ struct TransferEngine: Sendable {
         var destination = requested
         try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         var replaces = false
+        // What a new file gets, or what the file has that will be replaced.
+        var mode = 0o666 & ~Self.mask
         if let existing = try? files.attributesOfItem(atPath: destination.path) {
             guard existing[.type] as? FileAttributeType != .typeDirectory else {
                 throw TransferError(.conflict, "같은 이름의 폴더가 있습니다: \(destination.path)", "A folder already exists: \(destination.path)")
@@ -370,7 +376,9 @@ struct TransferEngine: Sendable {
             case .skip, .newerOnly where stamp?.modified ?? .distantFuture >= modified:
                 report(TransferProgress(phase: .transferring, bytes: size, total: size))
                 return TransferResult(skipped: 1, destination: destination.path)
-            case .overwrite, .newerOnly: replaces = true
+            case .overwrite, .newerOnly:
+                replaces = true
+                if isFile, let old = existing[.posixPermissions] as? Int { mode = mode_t(old) & 0o7777 }
             case .rename: destination = URL(fileURLWithPath: try Self.freeName(destination.path) { (try? files.attributesOfItem(atPath: $0)) != nil })
             case .ask:
                 throw TransferError(.conflict, "같은 이름의 항목이 이미 있습니다: \(destination.path)",
@@ -387,7 +395,12 @@ struct TransferEngine: Sendable {
         PartialFiles.shared.remember(id, record)
         report(TransferProgress(phase: .transferring, bytes: offset, total: size))
         do {
-            if offset == 0 { try Data().write(to: partial, options: .withoutOverwriting) }
+            // Others must not read a private file while it arrives.
+            if offset == 0 {
+                let file = open(partial.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+                guard file >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+                close(file)
+            } else { try Self.setMode(0o600, partial) }
             try sftp.withFile(source, .read) { remote in
                 let local = try FileHandle(forWritingTo: partial)
                 defer { try? local.close() }
@@ -418,6 +431,7 @@ struct TransferEngine: Sendable {
             try sftp.checkCancelled()
             report(TransferProgress(phase: .promoting, bytes: size, total: size))
             try files.setAttributes([.modificationDate: modified], ofItemAtPath: partial.path)
+            try Self.setMode(mode, partial)
             // The name may have been taken since it was checked. Only a chosen replacement may lose a file.
             let moved = replaces ? Darwin.rename(partial.path, destination.path) : renamex_np(partial.path, destination.path, UInt32(RENAME_EXCL))
             if moved != 0 {
@@ -440,6 +454,44 @@ struct TransferEngine: Sendable {
     }
 
     // MARK: Helpers
+
+    /// What this process takes away from the mode of a new file.
+    private static let mask: mode_t = {
+        let mask = umask(0o077)
+        umask(mask)
+        return mask
+    }()
+
+    /// An error unless the file really has the mode afterwards.
+    private static func setMode(_ mode: mode_t, _ file: URL) throws {
+        var info = stat()
+        guard chmod(file.path, mode) == 0, lstat(file.path, &info) == 0, info.st_mode & 0o7777 == mode else {
+            throw TransferError(.other, "파일 권한을 적용할 수 없습니다: \(file.path)", "Could not apply the file permissions: \(file.path)")
+        }
+    }
+
+    private static func link(_ path: String) -> TransferError {
+        TransferError(.link, "심볼릭 링크는 내려받지 않습니다: \(path)", "Symbolic-link downloads are not followed: \(path)")
+    }
+
+    /// Deletes a folder with exactly what the user saw in it. False, and nothing is gone, if that has changed.
+    /// What is added later is not deleted either: then the last folder is not empty and stays.
+    static func delete(_ folder: String, approved: [Entry], _ sftp: SFTPSession) throws -> Bool {
+        func facts(_ entries: [Entry]) -> [String: [String]] {
+            Dictionary(entries.map { entry in
+                let item = entry.item.attributes
+                // The time of a folder changes with what is in it, which is compared anyway.
+                return (entry.path, item.isDirectory ? ["folder"] : [String(item.permissions & UInt32(S_IFMT)), String(item.size), "\(item.modified?.timeIntervalSince1970 ?? 0)"])
+            }) { first, _ in first }
+        }
+        guard try facts(tree(folder, sftp)) == facts(approved) else { return false }
+        for entry in approved.reversed() {
+            try sftp.checkCancelled()
+            if entry.item.attributes.isDirectory { try sftp.removeDirectory(entry.item.path) } else { try sftp.removeFile(entry.item.path) }
+        }
+        try sftp.removeDirectory(folder)
+        return true
+    }
 
     private static func size(_ file: URL) throws -> Int64 { try stamp(file).size }
 

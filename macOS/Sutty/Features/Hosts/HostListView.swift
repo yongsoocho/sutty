@@ -94,15 +94,22 @@ final class HostList: ObservableObject {
         do {
             try history.purge(olderThanDays: SettingsStore.shared.current.historyRetentionDays)
             let all = try hosts.all(limit: 1000)
-            let servers = Dictionary(all.filter { !$0.isCommand }.map { (Self.key($0.host, $0.port, $0.username), $0) }) { first, _ in first }
+            let servers = Dictionary(grouping: all.filter { !$0.isCommand }, by: \.identity)
             favorites = all.filter(\.isFavorite).map(Item.saved)
             saved = all.filter { !$0.isFavorite }.map(Item.saved)
-            recent = try history.recent(150).map { .visit($0, servers[Self.key($0.host, $0.port, $0.username)]) }
+            recent = try history.recent(150).map { .visit($0, Self.host(of: $0, in: servers)) }
             isUnavailable = false
         } catch { (favorites, saved, recent, isUnavailable) = ([], [], [], true) }
     }
 
-    private static func key(_ host: String, _ port: Int, _ user: String) -> String { "\(host.trimmed.lowercased())\u{1f}\(port)\u{1f}\(user.trimmed.lowercased())" }
+    /// The saved host behind an entry: the one it was opened from, or the only one with the same server, account and kind of route.
+    /// With several, none is better than the wrong one.
+    private static func host(of entry: HistoryEntry, in servers: [String: [HostProfile]]) -> HostProfile? {
+        let same = servers[HostProfile.identity(entry.host, entry.port, entry.username)] ?? []
+        if let id = entry.hostID, let host = same.first(where: { $0.id == id }) { return host }
+        let fitting = same.filter { $0.route.kind == entry.route && ($0.route.disableDirect || !entry.requiresRoute) }
+        return fitting.count == 1 ? fitting[0] : nil
+    }
 
     func matching(_ items: [Item]) -> [Item] {
         let query = query.trimmed
@@ -128,6 +135,8 @@ final class HostList: ObservableObject {
             var host = HostProfile()
             (host.displayName, host.host, host.port, host.username) = (entry.alias, entry.host, entry.port, entry.username)
             (host.authMethod, host.privateKeyPath, host.tags, host.isFavorite) = (entry.authMethod, entry.privateKeyPath, entry.tags, true)
+            // The route has to be chosen again. Until then the host must not be reached without one.
+            host.route.disableDirect = entry.route != .direct || entry.requiresRoute
             _ = try hosts.save(host)
         }
     }

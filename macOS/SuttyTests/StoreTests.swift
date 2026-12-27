@@ -85,6 +85,90 @@ struct HostStoreTests {
         #expect(try !plain.request(route: .profile, hosts: store.hosts, vault: vault).isSecretMissing)
     }
 
+    /// Two accounts of one server, and one account with two ways there, are never taken for each other.
+    @MainActor @Test func aVisitOpensTheRightHost() throws {
+        let store = try Store(), history = HistoryStore(database: store.database)
+        let dev = try store.hosts.save(Store.host("Web") { $0.username = "dev"; $0.isFavorite = true })
+        func recent(_ entry: HistoryEntry) throws -> HostProfile? {
+            try history.clear()
+            try history.append(entry)
+            return HostList(hosts: store.hosts, history: history, launcher: LauncherStore(database: store.database)).recent.first?.host
+        }
+        func visit(_ user: String, _ id: String? = nil, _ route: HostRoute.Kind? = .direct, required: Bool = false) -> HistoryEntry {
+            HistoryEntry(alias: "Web", host: "WEB.example.test", username: user, hostID: id, route: route, requiresRoute: required)
+        }
+        #expect(try recent(visit("dev"))?.id == dev.id)
+        #expect(try recent(visit("Dev")) == nil)
+        #expect(try recent(visit("dev", nil, .jump, required: true)) == nil, "The saved host would go straight to the server")
+        let second = try store.hosts.save(Store.host("Web") { $0.username = "dev" })
+        #expect(try recent(visit("dev")) == nil, "Either could be meant")
+        #expect(try recent(visit("dev", second.id))?.id == second.id)
+    }
+
+    @Test func anOlderHistoryIsKept() throws {
+        let store = try Store(), file = store.folder.appendingPathComponent("old.db")
+        do {
+            let old = Database(file: file)
+            for column in ["host_id", "route_type", "requires_route"] { try old.execute("ALTER TABLE connection_log DROP COLUMN \(column)") }
+            try old.run("INSERT INTO connection_log (alias, hostname, connected_at) VALUES ('Old', 'old.example', ?)", [.text(Database.text(.now))])
+        }
+        let entry = try #require(try HistoryStore(database: Database(file: file)).recent().first)
+        #expect(entry.alias == "Old" && entry.route == nil && !entry.requiresRoute)
+    }
+
+    @MainActor @Test func theFormKeepsWhatItDoesNotShow() throws {
+        let store = try Store()
+        let host = try store.hosts.save(Store.host("Web") {
+            $0.route = HostRoute(.socks5)
+            ($0.route.host, $0.route.port, $0.route.proxyDns, $0.route.disableDirect) = ("proxy", 1080, false, true)
+            $0.tags = (1...12).map { "tag\($0)" }
+            $0.tunnels = [HostTunnel(.local, bindPort: 8080, destinationHost: "db", destinationPort: 5432), HostTunnel(.dynamic, bindPort: 1081)]
+        })
+        let vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        let form = ConnectionForm(hosts: store.hosts, vault: vault, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
+        form.fill(try host.request(route: .profile, hosts: store.hosts, vault: vault))
+        form.password = host.displayName
+        let saved = try store.hosts.save(form.request().profile, id: host.id)
+        #expect(saved.tunnels == host.tunnels && saved.tags == host.tags && saved.route == host.route)
+        form.route = .http
+        form.removeOtherTunnels()
+        let changed = try form.request().profile
+        #expect(changed.tunnels.count == 1 && changed.route.proxyDns, "Another route starts with its own defaults")
+    }
+
+    @MainActor @Test func aHostSavedLaterCanBeReconnected() throws {
+        let store = try Store()
+        let session = SSHSession(try store.hosts.save(Store.host()).request(route: .profile, hosts: store.hosts, vault: .hosts))
+        let saved = try store.hosts.save(Store.host() { $0.credentialID = "new" })
+        session.saved(as: saved)
+        func now() throws -> SSHRequest { try #require(try store.hosts.host(saved.id)).request(route: .profile, hosts: store.hosts, vault: .hosts) }
+        #expect(session.request.isSameTarget(try now()))
+        var other = saved
+        other.credentialID = "changed-elsewhere"
+        try store.hosts.save(other, id: saved.id)
+        #expect(!session.request.isSameTarget(try now()))
+    }
+
+    @MainActor @Test func aTabKeepsNoSecrets() throws {
+        let endpoint = try #require(Endpoint(host: "web.example.test", port: 22))
+        let (first, second) = (UUID().uuidString, UUID().uuidString)
+        let login = SSHLogin(endpoint: endpoint, user: "demo", method: .password(first))
+        for route in [SSHRoute.jump(SSHLogin(endpoint: endpoint, user: "gate", method: .key(path: "/k", passphrase: second))),
+                      .http(ProxyServer(host: "proxy", port: 8080, user: "p", password: second))] {
+            let session = TerminalSession(.ssh(SSHRequest(target: SSHTarget(login: login, route: route))))
+            #expect(!"\(session.kind)".contains(first) && !"\(session.kind)".contains(second))
+            #expect("\(session.ssh!.request)".contains(first) && "\(session.ssh!.request)".contains(second), "The sign-in still needs them")
+        }
+    }
+
+    @Test func aTestHostHasItsOwnFolder() {
+        let user = AppFolder.location([:]).path
+        #expect(user.hasSuffix("/Application Support/Sutty"))
+        #expect(!AppFolder.location(["XCTestConfigurationFilePath": ""]).path.hasPrefix(user))
+        #expect(AppFolder.location(["XCTestBundlePath": "x", "SUTTY_DATA": "/tmp/own"]).path == "/tmp/own")
+        #expect(!AppFolder.url.path.hasPrefix(user), "These tests must not touch the user's files")
+    }
+
     @Test func historyHoldsNoSurprises() throws {
         let history = HistoryStore(database: try Store().database)
         try history.append(HistoryEntry(alias: "Web", host: " web.example ", username: "demo", authMethod: .password, privateKeyPath: "/k", outcome: .failed, errorCode: "secret here!"))
@@ -137,6 +221,26 @@ struct SharingTests {
         let saved = try #require(try target.hosts.all().first)
         #expect(saved.displayName == "Web" && saved.tunnels == host.tunnels && saved.privateKeyPath.isEmpty && !saved.isFavorite && saved.tags == ["edge"])
         #expect(try sharing.preview(json: Data(json.utf8)).commands.map(\.kind) == [.duplicate])
+    }
+
+    /// The key path stays at home, so the form has to ask for the one of this Mac.
+    @MainActor @Test func aSharedHostAsksForTheKeyOfThisMac() throws {
+        let source = try Store(), target = try Store()
+        let json = try Sharing.export(hosts: [source.hosts.save(Store.host { $0.authMethod = .key; $0.privateKeyPath = "/k" })], commands: [])
+        let sharing = Sharing(hosts: target.hosts, commands: CommandLibrary(database: target.database))
+        var preview = try sharing.preview(json: Data(json.utf8))
+        preview.hosts[0].choice = .add
+        _ = sharing.apply(preview)
+        let host = try #require(try target.hosts.all().first)
+        let request = try host.request(route: .profile, hosts: target.hosts, vault: .hosts)
+        #expect(request.isKeyMissing && !request.isSecretMissing)
+        let form = ConnectionForm(hosts: target.hosts, settings: SettingsStore(file: target.folder.appendingPathComponent("settings.json")))
+        form.fill(request)
+        #expect(form.focus == .keyPath)
+        #expect(throws: ConnectionForm.Problem.self) { try form.request() }
+        form.keyPath = "/Users/me/key"
+        let saved = try target.hosts.save(form.request().profile, id: host.id)
+        #expect(try !saved.request(route: .profile, hosts: target.hosts, vault: .hosts).isKeyMissing)
     }
 
     @Test func refusesWhatItCannotShow() throws {

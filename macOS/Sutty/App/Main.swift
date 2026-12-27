@@ -8,9 +8,8 @@ enum Main {
         // it would take the arguments for files to open.
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true, "NSQuitAlwaysKeepsWindows": false,
                                                   "NSTreatUnknownArgumentsAsOpen": "NO"])
-        // macOS starts a test with a host app this way. Its arguments are not for Sutty.
-        let isTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        let arguments = isTest ? [] : LaunchRequest.ownArguments(Array(CommandLine.arguments.dropFirst()))
+        // The arguments of a test host are not for Sutty.
+        let arguments = AppFolder.isTestHost(ProcessInfo.processInfo.environment) ? [] : LaunchRequest.ownArguments(Array(CommandLine.arguments.dropFirst()))
         if arguments == [LaunchHost.argument] {
             guard let host = LaunchHost() else { exit(0) }
             (Launch.host, Launch.mode) = (host, .host)

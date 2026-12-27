@@ -286,8 +286,8 @@ final class AppModel: ObservableObject {
         return files
     }
 
-    func savedHost(_ id: String, for session: TerminalSession) {
-        session.ssh?.saved(as: id)
+    func savedHost(_ host: HostProfile, for session: TerminalSession) {
+        session.ssh?.saved(as: host)
         workspaceChanged()
     }
 
@@ -358,6 +358,16 @@ final class AppModel: ObservableObject {
 
     /// The window that a request opened closes with the tab of the request.
     private func isLastLaunch(_ id: UUID) -> Bool { isLaunchWindow && waitingLaunches == 0 && launches[id] != nil }
+
+    /// A reconnected tab takes the place of the old one. Whoever waits for the old one now waits for the new one.
+    func replace(_ old: UUID, with new: TerminalSession) {
+        workspace.close(old)
+        if let run = launches.removeValue(forKey: old), workspace.sessions[new.id] != nil {
+            run.move(to: new)
+            launches[new.id] = run
+        }
+        cleanUp(old)
+    }
 
     private func cleanUp(_ id: UUID) {
         localFiles[id] = nil

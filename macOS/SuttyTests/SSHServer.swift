@@ -9,7 +9,7 @@ final class SSHServer: @unchecked Sendable {
     private let process: Process
     static var user: String { NSUserName() }
 
-    init(extra: String = "") throws {
+    init(extra: String = "", offersSFTP: Bool = true) throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sutty-sshd-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         for (name, type, passphrase) in [("ed25519", "ed25519", ""), ("rsa", "rsa", ""), ("ecdsa", "ecdsa", ""), ("locked", "ed25519", "synthetic"),
@@ -19,32 +19,38 @@ final class SSHServer: @unchecked Sendable {
         self.folder = folder
         let known = try ["ed25519", "rsa", "ecdsa", "locked"].map { try String(contentsOf: folder.appendingPathComponent($0 + ".pub"), encoding: .utf8) }
         try known.joined().write(to: folder.appendingPathComponent("authorized_keys"), atomically: true, encoding: .utf8)
-        let port = try Self.freePort()
-        self.port = port
-        try """
-            ListenAddress 127.0.0.1
-            Port \(port)
-            HostKey "\(folder.path)/host"
-            PidFile "\(folder.path)/pid"
-            AuthorizedKeysFile "\(folder.path)/authorized_keys"
-            StrictModes no
-            AuthenticationMethods publickey
-            PasswordAuthentication no
-            KbdInteractiveAuthentication no
-            UsePAM no
-            PrintMotd no
-            LogLevel ERROR
-            MaxStartups 50
-            MaxSessions 40
-            Subsystem sftp internal-sftp
-            \(extra)
-            """.write(to: folder.appendingPathComponent("config"), atomically: true, encoding: .utf8)
-        process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/sshd")
-        process.arguments = ["-D", "-e", "-f", folder.path + "/config"]
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        for _ in 0..<200 where !FileManager.default.fileExists(atPath: folder.path + "/pid") { usleep(20_000) }
+        // Another server can take the free port first. Then this one ends at once and gets a new port.
+        var started: (Int, Process)?
+        for _ in 0..<5 where started == nil {
+            let port = try Self.freePort()
+            try """
+                ListenAddress 127.0.0.1
+                Port \(port)
+                HostKey "\(folder.path)/host"
+                PidFile "\(folder.path)/pid"
+                AuthorizedKeysFile "\(folder.path)/authorized_keys"
+                StrictModes no
+                AuthenticationMethods publickey
+                PasswordAuthentication no
+                KbdInteractiveAuthentication no
+                UsePAM no
+                PrintMotd no
+                LogLevel ERROR
+                MaxStartups 50
+                MaxSessions 40
+                \(offersSFTP ? "Subsystem sftp internal-sftp" : "")
+                \(extra)
+                """.write(to: folder.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/sbin/sshd")
+            process.arguments = ["-D", "-e", "-f", folder.path + "/config"]
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            for _ in 0..<200 where process.isRunning && !FileManager.default.fileExists(atPath: folder.path + "/pid") { usleep(20_000) }
+            if process.isRunning, FileManager.default.fileExists(atPath: folder.path + "/pid") { started = (port, process) } else { process.terminate() }
+        }
+        guard let started else { throw CocoaError(.executableNotLoadable) }
+        (port, process) = started
     }
 
     deinit {

@@ -12,16 +12,17 @@ extension RemoteItem: FileEntry {
 /// One transfer of this tab, as the short list below the files shows it.
 @MainActor
 final class TransferRow: ObservableObject, Identifiable {
-    enum State { case queued, running, pausing, paused, cancelling, completed, cancelled, failed }
+    enum State { case queued, running, pausing, paused, interrupted, cancelling, completed, cancelled, failed }
 
     let job: TransferJob
-    let total: Int64
     @Published private(set) var state = State.queued
     @Published private(set) var fraction = 0.0
     @Published private var phase: TransferPhase?
     private(set) var error: String?
     private var result: TransferResult?
-    private var started = Date()
+    /// The latest report, and the first one with data. A resumed transfer starts with what it already had.
+    private var progress = TransferProgress(phase: .preparing)
+    private var first: (bytes: Int64, date: Date)?
     private(set) var isCancelledByUser = false
     /// An edited file has to be looked at again instead.
     let allowsPause: Bool
@@ -29,22 +30,26 @@ final class TransferRow: ObservableObject, Identifiable {
 
     init(_ job: TransferJob) {
         self.job = job
-        total = job.targets.first?.total ?? 0
         allowsPause = !job.needsEditReview
     }
 
     nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
-    var isActive: Bool { [.queued, .running, .pausing, .cancelling].contains(state) }
-    var canCancel: Bool { state == .queued || state == .running }
-    var canPause: Bool { allowsPause && canCancel }
+    /// Without a task it only waits to be resumed.
+    var isActive: Bool { task != nil && [.queued, .running, .pausing, .cancelling].contains(state) }
+    fileprivate var canStop: Bool { task != nil && (state == .queued || state == .running) }
+    var canCancel: Bool { canStop || [.paused, .interrupted].contains(state) }
+    var canPause: Bool { allowsPause && canStop }
+    var canResume: Bool { allowsPause && (state == .paused || state == .interrupted) }
 
     func start() {
         guard state == .queued else { return }
-        (state, started) = (.running, .now)
+        state = .running
     }
 
-    func report(_ progress: TransferProgress) {
+    func report(_ progress: TransferProgress, at date: Date = .now) {
         guard state == .running else { return }
+        if progress.phase == .transferring, first == nil { first = (progress.bytes, date) }
+        self.progress = progress
         phase = progress.phase
         fraction = max(fraction, progress.fraction)
     }
@@ -53,7 +58,7 @@ final class TransferRow: ObservableObject, Identifiable {
     func stop(_ state: State, error: String? = nil) { (self.error, self.state) = (error, state) }
 
     func cancel(byUser: Bool = true) {
-        guard canCancel else { return }
+        guard canStop else { return }
         isCancelledByUser = isCancelledByUser || byUser
         state = .cancelling
         task?.cancel()
@@ -79,6 +84,7 @@ final class TransferRow: ObservableObject, Identifiable {
         case .running: TransferPhase.title(phase, fraction: fraction).text
         case .pausing: T("일시 정지 중", "Pausing")
         case .paused: T("일시 정지됨", "Paused")
+        case .interrupted: T("복구 필요", "Interrupted")
         case .cancelling: T("취소 중", "Cancelling")
         case .completed: TransferPhase.result(transferred: result?.files ?? 1, skipped: result?.skipped ?? 0, resumed: result?.resumed ?? 0).text
         case .cancelled: T("취소됨", "Cancelled")
@@ -86,15 +92,18 @@ final class TransferRow: ObservableObject, Identifiable {
         }
     }
 
-    var details: String {
+    var details: String { details(at: .now) }
+
+    func details(at now: Date) -> String {
         let direction = job.direction == .upload ? T("업로드", "Upload") : T("다운로드", "Download")
         if state == .failed, let error { return "\(direction) · \(error)" }
-        let seconds = Date().timeIntervalSince(started)
-        guard state == .running, phase == .transferring, fraction < 1, seconds > 0.5, fraction > 0 else { return "\(direction) · \(stateText)" }
-        let sent = Double(total) * fraction
-        let left = Int((Double(total) - sent) / (sent / seconds))
+        guard state == .running, progress.phase == .transferring, let first else { return "\(direction) · \(stateText)" }
+        let seconds = now.timeIntervalSince(first.date), rate = Double(progress.bytes - first.bytes) / seconds
+        // Without a size or any progress there is nothing to estimate from.
+        guard seconds > 0.5, rate >= 1, progress.total > progress.bytes else { return "\(direction) · \(stateText)" }
+        let left = Int(min(Double(progress.total - progress.bytes) / rate, 359_999))
         let time = left >= 3600 ? String(format: "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60) : String(format: "%d:%02d", left / 60, left % 60)
-        return "\(direction) · \(FileText.size(Int64(sent / seconds)))/s · ETA \(time)"
+        return "\(direction) · \(FileText.size(Int64(rate)))/s · ETA \(time)"
     }
 }
 
@@ -294,7 +303,11 @@ final class FileBrowser: ObservableObject, TransferWorker {
                 status = T("'\(name)'을(를) 찾을 수 없습니다.", "'\(name)' no longer exists.")
                 continue
             }
-            if item.isLink, item.isFolder {
+            if item.isLink, !item.isFolder {
+                status = T("'\(name)'은(는) 심볼릭 링크이므로 업로드하지 않습니다.", "'\(name)' is a symbolic link and was not uploaded.")
+                continue
+            }
+            if item.isLink {
                 status = T("'\(name)'은(는) 연결된 폴더이므로 직접 업로드하지 않습니다.", "'\(name)' is a linked folder and was not uploaded directly.")
                 continue
             }
@@ -413,7 +426,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
                 row.stop(.cancelled)
                 queue.update(job.id, target, .cancelled)
             } else if Task.isCancelled || sftp == nil {
-                row.stop(.cancelled)
+                row.stop(.interrupted)
                 queue.update(job.id, target, .interrupted)
             } else {
                 row.stop(.failed, error: error.localizedDescription)
@@ -449,7 +462,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
 
     private func unfinished() -> [TransferJob] {
         guard let identity else { return [] }
-        do { return try queue.unfinished().filter { $0.mode == .single && $0.targets.first?.id == identity } } catch {
+        // What another tab of the same account is copying belongs to that tab.
+        do { return try queue.unfinished().filter { $0.mode == .single && $0.targets.first?.id == identity && (live.contains($0.id) || !queue.isClaimed($0.id, identity)) } } catch {
             report(T("전송 큐를 복원할 수 없습니다", "Could not restore the transfer queue"), error)
             return []
         }
@@ -460,7 +474,12 @@ final class FileBrowser: ObservableObject, TransferWorker {
         guard sftp != nil else { return canResumeRestored = false }
         let jobs = unfinished()
         for job in jobs where !rows.contains(where: { $0.job.id == job.id }) {
-            let row = TransferRow(job)
+            let row = TransferRow(job), target = job.targets[0]
+            switch target.state {
+            case .paused: row.stop(.paused)
+            case .failed: row.stop(.failed, error: target.error)
+            default: row.stop(.interrupted)
+            }
             if job.needsEditReview {
                 row.stop(.failed, error: T("편집본과 현재 원격 파일을 확인하고 다시 반영하세요. 보관 폴더에서 편집본을 복구할 수 있습니다.",
                                            "Review the working copy and current remote file before uploading again. Copies are available in the recovery folder."))
@@ -468,7 +487,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
             rows.append(row)
         }
         let known = Set(jobs.map(\.id))
-        rows.removeAll { $0.state == .queued && !live.contains($0.job.id) && !known.contains($0.job.id) }
+        rows.removeAll { [.queued, .interrupted].contains($0.state) && !live.contains($0.job.id) && !known.contains($0.job.id) }
         canResumeRestored = jobs.contains { !$0.needsEditReview && !live.contains($0.id) }
     }
 
@@ -481,8 +500,19 @@ final class FileBrowser: ObservableObject, TransferWorker {
         canResumeRestored = false
     }
 
+    /// What nobody copies now is only on disk, so it is cancelled there.
+    func cancel(_ row: TransferRow) {
+        guard row.canCancel else { return }
+        guard !row.canStop else { return row.cancel() }
+        guard queue.cancelUnclaimed(row.job.id, row.job.targets[0].id) else {
+            return status = T("이 전송은 이미 실행 중이거나 완료되었습니다.", "This transfer is already running or finished.")
+        }
+        row.stop(.cancelled)
+        restore()
+    }
+
     func resume(_ row: TransferRow) {
-        guard row.state == .paused, let job = try? queue.job(row.job.id) else {
+        guard row.canResume, sftp != nil, let job = try? queue.job(row.job.id) else {
             return status = T("재개할 전송 정보를 찾을 수 없습니다.", "The paused transfer could not be found.")
         }
         if start(job) == nil {
@@ -495,10 +525,12 @@ final class FileBrowser: ObservableObject, TransferWorker {
     func can(_ action: TransferCenter.Action, _ job: TransferJob, _ target: TransferJob.Target) -> Bool {
         guard sftp != nil, ssh.isConnected, job.mode == .single else { return false }
         let row = rows.first { $0.job.id == job.id }
+        // Only the tab that has the transfer can stop it. One that nobody has is free for all.
+        let isFree = !live.contains(job.id) && !queue.isClaimed(job.id, target.id)
         return switch action {
         case .pause: live.contains(job.id) && row?.canPause == true
-        case .cancel: live.contains(job.id) ? row?.canCancel == true : true
-        case .resume, .retry: !live.contains(job.id)
+        case .cancel: live.contains(job.id) ? row?.canCancel == true : isFree
+        case .resume, .retry: isFree
         }
     }
 
@@ -511,7 +543,9 @@ final class FileBrowser: ObservableObject, TransferWorker {
         case .pause: row?.pause()
         case .cancel where live.contains(job.id): row?.cancel()
         case .cancel:
-            queue.update(job.id, target.id, .cancelled)
+            guard queue.cancelUnclaimed(job.id, target.id) else {
+                return T("전송 상태가 변경되어 이 작업을 실행하지 않았습니다.", "The transfer changed state, so the action was not executed.")
+            }
             rows.removeAll { $0.job.id == job.id }
             restore()
         case .resume, .retry:
@@ -622,13 +656,18 @@ final class FileBrowser: ObservableObject, TransferWorker {
                                               "I understand this permanently deletes the folder and all descendants."))
         }
         guard answer == .primary, mine == version else { return }
-        await change(T("삭제 실패", "Delete failed")) { sftp in
-            // Read again: only what is there now goes, the deepest first.
-            for entry in try TransferEngine.tree(item.path, sftp).reversed() {
-                try sftp.checkCancelled()
-                if entry.item.attributes.isDirectory { try sftp.removeDirectory(entry.item.path) } else { try sftp.removeFile(entry.item.path) }
+        do {
+            guard try await sftp.perform({ try TransferEngine.delete(item.path, approved: tree, $0) }) else {
+                guard mine == version else { return }
+                await DialogCenter.shared.tell(T("삭제하지 않았습니다", "Nothing was deleted"),
+                    T("확인하는 동안 폴더 내용이 바뀌었습니다. 새 목록을 확인하세요.", "The folder changed while you reviewed it. Review the new list."))
+                return await delete(item)
             }
-            try sftp.removeDirectory(item.path)
+            if mine == version { await refresh() }
+        } catch {
+            guard mine == version else { return }
+            await refresh()
+            report(T("삭제 실패", "Delete failed"), error)
         }
     }
 

@@ -19,7 +19,8 @@ struct VaultError: LocalizedError {
 
 /// Saved secrets, one Keychain item each. Files hold only the item's random name.
 struct CredentialVault {
-    static let hosts = CredentialVault(service: "io.github.yongsoocho.sutty.host")
+    static let hosts = CredentialVault(service: "io.github.yongsoocho.sutty.host"
+        + (AppFolder.isTestHost(ProcessInfo.processInfo.environment) ? ".test" : ""))
 
     /// A second copy of the app with its own data folder also has its own secrets.
     let service: String

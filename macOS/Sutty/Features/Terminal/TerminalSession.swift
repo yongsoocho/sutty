@@ -60,7 +60,8 @@ final class TerminalSession: ObservableObject, Identifiable {
     private(set) lazy var files: FileBrowser? = ssh.map { FileBrowser($0, title: { [weak self] in self?.name ?? "" }) }
 
     init(_ kind: Kind) {
-        self.kind = kind
+        // Only the connection gets the secrets, and drops them once it has been tried.
+        if case .ssh(let request) = kind { self.kind = .ssh(request.withoutSecrets) } else { self.kind = kind }
         let readsProfile = SettingsStore.shared.current.loadLocalShellProfile
         switch kind {
         case .local: (ssh, runner, configuration) = (nil, nil, .current(readsProfile: readsProfile))
