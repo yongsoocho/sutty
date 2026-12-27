@@ -35,6 +35,8 @@ public static class SettingsService
     // was not changed here, so another window may have written a newer one.
     private static JsonObject? _unchanged;
     private static readonly object SaveGate = new();
+    // The file exists but could not be read, so _current holds defaults instead of the user's settings.
+    private static bool _unread;
 
     internal static string? PathOverride { get; set; }
 
@@ -46,11 +48,12 @@ public static class SettingsService
 
     public static AppSettings Load()
     {
+        _unread = false;
         try
         {
-            if (File.Exists(SettingsPath))
+            if (ReadFile() is { } text)
             {
-                using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+                using var document = JsonDocument.Parse(text);
                 var loaded = JsonSerializer.Deserialize(
                     document,
                     SettingsJsonContext.Default.AppSettings);
@@ -62,9 +65,11 @@ public static class SettingsService
                 }
             }
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // 파일이 손상됐으면 기본값으로 시작한다
+            // 파일이 손상됐으면 기본값으로 시작한다. 읽지 못한 파일은 정상일 수 있으므로
+            // 이 기본값으로 덮어쓰지 않도록 표시해 둔다.
+            _unread = error is IOException or UnauthorizedAccessException;
         }
         return Adopt(Normalize(new AppSettings()));
     }
@@ -76,13 +81,19 @@ public static class SettingsService
     /// in this process and keeps the rest from disk. Other instances replace the whole document.
     /// Expected serialization and file-system failures are returned instead of thrown.
     /// </summary>
-    public static SettingsSaveResult Save(AppSettings settings)
+    public static SettingsSaveResult Save(AppSettings settings) => Save(settings, replaceUnread: false);
+
+    private static SettingsSaveResult Save(AppSettings settings, bool replaceUnread)
     {
         if (settings is null)
             return SettingsSaveResult.Failure(new ArgumentNullException(nameof(settings)));
 
         lock (SaveGate)
         {
+            if (_unread && !replaceUnread)
+                return SettingsSaveResult.Failure(new IOException(
+                    "The settings file could not be read at startup and was left unchanged. Restart Sutty to load it."));
+
             settings = Normalize(settings);
             var directory = Path.GetDirectoryName(SettingsPath)!;
             var tempPath = Path.Combine(
@@ -112,6 +123,7 @@ public static class SettingsService
                 }
 
                 Storage.AtomicSnapshot.Publish(tempPath, SettingsPath);
+                _unread = false;
 
                 _current = settings;
                 _unchanged = values;
@@ -129,7 +141,8 @@ public static class SettingsService
     public static SettingsSaveResult Save() => Save(Current);
 
     /// <summary>Atomically restore defaults; a failed write preserves the current settings.</summary>
-    public static SettingsSaveResult ResetToDefaults() => Save(new AppSettings());
+    /// <remarks>The only save that may replace a file that could not be read at startup.</remarks>
+    public static SettingsSaveResult ResetToDefaults() => Save(new AppSettings(), replaceUnread: true);
 
     internal static void ResetForTests() => _current = null;
 
@@ -281,6 +294,29 @@ public static class SettingsService
             .Take(limit)
             .ToList()
         ?? [];
+
+    // Null when there is no file. Another program, such as a backup or virus scanner, may hold
+    // the file for a moment, so a read that fails is repeated for about 0.8 seconds. The read
+    // itself tells a missing file from an unreadable one: File.Exists is also false for a file
+    // that is there but cannot be reached.
+    private static string? ReadFile()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.ReadAllText(SettingsPath);
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                Thread.Sleep(25 << attempt);
+            }
+        }
+    }
 
     private static bool IsExpectedSaveFailure(Exception exception) => exception is
         IOException or
