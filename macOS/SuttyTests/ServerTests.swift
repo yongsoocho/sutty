@@ -17,9 +17,11 @@ struct ScriptedServers {
     let ports: Ports
     private let process = Process()
     private let input = Pipe()
+    private let exited = DispatchSemaphore(value: 0)
 
     init() throws {
         let output = Pipe()
+        process.terminationHandler = { [exited] _ in exited.signal() }
         process.executableURL = URL(fileURLWithPath: Self.python ?? "/usr/bin/python3")
         process.arguments = [URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/servers.py").path]
         process.standardInput = input
@@ -31,7 +33,9 @@ struct ScriptedServers {
     func stop() {
         try? input.fileHandleForWriting.close()
         process.terminate()
-        process.waitUntilExit()
+        // Not waitUntilExit: a test resumes on another thread than the one that started the
+        // process, and there it can miss the exit and wait forever.
+        #expect(exited.wait(timeout: .now() + 10) == .success, "The test server ends")
     }
 }
 
