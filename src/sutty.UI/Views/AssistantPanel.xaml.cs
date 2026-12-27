@@ -63,10 +63,38 @@ public sealed partial class AssistantPanel : UserControl
         }
     }
 
-    internal void FocusQuestion()
+    private Func<bool>? _focusRequest;
+
+    private void FocusQuestion() => FocusQuestion(() => IsLoaded);
+
+    /// <summary>
+    /// Moves the keyboard to the question, now or once the panel is on screen. A request that is
+    /// no longer current when the panel appears is dropped.
+    /// </summary>
+    internal void FocusQuestion(Func<bool> stillCurrent)
     {
-        if (!_closed && IsLoaded && Options.Visibility != Visibility.Visible && Review.Visibility != Visibility.Visible)
+        CancelQuestionFocus();
+        if (_closed || !stillCurrent() || Options.Visibility == Visibility.Visible || Review.Visibility == Visibility.Visible)
+            return;
+        // WinUI can arrange the question before it dispatches Loaded.
+        if (Question.IsLoaded || Question is { XamlRoot: not null, ActualWidth: > 0 })
+        {
             Question.Focus(FocusState.Programmatic);
+            return;
+        }
+        _focusRequest = stillCurrent;
+        Question.Loaded += Question_Ready;
+    }
+
+    internal void CancelQuestionFocus()
+    {
+        Question.Loaded -= Question_Ready;
+        _focusRequest = null;
+    }
+
+    private void Question_Ready(object sender, RoutedEventArgs args)
+    {
+        if (_focusRequest is { } request) FocusQuestion(request);
     }
 
     private AiModel[] _models = [];

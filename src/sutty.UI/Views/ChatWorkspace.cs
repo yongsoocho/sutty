@@ -49,11 +49,21 @@ internal sealed class ChatWorkspace : UserControl
         _tabs.TabCloseRequested += (_, args) => Delete(args.Tab);
         _tabs.SelectionChanged += (sender, _) =>
         {
-            _body.Content = SelectedChat;
-            SelectedChat?.SetCaptureAvailable(_captureAvailable);
-            DispatcherQueue.TryEnqueue(() => SelectedChat?.FocusQuestion());
+            var chat = SelectedChat;
+            _body.Content = chat;
+            chat?.SetCaptureAvailable(_captureAvailable);
+            // The first chat is made before the workspace is on screen. The window decides then
+            // whether the keyboard goes to it.
+            if (chat is null || !IsLoaded) return;
+            DispatcherQueue.TryEnqueue(() => chat.FocusQuestion(() => IsLoaded && ReferenceEquals(chat, SelectedChat)));
         };
         NewChat();
+    }
+
+    internal void FocusQuestion(Func<bool> stillCurrent)
+    {
+        if (SelectedChat is { } chat)
+            chat.FocusQuestion(() => ReferenceEquals(chat, SelectedChat) && stillCurrent());
     }
 
     internal AssistantPanel? SelectedChat => (_tabs.SelectedItem as TabViewItem)?.DataContext as AssistantPanel;

@@ -2494,6 +2494,15 @@ namespace sutty.UI.Views
                     hosts.FocusSearch(() => !_windowClosing && revision == _navigation.Revision &&
                         _navigation.IsGlobalPageOpen(AppGlobalPage.Hosts) && RightPanelHost.Visibility == Visibility.Visible);
                 }
+                else if (page == AppGlobalPage.Assistant && RightPanel.Content is ChatWorkspace chat)
+                {
+                    // As for Hosts: the question gets the keyboard, not the shell behind it.
+                    var revision = _navigation.Revision;
+                    RightPanel.Focus(FocusState.Programmatic);
+                    RightPanel.UpdateLayout();
+                    chat.FocusQuestion(() => !_windowClosing && revision == _navigation.Revision &&
+                        _navigation.IsGlobalPageOpen(AppGlobalPage.Assistant) && RightPanelHost.Visibility == Visibility.Visible);
+                }
                 return;
             }
 
