@@ -260,8 +260,11 @@ private final class TestShell: @unchecked Sendable {
     func expect(_ command: String?, _ expected: String, seconds: Double = 15) async {
         if let command { send(command + "\r") }
         let end = Date().addingTimeInterval(seconds)
-        while Date() < end {
+        while true {
+            // Read the clock first: a busy machine can resume this late, with the text already there.
+            let isLast = Date() >= end
             if received.range(of: Data(expected.utf8)) != nil { return }
+            if isLast { break }
             try? await Task.sleep(for: .milliseconds(50))
         }
         Issue.record("\(name) did not show \(expected). It ended with:\n\(text.suffix(1200).debugDescription)")
