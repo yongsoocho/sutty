@@ -2635,6 +2635,10 @@ namespace sutty.UI.Views
             if (!ReferenceEquals(SelectedTab, tabs[index]))
             {
                 ShowChosenTab(tabs[index]);
+                // Put the new terminal on screen and give it the keyboard before the next queued
+                // keystroke, which would otherwise reach neither tab (#172).
+                PaneArea.UpdateLayout();
+                FocusActivePane();
             }
             // The next key typed belongs to the tab just selected.
             QueueActivePaneFocus(force: true);

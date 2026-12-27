@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Web.WebView2.Core;
@@ -55,6 +56,7 @@ public sealed class TerminalRendererControl : UserControl
     private bool _initializing;
     private bool _failed;
     private TerminalBridgeMessage? _pendingOptions;
+    private char _highSurrogate;
     private readonly TerminalScreenCopy _screenCopy = new();
     private readonly TerminalPaste _paste = new();
     private ContentDialog? _pasteDialog;
@@ -223,6 +225,8 @@ public sealed class TerminalRendererControl : UserControl
         Loaded += TerminalRendererControl_Loaded;
         Unloaded += TerminalRendererControl_Unloaded;
         ActualThemeChanged += TerminalRendererControl_ActualThemeChanged;
+        AddHandler(CharacterReceivedEvent,
+            new Windows.Foundation.TypedEventHandler<UIElement, CharacterReceivedRoutedEventArgs>(Control_CharacterReceived), true);
     }
 
     public event EventHandler<byte[]>? InputReceived;
@@ -427,13 +431,51 @@ public sealed class TerminalRendererControl : UserControl
     public void FocusTerminal()
     {
         if (IsClosed || !AllowsFocus) return;
-        Focus(FocusState.Programmatic);
-        // The page only shows a focused, blinking cursor while the web view itself holds
-        // keyboard focus. Focusing this wrapper alone leaves a steady outline cursor.
-        _webView.Focus(FocusState.Programmatic);
+        // Moving a focus that is already right would drop the keys typed meanwhile.
+        if (!HasPageKeyboard())
+        {
+            Focus(FocusState.Programmatic);
+            // The page only shows a focused, blinking cursor while the web view itself holds
+            // keyboard focus. Focusing this wrapper alone leaves a steady outline cursor.
+            _webView.Focus(FocusState.Programmatic);
+        }
         if (_rendererReady)
             Post(new TerminalBridgeMessage { Type = "focus" });
         ConfirmKeyboardFocus(5);
+    }
+
+    // Also true while the page is still taking over: the timer checks that it did.
+    private bool HasPageKeyboard() => XamlRoot is { } root &&
+        ReferenceEquals(FocusManager.GetFocusedElement(root), _webView) &&
+        (_keyboardFocusTimer is { IsRunning: true } || IsPageWindow(GetFocus()));
+
+    private static bool IsPageWindow(IntPtr window)
+    {
+        var name = new char[32];
+        var length = window == 0 ? 0 : GetClassName(window, name, name.Length);
+        return name.AsSpan(0, length).StartsWith("Chrome_WidgetWin");
+    }
+
+    /// <summary>
+    /// WinUI moves its focus here at once, but Windows hands the keyboard to the page a moment
+    /// later. A character typed in between arrives at this control and never at the page (#172).
+    /// With the keyboard in the page this event does not occur.
+    /// </summary>
+    private void Control_CharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs args)
+    {
+        if (IsClosed || _failed || !_rendererReady || args.KeyStatus.IsMenuKeyDown || args.Character == '\0') return;
+        args.Handled = true;
+        var text = args.Character switch
+        {
+            // The same bytes the page sends for these two keys.
+            '\b' => _pendingOptions?.BackspaceControlH == true ? "\b" : "\x7f",
+            '\x7f' => "\b",
+            var character => character.ToString(),
+        };
+        if (char.IsHighSurrogate(text[0])) { _highSurrogate = text[0]; return; }
+        if (char.IsLowSurrogate(text[0])) text = _highSurrogate + text;
+        _highSurrogate = '\0';
+        InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(text));
     }
 
     // A web view that was hidden, for example behind Settings, refuses the keyboard until it is
@@ -452,9 +494,7 @@ public sealed class TerminalRendererControl : UserControl
                 return;
             var window = GetFocus();
             if (window == 0) return; // Another application is active.
-            var name = new char[32];
-            var length = GetClassName(window, name, name.Length);
-            if (name.AsSpan(0, length).StartsWith("Chrome_WidgetWin")) return;
+            if (IsPageWindow(window)) return;
             Focus(FocusState.Programmatic);
             _webView.Focus(FocusState.Programmatic);
             if (attempts > 1) ConfirmKeyboardFocus(attempts - 1);
