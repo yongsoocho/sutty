@@ -291,6 +291,7 @@ try
     ThemeCatalogSelfTests.Run();
     SettingsAppearanceSelfTests.Run();
     SettingsResetSelfTests.Run(scratch);
+    SettingsSharingSelfTests.Run();
     ShellStateSelfTests.Run();
     PaneShortcutSelfTests.Run();
     MultiSessionSelectionSelfTests.Run();
