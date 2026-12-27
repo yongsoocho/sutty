@@ -276,6 +276,7 @@ public sealed partial class AssistantPanel : UserControl
     internal void Close()
     {
         _closed = true;
+        CancelQuestionFocus();
         _active?.Cancel();
         ClosePreview();
         Key.Password = "";
