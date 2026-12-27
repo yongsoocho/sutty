@@ -241,13 +241,15 @@ internal static class LoopbackLaunchTests
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct = limit.Token;
+        // The transfers below must not touch the resume records of the person running this test.
+        var checkpoints = Path.Combine(root, "state", "checkpoints.json");
         SshNetSession Create(SessionMode mode) => new(new SshConnectionInfo
         {
             Mode = mode, Host = "127.0.0.1", Port = port, RequiredHostKey = pin,
             Username = mode == SessionMode.TerminalOnly ? "terminal" : "files",
             Password = File.ReadAllText(Path.Combine(root, "challenge")),
             HostKeyPromptAsync = (_, _) => Task.FromResult(HostKeyDecision.TrustOnce),
-        }, new KnownHostsStore(Path.Combine(root, "known-hosts.json")));
+        }, new KnownHostsStore(Path.Combine(root, "known-hosts.json")), new SftpTransferCheckpointStore(checkpoints));
         var terminal = Create(SessionMode.TerminalOnly);
         var files = Create(SessionMode.SftpOnly);
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -291,6 +293,7 @@ internal static class LoopbackLaunchTests
             Check((await files.Sftp.ListDirectoryAsync(folder, ct)).Any(x => x.Name == "payload.txt"), "listing");
             await files.Sftp.DownloadPathAsync(remote, copy, options, null, ct);
             Check(File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(copy)), "SFTP round trip");
+            Check(File.Exists(checkpoints), "resume records were not kept in the test folder");
             Console.WriteLine("Dedicated terminal logout and concurrent SFTP round trip passed.");
         }
         finally { await Task.WhenAll(terminal.DisconnectAsync(), files.DisconnectAsync()); }
