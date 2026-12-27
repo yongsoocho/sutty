@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -2611,6 +2612,8 @@ namespace sutty.UI.Views
                 var identity = Helpers.TerminalPathText.TabIdentity(endpoint, savedName(), remoteHost);
                 label.Text = identity.Label;
                 ToolTipService.SetToolTip(tab, identity.Tooltip);
+                // The header is a panel, so a screen reader finds no name in it.
+                AutomationProperties.SetName(tab, identity.Label);
             }
 
             // The renderer raises this on the UI thread and drops its handlers when it closes.
@@ -2806,7 +2809,10 @@ namespace sutty.UI.Views
             if (view.IsTelnet)
                 FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle, () => null);
             else
+            {
                 ToolTipService.SetToolTip(tab, view.DisplayTitle);
+                AutomationProperties.SetName(tab, $"{title.Text} {metadata.Text}");
+            }
 
             _panes.Add(tab);
             view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
