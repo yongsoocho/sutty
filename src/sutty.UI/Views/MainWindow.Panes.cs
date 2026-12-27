@@ -292,6 +292,20 @@ public sealed partial class MainWindow
             ActivePaneView.Focus(FocusState.Programmatic);
     }
 
+    /// <summary>
+    /// Minimizing takes the focus out of the web view and leaves it on the scroll viewer around
+    /// the window content, so a restored window would ignore every key until a click (#184).
+    /// A text box, button, menu or dialog that kept the focus is left alone.
+    /// </summary>
+    private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState == WindowActivationState.Deactivated || _windowClosing ||
+            !_shellState.IsSessionContentVisible || Root.XamlRoot is not { } root ||
+            VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0) return;
+        if (FocusManager.GetFocusedElement(root) is not DependencyObject focused || IsInside(Root, focused))
+            FocusActivePane();
+    }
+
     // Leaves the focus alone when it is already in the active pane, for example in Files.
     private void QueueActivePaneFocus(bool force = false)
     {
