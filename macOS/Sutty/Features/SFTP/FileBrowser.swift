@@ -199,7 +199,10 @@ final class FileBrowser: ObservableObject, TransferWorker {
         await open(path)
         restore()
         // macOS may ask the user to allow the folder. The connection does not wait for that.
-        if local.path.isEmpty { Task { await local.refresh() } }
+        Task { [weak self] in
+            guard let self, !isClosed, local.path.isEmpty, !local.isLoading else { return }
+            await local.refresh()
+        }
     }
 
     func disconnected() {

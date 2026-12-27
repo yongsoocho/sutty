@@ -132,14 +132,14 @@ final class LocalFiles: ObservableObject {
         await withCheckedContinuation { continuation in DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: work()) } }
     }
 
-    static var first: String {
+    var firstFolder: @Sendable () -> String = {
         // A test must not make macOS ask for the user's folders.
         if AppFolder.isTestHost(ProcessInfo.processInfo.environment) { return NSTemporaryDirectory() }
         let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads").path
-        return isFolder(downloads) ? downloads : NSHomeDirectory()
+        return LocalFiles.isFolder(downloads) ? downloads : NSHomeDirectory()
     }
 
-    static func isFolder(_ path: String) -> Bool {
+    nonisolated static func isFolder(_ path: String) -> Bool {
         var isFolder: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
     }
@@ -147,16 +147,24 @@ final class LocalFiles: ObservableObject {
     var canGoUp: Bool { !path.isEmpty && path != "/" }
 
     func open(_ target: String, step: Int = 0) async {
-        loading?.cancel()
         let text = target.trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
         guard !text.isEmpty else { return error = T("로컬 폴더 경로를 입력하세요.", "A local folder path is required.") }
         let expanded = (text as NSString).expandingTildeInPath
         guard expanded.hasPrefix("/") else { return error = T("전체 경로를 입력하세요.", "The local folder path must be absolute.") }
         let folder = (expanded as NSString).standardizingPath
+        await load(folder, step: step)
+    }
+
+    private func load(_ target: String?, step: Int) async {
+        loading?.cancel()
         isLoading = true
         error = nil
         let task = Task {
-            let result = await Self.waiting { [read] in Result { try read(folder) } }
+            // Even checking whether Downloads exists can wait on the filesystem.
+            let (folder, result) = await Self.waiting { [read, firstFolder] in
+                let folder = target ?? firstFolder()
+                return (folder, Result { try read(folder) })
+            }
             guard !Task.isCancelled else { return }
             isLoading = false
             switch result {
@@ -173,7 +181,7 @@ final class LocalFiles: ObservableObject {
         await task.value
     }
 
-    func refresh() async { await open(path.isEmpty ? Self.first : path) }
+    func refresh() async { await load(path.isEmpty ? nil : path, step: 0) }
     func openParent() async { path.isEmpty ? await refresh() : await open((path as NSString).deletingLastPathComponent) }
     func back() async { if let path = history.back { await open(path, step: -1) } }
     func forward() async { if let path = history.forward { await open(path, step: 1) } }
