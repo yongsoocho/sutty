@@ -1,15 +1,32 @@
 import XCTest
 
+extension XCUIApplication {
+    /// Starts with a data folder of its own, in English and with the terminal alone in the window.
+    func launchForTest() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sutty-ui-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(#"{"Language":"en","RightPanelOpen":false,"RestoreWorkspaceOnStartup":false,"AutoCloseDisconnectedTabs":true}"#.utf8)
+            .write(to: folder.appendingPathComponent("settings.json"))
+        launchEnvironment["SUTTY_DATA"] = folder.path
+        launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
+        launch()
+        XCTAssertTrue(windows.firstMatch.waitForExistence(timeout: 20))
+    }
+
+    func openLocalShell() {
+        menuBars.menuBarItems["File"].click()
+        menuItems["New Local Shell"].click()
+    }
+}
+
 /// The real app, window, keyboard and clipboard. It reads the screen with the app's own copy
 /// button, so these tests replace the clipboard's text.
 final class TerminalUITests: XCTestCase {
     private let app = XCUIApplication()
 
-    override func setUp() {
+    override func setUpWithError() throws {
         continueAfterFailure = true
-        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
-        app.launch()
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 20))
+        try app.launchForTest()
         expectScreen("the shell is ready", after: "printf 'up=%s\\n' $((10+1))\r", "up=11")
     }
 
@@ -70,11 +87,11 @@ final class TerminalUITests: XCTestCase {
         for (key, name) in [(XCUIKeyboardKey.return, "Return"), (.escape, "Escape")] {
             copy(text)
             app.typeKey("v", modifierFlags: .command)
-            XCTAssertTrue(app.sheets.buttons["Paste"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Yes"].waitForExistence(timeout: 5))
             app.typeKey(key, modifierFlags: [])
-            if !app.sheets.firstMatch.waitForNonExistence(timeout: 5) {
+            if !app.buttons["Yes"].waitForNonExistence(timeout: 5) {
                 XCTFail("\(name) does not cancel")
-                app.sheets.buttons["Cancel"].click()
+                app.buttons["No"].click()
             }
         }
         expectScreen("nothing was pasted", after: "printf 'count=%s\\n' $((1+1))\r", "count=2")
@@ -82,24 +99,20 @@ final class TerminalUITests: XCTestCase {
 
         copy(text)
         app.typeKey("v", modifierFlags: .command)
-        app.sheets.buttons["Paste"].click()
+        app.buttons["Yes"].click()
         expectScreen("a confirmed paste runs", "echo pasted\npasted")
     }
 
-    func testVimResizeAndRestart() {
+    func testVimAndTheEndOfAShell() {
         app.typeText("vim -u NONE -N\r")
         expectScreen("Vim opens", "VIM - Vi IMproved")
         app.typeText(":q!\r")
         expectScreen("leaving Vim restores the screen", "up=11")
 
-        app.typeKey("r", modifierFlags: .command)
-        app.typeKey("r", modifierFlags: .command)
-        expectScreen("a restarted shell works", after: "printf 'again=%s\\n' $((5*5))\r", "again=25")
-
+        // The tab of an ended shell closes, and the window never stays without one.
         app.typeText("exit\r")
-        let open = app.buttons["openLocal1"]
-        XCTAssertTrue(open.waitForExistence(timeout: 10), "The tab of an ended shell closes")
-        open.click()
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertFalse(screen().contains("up=11"))
         expectScreen("a new shell works", after: "printf 'new=%s\\n' $((6*6))\r", "new=36")
     }
 
@@ -107,6 +120,7 @@ final class TerminalUITests: XCTestCase {
         app.typeText("printf 'first=%s\\n' $((1+0))\r")
         expectScreen("the first tab answers", "first=1")
         app.typeKey("t", modifierFlags: .command)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Local shell'")).firstMatch.click()
         XCTAssertTrue(wait { self.app.descendants(matching: .any).matching(identifier: "tab").count == 2 })
         expectScreen("a second tab opens", after: "printf 'second=%s\\n' $((1+1))\r", "second=2")
         XCTAssertFalse(screen().contains("first="))
@@ -116,9 +130,8 @@ final class TerminalUITests: XCTestCase {
         expectScreen("Command+W closes only this tab", "second=2")
 
         app.typeKey("d", modifierFlags: .command)
-        let openLocal = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'openLocal'")).firstMatch
-        XCTAssertTrue(openLocal.waitForExistence(timeout: 5), "A split adds an empty pane")
-        openLocal.click()
+        XCTAssertTrue(app.buttons["Remove split"].waitForExistence(timeout: 5), "A split adds an empty pane")
+        app.openLocalShell()
         XCTAssertTrue(wait { self.app.buttons.matching(identifier: "copyScreen").count == 2 })
         Thread.sleep(forTimeInterval: 2)
         app.typeText("printf 'right=%s\\n' $((4+4))\r")
@@ -152,20 +165,22 @@ final class TerminalUITests: XCTestCase {
             app.typeKey("a", modifierFlags: .command)
             element.typeText(text)
         }
-        fill("ssh.host", "127.0.0.1")
-        fill("ssh.port", values[0])
-        fill("ssh.user", values[1])
-        app.popUpButtons["ssh.method"].click()
-        app.menuItems["Private key"].click()
-        fill("ssh.key", values[2])
+        fill("form.host", "127.0.0.1")
+        fill("form.port", values[0])
+        fill("form.user", values[1])
+        app.buttons["Private key"].click()
+        fill("form.keyPath", values[2])
         keepPicture("Form")
-        app.buttons["connect"].click()
+        app.buttons["form.connect"].click()
 
         let trust = app.buttons["Trust and save"]
         XCTAssertTrue(trust.waitForExistence(timeout: 20), "The host key is asked for")
         keepPicture("HostKey")
         trust.click()
         XCTAssertTrue(trust.waitForNonExistence(timeout: 10))
+        let later = app.buttons["Not now"]
+        XCTAssertTrue(later.waitForExistence(timeout: 10), "Saving the host is offered")
+        later.click()
         Thread.sleep(forTimeInterval: 2)
         expectScreen("the remote shell answers", after: "printf 'ssh=%s,%s\\n' $((7*7)) \"${SSH_CONNECTION%% *}\"\r", "ssh=49,127.0.0.1")
         keepPicture("Connected")

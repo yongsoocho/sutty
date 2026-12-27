@@ -1,75 +1,234 @@
 import SwiftUI
 
-/// The layout of Sutty for Windows: rail, and panes with tabs, information and terminal. Only
-/// parts that work are shown.
+/// The window: the rail, the panes with their tabs, and the open page beside or below them.
 struct MainView: View {
+    @ObservedObject var model: AppModel
     @ObservedObject var workspace: Workspace
-    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var notices = Notices.shared
+    @ObservedObject private var dialogs = DialogCenter.shared
+    @State private var isFullScreen = false
 
-    private var theme: Theme { .matching(colorScheme) }
+    static let rail: CGFloat = 48
+    /// The strip with the tabs, and with the window's buttons at its left end.
+    static let strip: CGFloat = 38
+
+    init(model: AppModel) { (self.model, workspace) = (model, model.workspace) }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack {
-                Image("Logo")
-                    .resizable()
-                    .frame(width: 36, height: 36)
-                    .accessibilityLabel("Sutty")
-                Spacer()
+        let palette = Palette.of(ThemeCatalog.application(settings.current.theme))
+        GeometryReader { space in
+            HStack(spacing: 0) {
+                Rail(model: model, topInset: isFullScreen ? 12 : Self.strip).frame(width: Self.rail)
+                content(CGSize(width: max(0, space.size.width - Self.rail), height: space.size.height), palette)
             }
-            .padding(.top, 12)
-            .frame(width: 60)
-            .background(Color(rgb: theme.rail))
-            panes
         }
-        .background(Color(rgb: theme.window))
-        .sheet(item: $workspace.form) { form in
-            ConnectionForm(draft: form.draft) { workspace.connect($0, in: form.session) }
+        .background(palette[.appBg])
+        .overlay(alignment: .bottom) {
+            if let text = notices.text {
+                Text(verbatim: text).font(.system(size: 13)).foregroundStyle(palette[.textPrimary]).padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(palette[.cardBg], in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette[.cardBorder]))
+                    .padding(16).padding(.bottom, 20).allowsHitTesting(false)
+            }
         }
-        .sheet(isPresented: $workspace.showsKnownHosts) { KnownHostsView() }
-        .onAppear {
-            if workspace.sessions.isEmpty, workspace.form == nil { workspace.open(.local) }
+        .overlay { DialogHost(dialogs: dialogs) }
+        .ignoresSafeArea()
+        .environment(\.palette, palette)
+        .tint(palette[.controlAccentFill])
+        .preferredColorScheme(palette.theme.isDark ? .dark : .light)
+        .background(WindowSetup(palette: palette, isFullScreen: $isFullScreen))
+        .task { await model.start() }
+    }
+
+    // MARK: Layout
+
+    @ViewBuilder
+    private func content(_ size: CGSize, _ palette: Palette) -> some View {
+        if model.page == .settings {
+            VStack(spacing: 0) {
+                WindowDragArea().frame(height: Self.strip).background(palette[.appBg])
+                VStack(alignment: .leading, spacing: 0) {
+                    Button(T("← 셸로 돌아가기", "← Back to shell")) { model.closePage() }.buttonStyle(.sutty(.standard, height: 32))
+                        .keyboardShortcut(.cancelAction).padding(.horizontal, 16).padding(.vertical, 10)
+                    SettingsPage(model: model)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(palette[.panelBg])
+            }
+        } else {
+            let isStacked = model.page != nil && model.page != .multi && size.width + Self.rail < 1100
+            let layout = isStacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+            let width = panelWidth(size.width)
+            layout {
+                PaneArea(workspace: workspace, model: model, leadingInset: isFullScreen ? 0 : 30)
+                    .overlay {
+                        if model.page == .multi {
+                            MultiSessionGrid(workspace: workspace, multi: model.multi).padding(.top, Self.strip)
+                        }
+                    }
+                if let page = model.page {
+                    panel(page, palette, isStacked: isStacked)
+                        .frame(width: isStacked ? nil : width, height: isStacked ? size.height / 2.2 : nil)
+                        .overlay(alignment: .leading) { if !isStacked { splitter(size.width) } }
+                }
+            }
         }
     }
 
-    private var panes: some View {
-        GeometryReader { space in
-            let places = workspace.layout.arrange(in: space.size)
-            ZStack(alignment: .topLeading) {
-                ForEach(workspace.layout.panes) { pane in
-                    let place = places.panes[pane.id] ?? .zero
-                    PaneView(workspace: workspace, pane: pane, theme: theme)
-                        .frame(width: place.width, height: place.height)
-                        .offset(x: place.minX, y: place.minY)
-                }
-                ForEach(places.boundaries) { BoundaryHandle(workspace: workspace, boundary: $0, theme: theme) }
-            }
-            .coordinateSpace(name: "panes")
-            .onChange(of: space.size, initial: true) { _, size in workspace.area = size }
+    private func bounds(_ width: CGFloat) -> ClosedRange<CGFloat> {
+        if model.page == .multi {
+            let least = min(280, width * 0.45)
+            return least...min(600, max(least, width * 0.4))
         }
+        return 300...min(800, max(300, width - 520))
+    }
+
+    private func panelWidth(_ width: CGFloat) -> CGFloat {
+        let bounds = bounds(width)
+        return min(max(model.panelWidth, bounds.lowerBound), bounds.upperBound)
+    }
+
+    private func splitter(_ width: CGFloat) -> some View {
+        Color.clear.frame(width: 8).contentShape(Rectangle()).padding(.top, Self.strip).offset(x: -4)
+            .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { drag in
+                let start = panelStart ?? panelWidth(width)
+                panelStart = start
+                let bounds = bounds(width)
+                model.resizePanel(to: min(max(start - drag.translation.width, bounds.lowerBound), bounds.upperBound))
+            }.onEnded { _ in panelStart = nil })
+            .accessibilityElement().accessibilityLabel(T("보조 패널 크기 조절", "Resize side panel"))
+    }
+
+    @State private var panelStart: CGFloat?
+
+    private func panel(_ page: AppModel.Page, _ palette: Palette, isStacked: Bool) -> some View {
+        VStack(spacing: 0) {
+            if !isStacked { WindowDragArea().frame(height: Self.strip).background(palette[.appBg]) }
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    if page == .assistant { AssistantHeader(chats: model.chats) }
+                    Spacer(minLength: 0)
+                    IconButton("xmark", T("보조 패널 닫기", "Close supporting pane"), size: 28) { model.closePage() }.accessibilityIdentifier("closePanel")
+                }
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                Group {
+                    switch page {
+                    case .home: HomeView(form: model.home)
+                    case .hosts: HostListView(list: model.hosts)
+                    case .transfers: TransfersPage(workspace: workspace, model: model)
+                    case .commands:
+                        CommandPanel(run: { await model.run($0) }).padding(12)
+                    case .assistant: AssistantView(chats: model.chats, workspace: workspace)
+                    case .multi: MultiCommandView(multi: model.multi, transfers: .shared)
+                    case .settings: EmptyView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .background(palette[.sidePanelBg])
+            .overlay(alignment: isStacked ? .top : .leading) {
+                Rectangle().fill(palette[.shellBorder]).frame(width: isStacked ? nil : 1, height: isStacked ? 1 : nil).allowsHitTesting(false)
+            }
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("panel.\(page)")
     }
 }
 
-private struct BoundaryHandle: View {
-    let workspace: Workspace
-    let boundary: PaneLayout.Boundary
-    let theme: Theme
+private struct Rail: View {
+    @ObservedObject var model: AppModel
+    let topInset: CGFloat
+    @Environment(\.palette) private var palette
 
     var body: some View {
-        let isUpright = boundary.direction == .right
-        Rectangle()
-            .fill(Color(rgb: theme.window))
-            .overlay(Rectangle().fill(.separator).frame(width: isUpright ? 1 : nil, height: isUpright ? nil : 1))
-            .frame(width: boundary.bounds.width, height: boundary.bounds.height)
-            .contentShape(Rectangle())
-            .offset(x: boundary.bounds.minX, y: boundary.bounds.minY)
-            .onHover { inside in
-                if inside { (isUpright ? NSCursor.resizeLeftRight : .resizeUpDown).push() } else { NSCursor.pop() }
-            }
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("panes")).onChanged { drag in
-                let extent = isUpright ? drag.location.x - boundary.area.minX : drag.location.y - boundary.area.minY
-                workspace.moveBoundary(boundary.id, to: extent - PaneLayout.boundary / 2)
-            })
-            .accessibilityHidden(true)
+        VStack(spacing: 4) {
+            WindowDragArea().frame(height: topInset).background(palette[.appBg])
+            Logo().frame(width: 24, height: 24).padding(.bottom, 8)
+            ForEach(AppModel.Page.allCases, id: \.self) { page in item(page) }
+            Spacer(minLength: 0)
+        }
+        .background(palette[.railBg]).overlay(alignment: .trailing) { Rectangle().fill(palette[.shellBorder]).frame(width: 1).padding(.top, topInset > 20 ? topInset : 0) }
+        .accessibilityElement(children: .contain).accessibilityLabel(T("앱 메뉴", "App menu"))
     }
+
+    private func item(_ page: AppModel.Page) -> some View {
+        let isSelected = model.page == page
+        return RailButton(symbol: page.symbol, isSelected: isSelected) { page == .hosts ? model.openHostsAndSearch() : model.toggle(page) }
+            .help("⌥⌘\(page.rawValue) · \(page.title)").accessibilityLabel(page.title).accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityIdentifier("rail.\(page)")
+    }
+}
+
+private struct RailButton: View {
+    let symbol: String
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var isHovered = false
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(palette[isSelected ? .selectionForeground : .textMuted]).frame(width: 40, height: 36)
+                .background(isSelected ? palette[.selectionBg] : isHovered ? palette[.cardBgHover] : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(alignment: .leading) {
+                    if isSelected { RoundedRectangle(cornerRadius: 2).fill(palette.accentIndicator).frame(width: 3, height: 16) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { isHovered = $0 }
+    }
+}
+
+// MARK: - Window
+
+/// Settles what SwiftUI leaves open about its window.
+private struct WindowSetup: NSViewRepresentable {
+    let palette: Palette
+    @Binding var isFullScreen: Bool
+
+    final class Probe: NSView {
+        var onWindow: (NSWindow) -> Void = { _ in }
+        override func viewDidMoveToWindow() { if let window { onWindow(window) } }
+    }
+
+    final class Coordinator {
+        var observers: [NSObjectProtocol] = []
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        let coordinator = context.coordinator
+        probe.onWindow = { window in
+            guard coordinator.observers.isEmpty else { return }
+            // Tabs are dragged in the strip at the top, so only its free parts move the window.
+            window.isMovable = false
+            window.identifier = AppModel.windowID
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.tabbingMode = .disallowed
+            window.isRestorable = false
+            // The red button ends the app, as closing the window does on Windows. ⌘W closes a tab.
+            window.standardWindowButton(.closeButton)?.target = NSApp
+            window.standardWindowButton(.closeButton)?.action = #selector(NSApplication.terminate(_:))
+            let center = NotificationCenter.default
+            for (name, value) in [(NSWindow.willEnterFullScreenNotification, true), (NSWindow.willExitFullScreenNotification, false)] {
+                coordinator.observers.append(center.addObserver(forName: name, object: window, queue: .main) { _ in isFullScreen = value })
+            }
+            coordinator.observers.append(center.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: window, queue: .main) { [weak window] _ in
+                MainActor.assumeIsolated {
+                    guard let window, !window.styleMask.contains(.fullScreen), !window.isZoomed else { return }
+                    let size = window.contentLayoutRect.size
+                    SettingsStore.shared.change {
+                        $0.mainWindowWidth = Int(size.width)
+                        $0.mainWindowHeight = Int(window.frame.height)
+                    }
+                }
+            })
+        }
+        return probe
+    }
+
+    func updateNSView(_ probe: Probe, context: Context) { probe.window?.backgroundColor = NSColor(palette[.appBg]) }
 }

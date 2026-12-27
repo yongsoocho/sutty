@@ -6,17 +6,14 @@ import SwiftUI
 final class Workspace: ObservableObject {
     static let maximumTabs = 16
 
-    /// The connection form, and the tab it connects again, if any.
-    struct Form: Identifiable {
-        let id = UUID()
-        var draft: ConnectionDraft
-        var session: TerminalSession?
-    }
-
     @Published private(set) var layout = PaneLayout()
     @Published private(set) var sessions: [UUID: TerminalSession] = [:]
-    @Published var form: Form?
-    @Published var showsKnownHosts = false
+    /// False while something else on the window needs the keyboard.
+    var canFocus: () -> Bool = { true }
+    /// The tabs or panes have changed.
+    var onChange: () -> Void = {}
+    /// A tab closed because its program ended.
+    var onAutoClose: (UUID) -> Void = { _ in }
     /// The space the panes share. The window tells it.
     var area = CGSize.zero
 
@@ -24,18 +21,18 @@ final class Workspace: ObservableObject {
 
     var activeSession: TerminalSession? { layout.active.selected.flatMap { sessions[$0] } }
     var canOpen: Bool { sessions.count < Self.maximumTabs }
+    /// In the order of the tabs, from the left.
+    var ordered: [TerminalSession] { layout.tabs.compactMap { sessions[$0] } }
 
     // MARK: - Tabs
 
-    func open(_ kind: TerminalSession.Kind) {
-        guard canOpen else { return }
+    /// Adds a tab in the active pane. The caller starts or connects it.
+    func add(_ kind: TerminalSession.Kind) -> TerminalSession {
         let session = TerminalSession(kind)
         session.onEnded = { [weak self, weak session] in
-            if let session { self?.close(session.id) }
-        }
-        session.onOpened = { [weak self, weak session] in
-            // Only the terminal in use. One that opens later beside it must not take the keyboard.
-            if let self, let session, session === activeSession { focusActive() }
+            guard let self, let session, sessions[session.id] != nil, SettingsStore.shared.current.autoCloseDisconnectedTabs else { return }
+            close(session.id)
+            onAutoClose(session.id)
         }
         session.view.onFocus = { [weak self, weak session] in
             if let session { self?.select(session.id) }
@@ -44,13 +41,7 @@ final class Workspace: ObservableObject {
             sessions[session.id] = session
             layout.add(session.id)
         }
-    }
-
-    func connect(_ kind: TerminalSession.Kind, in session: TerminalSession?) {
-        form = nil
-        guard let session, sessions[session.id] != nil else { return open(kind) }
-        session.reopen(as: kind)
-        focusActive()
+        return session
     }
 
     func close(_ id: UUID) {
@@ -79,17 +70,6 @@ final class Workspace: ObservableObject {
         let tabs = layout.tabs
         if let id = number == 9 ? tabs.last : tabs.dropFirst(number - 1).first { select(id) }
     }
-
-    /// Opens the form again for a tab whose connection ended, or restarts a local shell.
-    func reopen(_ session: TerminalSession) {
-        switch session.kind {
-        case .local: session.reopen()
-        case .ssh(let target): form = Form(draft: ConnectionDraft(target), session: session)
-        case .telnet: session.reopen()
-        }
-    }
-
-    func open(_ link: ConnectionLink) { form = Form(draft: ConnectionDraft(link), session: nil) }
 
     /// Ends every session, for quitting.
     func closeAll() async {
@@ -124,12 +104,13 @@ final class Workspace: ObservableObject {
             window.makeFirstResponder(nil)
         }
         focusActive()
+        onChange()
     }
 
-    private func focusActive() {
+    func focusActive() {
         // The view may be placed in the window only after this change is drawn.
         DispatchQueue.main.async { [weak self] in
-            guard let self, form == nil, activeSession?.question == nil, let view = activeSession?.view, let window = view.window
+            guard let self, canFocus(), let view = activeSession?.view, let window = view.window
             else { return }
             window.makeFirstResponder(view)
         }

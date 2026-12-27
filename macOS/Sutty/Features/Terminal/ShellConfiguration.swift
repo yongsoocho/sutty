@@ -1,27 +1,44 @@
 import Foundation
 
-/// Which shell to start, and with what environment.
+/// Which program to start in a terminal, and with what arguments and environment.
 struct ShellConfiguration {
     let path: String
+    /// The first one is the name the program sees for itself.
+    let arguments: [String]
     let environment: [String: String]
 
     var name: String { (path as NSString).lastPathComponent }
 
-    /// Terminal.app also starts a login shell. An app opened from Finder otherwise has only the
-    /// short launchd PATH, because ~/.zprofile and path_helper would not run.
-    var loginName: String { "-" + name }
-
-    static func current() -> ShellConfiguration {
+    /// The shell of the user's account.
+    static func current(readsProfile: Bool = true) -> ShellConfiguration {
         let inherited = ProcessInfo.processInfo.environment
         let listed = (try? String(contentsOfFile: "/etc/shells", encoding: .utf8)) ?? ""
         let path = shell(preferred: inherited["SHELL"], listed: listed) {
             FileManager.default.isExecutableFile(atPath: $0)
         }
-        return ShellConfiguration(path: path, inherited: inherited)
+        return ShellConfiguration(path: path, readsProfile: readsProfile, inherited: inherited)
     }
 
-    init(path: String, inherited: [String: String]) {
+    static func bash(readsProfile: Bool = true) -> ShellConfiguration {
+        ShellConfiguration(path: "/bin/bash", readsProfile: readsProfile, inherited: ProcessInfo.processInfo.environment)
+    }
+
+    /// Terminal.app also starts a login shell. An app opened from Finder otherwise has only the
+    /// short launchd PATH, because ~/.zprofile and path_helper would not run.
+    init(path: String, readsProfile: Bool = true, inherited: [String: String]) {
+        let name = (path as NSString).lastPathComponent
+        let bare = switch name {
+        case "zsh": [name, "-f"]
+        case "bash": [name, "--noprofile", "--norc"]
+        case "fish": [name, "--no-config"]
+        default: [name]
+        }
+        self.init(path: path, arguments: readsProfile ? ["-" + name] : bare, inherited: inherited)
+    }
+
+    init(path: String, arguments: [String], inherited: [String: String]) {
         self.path = path
+        self.arguments = arguments
         environment = Self.environment(
             inherited: inherited, shell: path, language: Locale.current.identifier(.icu)
         ) { FileManager.default.fileExists(atPath: $0) }

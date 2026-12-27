@@ -1,23 +1,24 @@
-import XCTest
+import Foundation
+import Testing
 @testable import Sutty
 
 /// Real shells on real pseudoterminals.
-final class LocalShellTests: XCTestCase {
-    func testShellDoesNotInheritWakePipe() async throws {
+@Suite(.serialized, .timeLimit(.minutes(2))) struct LocalShellTests {
+    @Test func shellDoesNotInheritWakePipe() async throws {
         func endpoints(_ pid: pid_t) -> Set<Substring> {
             let result = execute("/usr/sbin/lsof", ["-nP", "-p", "\(pid)", "-Fn"])
-            XCTAssertEqual(result.status, 0)
+            #expect(result.status == 0)
             return Set(result.output.split(separator: "\n").filter { $0.hasPrefix("n->0x") })
         }
         let before = endpoints(getpid())
         let shell = try await TestShell("/bin/zsh")
         let added = endpoints(getpid()).subtracting(before)
-        XCTAssertTrue(added.count >= 2)
-        XCTAssertTrue(added.isDisjoint(with: endpoints(shell.shell.processID)))
+        #expect(added.count >= 2)
+        #expect(added.isDisjoint(with: endpoints(shell.shell.processID)))
         await shell.close()
     }
 
-    func testCloseWhileOutputQueueIsFull() async throws {
+    @Test func closeWhileOutputQueueIsFull() async throws {
         let shell = try await TestShell("/bin/bash")
         let resume = DispatchSemaphore(value: 0)
         defer { resume.signal() }
@@ -32,10 +33,10 @@ final class LocalShellTests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
         let start = ContinuousClock.now
         await shell.close()
-        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+        #expect(ContinuousClock.now - start < .seconds(2))
     }
 
-    func testShellBasics() async throws {
+    @Test func shellBasics() async throws {
         for path in ["/bin/zsh", "/bin/bash"] {
             let shell = try await TestShell(path)
             await shell.expect("printf 'v=%s\\n' $((6*7))", "v=42")
@@ -50,7 +51,7 @@ final class LocalShellTests: XCTestCase {
         }
     }
 
-    func testControlKeysReachTheForegroundProgram() async throws {
+    @Test func controlKeysReachTheForegroundProgram() async throws {
         let shell = try await TestShell("/bin/zsh")
         for (key, name) in [("\u{03}", "int"), ("\u{1C}", "quit")] {
             shell.send("sleep 600\r")
@@ -65,7 +66,7 @@ final class LocalShellTests: XCTestCase {
         await shell.close()
     }
 
-    func testResizeReachesTheForegroundProgram() async throws {
+    @Test func resizeReachesTheForegroundProgram() async throws {
         let shell = try await TestShell("/bin/zsh", size: .init(columns: 90, rows: 25))
         await shell.expect("printf 'size=%s\\n' \"$(stty size)\"", "size=25 90")
         await shell.expect("trap 'printf \"winch=%s\\n\" \"$(stty size)\"' WINCH; printf 'set=%s\\n' $((1+0))", "set=1")
@@ -75,16 +76,16 @@ final class LocalShellTests: XCTestCase {
         await shell.close()
     }
 
-    func testLargeOutputArrivesCompleteAndInOrder() async throws {
+    @Test func largeOutputArrivesCompleteAndInOrder() async throws {
         let shell = try await TestShell("/bin/bash")
         shell.send("stty -opost; seq 1 200000; stty opost; printf 'end=%s\\n' $((90+9))\r")
         await shell.expect(nil, "end=99", seconds: 60)
         let expected = Data((1...200_000).map { "\($0)\n" }.joined().utf8)
-        XCTAssertNotNil(shell.received.range(of: expected))
+        #expect(shell.received.range(of: expected) != nil)
         await shell.close()
     }
 
-    func testLargeInputArrivesUnchanged() async throws {
+    @Test func largeInputArrivesUnchanged() async throws {
         let shell = try await TestShell("/bin/bash")
         // Letters only, so the count and sum do not depend on terminal settings.
         let input = Data((0..<2_000_000).map { (index: Int) -> UInt8 in
@@ -102,7 +103,7 @@ final class LocalShellTests: XCTestCase {
         await shell.close()
     }
 
-    func testClosingEndsAPasteNobodyReads() async throws {
+    @Test func closingEndsAPasteNobodyReads() async throws {
         let shell = try await TestShell("/bin/bash")
         shell.send("stty raw -echo; sleep 600\r")
         try await Task.sleep(for: .milliseconds(500))
@@ -110,34 +111,34 @@ final class LocalShellTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         let start = ContinuousClock.now
         await shell.close()
-        XCTAssertLessThan(ContinuousClock.now - start, .seconds(6))
-        XCTAssertFalse(isRunning(shell.shell.processID))
+        #expect(ContinuousClock.now - start < .seconds(6))
+        #expect(!isRunning(shell.shell.processID))
     }
 
-    func testClosingEndsTheShellAndItsJobs() async throws {
+    @Test func closingEndsTheShellAndItsJobs() async throws {
         let shell = try await TestShell("/bin/zsh")
         let marker = Int.random(in: 910_000...919_999)
         shell.send("sleep \(marker) &\r")
         shell.send("sleep \(marker)\r")
         await eventually("both jobs start") { sleeps(marker).count == 2 }
         await shell.close()
-        XCTAssertFalse(isRunning(shell.shell.processID), "The shell is gone and not a zombie")
+        #expect(!isRunning(shell.shell.processID), "The shell is gone and not a zombie")
         await eventually("the jobs are gone") { sleeps(marker).isEmpty }
-        XCTAssertNil(shell.exitCode, "Closing is not reported as an exit")
+        #expect(shell.exitCode == nil, "Closing is not reported as an exit")
         await shell.close() // A second close is harmless.
     }
 
-    func testAStubbornShellIsForcedToEnd() async throws {
+    @Test func aStubbornShellIsForcedToEnd() async throws {
         let shell = try await TestShell("/bin/bash")
         let marker = Int.random(in: 920_000...929_999)
         shell.send("trap '' HUP TERM; while :; do sleep \(marker); done\r")
         await eventually("the loop starts") { !sleeps(marker).isEmpty }
         await shell.close()
-        XCTAssertFalse(isRunning(shell.shell.processID))
+        #expect(!isRunning(shell.shell.processID))
         await eventually("its job is gone") { sleeps(marker).isEmpty }
     }
 
-    func testAProcessInItsOwnSessionKeepsRunning() async throws {
+    @Test func aProcessInItsOwnSessionKeepsRunning() async throws {
         let shell = try await TestShell("/bin/zsh")
         let marker = Int.random(in: 930_000...939_999)
         defer { endSleeps(marker) }
@@ -145,21 +146,21 @@ final class LocalShellTests: XCTestCase {
         await eventually("the daemon starts") { sleeps(marker).count == 1 }
         let start = ContinuousClock.now
         await shell.close()
-        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
-        XCTAssertEqual(sleeps(marker).count, 1)
+        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(sleeps(marker).count == 1)
     }
 
-    func testAnExitIsReportedWithItsLastOutput() async throws {
+    @Test func anExitIsReportedWithItsLastOutput() async throws {
         let shell = try await TestShell("/bin/bash")
         let marker = Int.random(in: 940_000...949_999)
         defer { endSleeps(marker) }
         shell.send("nohup sleep \(marker) & sleep 0.3; printf 'last=%s\\n' $((9+9)); exit 3\r")
         await eventually("the exit is reported") { shell.exitCode == 3 }
-        XCTAssertTrue(shell.text.contains("last=18"))
+        #expect(shell.text.contains("last=18"))
         await shell.close()
     }
 
-    func testTwentyShellsAreIsolatedAndLeaveNothingBehind() async throws {
+    @Test func twentyShellsAreIsolatedAndLeaveNothingBehind() async throws {
         func descriptors() throws -> Int { try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count }
         let warmUp = try await TestShell("/bin/zsh")
         await warmUp.close()
@@ -170,13 +171,13 @@ final class LocalShellTests: XCTestCase {
         for (index, shell) in shells.enumerated() { shell.send("printf 'only=%s=\\n' $((1000+\(index)))\r") }
         for (index, shell) in shells.enumerated() { await shell.expect(nil, "only=\(1000 + index)=") }
         for (index, shell) in shells.enumerated() {
-            for other in 0..<20 where other != index { XCTAssertFalse(shell.text.contains("only=\(1000 + other)=")) }
+            for other in 0..<20 where other != index { #expect(!shell.text.contains("only=\(1000 + other)=")) }
         }
         for shell in shells { await shell.close() }
-        XCTAssertLessThanOrEqual(try descriptors(), before)
+        #expect(try descriptors() <= before)
     }
 
-    func testFullScreenProgramsOpenAndReturn() async throws {
+    @Test func fullScreenProgramsOpenAndReturn() async throws {
         let programs = [("vim -u NONE -N", "\u{1B}[?1049h", ":q!\r"), ("vi", "\u{1B}[?1049h", ":q!\r"),
                         ("nano", "\u{1B}[?1049h", "\u{18}"), ("less /etc/services", "\u{1B}[?1049h", "q"),
                         ("top", "Processes:", "q"), ("htop", "\u{1B}[?1049h", "q"),
@@ -201,27 +202,22 @@ final class LocalShellTests: XCTestCase {
         }
     }
 
-    @MainActor
-    func testSimultaneousRestartsOpenOneShell() async throws {
-        let session = TerminalSession(.local)
-        session.start()
-        try await waitForMain { session.state == .running }
+    @MainActor @Test func startingTwiceOpensOneShell() async throws {
         let before = childCount()
-        session.reopen()
-        session.reopen()
-        session.reopen()
-        try await waitForMain { session.state == .running && childCount() == before }
-        session.reopen()
+        let session = TerminalSession(.local)
+        for _ in 0..<3 { session.start() }
+        try await waitForMain { session.state == .open && childCount() == before + 1 }
         await session.close()
+        session.start()
         try await Task.sleep(for: .seconds(1))
-        XCTAssertEqual(childCount(), before - 1, "Closing during a restart leaves no shell")
+        #expect(childCount() == before, "A closed tab starts nothing")
     }
 
     @MainActor
     private func waitForMain(_ condition: () -> Bool) async throws {
         try await Task.sleep(for: .milliseconds(300))
         for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(100)) }
-        XCTAssertTrue(condition())
+        #expect(condition())
     }
 
     private func childCount() -> Int {
@@ -264,7 +260,7 @@ private final class TestShell: @unchecked Sendable {
             if received.range(of: Data(expected.utf8)) != nil { return }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        XCTFail("\(name) did not show \(expected). It ended with:\n\(text.suffix(1200).debugDescription)")
+        Issue.record("\(name) did not show \(expected). It ended with:\n\(text.suffix(1200).debugDescription)")
     }
 }
 
@@ -273,7 +269,7 @@ private func eventually(_ what: String, _ condition: () -> Bool) async {
         if condition() { return }
         try? await Task.sleep(for: .milliseconds(50))
     }
-    XCTFail("Not in time: \(what)")
+    Issue.record("Not in time: \(what)")
 }
 
 func execute(_ program: String, _ arguments: [String]) -> (status: Int32, output: String) {

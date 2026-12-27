@@ -3,6 +3,13 @@
 <!-- Only what Xcode cannot generate from build settings. -->
 <plist version="1.0">
 <dict>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ko</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>선택한 서버에 연결합니다. / Connects to the servers you choose.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -13,7 +20,27 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>ssh</string>
+				<string>sftp</string>
 				<string>telnet</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- A local AI server such as Ollama has no certificate. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.yongsoocho.sutty.tab</string>
+			<key>UTTypeDescription</key>
+			<string>Sutty tab</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
 			</array>
 		</dict>
 	</array>

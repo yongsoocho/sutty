@@ -1,118 +1,121 @@
 import SwiftTerm
 import SwiftUI
-import XCTest
+import Testing
 @testable import Sutty
 
-final class PolicyTests: XCTestCase {
-    func testOnlyListedShellsStart() {
+@Suite(.serialized) struct PolicyTests {
+    @Test func onlyListedShellsStart() {
         let listed = "# comment\n/bin/bash\n/bin/zsh\n/opt/homebrew/bin/fish\n"
         func shell(_ preferred: String?, exists: Bool = true) -> String {
             ShellConfiguration.shell(preferred: preferred, listed: listed) { _ in exists }
         }
-        XCTAssertEqual(shell("/opt/homebrew/bin/fish"), "/opt/homebrew/bin/fish")
-        XCTAssertEqual(shell("/tmp/other"), "/bin/zsh")
-        XCTAssertEqual(shell("bash"), "/bin/zsh")
-        XCTAssertEqual(shell("/bin/bash", exists: false), "/bin/zsh")
-        XCTAssertEqual(shell(nil), "/bin/zsh")
+        #expect(shell("/opt/homebrew/bin/fish") == "/opt/homebrew/bin/fish")
+        #expect(shell("/tmp/other") == "/bin/zsh")
+        #expect(shell("bash") == "/bin/zsh")
+        #expect(shell("/bin/bash", exists: false) == "/bin/zsh")
+        #expect(shell(nil) == "/bin/zsh")
     }
 
-    func testEnvironmentHasAnExistingUTF8Locale() {
+    @Test func environmentHasAnExistingUTF8Locale() {
         func environment(_ inherited: [String: String], exists: Bool) -> [String: String] {
             ShellConfiguration.environment(inherited: inherited, shell: "/bin/zsh", language: "ko_KR") { _ in exists }
         }
-        XCTAssertEqual(environment([:], exists: true)["LANG"], "ko_KR.UTF-8")
-        XCTAssertEqual(environment([:], exists: false)["LANG"], "en_US.UTF-8")
-        XCTAssertEqual(environment(["LANG": "ja_JP.UTF-8"], exists: true)["LANG"], "ja_JP.UTF-8")
-        XCTAssertNil(environment(["LINES": "3"], exists: true)["LINES"])
-        XCTAssertEqual(ShellConfiguration.locale(for: "../x") { _ in true }, "en_US.UTF-8")
-        XCTAssertEqual(ShellConfiguration.locale(for: "en_US@rg=krzzzz") { _ in true }, "en_US.UTF-8")
+        #expect(environment([:], exists: true)["LANG"] == "ko_KR.UTF-8")
+        #expect(environment([:], exists: false)["LANG"] == "en_US.UTF-8")
+        #expect(environment(["LANG": "ja_JP.UTF-8"], exists: true)["LANG"] == "ja_JP.UTF-8")
+        #expect(environment(["LINES": "3"], exists: true)["LINES"] == nil)
+        #expect(ShellConfiguration.locale(for: "../x") { _ in true } == "en_US.UTF-8")
+        #expect(ShellConfiguration.locale(for: "en_US@rg=krzzzz") { _ in true } == "en_US.UTF-8")
     }
 
-    func testLongPastesAreConfirmed() {
-        XCTAssertEqual(PastePolicy.lineCount(""), 0)
-        XCTAssertEqual(PastePolicy.lineCount("a\r\nb\rc\n"), 3)
-        XCTAssertFalse(PastePolicy.needsConfirmation("one\ntwo\n"))
-        XCTAssertTrue(PastePolicy.needsConfirmation(String(repeating: "x\n", count: 10)))
-        XCTAssertTrue(PastePolicy.needsConfirmation(String(repeating: "x", count: 1000)))
+    @Test func longPastesAreConfirmed() {
+        #expect(PastePolicy.lineCount("") == 0)
+        #expect(PastePolicy.lineCount("a\r\nb\rc\n") == 3)
+        #expect(!PastePolicy.needsConfirmation("one\ntwo\n", settings: AppSettings()))
+        #expect(PastePolicy.needsConfirmation(String(repeating: "x\n", count: 10), settings: AppSettings()))
+        #expect(PastePolicy.needsConfirmation(String(repeating: "x", count: 1000), settings: AppSettings()))
     }
 
-    func testPastedTextCannotEndTheBracket() {
-        XCTAssertEqual(PastePolicy.bytes(for: "한글\r\nb\n", bracketed: false), Array("한글\rb\r".utf8))
+    @Test func pastedTextCannotEndTheBracket() {
+        #expect(PastePolicy.bytes(for: "한글\r\nb\n", bracketed: false) == Array("한글\rb\r".utf8))
         let attack = PastePolicy.bytes(for: "a\u{1B}[201~rm\n", bracketed: true)
-        XCTAssertEqual(attack, Array("\u{1B}[200~a\u{241B}[201~rm\r\u{1B}[201~".utf8))
+        #expect(attack == Array("\u{1B}[200~a\u{241B}[201~rm\r\u{1B}[201~".utf8))
     }
 
-    @MainActor
-    func testTheScreenTextSkipsBlankEndsAndKeepsWideText() {
+    @MainActor @Test func theScreenTextSkipsBlankEndsAndKeepsWideText() {
         let surface = TerminalSurface()
         surface.feed(text: "first\r\n한글 日本語 ok\r\n\r\n")
-        XCTAssertEqual(surface.visibleText, "first\n한글 日本語 ok")
+        #expect(surface.visibleText == "first\n한글 日本語 ok")
+        surface.feed(text: "code \u{1B}[8m비밀 42\u{1B}[0m end")
+        #expect(surface.visibleText == "first\n한글 日本語 ok\n\ncode         end")
         surface.feed(text: "\u{1B}c")
-        XCTAssertEqual(surface.visibleText, "")
+        #expect(surface.visibleText == "")
     }
 
-    @MainActor
-    func testTheTerminalFollowsTheAppearance() throws {
+    @MainActor @Test func theTerminalFollowsTheTheme() {
         let surface = TerminalSurface()
-        for (name, theme) in [(NSAppearance.Name.darkAqua, Theme.dark), (.aqua, Theme.light)] {
-            surface.appearance = NSAppearance(named: name)
-            surface.viewDidChangeEffectiveAppearance()
-            XCTAssertEqual(surface.nativeBackgroundColor, NSColor(rgb: theme.background))
-            XCTAssertEqual(surface.nativeForegroundColor, NSColor(rgb: theme.foreground))
+        var settings = AppSettings()
+        for theme in ThemeCatalog.presets {
+            settings.theme = theme.name
+            surface.apply(settings)
+            let colors = ThemeCatalog.terminal(settings.terminalTheme, application: theme.name)
+            #expect(surface.nativeBackgroundColor == colors.background.nsColor, "\(theme.id)")
+            #expect(surface.nativeForegroundColor == colors.foreground.nsColor, "\(theme.id)")
         }
+        #expect(ThemeCatalog.presets.count == 66)
     }
 
-    /// Draws the whole main view, because a test cannot switch the system's appearance.
-    @MainActor
-    func testTheMainViewIsDrawnInBothAppearances() async throws {
-        for (name, theme) in [(NSAppearance.Name.darkAqua, Theme.dark), (.aqua, Theme.light)] {
-            let workspace = Workspace()
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
-                                  styleMask: [.titled], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.appearance = NSAppearance(named: name)
-            let content = NSHostingView(rootView: MainView(workspace: workspace))
-            window.contentView = content
-            window.orderFront(nil)
-            try await Task.sleep(for: .seconds(2))
-
-            let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
-            content.cacheDisplay(in: content.bounds, to: bitmap)
-            let picture = XCTAttachment(data: try XCTUnwrap(bitmap.representation(using: .png, properties: [:])),
-                                        uniformTypeIdentifier: "public.png")
-            picture.name = name == .aqua ? "Light" : "Dark"
-            picture.lifetime = .keepAlways
-            add(picture)
-
-            func expect(_ color: UInt32, _ found: NSColor?, _ part: String) throws {
-                let drawn = try XCTUnwrap(found?.usingColorSpace(.sRGB))
-                XCTAssertEqual(drawn.alphaComponent, 1, accuracy: 0.01, part)
-                let wanted = NSColor(rgb: color)
-                for (a, b) in [(drawn.redComponent, wanted.redComponent), (drawn.greenComponent, wanted.greenComponent),
-                               (drawn.blueComponent, wanted.blueComponent)] {
-                    XCTAssertEqual(a, b, accuracy: 0.03, "\(part) in \(picture.name ?? "")")
-                }
-            }
-            try expect(theme.rail, bitmap.colorAt(x: bitmap.pixelsWide / 33, y: bitmap.pixelsHigh * 3 / 5), "The rail")
-            // SwiftTerm leaves its background to the layer, which a drawn picture does not contain.
-            let layer = try XCTUnwrap(workspace.activeSession?.view.layer?.backgroundColor)
-            try expect(theme.background, NSColor(cgColor: layer), "The terminal")
-            await workspace.closeAll()
-            window.close()
-        }
-    }
-
-    @MainActor
-    func testProgramsCannotUseTheClipboard() {
+    @MainActor @Test func programsCannotUseTheClipboard() {
         let session = TerminalSession(.local)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString("mine", forType: .string)
+        let count = NSPasteboard.general.changeCount
         session.view.feed(text: "\u{1B}]52;c;aGFja2Vk\u{07}\u{1B}]52;c;?\u{07}")
-        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "mine")
+        #expect(NSPasteboard.general.changeCount == count)
     }
 
-    @MainActor
-    func testKeysSendTheSequencesTerminalsExpect() throws {
+    @Test func heldShortcutsRunOnce() throws {
+        func key(_ text: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags, isHeld: Bool) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil,
+                                          characters: text, charactersIgnoringModifiers: text, isARepeat: isHeld, keyCode: code))
+        }
+        #expect(AppShortcuts.actsAgain(try key("v", 9, .command, isHeld: false)))
+        #expect(!AppShortcuts.actsAgain(try key("v", 9, .command, isHeld: true)))
+        #expect(!AppShortcuts.actsAgain(try key("w", 13, .command, isHeld: true)))
+        #expect(AppShortcuts.actsAgain(try key("a", 0, [], isHeld: true)))
+        #expect(AppShortcuts.actsAgain(try key("z", 6, .command, isHeld: true)))
+        #expect(AppShortcuts.actsAgain(try key("\u{F702}", 123, [.command, .function], isHeld: true)))
+    }
+
+    @MainActor @Test func draggingWithOptionSelectsARectangle() throws {
+        let surface = TerminalSurface()
+        surface.feed(text: "one   alpha\r\ntwo\u{1B}[3Cbeta\r\n가나  감마\r\nfour  delta")
+        let size = surface.getOptimalFrameSize().size
+        let bar = NSScroller.scrollerWidth(for: .regular, scrollerStyle: surface.scrollerStyle)
+        let cell = NSSize(width: (size.width - bar) / CGFloat(surface.terminal.cols), height: size.height / CGFloat(surface.terminal.rows))
+        func drag(_ kind: NSEvent.EventType, _ column: Double, _ row: Double, _ modifiers: NSEvent.ModifierFlags = .option) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: kind, location: NSPoint(x: column * cell.width, y: surface.bounds.height - (row + 0.5) * cell.height), modifierFlags: modifiers,
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        surface.mouseDown(with: try drag(.leftMouseDown, 6.2, 0))
+        surface.mouseDragged(with: try drag(.leftMouseDragged, 10.1, 2))
+        #expect(surface.block?.columns == 6..<10)
+        #expect(surface.block?.text(in: surface.terminal) == "alph\nbeta\n감마")
+        // Backwards it is the same rectangle, and scrolling keeps it on its text.
+        surface.mouseDown(with: try drag(.leftMouseDown, 9.9, 2))
+        surface.mouseDragged(with: try drag(.leftMouseDragged, 5.8, 0))
+        surface.feed(text: String(repeating: "\r\nmore", count: 60))
+        #expect(surface.block?.text(in: surface.terminal) == "alph\nbeta\n감마")
+        // Vim has another screen, and a program that reads the mouse gets the drag.
+        surface.feed(text: "\u{1B}[?1049h\u{1B}[?1000h")
+        surface.placeBlock()
+        #expect(surface.block == nil)
+        surface.mouseDown(with: try drag(.leftMouseDown, 1, 0))
+        #expect(surface.block == nil)
+        surface.mouseDown(with: try drag(.leftMouseDown, 1, 0, [.option, .shift]))
+        #expect(surface.block != nil)
+    }
+
+    @MainActor @Test func keysSendTheSequencesTerminalsExpect() throws {
         let surface = TerminalSurface()
         let recorder = InputRecorder()
         surface.terminalDelegate = recorder
@@ -121,7 +124,7 @@ final class PolicyTests: XCTestCase {
 
         func press(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) throws -> String {
             recorder.data = []
-            surface.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(
+            surface.keyDown(with: try #require(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
                 context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
             return String(decoding: recorder.data, as: UTF8.self)
@@ -130,33 +133,32 @@ final class PolicyTests: XCTestCase {
         let function: NSEvent.ModifierFlags = [.function]
         let arrow: NSEvent.ModifierFlags = [.function, .numericPad]
 
-        XCTAssertEqual(try press("\u{7F}", 51), "\u{7F}", "Backspace")
-        XCTAssertEqual(try press("\r", 36), "\r", "Return")
-        XCTAssertEqual(try press(key(NSHomeFunctionKey), 115, function), "\u{1B}[H", "Home")
-        XCTAssertEqual(try press(key(NSEndFunctionKey), 119, function), "\u{1B}[F", "End")
-        XCTAssertEqual(try press(key(NSUpArrowFunctionKey), 126, arrow), "\u{1B}[A", "Up")
-        XCTAssertEqual(try press(key(NSLeftArrowFunctionKey), 123, arrow), "\u{1B}[D", "Left")
-        XCTAssertEqual(try press("c", 8, .control), "\u{03}", "Control+C")
-        XCTAssertEqual(try press("d", 2, .control), "\u{04}", "Control+D")
-        XCTAssertEqual(try press("z", 6, .control), "\u{1A}", "Control+Z")
+        #expect(try press("\u{7F}", 51) == "\u{7F}", "Backspace")
+        #expect(try press("\r", 36) == "\r", "Return")
+        #expect(try press(key(NSHomeFunctionKey), 115, function) == "\u{1B}[H", "Home")
+        #expect(try press(key(NSEndFunctionKey), 119, function) == "\u{1B}[F", "End")
+        #expect(try press(key(NSUpArrowFunctionKey), 126, arrow) == "\u{1B}[A", "Up")
+        #expect(try press(key(NSLeftArrowFunctionKey), 123, arrow) == "\u{1B}[D", "Left")
+        #expect(try press("c", 8, .control) == "\u{03}", "Control+C")
+        #expect(try press("d", 2, .control) == "\u{04}", "Control+D")
+        #expect(try press("z", 6, .control) == "\u{1A}", "Control+Z")
         surface.feed(text: "\u{1B}[?1h")
-        XCTAssertEqual(try press(key(NSUpArrowFunctionKey), 126, arrow), "\u{1B}OA", "Up in application mode")
-        XCTAssertEqual(try press(key(NSHomeFunctionKey), 115, function), "\u{1B}OH", "Home in application mode")
+        #expect(try press(key(NSUpArrowFunctionKey), 126, arrow) == "\u{1B}OA", "Up in application mode")
+        #expect(try press(key(NSHomeFunctionKey), 115, function) == "\u{1B}OH", "Home in application mode")
     }
 
-    @MainActor
-    func testKoreanCompositionIsSentOnce() {
+    @MainActor @Test func koreanCompositionIsSentOnce() {
         let surface = TerminalSurface()
         let recorder = InputRecorder()
         surface.terminalDelegate = recorder
         let none = NSRange(location: NSNotFound, length: 0)
         for step in ["ㅎ", "하", "한"] {
             surface.setMarkedText(step, selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
-            XCTAssertTrue(recorder.data.isEmpty, "Nothing is sent while a syllable is composed")
+            #expect(recorder.data.isEmpty, "Nothing is sent while a syllable is composed")
         }
         surface.insertText("한", replacementRange: none)
-        XCTAssertFalse(surface.hasMarkedText())
-        XCTAssertEqual(String(decoding: recorder.data, as: UTF8.self), "한")
+        #expect(!surface.hasMarkedText())
+        #expect(String(decoding: recorder.data, as: UTF8.self) == "한")
     }
 }
 
