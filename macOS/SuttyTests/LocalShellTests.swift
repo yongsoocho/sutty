@@ -3,6 +3,38 @@ import XCTest
 
 /// Real shells on real pseudoterminals.
 final class LocalShellTests: XCTestCase {
+    func testShellDoesNotInheritWakePipe() async throws {
+        func endpoints(_ pid: pid_t) -> Set<Substring> {
+            let result = execute("/usr/sbin/lsof", ["-nP", "-p", "\(pid)", "-Fn"])
+            XCTAssertEqual(result.status, 0)
+            return Set(result.output.split(separator: "\n").filter { $0.hasPrefix("n->0x") })
+        }
+        let before = endpoints(getpid())
+        let shell = try await TestShell("/bin/zsh")
+        let added = endpoints(getpid()).subtracting(before)
+        XCTAssertTrue(added.count >= 2)
+        XCTAssertTrue(added.isDisjoint(with: endpoints(shell.shell.processID)))
+        await shell.close()
+    }
+
+    func testCloseWhileOutputQueueIsFull() async throws {
+        let shell = try await TestShell("/bin/bash")
+        let resume = DispatchSemaphore(value: 0)
+        defer { resume.signal() }
+        // Simulate a stalled renderer. The reader must stop without a main-queue callback.
+        await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                ready.resume()
+                _ = resume.wait(timeout: .now() + 8)
+            }
+        }
+        shell.send("exec /usr/bin/yes\r")
+        try await Task.sleep(for: .seconds(1))
+        let start = ContinuousClock.now
+        await shell.close()
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+    }
+
     func testShellBasics() async throws {
         for path in ["/bin/zsh", "/bin/bash"] {
             let shell = try await TestShell(path)
