@@ -70,7 +70,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
     public SshNetSession(SshConnectionInfo info) : this(info, null) { }
 
-    public SshNetSession(SshConnectionInfo info, IKnownHostsStore? knownHosts)
+    public SshNetSession(
+        SshConnectionInfo info,
+        IKnownHostsStore? knownHosts,
+        SftpTransferCheckpointStore? checkpointStore = null)
     {
         SshConnectionPreflightValidator.Validate(info);
         Info = info;
@@ -86,6 +89,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             () => _primary as SftpClient ?? _sftpClient,
             checkpointScope: $"{info.Username}@{info.Host}:{info.Port}",
             reconnectAsync: info.Mode == SessionMode.Integrated ? ReconnectSftpForTransferAsync : null,
+            checkpointStore: checkpointStore,
             openBrowseClient: info.Mode == SessionMode.Integrated ? OpenBrowseClientAsync : null);
         _hostEndpoint = HostEndpointIdentity.Create(info.Host, info.Port);
         // Keep credentials only in the clearable session fields; resolved route metadata

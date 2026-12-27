@@ -90,6 +90,11 @@ internal static class LoopbackTransferTests
         finally { await session.DisconnectAsync(); }
     }
 
+    // Kept in the fixture folder, so an interrupted transfer can resume in the next process
+    // without touching the profile of the person running this test. One instance per process.
+    private static KnownHostsStore? _knownHosts;
+    private static SftpTransferCheckpointStore? _checkpoints;
+
     internal static SshNetSession CreateSession(bool viaJump, string username = "target",
         SshAuthMethod authentication = SshAuthMethod.Password, IKnownHostsStore? store = null, bool persistTrust = false,
         string? requiredHostKey = null)
@@ -124,7 +129,8 @@ internal static class LoopbackTransferTests
                 key.PresentedKey.Sha256Fingerprint == expected
                     ? persistTrust ? HostKeyDecision.TrustAndSave : HostKeyDecision.TrustOnce
                     : HostKeyDecision.Cancel),
-        }, store);
+        }, store ?? (_knownHosts ??= new KnownHostsStore(Path.Combine(Setting("STATE_ROOT"), "known-hosts.json"))),
+            _checkpoints ??= new SftpTransferCheckpointStore(Path.Combine(Setting("STATE_ROOT"), "checkpoints.json")));
     }
 
     internal static string Setting(string name) => Environment.GetEnvironmentVariable("SUTTY_LOOPBACK_" + name)
