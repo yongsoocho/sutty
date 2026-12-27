@@ -1,8 +1,8 @@
-name: Windows CI
+name: Platform CI
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize]
   workflow_dispatch:
     inputs:
       run_live_integration:
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-ci-${{ github.ref }}
+  group: platform-ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -29,6 +29,56 @@ env:
   ContinuousIntegrationBuild: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      windows: ${{ steps.route.outputs.windows }}
+      macos: ${{ steps.route.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: route
+        run: python3 .github/scripts/ci_scope.py ${{ github.event.pull_request.base.sha }}
+      - name: Check documentation policy without a Windows build
+        if: steps.route.outputs.windows == 'false' && steps.route.outputs.macos == 'false'
+        shell: pwsh
+        run: ./.github/scripts/Assert-ProductScope.ps1
+      - name: Check Windows references to the Mac project
+        if: steps.route.outputs.windows == 'true' && steps.route.outputs.macos == 'false'
+        run: |
+          if test -f macOS/Scripts/check-isolation.sh; then macOS/Scripts/check-isolation.sh; fi
+
+  macos:
+    needs: scope
+    if: needs.scope.outputs.macos == 'true'
+    uses: ./.github/workflows/macos-ci.yml
+
+  required:
+    name: Governance guards
+    needs: [scope, governance, x64, x64-release, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every applicable job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          jobs = json.loads(os.environ['RESULTS'])
+          if jobs['scope']['result'] != 'success':
+              raise SystemExit('Platform detection failed')
+          for job, platform in [('governance', 'windows'), ('x64', 'windows'), ('x64-release', 'windows'), ('macos', 'macos')]:
+              enabled = jobs['scope']['outputs'][platform]
+              expected = {'true': 'success', 'false': 'skipped'}[enabled]
+              actual = jobs[job]['result']
+              print(job, actual if enabled == 'true' else 'not applicable')
+              if actual != expected:
+                  raise SystemExit(f'{job}: expected {expected}, got {actual}')
+          PY
+
   sftp-unix:
     if: github.event_name == 'workflow_dispatch'
     name: SFTP transfers and Unix permissions
@@ -84,8 +134,9 @@ jobs:
           node --test --test-name-pattern='full-screen programs|active IME|Vim pages|SGR colors' tests/terminal-output/browser-bridge.test.cjs
 
   governance:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
-    name: Governance guards
+    needs: scope
+    if: needs.scope.outputs.windows == 'true'
+    name: Windows policy checks
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -185,18 +236,15 @@ jobs:
             -HeadCommit $head
 
   x64:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
-    name: x64 ${{ matrix.configuration }}
+    needs: scope
+    if: needs.scope.outputs.windows == 'true'
+    name: x64 Debug
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        configuration: [Debug, Release]
     steps:
       - uses: actions/checkout@v4
 
       - name: Save PuTTY 0.83 sessions on a disposable Windows desktop
-        if: matrix.configuration == 'Debug'
+        if: github.event_name == 'workflow_dispatch'
         shell: powershell
         timeout-minutes: 4
         run: .\tests\live-server\Test-PuttyRegistry.ps1
@@ -213,21 +261,20 @@ jobs:
           dotnet restore .\sutty.slnx
           --locked-mode
           -p:Platform=x64
-          -p:Configuration=${{ matrix.configuration }}
+          -p:Configuration=Debug
           -p:PublishReadyToRun=false
           -p:PublishTrimmed=false
 
       - name: Build
         run: >-
           dotnet build .\sutty.slnx
-          --configuration ${{ matrix.configuration }}
+          --configuration Debug
           --no-restore
           -p:Platform=x64
           -p:PublishReadyToRun=false
           -p:PublishTrimmed=false
 
       - name: Run credential-free live-evidence writer self-test
-        if: matrix.configuration == 'Debug'
         run: >-
           dotnet run
           --project .\tests\sutty.LiveServer.SelfTest\sutty.LiveServer.SelfTest.csproj
@@ -238,27 +285,23 @@ jobs:
           --self-test-evidence
 
       - name: Run security self-tests
-        if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Core.Security.SelfTest\sutty.Core.Security.SelfTest.csproj --configuration Debug --no-restore
 
       - name: Run saved-host and history self-tests
-        if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Command.SelfTest\sutty.Command.SelfTest.csproj --configuration Debug --no-restore
 
       - name: Compare PuTTY 0.83 saved sessions
-        if: matrix.configuration == 'Debug'
+        if: github.event_name == 'workflow_dispatch'
         run: dotnet run --project .\tests\sutty.Command.SelfTest --no-restore --no-build -- --putty-profiles
 
       - name: Run terminal self-tests
-        if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore -- --capture-copy-replay "$env:RUNNER_TEMP/sutty-replay"
 
       - name: Run packaged terminal output capture regressions
-        if: matrix.configuration == 'Debug'
         run: node --test tests/terminal-output/terminal-output.test.cjs
 
       - name: Verify terminal key routing in Microsoft Edge
-        if: matrix.configuration == 'Debug'
+        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
           npm install --prefix "$env:RUNNER_TEMP/sutty-browser" --no-save --ignore-scripts --no-audit --no-fund playwright@1.65.1
@@ -278,15 +321,13 @@ jobs:
           }
 
       - name: Run settings self-tests
-        if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Setting.SelfTest\sutty.Setting.SelfTest.csproj --configuration Debug --no-restore
 
       - name: Run SFTP self-tests
-        if: matrix.configuration == 'Debug'
         run: dotnet run --project .\tests\sutty.Sftp.SelfTest\sutty.Sftp.SelfTest.csproj --configuration Debug --no-restore
 
       - name: Verify interrupted transfers across Direct and Bastion
-        if: matrix.configuration == 'Debug'
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 25
         shell: pwsh
         run: |
@@ -300,7 +341,7 @@ jobs:
           & $python tests/live-server/loopback_launch.py --headless
 
       - name: Run live SSH/SFTP acceptance
-        if: matrix.configuration == 'Debug' && github.event_name == 'workflow_dispatch' && inputs.run_live_integration
+        if: github.event_name == 'workflow_dispatch' && inputs.run_live_integration
         shell: pwsh
         env:
           SUTTY_TEST_MODES: ${{ inputs.live_modes }}
@@ -361,8 +402,41 @@ jobs:
             }
           }
 
+  x64-release:
+    needs: scope
+    if: needs.scope.outputs.windows == 'true'
+    name: x64 Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore locked dependencies
+        run: >-
+          dotnet restore .\sutty.slnx
+          --locked-mode
+          -p:Platform=x64
+          -p:Configuration=Release
+          -p:PublishReadyToRun=false
+          -p:PublishTrimmed=false
+
+      - name: Build
+        run: >-
+          dotnet build .\sutty.slnx
+          --configuration Release
+          --no-restore
+          -p:Platform=x64
+          -p:PublishReadyToRun=false
+          -p:PublishTrimmed=false
+
   arm64:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name == 'workflow_dispatch'
     name: ARM64 compile
     runs-on: windows-latest
     steps:
@@ -394,10 +468,10 @@ jobs:
           -p:PublishTrimmed=false
 
   release-artifact:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name == 'workflow_dispatch'
     name: Validate unsigned x64 release artifact
     runs-on: windows-latest
-    needs: [x64]
+    needs: [x64, x64-release]
     steps:
       - uses: actions/checkout@v4
 
