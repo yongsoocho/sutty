@@ -30,6 +30,15 @@ jobs:
         working-directory: .
         run: macOS/Scripts/check-isolation.sh
 
+      - name: Restore the SSH library
+        uses: actions/cache@v4
+        with:
+          path: macOS/.dependencies
+          key: libssh2-${{ matrix.architecture }}-${{ hashFiles('macOS/Scripts/build-libssh2.sh') }}
+
+      - name: Build the SSH library
+        run: Scripts/build-libssh2.sh ${{ matrix.architecture }}
+
       - name: Build the app and its tests
         run: |
           sw_vers; xcodebuild -version
@@ -38,17 +47,22 @@ jobs:
             -destination 'platform=macOS,arch=${{ matrix.architecture }}' -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile \
             | grep -E '(error|warning):|\*\* |Resolved source|SwiftTerm:|swift-' | sort -u
 
-      - name: Test policies and real shells
+      - name: Test policies, real shells and real servers
         run: |
+          python3 -m venv "$RUNNER_TEMP/servers"
+          "$RUNNER_TEMP/servers/bin/pip" install --quiet --disable-pip-version-check asyncssh==2.25.0
+          export TEST_RUNNER_SUTTY_TEST_PYTHON="$RUNNER_TEMP/servers/bin/python"
           if [ "$(uname -m)" = arm64 ]; then HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux htop; fi
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
             -destination 'platform=macOS,arch=${{ matrix.architecture }}' -only-testing:SuttyTests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
 
       - name: Test the real window, keyboard and clipboard
         if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         run: |
+          export TEST_RUNNER_SUTTY_TEST_SSH="$(Scripts/test-server.sh)"
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
             -destination 'platform=macOS,arch=${{ matrix.architecture }}' -only-testing:SuttyUITests \
@@ -66,14 +80,7 @@ jobs:
           ls -l build/*.zip
           Scripts/measure.sh build/Build/Products/Release/Sutty.app
 
-      - name: Restore the SSH library
-        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
-        uses: actions/cache@v4
-        with:
-          path: macOS/.dependencies
-          key: libssh2-${{ matrix.architecture }}-${{ hashFiles('macOS/Scripts/build-libssh2.sh') }}
-
-      - name: Check the SSH library against OpenSSH
+      - name: Check the SFTP part of the SSH library
         if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         run: Scripts/ssh-probe.sh
 

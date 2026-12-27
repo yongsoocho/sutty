@@ -6,7 +6,7 @@ let package = Package(
     name: "SSHProbe",
     platforms: [.macOS(.v14)],
     targets: [
-        .systemLibrary(name: "CLibssh2"),
-        .executableTarget(name: "SSHProbe", dependencies: ["CLibssh2"], linkerSettings: [.linkedLibrary("crypto")]),
+        // The script also passes the folder of the CLibssh2 module, which the app uses as well.
+        .executableTarget(name: "SSHProbe", linkerSettings: [.linkedLibrary("ssh2"), .linkedLibrary("crypto")]),
     ]
 )
