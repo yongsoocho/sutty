@@ -1,10 +1,13 @@
 using sutty.Setting;
+using System.Diagnostics;
 using System.Text.Json;
 
 /// <summary>A window saves its own changes without undoing those of another window.</summary>
 internal static class SettingsSharingSelfTests
 {
-    public static void Run()
+    private const int Count = 20;
+
+    public static async Task RunAsync()
     {
         var path = SettingsService.SettingsPath;
         Assert(SettingsService.Save(new AppSettings { Theme = "Dark", Language = "ko" }).Succeeded, "fixture save");
@@ -28,6 +31,11 @@ internal static class SettingsSharingSelfTests
         Assert(saved.Theme == "Dracula" && saved.TerminalFontSize == 21,
             "the last change of one value wins and other values stay");
 
+        current.SplitPaneShortcut = "Alt+KeyK";
+        WriteAsOtherWindow(other => other.MergePaneShortcut = "Alt+KeyK");
+        Assert(SettingsService.Save().Succeeded && Read() is { SplitPaneShortcut: "Alt+KeyK", MergePaneShortcut: "" },
+            "a key chosen for two pane actions in two windows is saved for one of them");
+
         File.WriteAllText(path, "{broken");
         current.Language = "en";
         Assert(SettingsService.Save().Succeeded && Read() is { Language: "en", Theme: "Dracula" },
@@ -49,6 +57,8 @@ internal static class SettingsSharingSelfTests
         }
         Assert(SettingsService.Save().Succeeded && Read().Theme == "Light", "the reported change is saved on retry");
         SettingsService.ResetToDefaults();
+        await KeepsChangesOfConcurrentProcessesAsync(path);
+        SettingsService.ResetToDefaults();
         Console.WriteLine("Settings shared by several windows self-tests passed.");
 
         AppSettings Read() => JsonSerializer.Deserialize(
@@ -59,6 +69,52 @@ internal static class SettingsSharingSelfTests
             change(other);
             File.WriteAllText(path, JsonSerializer.Serialize(other, SettingsJsonContext.Default.AppSettings));
         }
+    }
+
+    public static void RunWriter(string path, string value)
+    {
+        SettingsService.PathOverride = path;
+        var settings = SettingsService.Load();
+        // Both writers wait until the parent has started them.
+        while (!File.Exists(path + ".go")) Thread.Sleep(1);
+        for (var index = 1; index <= Count; index++)
+        {
+            if (value == "font") settings.TerminalFontSize = 8 + index;
+            else settings.SftpRetryCount = index / 2;
+            if (!SettingsService.Save().Succeeded) throw new InvalidOperationException("Settings writer could not save.");
+        }
+    }
+
+    private static async Task KeepsChangesOfConcurrentProcessesAsync(string path)
+    {
+        var writers = new[] { "font", "retry" }.Select(value =>
+        {
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            // "dotnet test.dll" needs the assembly as its first argument.
+            if (Path.GetFileNameWithoutExtension(start.FileName) == "dotnet")
+                start.ArgumentList.Add(typeof(SettingsSharingSelfTests).Assembly.Location);
+            foreach (var argument in new[] { "--settings-writer", path, value }) start.ArgumentList.Add(argument);
+            return Process.Start(start)!;
+        }).ToArray();
+        try
+        {
+            File.WriteAllText(path + ".go", "");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            foreach (var writer in writers) await writer.WaitForExitAsync(timeout.Token);
+            Assert(writers.All(writer => writer.ExitCode == 0), "both settings writers succeed");
+        }
+        finally
+        {
+            foreach (var writer in writers)
+            {
+                if (!writer.HasExited) writer.Kill();
+                writer.Dispose();
+            }
+            File.Delete(path + ".go");
+        }
+        var saved = JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJsonContext.Default.AppSettings)!;
+        Assert(saved is { TerminalFontSize: 8 + Count, SftpRetryCount: Count / 2 },
+            $"each process keeps the values of the other, found {saved.TerminalFontSize} and {saved.SftpRetryCount}");
     }
 
     private static void Assert(bool condition, string name)

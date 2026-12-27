@@ -158,11 +158,13 @@ public static class SettingsService
     /// <summary>Takes from disk every value this process has not changed since it last read or saved.</summary>
     private static JsonObject KeepOtherChanges(JsonObject values)
     {
-        if (_unchanged is null || !File.Exists(SettingsPath)) return values;
+        if (_unchanged is null) return values;
         JsonObject saved;
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+            // A file that is there but cannot be read fails this save and stays as it is.
+            if (ReadFile() is not { } text) return values;
+            using var document = JsonDocument.Parse(text);
             if (JsonSerializer.Deserialize(document, SettingsJsonContext.Default.AppSettings) is not { } other)
                 return values;
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.TerminalCursorPreferenceVersion), out _))
@@ -177,7 +179,9 @@ public static class SettingsService
         var merged = new JsonObject();
         foreach (var (name, value) in values)
             merged[name] = (JsonNode.DeepEquals(value, _unchanged[name]) ? saved[name] : value)?.DeepClone();
-        return merged;
+        // Values that were valid in each window can clash once they are combined, such as one key
+        // for two pane shortcuts. The file gets what the next start would make of them.
+        return ToValues(Normalize(merged.Deserialize(SettingsJsonContext.Default.AppSettings)!));
     }
 
     // Held from reading the newest file until it is replaced, also against other processes.
