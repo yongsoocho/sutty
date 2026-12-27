@@ -97,8 +97,7 @@
             Width="586"
             Height="646"
             HorizontalAlignment="Left"
-            VerticalAlignment="Top"
-            ItemsSource="{x:Bind Slots}">
+            VerticalAlignment="Top">
             <ItemsRepeater.Layout>
                 <controls:MultiSessionFixedGridLayout />
             </ItemsRepeater.Layout>
