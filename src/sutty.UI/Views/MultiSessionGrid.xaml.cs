@@ -6,7 +6,6 @@ using sutty.UI.Services;
 using sutty.UI.ViewModels;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 
@@ -29,7 +28,7 @@ namespace sutty.UI.Views
             slot => slot.CanBroadcast);
 
         /// <summary>The current nine cards, including non-selectable placeholders.</summary>
-        public ObservableCollection<MultiSlotVm> Slots { get; } = [];
+        public IReadOnlyList<MultiSlotVm> Slots { get; private set; } = [];
 
         public MultiSessionGrid()
         {
@@ -140,18 +139,18 @@ namespace sutty.UI.Views
         private void ShowPage()
         {
             var page = _selection.GetPageSlots();
-            while (Slots.Count < SlotCount)
-                Slots.Add(new MultiSlotVm());
+            var next = new MultiSlotVm[SlotCount];
             for (var index = 0; index < SlotCount; index++)
             {
-                if (page[index] is { } slot)
-                {
-                    if (!ReferenceEquals(Slots[index], slot)) Slots[index] = slot;
-                }
-                else if (Slots[index].HasSession)
-                {
-                    Slots[index] = new MultiSlotVm();
-                }
+                var shown = index < Slots.Count ? Slots[index] : null;
+                next[index] = page[index] ?? (shown is { HasSession: false } ? shown : new MultiSlotVm());
+            }
+            if (!next.SequenceEqual(Slots))
+            {
+                // With a non-virtualizing layout the repeater keeps the old cards when single
+                // items are replaced. Only a new source builds the cards again.
+                Slots = next;
+                CellsRepeater.ItemsSource = next;
             }
             UpdateSummary();
         }
