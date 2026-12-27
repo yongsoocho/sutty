@@ -109,9 +109,12 @@ final class TerminalUITests: XCTestCase {
         app.typeText(":q!\r")
         expectScreen("leaving Vim restores the screen", "up=11")
 
-        // The tab of an ended shell closes, and the window never stays without one.
+        // The tab of an ended shell closes. Without a tab, Home opens to start the next one.
         app.typeText("exit\r")
-        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(wait { self.app.descendants(matching: .any).matching(identifier: "tab").count == 0 }, "The tab closes")
+        XCTAssertTrue(app.textFields["form.host"].waitForExistence(timeout: 5), "Home opens")
+        app.openLocalShell()
+        XCTAssertTrue(app.buttons["copyScreen"].waitForExistence(timeout: 10))
         XCTAssertFalse(screen().contains("up=11"))
         expectScreen("a new shell works", after: "printf 'new=%s\\n' $((6*6))\r", "new=36")
     }
@@ -131,6 +134,8 @@ final class TerminalUITests: XCTestCase {
 
         app.typeKey("d", modifierFlags: .command)
         XCTAssertTrue(app.buttons["Remove split"].waitForExistence(timeout: 5), "A split adds an empty pane")
+        // The pane in use stays in use, so go to the new one first.
+        app.typeKey(.rightArrow, modifierFlags: [.command, .option])
         app.openLocalShell()
         XCTAssertTrue(wait { self.app.buttons.matching(identifier: "copyScreen").count == 2 })
         Thread.sleep(forTimeInterval: 2)
@@ -181,6 +186,10 @@ final class TerminalUITests: XCTestCase {
         let later = app.buttons["Not now"]
         XCTAssertTrue(later.waitForExistence(timeout: 10), "Saving the host is offered")
         later.click()
+        // On its first connection macOS may ask about the local network, and that takes the keyboard.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter").buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.click() }
+        app.activate()
         Thread.sleep(forTimeInterval: 2)
         expectScreen("the remote shell answers", after: "printf 'ssh=%s,%s\\n' $((7*7)) \"${SSH_CONNECTION%% *}\"\r", "ssh=49,127.0.0.1")
         keepPicture("Connected")
