@@ -78,21 +78,22 @@ struct PaneView: View {
     let pane: PaneLayout.Pane
     let inset: CGFloat
     let isTop: Bool
+    private let stripHeight: CGFloat = 38
     @State private var isTargeted = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(spacing: 0) {
-            TabStrip(workspace: workspace, model: model, pane: pane, inset: inset).frame(height: 38)
+            TabStrip(workspace: workspace, model: model, pane: pane, inset: inset).frame(height: stripHeight)
                 .background { if isTop { WindowDragArea() } }.background(palette[.appBg])
             if let session = pane.selected.flatMap({ workspace.sessions[$0] }) {
                 SessionContent(session: session, model: model).id(session.id)
             } else { empty }
         }
         .overlay {
-            // With one pane there is nothing to tell apart.
+            // With one pane there is nothing to tell apart. The border starts below the tabs, clear of the window's buttons.
             if workspace.layout.activePane == pane.id, workspace.layout.panes.count > 1 {
-                Rectangle().strokeBorder(palette[.accentTeal]).allowsHitTesting(false)
+                Rectangle().strokeBorder(palette[.accentTeal]).padding(.top, stripHeight).allowsHitTesting(false)
             }
         }
         .simultaneousGesture(TapGesture().onEnded { workspace.activate(pane.id) })
