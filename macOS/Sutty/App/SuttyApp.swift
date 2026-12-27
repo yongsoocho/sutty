@@ -108,7 +108,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         // Without a bundle, as in tests, the app would have no menu and no window in front.
         NSApp.setActivationPolicy(.regular)
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { AppShortcuts.actsAgain($0) ? $0 : nil }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard AppShortcuts.actsAgain(event) else { return nil }
+            guard let terminal = event.window?.firstResponder as? TerminalSurface else { return event }
+            return terminal.prepare(event)
+        }
     }
 
     /// ssh, sftp and telnet addresses that the user opened in another app.

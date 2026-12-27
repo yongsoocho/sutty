@@ -169,14 +169,14 @@ final class FileBrowser: ObservableObject, TransferWorker {
         (self.ssh, self.title) = (ssh, title)
         path = ssh.request.initialPath
         localTree = FolderTree(root: "/") { path in
-            try await Task.detached {
+            try await LocalFiles.waiting { Result {
                 try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: path), includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                     .filter {
                         let values = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                         return values?.isDirectory == true && values?.isSymbolicLink != true
                     }
                     .map(\.lastPathComponent)
-            }.value
+            } }.get()
         }
     }
 
@@ -198,7 +198,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
         if let identity { TransferCenter.shared.register(self, for: [identity]) }
         await open(path)
         restore()
-        if local.path.isEmpty { await local.refresh() }
+        // macOS may ask the user to allow the folder. The connection does not wait for that.
+        if local.path.isEmpty { Task { await local.refresh() } }
     }
 
     func disconnected() {

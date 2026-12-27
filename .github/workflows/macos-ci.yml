@@ -13,13 +13,10 @@ concurrency:
 
 jobs:
   app:
-    name: Native app ${{ matrix.architecture }}
-    runs-on: ${{ matrix.runner }}
+    # Apple silicon only. This runner has an M1, the oldest one that Sutty supports.
+    name: Native app arm64
+    runs-on: macos-15
     timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"architecture":"arm64","runner":"macos-15"},{"architecture":"x86_64","runner":"macos-15-intel"}]' || '[{"architecture":"arm64","runner":"macos-15"}]') }}
     defaults:
       run:
         working-directory: macOS
@@ -34,17 +31,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: macOS/.dependencies
-          key: libssh2-${{ matrix.architecture }}-${{ hashFiles('macOS/Scripts/build-libssh2.sh') }}
+          key: libssh2-arm64-${{ hashFiles('macOS/Scripts/build-libssh2.sh') }}
 
       - name: Build the SSH library
-        run: Scripts/build-libssh2.sh ${{ matrix.architecture }}
+        run: Scripts/build-libssh2.sh
 
       - name: Build the app and its tests
         run: |
           sw_vers; xcodebuild -version
           set -o pipefail
           xcodebuild build-for-testing -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=${{ matrix.architecture }}' -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile \
+            -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile \
             | grep -E '(error|warning):|\*\* |Resolved source|SwiftTerm:|swift-' | sort -u
 
       - name: Test policies, real shells and real servers
@@ -52,10 +49,10 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/servers"
           "$RUNNER_TEMP/servers/bin/pip" install --quiet --disable-pip-version-check asyncssh==2.25.0
           export TEST_RUNNER_SUTTY_TEST_PYTHON="$RUNNER_TEMP/servers/bin/python"
-          if [ "$(uname -m)" = arm64 ]; then HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux htop; fi
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux htop
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=${{ matrix.architecture }}' -only-testing:SuttyTests \
+            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyTests \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
 
@@ -65,7 +62,7 @@ jobs:
           export TEST_RUNNER_SUTTY_TEST_SSH="$(Scripts/test-server.sh)"
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=${{ matrix.architecture }}' -only-testing:SuttyUITests \
+            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyUITests \
             -resultBundlePath build/ui.xcresult | grep -vE '^\s*$|^\s+t ='
 
       - name: Build and check the release app
@@ -73,10 +70,10 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build -project Sutty.xcodeproj -scheme Sutty -configuration Release -derivedDataPath build \
-            -destination 'generic/platform=macOS' ARCHS=${{ matrix.architecture }} ONLY_ACTIVE_ARCH=NO \
+            -destination 'generic/platform=macOS' \
             -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile | grep -E '(error|warning):|\*\* ' | sort -u
-          Scripts/check-bundle.sh build/Build/Products/Release/Sutty.app ${{ matrix.architecture }}
-          ditto -c -k --keepParent build/Build/Products/Release/Sutty.app build/sutty-macos-${{ matrix.architecture }}-dev.zip
+          Scripts/check-bundle.sh build/Build/Products/Release/Sutty.app
+          ditto -c -k --keepParent build/Build/Products/Release/Sutty.app build/sutty-macos-arm64-dev.zip
           ls -l build/*.zip
           Scripts/measure.sh build/Build/Products/Release/Sutty.app
 
@@ -96,7 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'workflow_dispatch'
         with:
-          name: macos-native-${{ matrix.architecture }}-results
+          name: macos-native-arm64-results
           path: macOS/build/pictures
           retention-days: 7
 
@@ -104,7 +101,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
-          name: sutty-macos-${{ matrix.architecture }}-dev
+          name: sutty-macos-arm64-dev
           path: macOS/build/*.zip
           if-no-files-found: error
           retention-days: 7

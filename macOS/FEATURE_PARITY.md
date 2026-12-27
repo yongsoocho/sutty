@@ -10,7 +10,7 @@
 | macOS Specific | macOS에 맞춰 Windows와 다르게 만들었다 |
 | Windows Only | macOS에 만들지 않는다 |
 
-확인은 macOS 15.8 Apple Silicon에서 Swift 6.1 명령줄 도구로 했습니다. **Xcode 빌드, `SuttyUITests`, Intel Mac은 Not Tested입니다.**
+확인은 macOS 15.8 Apple Silicon에서 Swift 6.1 명령줄 도구와 Xcode 26.3으로 했습니다. **`SuttyUITests`는 Not Tested입니다.** 지원 대상은 M1 이상이며 Intel Mac은 제외합니다.
 
 ## 창과 화면
 
@@ -36,7 +36,7 @@
 | ANSI 16·256·TrueColor, 대체 화면, 크기 변경 전달 | Implemented |
 | Vim, nano, less, top, tmux, htop | Implemented. 열고 나와서 셸로 돌아온다. tmux와 htop은 설치된 경우에만 검사한다 |
 | 한글 출력, 붙여넣기 | Implemented |
-| 한글 입력기 조합, 조합 중 영역 이동 | 조합 신호를 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
+| 한글 입력기 조합, 조합 중 영역 이동과 다른 키, 한글 자판의 Ctrl·Option 조합 | 조합 신호와 한글 자판의 키 값을 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
 | 스크롤백, 글꼴, 커서, Ctrl+H, Home/End 코드 설정 | Implemented |
 | 놓으면 복사, 더블클릭 단어, 세 번 클릭 줄 | Not Tested |
 | Alt+드래그 사각형 선택 | Implemented. ⌥+드래그 |
@@ -65,6 +65,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | Alt+₩, Alt+Shift+₩, Ctrl+Shift+₩ 분할·합치기 | ⌘D, ⇧⌘D, ⇧⌘J. 설정에서 바꾸거나 끌 수 있다 |
 | Ctrl+Alt+방향키 영역 이동 | ⌥⌘방향키 |
 | Alt+Enter AI 줄바꿈 | ⌥Return |
+| Page Up/Down을 셸에 전송 | macOS 관례대로 화면을 스크롤한다. Vim, less 같은 전체 화면 프로그램에는 전송한다 |
 | 없음 | ⌘W 탭 닫기, ⌘N 새 SSH 연결, ⌘R 재연결 |
 
 ## 연결

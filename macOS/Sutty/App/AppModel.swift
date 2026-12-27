@@ -9,11 +9,8 @@ enum AppInfo {
         let system = ProcessInfo.processInfo.operatingSystemVersion
         return "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
     }()
-    #if arch(arm64)
+    /// The app is built for Apple silicon only.
     static let architecture = "arm64"
-    #else
-    static let architecture = "x64"
-    #endif
 }
 
 /// What the window shows and what its buttons do.

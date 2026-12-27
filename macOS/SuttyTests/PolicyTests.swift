@@ -122,11 +122,13 @@ import Testing
         let window = NSWindow(contentRect: surface.frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.contentView = surface
 
-        func press(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) throws -> String {
+        func press(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [], named name: String? = nil) throws -> String {
             recorder.data = []
-            surface.keyDown(with: try #require(NSEvent.keyEvent(
+            let event = try #require(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
+                context: nil, characters: characters, charactersIgnoringModifiers: name ?? characters, isARepeat: false, keyCode: code))
+            // As the app does with every key.
+            if let event = surface.prepare(event) { surface.keyDown(with: event) }
             return String(decoding: recorder.data, as: UTF8.self)
         }
         func key(_ value: Int) -> String { String(UnicodeScalar(UInt32(value))!) }
@@ -142,6 +144,25 @@ import Testing
         #expect(try press("c", 8, .control) == "\u{03}", "Control+C")
         #expect(try press("d", 2, .control) == "\u{04}", "Control+D")
         #expect(try press("z", 6, .control) == "\u{1A}", "Control+Z")
+        #expect(try press("\u{08}", 51, .control) == "\u{08}", "Control+Backspace")
+        // The Korean layout names the key by its own letter.
+        for (korean, letter, code) in [("ㅊ", "c", 8), ("ㅠ", "b", 11), ("ㅌ", "x", 7), ("ㅇ", "d", 2), ("ㅋ", "z", 6), ("ㅐ", "o", 31), ("ㅈ", "w", 13),
+                                       ("ㅁ", "a", 0), ("ㄱ", "r", 15), ("ㅣ", "l", 37), ("ㅔ", "p", 35), ("ㅕ", "u", 32), ("ㄷ", "e", 14)] as [(String, String, UInt16)] {
+            let control = String(UnicodeScalar(letter.unicodeScalars.first!.value & 31)!)
+            #expect(try press(control, code, .control, named: korean) == control, "Control+\(letter)")
+            #expect(try press(letter, code, .option, named: korean) == "\u{1B}" + letter, "Option+\(letter)")
+        }
+        #expect(try press("B", 11, [.option, .shift], named: "ㅠ") == "\u{1B}B")
+        #expect(try press("ö", 41, .option) == "\u{1B}ö", "A letter of a Latin layout stays")
+        // A syllable that is being composed comes before the next key, and only once.
+        for (characters, name, code, flags, sent) in [
+            ("\u{03}", "ㅊ", 8, .control, "\u{03}"), ("b", "ㅠ", 11, .option, "\u{1B}b"), ("\u{08}", "\u{7F}", 51, .control, "\u{08}"),
+            (key(NSLeftArrowFunctionKey), key(NSLeftArrowFunctionKey), 123, arrow, "\u{1B}[D"), (key(NSHomeFunctionKey), key(NSHomeFunctionKey), 115, function, "\u{1B}[H"),
+            (key(NSF1FunctionKey), key(NSF1FunctionKey), 122, function, "\u{1B}OP"),
+        ] as [(String, String, UInt16, NSEvent.ModifierFlags, String)] {
+            surface.setMarkedText("한", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+            #expect(try press(characters, code, flags, named: name) == "한" + sent && !surface.hasMarkedText())
+        }
         surface.feed(text: "\u{1B}[?1h")
         #expect(try press(key(NSUpArrowFunctionKey), 126, arrow) == "\u{1B}OA", "Up in application mode")
         #expect(try press(key(NSHomeFunctionKey), 115, function) == "\u{1B}OH", "Home in application mode")

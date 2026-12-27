@@ -234,6 +234,22 @@ struct TransferTests {
         return browser
     }
 
+    /// macOS can hold a folder of this Mac until the user allows it.
+    @MainActor @Test func aSlowLocalFolderDoesNotHoldTheConnection() async throws {
+        let ssh = SSHSession(SSHRequest(target: SSHTarget(login: server.login())))
+        try await ssh.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known-slow")))
+        let browser = FileBrowser(ssh, title: { "slow" }), allowed = DispatchSemaphore(value: 0)
+        browser.local.read = { _ in
+            allowed.wait()
+            return []
+        }
+        try await browser.open(on: #require(ssh.connection))
+        #expect(browser.isReady && browser.local.path.isEmpty)
+        allowed.signal()
+        while browser.local.path.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        browser.close()
+    }
+
     @MainActor @Test func aRestoredTransferCanBeCancelled() async throws {
         let first = try await browser("one")
         let queue = first.queue, identity = try #require(first.identity)

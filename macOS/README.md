@@ -6,7 +6,7 @@ Sutty v0.7.1 for Windows, ported to a native app in Swift, SwiftUI and AppKit. *
 
 ## 빌드 / Build
 
-macOS 14 이상, Xcode 16.4 이상이 필요합니다. .NET과 Visual Studio는 필요 없습니다.
+Apple Silicon(M1 이상) Mac, macOS 14 이상, Xcode 16.4 이상이 필요합니다. Intel Mac은 지원하지 않습니다. .NET과 Visual Studio는 필요 없습니다.
 
 1. `macOS/Sutty.xcodeproj`를 엽니다.
 2. SwiftTerm의 빌드 플러그인을 신뢰할지 물으면 허용합니다. 버전 정보만 만드는 플러그인입니다.

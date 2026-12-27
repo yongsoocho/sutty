@@ -341,7 +341,7 @@ private struct AboutSettings: View {
                             .font(.system(size: 10, design: .monospaced)).foregroundStyle(palette[.textMuted])
                     }
                 }
-                Note(T("macOS 14 이상 · Apple Silicon / Intel · 로컬 우선 SSH/SFTP 작업공간", "macOS 14 or later · Apple Silicon / Intel · Local-first SSH/SFTP workspace"))
+                Note(T("macOS 14 이상 · Apple Silicon (M1 이상) · 로컬 우선 SSH/SFTP 작업공간", "macOS 14 or later · Apple silicon (M1 or later) · Local-first SSH/SFTP workspace"))
             }
             .card(radius: 8)
             VStack(alignment: .leading, spacing: 9) {

@@ -115,7 +115,26 @@ final class LocalFiles: ObservableObject {
     private(set) var history = FileHistory()
     private var loading: Task<Void, Never>?
 
+    /// Reads a folder. Replaced in tests.
+    var read: @Sendable (String) throws -> [LocalItem] = { folder in
+        let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: [
+            .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey,
+        ])
+        guard urls.count <= 100_000 else {
+            throw TransferError(.other, "폴더 항목이 100,000개를 초과합니다. 하위 경로를 직접 입력하세요.",
+                                "This folder exceeds 100,000 entries. Enter a subfolder path directly.")
+        }
+        return urls.compactMap { try? LocalItem($0) }
+    }
+
+    /// Runs work that can wait long, such as for the user to allow a folder, away from the few threads that all tasks share.
+    static func waiting<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+        await withCheckedContinuation { continuation in DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: work()) } }
+    }
+
     static var first: String {
+        // A test must not make macOS ask for the user's folders.
+        if AppFolder.isTestHost(ProcessInfo.processInfo.environment) { return NSTemporaryDirectory() }
         let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads").path
         return isFolder(downloads) ? downloads : NSHomeDirectory()
     }
@@ -137,18 +156,7 @@ final class LocalFiles: ObservableObject {
         isLoading = true
         error = nil
         let task = Task {
-            let result = await Task.detached { () -> Result<[LocalItem], Error> in
-                Result {
-                    let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: [
-                        .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey,
-                    ])
-                    guard urls.count <= 100_000 else {
-                        throw TransferError(.other, "폴더 항목이 100,000개를 초과합니다. 하위 경로를 직접 입력하세요.",
-                                            "This folder exceeds 100,000 entries. Enter a subfolder path directly.")
-                    }
-                    return urls.compactMap { try? LocalItem($0) }
-                }
-            }.value
+            let result = await Self.waiting { [read] in Result { try read(folder) } }
             guard !Task.isCancelled else { return }
             isLoading = false
             switch result {
