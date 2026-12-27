@@ -14,7 +14,7 @@ concurrency:
 jobs:
   contract:
     name: Pull request body contract
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       # pull_request_target is safe here only because every executable file is
       # checked out from the trusted base commit. Never run untrusted contribution code.

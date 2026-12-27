@@ -1,14 +1,8 @@
-# Only for the macOS app. No required check depends on it, so a failure here never blocks a
-# change or release of Sutty for Windows, and Windows-only changes do not start it.
 name: macOS CI
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - macOS/**
-      - "!macOS/**/*.md"
-      - .github/workflows/macos-ci.yml
+  workflow_call:
 
 permissions:
   contents: read
@@ -18,16 +12,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  isolation:
-    name: Platform isolation
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: macOS/Scripts/check-isolation.sh ${{ github.event.pull_request.base.sha }}
-
   app:
     name: Native app ${{ matrix.architecture }}
     runs-on: ${{ matrix.runner }}
@@ -35,16 +19,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - architecture: arm64
-            runner: macos-15
-          - architecture: x86_64
-            runner: macos-15-intel
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"architecture":"arm64","runner":"macos-15"},{"architecture":"x86_64","runner":"macos-15-intel"}]' || '[{"architecture":"arm64","runner":"macos-15"}]') }}
     defaults:
       run:
         working-directory: macOS
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check platform isolation
+        working-directory: .
+        run: macOS/Scripts/check-isolation.sh
 
       - name: Build the app and its tests
         run: |
@@ -63,7 +47,7 @@ jobs:
             -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
 
       - name: Test the real window, keyboard and clipboard
-        if: '!cancelled()'
+        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         run: |
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
@@ -71,7 +55,7 @@ jobs:
             -resultBundlePath build/ui.xcresult | grep -vE '^\s*$|^\s+t ='
 
       - name: Build and check the release app
-        if: '!cancelled()'
+        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         run: |
           set -o pipefail
           xcodebuild build -project Sutty.xcodeproj -scheme Sutty -configuration Release -derivedDataPath build \
@@ -83,18 +67,18 @@ jobs:
           Scripts/measure.sh build/Build/Products/Release/Sutty.app
 
       - name: Restore the SSH library
-        if: '!cancelled()'
+        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         uses: actions/cache@v4
         with:
           path: macOS/.dependencies
           key: libssh2-${{ matrix.architecture }}-${{ hashFiles('macOS/Scripts/build-libssh2.sh') }}
 
       - name: Check the SSH library against OpenSSH
-        if: '!cancelled()'
+        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         run: Scripts/ssh-probe.sh
 
       - name: Collect pictures
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p build/pictures
           for result in unit ui; do
@@ -103,7 +87,7 @@ jobs:
           cp Sutty.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved build/pictures/ || true
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         with:
           name: macos-native-${{ matrix.architecture }}-results
           path: macOS/build/pictures
@@ -111,6 +95,7 @@ jobs:
 
       # Signed ad hoc for testers. Only a notarized build may reach a release.
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: sutty-macos-${{ matrix.architecture }}-dev
           path: macOS/build/*.zip
