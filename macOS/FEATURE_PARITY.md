@@ -131,6 +131,6 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | Windows v0.7.1 | macOS |
 |---|---|
 | 단일 EXE, MSIX | Windows Only |
-| 별도 런타임 없음 | macOS 14 이상. 서명과 공증이 필요하며 아직 하지 않았다 |
+| 별도 런타임 없음 | macOS 14 이상. v0.7.1은 Developer ID 서명과 공증 없이 시험판으로 배포한다. 정식 배포에는 둘 다 필요하다 |
 
 Windows 테스트: SKIPPED (platform not affected). `macOS/` 밖의 파일은 바꾸지 않았습니다.

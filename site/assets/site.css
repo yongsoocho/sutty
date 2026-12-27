@@ -46,6 +46,9 @@ html[lang="ko"] body { word-break: keep-all; }
 /* Both languages live side by side in the markup. Only the active one is shown. */
 html[lang="en"] body [lang="ko"]:not([data-keep]),
 html[lang="ko"] body [lang="en"]:not([data-keep]) { display: none; }
+/* site.js sets data-visitor. Without it the page shows the Windows download. */
+html:not([data-visitor="mac"]) [data-os="mac"],
+html[data-visitor="mac"] [data-os="win"] { display: none; }
 
 h1, h2, h3, p, ul, ol, dl, dd, figure, pre { margin: 0; }
 h1, h2, h3 { line-height: 1.15; letter-spacing: -.022em; text-wrap: balance; }
@@ -97,6 +100,8 @@ button { cursor: pointer; }
 .pitch { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px 64px; align-items: end; }
 .pitch h1 { font-size: clamp(36px, 5vw, 64px); font-weight: 750; line-height: 1.06; letter-spacing: -.035em; }
 .pitch p { font-size: 18px; margin-bottom: 22px; max-width: 48ch; }
+.other-os { margin-top: 12px; font-size: 14.5px; }
+.other-os a { color: inherit; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 22px; list-style: none; padding: 0; margin-top: 16px; font-size: 14.5px; }
 .scenes { display: flex; flex-wrap: wrap; gap: 8px; margin: clamp(32px, 4vw, 52px) 0 16px; }
 .scenes button { min-height: 46px; padding: 8px 18px; border-radius: 10px; border: 1.5px solid #ffffff70; background: #06284a40; color: #fff; font-weight: 600; font-size: 16px; }
@@ -196,6 +201,7 @@ button { cursor: pointer; }
 .fields input[aria-invalid="true"] { border-color: var(--a-red); }
 .err { color: var(--a-red); font-size: 15px; min-height: 1.65em; margin-top: 8px; }
 .where { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; font-size: 15px; font-weight: 600; }
+.start p + p { margin-top: 10px; }
 .steps3 { display: grid; gap: 14px; }
 .opens { font-weight: 600; margin-bottom: 12px; display: block; }
 

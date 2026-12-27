@@ -14,6 +14,10 @@
   const lang = asked || store.get('sutty-lang');
   root.lang = lang === 'ko' ? 'ko' : 'en';
 
+  // Windows is the default. iPads also say "Mac", but have a touch screen.
+  const platform = navigator.userAgentData?.platform || navigator.platform || '';
+  root.dataset.visitor = /^mac/i.test(platform) && navigator.maxTouchPoints < 2 ? 'mac' : 'win';
+
   // No data-theme attribute means "follow the browser". CSS falls back to light.
   const saved = store.get('sutty-theme');
   if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;

@@ -99,7 +99,8 @@ jobs:
           path: macOS/build/pictures
           retention-days: 7
 
-      # Signed ad hoc for testers. Only a notarized build may reach a release.
+      # Signed ad hoc for testers. Only a notarized build may reach a release,
+      # except macos-v0.7.1, which is published as an unsigned test prerelease.
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
