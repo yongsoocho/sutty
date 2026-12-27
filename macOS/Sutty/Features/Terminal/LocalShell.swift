@@ -28,6 +28,7 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
     private let lock = NSLock()
     private var isReaped = false
     private var isClosing = false
+    private var stopReading = false
     private var closing: Task<Void, Never>?
 
     /// - Parameter onEnd: The exit status as a shell shows it: 128 plus the number for a signal.
@@ -41,6 +42,14 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
 
         var pipes: [Int32] = [-1, -1]
         guard pipe(&pipes) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        // Set this before fork so neither the shell nor its jobs keep the wake pipe open.
+        for descriptor in pipes {
+            guard fcntl(descriptor, F_SETFD, FD_CLOEXEC) != -1 else {
+                let error = POSIXError(.init(rawValue: errno) ?? .EIO)
+                pipes.forEach { Darwin.close($0) }
+                throw error
+            }
+        }
         var window = Self.windowSize(size)
         // SwiftTerm allocates everything before the fork. The child only changes its folder and execs.
         guard let child = PseudoTerminalHelpers.fork(
@@ -58,7 +67,7 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
         wakeWriter = pipes[1]
 
         // A later shell must not hold this terminal open, or closing it would hang up nobody.
-        for descriptor in [terminal, wakeReader, wakeWriter] { _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC) }
+        _ = fcntl(terminal, F_SETFD, FD_CLOEXEC)
         _ = fcntl(terminal, F_SETFL, fcntl(terminal, F_GETFL) | O_NONBLOCK)
 
         exited.enter()
@@ -108,14 +117,19 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
     }
 
     private func finish() async {
+        // A full output queue can leave the reader waiting for the main thread.
+        slots.signal()
         signal(SIGHUP)
         if await !Self.wait(for: exited, seconds: Self.hangupLimit) {
             signal(SIGKILL)
             _ = await Self.wait(for: exited, seconds: Self.forcedLimit)
         }
+        locked { stopReading = true }
         Darwin.close(wakeWriter)
         // Both users of the descriptors have to be done before their numbers can be reused.
-        _ = await Self.wait(for: readerDone, seconds: Self.forcedLimit)
+        await withCheckedContinuation { done in
+            readerDone.notify(queue: .global()) { done.resume() }
+        }
         await withCheckedContinuation { done in writer.async { done.resume() } }
         Darwin.close(terminal)
         Darwin.close(wakeReader)
@@ -138,11 +152,14 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
     private func readOutput() {
         defer { readerDone.leave() }
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-        while true {
+        while !locked({ stopReading }) {
             let count = read(terminal, &buffer, buffer.count)
             if count > 0 {
+                // Keep draining until the shell exits: macOS may wait for pending PTY output.
+                if locked({ isClosing }) { continue }
                 let chunk = Array(buffer[..<count])
                 slots.wait()
+                if locked({ isClosing }) { continue }
                 DispatchQueue.main.async { [self] in
                     if !locked({ isClosing }) { onOutput(chunk[...]) }
                     slots.signal()
