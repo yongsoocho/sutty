@@ -8,6 +8,7 @@ using Microsoft.Web.WebView2.Core;
 using sutty.Core.Terminal;
 using sutty.Setting;
 using sutty.UI.Helpers;
+using sutty.UI.Services;
 using sutty.UI.Views;
 using System;
 using System.Collections.Generic;
@@ -56,7 +57,7 @@ public sealed class TerminalRendererControl : UserControl
     private bool _initializing;
     private bool _failed;
     private TerminalBridgeMessage? _pendingOptions;
-    private char _highSurrogate;
+    private readonly TerminalHandoffInput _handoffInput = new();
     private readonly TerminalScreenCopy _screenCopy = new();
     private readonly TerminalPaste _paste = new();
     private ContentDialog? _pasteDialog;
@@ -225,8 +226,8 @@ public sealed class TerminalRendererControl : UserControl
         Loaded += TerminalRendererControl_Loaded;
         Unloaded += TerminalRendererControl_Unloaded;
         ActualThemeChanged += TerminalRendererControl_ActualThemeChanged;
-        AddHandler(CharacterReceivedEvent,
-            new Windows.Foundation.TypedEventHandler<UIElement, CharacterReceivedRoutedEventArgs>(Control_CharacterReceived), true);
+        CharacterReceived += Control_CharacterReceived;
+        _webView.LostFocus += (_, _) => _handoffInput.Reset();
     }
 
     public event EventHandler<byte[]>? InputReceived;
@@ -290,6 +291,9 @@ public sealed class TerminalRendererControl : UserControl
         Loaded -= TerminalRendererControl_Loaded;
         Unloaded -= TerminalRendererControl_Unloaded;
         ActualThemeChanged -= TerminalRendererControl_ActualThemeChanged;
+        CharacterReceived -= Control_CharacterReceived;
+        _keyboardFocusTimer?.Stop();
+        _handoffInput.Reset();
         _rendererReady = false;
         StopStartupTimer();
         RemoveLoadingLogo();
@@ -459,23 +463,30 @@ public sealed class TerminalRendererControl : UserControl
     /// <summary>
     /// WinUI moves its focus here at once, but Windows hands the keyboard to the page a moment
     /// later. A character typed in between arrives at this control and never at the page (#172).
-    /// With the keyboard in the page this event does not occur.
+    /// Windows gives each key to one window, so a key taken here cannot also reach the page.
+    /// Limited to a handover this control asked for, in the pane in use, while it still has the
+    /// focus. The timer that confirms the handover also ends it. IsLoaded is not a condition: the
+    /// first key can arrive before WinUI dispatches Loaded.
     /// </summary>
     private void Control_CharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs args)
     {
-        if (IsClosed || _failed || !_rendererReady || args.KeyStatus.IsMenuKeyDown || args.Character == '\0') return;
-        args.Handled = true;
-        var text = args.Character switch
+        if (IsClosed || _failed || !_rendererReady || !AllowsFocus ||
+            _keyboardFocusTimer is not { IsRunning: true } || XamlRoot is not { } root ||
+            FocusManager.GetFocusedElement(root) is not { } focused ||
+            !(ReferenceEquals(focused, _webView) || ReferenceEquals(focused, this)))
         {
-            // The same bytes the page sends for these two keys.
-            '\b' => _pendingOptions?.BackspaceControlH == true ? "\b" : "\x7f",
-            '\x7f' => "\b",
-            var character => character.ToString(),
-        };
-        if (char.IsHighSurrogate(text[0])) { _highSurrogate = text[0]; return; }
-        if (char.IsLowSurrogate(text[0])) text = _highSurrogate + text;
-        _highSurrogate = '\0';
-        InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(text));
+            _handoffInput.Reset();
+            return;
+        }
+        args.Handled = true;
+        if (_handoffInput.Take(args.Character, IsDown(Windows.System.VirtualKey.Control),
+                IsDown(Windows.System.VirtualKey.Menu), IsDown(Windows.System.VirtualKey.Shift),
+                _pendingOptions?.BackspaceControlH == true) is { } text)
+            InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(text));
+
+        static bool IsDown(Windows.System.VirtualKey key) =>
+            Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
     }
 
     // A web view that was hidden, for example behind Settings, refuses the keyboard until it is
@@ -489,6 +500,7 @@ public sealed class TerminalRendererControl : UserControl
         timer.IsRepeating = false;
         timer.Tick += (_, _) =>
         {
+            _handoffInput.Reset();
             if (IsClosed || !AllowsFocus || XamlRoot is not { } root ||
                 !ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root), _webView))
                 return;

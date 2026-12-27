@@ -293,6 +293,7 @@ try
     SettingsResetSelfTests.Run(scratch);
     ShellStateSelfTests.Run();
     PaneShortcutSelfTests.Run();
+    TerminalHandoffInputSelfTests.Run();
     MultiSessionSelectionSelfTests.Run();
     CommandItemSelfTests.Run();
     await LocalFileBrowserSelfTests.RunAsync(scratch);
