@@ -296,6 +296,7 @@ try
     MultiSessionSelectionSelfTests.Run();
     CommandItemSelfTests.Run();
     await LocalFileBrowserSelfTests.RunAsync(scratch);
+    await SettingsUnreadableSelfTests.RunAsync();
 
     File.WriteAllText(SettingsService.SettingsPath, "{broken");
     SettingsService.ResetForTests();

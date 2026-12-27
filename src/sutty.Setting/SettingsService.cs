@@ -31,6 +31,8 @@ public static class SettingsService
 
     private static AppSettings? _current;
     private static readonly object SaveGate = new();
+    // The file exists but could not be read, so _current holds defaults instead of the user's settings.
+    private static bool _unread;
 
     internal static string? PathOverride { get; set; }
 
@@ -42,6 +44,8 @@ public static class SettingsService
 
     public static AppSettings Load()
     {
+        _unread = false;
+        WaitUntilReadable();
         try
         {
             if (File.Exists(SettingsPath))
@@ -58,9 +62,11 @@ public static class SettingsService
                 }
             }
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // 파일이 손상됐으면 기본값으로 시작한다
+            // 파일이 손상됐으면 기본값으로 시작한다. 읽지 못한 파일은 정상일 수 있으므로
+            // 이 기본값으로 덮어쓰지 않도록 표시해 둔다.
+            _unread = error is IOException or UnauthorizedAccessException;
         }
         return _current = Normalize(new AppSettings());
     }
@@ -77,6 +83,10 @@ public static class SettingsService
 
         lock (SaveGate)
         {
+            if (_unread && ReferenceEquals(settings, _current))
+                return SettingsSaveResult.Failure(new IOException(
+                    "The settings file could not be read at startup and was left unchanged. Restart Sutty to load it."));
+
             settings = Normalize(settings);
             var directory = Path.GetDirectoryName(SettingsPath)!;
             var tempPath = Path.Combine(
@@ -103,6 +113,7 @@ public static class SettingsService
                 }
 
                 Storage.AtomicSnapshot.Publish(tempPath, SettingsPath);
+                _unread = false;
 
                 _current = settings;
                 return SettingsSaveResult.Success();
@@ -220,6 +231,21 @@ public static class SettingsService
             .Take(limit)
             .ToList()
         ?? [];
+
+    // Another program, such as a backup or virus scanner, may hold the file for a moment.
+    private static void WaitUntilReadable()
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                if (File.Exists(SettingsPath)) File.OpenRead(SettingsPath).Dispose();
+                return;
+            }
+            catch (IOException) { Thread.Sleep(25 << attempt); }
+            catch (UnauthorizedAccessException) { return; }
+        }
+    }
 
     private static bool IsExpectedSaveFailure(Exception exception) => exception is
         IOException or
