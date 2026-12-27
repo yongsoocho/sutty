@@ -1,0 +1,6 @@
+# Built locally, never committed.
+build/
+.build/
+.dependencies/
+xcuserdata/
+*.xcresult

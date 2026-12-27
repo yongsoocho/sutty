@@ -1,0 +1,44 @@
+# Sutty for macOS
+
+Swift, SwiftUI, AppKit으로 만드는 네이티브 앱입니다. **개발 중이며 아직 배포하지 않습니다.** 진행 상황은 [기능 비교](FEATURE_PARITY.md)와 이슈 #148을 보세요.
+
+A native app in Swift, SwiftUI and AppKit. **It is in development and not released yet.** See the [feature comparison](FEATURE_PARITY.md) and issue #148.
+
+## 빌드 / Build
+
+macOS 14 이상, Xcode 16.4 이상이 필요합니다. .NET과 Visual Studio는 필요 없습니다.
+
+1. `macOS/Sutty.xcodeproj`를 엽니다.
+2. SwiftTerm의 빌드 플러그인을 신뢰할지 물으면 허용합니다. 버전 정보만 만드는 플러그인입니다.
+3. Run을 누릅니다.
+
+```sh
+cd macOS
+xcodebuild build -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -skipPackagePluginValidation
+xcodebuild test  -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build -skipPackagePluginValidation
+Scripts/ssh-probe.sh        # SSH 라이브러리 확인. 처음에는 OpenSSL과 libssh2를 빌드한다
+Scripts/check-isolation.sh  # Windows 쪽과 서로 참조하지 않는지 확인
+```
+
+UI 테스트는 화면을 직접 조작하고 클립보드의 텍스트를 바꿉니다.
+
+## 구조 / Layout
+
+| 경로 | 내용 |
+|---|---|
+| `Sutty/App` | 앱과 창, 기본 화면, 색 |
+| `Sutty/Features/Terminal` | 셸 프로세스, 터미널 화면, 붙여넣기 규칙 |
+| `SuttyTests`, `SuttyUITests` | 규칙과 실제 셸 테스트, 실제 창·키보드·클립보드 테스트 |
+| `SSHProbe` | 앱에 넣기 전에 SSH 라이브러리를 확인하는 도구. 앱에 포함되지 않는다 |
+| `Scripts` | 라이브러리 빌드, 번들·격리 검사, 측정 |
+
+Windows 앱과는 소스, 의존성, 빌드를 공유하지 않습니다. 이 폴더와 `.github/workflows/macos-*.yml`을 지워도 Windows 쪽에는 아무 변화가 없습니다.
+
+## 기술 선택 / Technology
+
+| 항목 | 선택 | 라이선스 | 판단 |
+|---|---|---|---|
+| 터미널 | SwiftTerm 1.21.0 | MIT | 유지보수가 활발하고 AppKit 화면, 입력기, 검색을 제공한다. 셸 프로세스 관리는 종료와 입력 순서를 보장하려고 직접 만들었다 |
+| SSH·SFTP | libssh2, OpenSSL 3.5 LTS | BSD-3-Clause, Apache-2.0 | 아래 조건으로 채택을 제안한다 |
+
+**libssh2의 보안 조건.** 최신 릴리스 1.11.1에는 이후 공개된 취약점(예: CVE-2026-55200, CVE-2026-66032)이 있고 이를 모두 고친 릴리스가 없습니다. 그래서 `Scripts/build-libssh2.sh`는 수정이 들어간 upstream 커밋을 고정합니다. 앱에 넣을 때와 배포할 때마다 보안 공지를 다시 확인해야 합니다. 새 릴리스가 나오면 그 버전으로 바꿉니다.

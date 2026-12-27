@@ -28,13 +28,13 @@ $documentation = @(
 )
 
 $competitorReferenceAllowlist = @(
-    'docs\MIGRATION.md'
-    'docs\IMPORT_COMPATIBILITY.md'
+    'docs/MIGRATION.md'
+    'docs/IMPORT_COMPATIBILITY.md'
 )
 $vendorNeutralDocumentation = @(
     $documentation | Where-Object {
         $relative = [System.IO.Path]::GetRelativePath($RepositoryRoot, $_.FullName)
-        $relative -notin $competitorReferenceAllowlist
+        $relative.Replace('\', '/') -notin $competitorReferenceAllowlist
     }
 )
 

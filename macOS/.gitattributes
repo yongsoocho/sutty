@@ -1,0 +1,6 @@
+*.sh text eol=lf
+*.swift text eol=lf
+*.pbxproj text eol=lf
+*.xcscheme text eol=lf
+*.modulemap text eol=lf
+*.png binary
