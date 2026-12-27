@@ -186,11 +186,8 @@ final class TerminalUITests: XCTestCase {
         let later = app.buttons["Not now"]
         XCTAssertTrue(later.waitForExistence(timeout: 10), "Saving the host is offered")
         later.click()
-        // On its first connection macOS may ask about the local network, and that takes the keyboard.
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter").buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) { allow.click() }
-        app.activate()
-        Thread.sleep(forTimeInterval: 2)
+        // Type directly after dismissal. Clicking the terminal would hide a focus regression.
+        XCTAssertTrue(later.waitForNonExistence(timeout: 10))
         expectScreen("the remote shell answers", after: "printf 'ssh=%s,%s\\n' $((7*7)) \"${SSH_CONNECTION%% *}\"\r", "ssh=49,127.0.0.1")
         keepPicture("Connected")
         app.typeText("exit\r")

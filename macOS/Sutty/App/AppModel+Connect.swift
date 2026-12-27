@@ -39,6 +39,11 @@ extension AppModel {
             try await session.connect(questions)
             launch?.connected(session)
             await succeeded(session, request)
+            // Trust and save dialogs clear the first responder. Only restore it if
+            // the user is still looking at this terminal after the async prompts.
+            if workspace.activeSession === session, page == nil, session.section == nil {
+                workspace.focusActive()
+            }
             record(ssh.request, .success, nil, since: began)
             return session
         } catch {
