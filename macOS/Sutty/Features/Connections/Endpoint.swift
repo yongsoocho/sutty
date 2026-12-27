@@ -34,7 +34,8 @@ struct Endpoint: Hashable, Codable, Sendable, CustomStringConvertible {
         var six = in6_addr()
         var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
         if inet_pton(AF_INET, text, &four) == 1 {
-            return inet_ntop(AF_INET, &four, &buffer, socklen_t(buffer.count)).map { String(cString: $0) }
+            // 010 is ten here and eight in other programs, so it is no address.
+            return inet_ntop(AF_INET, &four, &buffer, socklen_t(buffer.count)).map { String(cString: $0) }.flatMap { $0 == text ? $0 : nil }
         }
         if inet_pton(AF_INET6, text, &six) == 1 {
             return inet_ntop(AF_INET6, &six, &buffer, socklen_t(buffer.count)).map { String(cString: $0) }

@@ -1,19 +1,24 @@
-"""Loopback SSH and Telnet servers for the tests. Every account and answer is synthetic.
+"""Loopback SSH, Telnet and proxy servers for the tests. Every account and answer is synthetic.
 
 Prints one JSON line with the ports, then serves until its input ends. It covers what the
 macOS OpenSSH server cannot do without administrator rights: passwords, codes, and faults.
+Without asyncssh there is no SSH server, and the tests that need one are skipped.
 """
 
 import asyncio
+import base64
 import json
 import sys
 
-import asyncssh
+try:
+    import asyncssh
+except ImportError:
+    asyncssh = None
 
 HOST = "127.0.0.1"
 
 
-class Accounts(asyncssh.SSHServer):
+class Accounts(asyncssh.SSHServer if asyncssh else object):
     def connection_made(self, connection):
         self.user = None
 
@@ -109,20 +114,84 @@ async def silent(reader, writer):
     writer.close()
 
 
+async def proxy(reader, writer):
+    """HTTP CONNECT, SOCKS4a and SOCKS5 on one port, for the account below. Only it knows server.invalid."""
+    user, password = b"proxy", "synthetic 비밀".encode()
+
+    async def open_way():
+        first = await reader.readexactly(1)
+        if first == b"C":
+            head = first + await reader.readuntil(b"\r\n\r\n")
+            if b"Basic " + base64.b64encode(user + b":" + password) + b"\r\n" not in head:
+                writer.write(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
+                return None
+            host, port = head.split(b" ")[1].rsplit(b":", 1)
+            return host, int(port), b"HTTP/1.1 200 Connection established\r\nVia: test\r\n\r\n", b"HTTP/1.1 403 Forbidden\r\n\r\n"
+        if first == b"\x04":
+            part = await reader.readexactly(7)
+            port, address = int.from_bytes(part[1:3], "big"), part[3:7]
+            if (await reader.readuntil(b"\0"))[:-1] != user:
+                writer.write(b"\x00\x5d" + bytes(6))
+                return None
+            named = address[:3] == bytes(3)
+            host = (await reader.readuntil(b"\0"))[:-1] if named else ".".join(map(str, address)).encode()
+            return host, port, b"\x00\x5a" + bytes(6), b"\x00\x5b" + bytes(6)
+        methods = await reader.readexactly((await reader.readexactly(1))[0])
+        if 2 not in methods:
+            writer.write(b"\x05\xff")
+            return None
+        writer.write(b"\x05\x02")
+        await reader.readexactly(1)
+        account = [await reader.readexactly((await reader.readexactly(1))[0]) for _ in range(2)]
+        writer.write(b"\x01\x00" if account == [user, password] else b"\x01\x01")
+        if account != [user, password]:
+            return None
+        kind = (await reader.readexactly(4))[3]
+        if kind == 3:
+            host = await reader.readexactly((await reader.readexactly(1))[0])
+        else:
+            host = ".".join(map(str, await reader.readexactly(4))).encode()
+        port = int.from_bytes(await reader.readexactly(2), "big")
+        # The answer names the proxy's own address by name, which clients must skip whole.
+        return host, port, b"\x05\x00\x00\x03\x05proxy\x00\x00", b"\x05\x02\x00\x01" + bytes(6)
+
+    async def copy(source, target):
+        try:
+            while data := await source.read(65536):
+                target.write(data)
+                await target.drain()
+        except OSError:
+            pass
+        target.close()
+
+    try:
+        if way := await open_way():
+            host, port, accepted, refused = way
+            if host not in (b"server.invalid", HOST.encode()):
+                writer.write(refused)
+                return
+            server = await asyncio.open_connection(HOST, port)
+            writer.write(accepted)
+            await asyncio.gather(copy(reader, server[1]), copy(server[0], writer))
+    except (asyncio.IncompleteReadError, OSError):
+        pass
+    finally:
+        writer.close()
+
+
 async def main():
-    keys = [asyncssh.generate_private_key("ssh-ed25519") for _ in range(2)]
-    ssh = [await asyncssh.create_server(
-        Accounts, HOST, 0, server_host_keys=[key], process_factory=shell, line_editor=False,
-        login_timeout=60) for key in keys]
+    ports = {}
+    if asyncssh:
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        ssh = await asyncssh.create_server(
+            Accounts, HOST, 0, server_host_keys=[key], process_factory=shell, line_editor=False, login_timeout=60)
+        ports = {"ssh": ssh.sockets[0].getsockname()[1], "fingerprint": key.get_fingerprint()}
     plain = await asyncio.start_server(telnet, HOST, 0)
     mute = await asyncio.start_server(silent, HOST, 0)
-    print(json.dumps({
-        "ssh": ssh[0].sockets[0].getsockname()[1],
-        "other": ssh[1].sockets[0].getsockname()[1],
-        "telnet": plain.sockets[0].getsockname()[1],
-        "silent": mute.sockets[0].getsockname()[1],
-        "fingerprint": keys[0].get_fingerprint(),
-    }), flush=True)
+    gate = await asyncio.start_server(proxy, HOST, 0)
+    ports.update({name: server.sockets[0].getsockname()[1] for name, server in
+                  {"telnet": plain, "silent": mute, "proxy": gate}.items()})
+    print(json.dumps(ports), flush=True)
     await asyncio.get_running_loop().run_in_executor(None, sys.stdin.read)
 
 

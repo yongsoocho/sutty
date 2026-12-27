@@ -1,12 +1,12 @@
 # Sutty for macOS
 
-Swift, SwiftUI, AppKit으로 만드는 네이티브 앱입니다. **개발 중이며 아직 배포하지 않습니다.** 진행 상황은 [기능 비교](FEATURE_PARITY.md)와 이슈 #148을 보세요.
+Windows용 Sutty v0.7.1을 Swift, SwiftUI, AppKit으로 옮긴 네이티브 앱입니다. SSH, SFTP, 터널, Telnet, 로컬 셸, 분할 화면, 명령, Multi Command, AI 채팅을 같은 화면 구성과 문구로 제공합니다. **아직 배포하지 않았습니다.** 항목별 상태와 확인하지 못한 것은 [기능 비교](FEATURE_PARITY.md)에 있습니다.
 
-A native app in Swift, SwiftUI and AppKit. **It is in development and not released yet.** See the [feature comparison](FEATURE_PARITY.md) and issue #148.
+Sutty v0.7.1 for Windows, ported to a native app in Swift, SwiftUI and AppKit. **It is not released yet.** The [feature comparison](FEATURE_PARITY.md) lists the state of each feature and what has not been tested.
 
 ## 빌드 / Build
 
-macOS 14 이상, Xcode 16.4 이상이 필요합니다. .NET과 Visual Studio는 필요 없습니다.
+Apple Silicon(M1 이상) Mac, macOS 14 이상, Xcode 16.4 이상이 필요합니다. Intel Mac은 지원하지 않습니다. .NET과 Visual Studio는 필요 없습니다.
 
 1. `macOS/Sutty.xcodeproj`를 엽니다.
 2. SwiftTerm의 빌드 플러그인을 신뢰할지 물으면 허용합니다. 버전 정보만 만드는 플러그인입니다.
@@ -20,15 +20,25 @@ Scripts/ssh-probe.sh        # SSH 라이브러리 확인. 처음에는 OpenSSL�
 Scripts/check-isolation.sh  # Windows 쪽과 서로 참조하지 않는지 확인
 ```
 
-UI 테스트는 화면을 직접 조작하고 클립보드의 텍스트를 바꿉니다.
+비밀번호와 OTP 로그인 테스트에는 asyncssh가 있는 Python이 필요합니다. 경로를 `TEST_RUNNER_SUTTY_TEST_PYTHON`에 지정하며, 없으면 그 테스트만 건너뜁니다. CI는 이 값을 지정합니다.
+
+UI 테스트는 화면을 직접 조작하고 클립보드의 텍스트를 바꿉니다. 데이터는 임시 폴더를 씁니다.
+
+`SUTTY_DATA=폴더`로 실행하면 평소 데이터와 섞이지 않는 별도의 앱처럼 동작합니다.
 
 ## 구조 / Layout
 
 | 경로 | 내용 |
 |---|---|
-| `Sutty/App` | 앱과 창, 기본 화면, 색 |
-| `Sutty/Features/Terminal` | 셸 프로세스, 터미널 화면, 붙여넣기 규칙 |
-| `SuttyTests`, `SuttyUITests` | 규칙과 실제 셸 테스트, 실제 창·키보드·클립보드 테스트 |
+| `Sutty/App` | 시작, 창, 메뉴, 화면 전환, 연결 흐름 |
+| `Sutty/Design` | 테마 66종, 색, 버튼·입력칸·확인창 |
+| `Sutty/Settings`, `Sutty/Storage` | 설정 파일, SQLite, 키체인 |
+| `Sutty/Features/Terminal`, `Workspace` | 셸 프로세스, 터미널 화면, 탭과 분할 |
+| `Sutty/Features/Connections`, `SFTP` | SSH, 프록시, 터널, Telnet, 파일과 전송 |
+| `Sutty/Features/Hosts`, `Commands`, `Assistant` | 호스트, 명령과 Multi Command, AI 채팅 |
+| `Sutty/Features/Launch`, `Settings`, `Support` | 실행 인자와 URL, 설정 화면, 진단 |
+| `SuttyTests` | 규칙, 실제 셸, 이 Mac의 OpenSSH 서버, 로컬 Telnet·프록시 서버로 하는 테스트 |
+| `SuttyUITests` | 실제 창·키보드·클립보드 테스트 |
 | `SSHProbe` | 앱에 넣기 전에 SSH 라이브러리를 확인하는 도구. 앱에 포함되지 않는다 |
 | `Scripts` | 라이브러리 빌드, 번들·격리 검사, 측정 |
 
@@ -39,6 +49,6 @@ Windows 앱과는 소스, 의존성, 빌드를 공유하지 않습니다. 이 �
 | 항목 | 선택 | 라이선스 | 판단 |
 |---|---|---|---|
 | 터미널 | SwiftTerm 1.21.0 | MIT | 유지보수가 활발하고 AppKit 화면, 입력기, 검색을 제공한다. 셸 프로세스 관리는 종료와 입력 순서를 보장하려고 직접 만들었다 |
-| SSH·SFTP | libssh2, OpenSSL 3.5 LTS | BSD-3-Clause, Apache-2.0 | 아래 조건으로 채택을 제안한다 |
+| SSH·SFTP | libssh2, OpenSSL 3.5 LTS | BSD-3-Clause, Apache-2.0 | 앱에 정적으로 포함한다. 아래 조건을 지켜야 한다 |
 
-**libssh2의 보안 조건.** 최신 릴리스 1.11.1에는 이후 공개된 취약점(예: CVE-2026-55200, CVE-2026-66032)이 있고 이를 모두 고친 릴리스가 없습니다. 그래서 `Scripts/build-libssh2.sh`는 수정이 들어간 upstream 커밋을 고정합니다. 앱에 넣을 때와 배포할 때마다 보안 공지를 다시 확인해야 합니다. 새 릴리스가 나오면 그 버전으로 바꿉니다.
+**libssh2의 보안 조건.** 최신 릴리스 1.11.1에는 이후 공개된 취약점(예: CVE-2026-55200, CVE-2026-66032)이 있고 이를 모두 고친 릴리스가 없습니다. 그래서 `Scripts/build-libssh2.sh`는 수정이 들어간 upstream 커밋을 고정합니다. 배포할 때마다 보안 공지를 다시 확인해야 합니다. 새 릴리스가 나오면 그 버전으로 바꿉니다.

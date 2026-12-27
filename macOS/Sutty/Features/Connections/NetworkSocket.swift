@@ -1,52 +1,6 @@
 import Darwin
 import Foundation
 
-enum ConnectionFailure: LocalizedError, Equatable {
-    case unknownHost(String)
-    case unreachable(String)
-    case timedOut
-    case lost
-    case cancelled
-    case hostKeyChanged(endpoint: String, saved: String, presented: String)
-    case hostKeyRefused
-    case knownHosts(String)
-    case keyFile
-    case puttyKey
-    case agent
-    case rejected
-    case methodUnavailable(String)
-    case shell
-    case jumpHost(String)
-    case ssh(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .unknownHost(let host): String(localized: "The server name \(host) was not found.")
-        case .unreachable(let reason): String(localized: "The server could not be reached: \(reason)")
-        case .timedOut: String(localized: "The server did not answer in time.")
-        case .lost: String(localized: "The connection was lost.")
-        case .cancelled: String(localized: "The connection was cancelled.")
-        case .hostKeyChanged(let endpoint, let saved, let presented): String(localized: """
-            The host key of \(endpoint) has changed, so the connection was blocked. Another server may be \
-            answering in its place. Saved: \(saved). Presented: \(presented). If the change is expected, \
-            remove the saved key in Known Hosts and connect again.
-            """)
-        case .hostKeyRefused: String(localized: "The host key was not trusted.")
-        case .knownHosts(let reason): String(localized: "The saved host keys could not be used: \(reason)")
-        case .keyFile: String(localized: "The private key could not be read. Check the file and its passphrase.")
-        case .puttyKey: String(localized: """
-            Keys in the PPK format are not supported yet. Convert the key to the OpenSSH format first.
-            """)
-        case .agent: String(localized: "The SSH agent has no usable key. Add one with ssh-add.")
-        case .rejected: String(localized: "The server rejected the sign-in.")
-        case .methodUnavailable(let offered): String(localized: "The server does not accept this sign-in method. It offers: \(offered)")
-        case .shell: String(localized: "The server did not open a terminal.")
-        case .jumpHost(let reason): String(localized: "Jump host: \(reason)")
-        case .ssh(let reason): String(localized: "The SSH connection failed: \(reason)")
-        }
-    }
-}
-
 /// Wakes a thread that waits in poll.
 final class Wake: @unchecked Sendable {
     let reader: Int32
@@ -106,7 +60,7 @@ enum NetworkSocket {
         }
         defer { freeaddrinfo(first) }
 
-        var reason = ""
+        var reason = ConnectionFailure.unreachable(endpoint.description)
         for address in sequence(first: first, next: { $0.pointee.ai_next }) {
             if isCancelled() { throw ConnectionFailure.cancelled }
             let descriptor = socket(address.pointee.ai_family, SOCK_STREAM, 0)
@@ -130,10 +84,35 @@ enum NetworkSocket {
                 getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &failure, &length)
             }
             if failure == 0 { return descriptor }
-            reason = String(cString: strerror(failure))
+            reason = failure == ECONNREFUSED ? .refused : failure == ETIMEDOUT ? .timedOut : .unreachable(String(cString: strerror(failure)))
             close(descriptor)
         }
-        throw ConnectionFailure.unreachable(reason)
+        throw reason
+    }
+
+    /// A listening TCP socket. Only 127.0.0.1 and ::1 keep it on this Mac.
+    static func listen(host: String, port: Int) throws -> Int32 {
+        var hints = addrinfo()
+        hints.ai_socktype = SOCK_STREAM
+        hints.ai_flags = AI_PASSIVE | AI_NUMERICSERV
+        var list: UnsafeMutablePointer<addrinfo>?
+        let name = host == "*" || host.isEmpty ? nil : host
+        guard getaddrinfo(name, String(port), &hints, &list) == 0, let first = list else { throw ConnectionFailure.tunnel(host) }
+        defer { freeaddrinfo(first) }
+        var reason = ""
+        for address in sequence(first: first, next: { $0.pointee.ai_next }) {
+            let descriptor = socket(address.pointee.ai_family, SOCK_STREAM, 0)
+            guard descriptor >= 0 else { continue }
+            configure(descriptor)
+            var on: Int32 = 1
+            setsockopt(descriptor, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+            if Darwin.bind(descriptor, address.pointee.ai_addr, address.pointee.ai_addrlen) == 0, Darwin.listen(descriptor, 64) == 0 {
+                return descriptor
+            }
+            reason = String(cString: strerror(errno))
+            close(descriptor)
+        }
+        throw ConnectionFailure.tunnel("\(host):\(port) \(reason)")
     }
 
     static func configure(_ descriptor: Int32) {

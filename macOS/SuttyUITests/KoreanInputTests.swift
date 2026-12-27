@@ -9,9 +9,7 @@ final class KoreanInputTests: XCTestCase {
 
     override func setUpWithError() throws {
         previous = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
-        app.launch()
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 20))
+        try app.launchForTest()
         Thread.sleep(forTimeInterval: 3)
     }
 
@@ -33,9 +31,7 @@ final class KoreanInputTests: XCTestCase {
 
     func testMovingToAnotherPaneFinishesTheSyllableWhereItWasTyped() throws {
         app.typeKey("d", modifierFlags: .command)
-        let open = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'openLocal'")).firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 5))
-        open.click()
+        app.openLocalShell()
         Thread.sleep(forTimeInterval: 3)
         app.typeText("printf '%s=%s\\n' ")
         try selectKorean()

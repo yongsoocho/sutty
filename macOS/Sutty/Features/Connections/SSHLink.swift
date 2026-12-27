@@ -15,11 +15,14 @@ final class SSHLink {
     private var agentFailure: ConnectionFailure?
     let socket: Int32
     let session: OpaquePointer
+    /// Bytes that came from the server. A change means that other users of the connection may go on.
+    private(set) var received = 0
     private let wait: (SSHLink, Date) throws -> Void
     private let ask: (String, [SignInPrompt]) -> [String]?
     private var interactivePassword = ""
     private var interactiveCancelled = false
     private var hasAnswered = false
+    private(set) var hostKey: HostKey?
 
     /// Takes over the socket.
     init(
@@ -40,6 +43,16 @@ final class SSHLink {
         session = created
         libssh2_session_abstract(session).pointee = Unmanaged.passUnretained(self).toOpaque()
         libssh2_session_set_blocking(session, 0)
+        // libssh2 uses the same callbacks for the server and for the agent's socket.
+        _ = sutty_agent_callbacks(session, { fd, buffer, count, flags, context in
+            guard let owner = context?.pointee else { return -Int(EINVAL) }
+            let link = Unmanaged<SSHLink>.fromOpaque(owner).takeUnretainedValue()
+            return link.transfer(fd, event: Int16(POLLIN)) { recv(fd, buffer, count, flags) }
+        }, { fd, buffer, count, flags, context in
+            guard let owner = context?.pointee else { return -Int(EINVAL) }
+            let link = Unmanaged<SSHLink>.fromOpaque(owner).takeUnretainedValue()
+            return link.transfer(fd, event: Int16(POLLOUT)) { send(fd, buffer, count, flags) }
+        })
     }
 
     /// Runs one libssh2 call until it no longer has to wait.
@@ -59,34 +72,40 @@ final class SSHLink {
         return .ssh(message.map { String(cString: $0) } ?? "\(code)")
     }
 
+    /// What is known about the server's key before connecting, and who decides about a new one.
+    struct Trust {
+        var saved: HostKey?
+        /// Trusted for this connection only.
+        var once: HostKey?
+        /// The fingerprint given on the command line.
+        var required: String?
+        /// Called when the key is not one of these. It returns if the connection may go on.
+        var decide: (HostKey) throws -> Void
+    }
+
     /// Agrees on keys and checks who the server is, before anything about the user is sent.
-    func open(by deadline: Date, knownHosts: KnownHosts, trust: (HostKey, Endpoint) -> HostKeyDecision) throws {
-        let saved: HostKey?
-        do { saved = try knownHosts.key(for: endpoint) } catch {
-            throw ConnectionFailure.knownHosts(error.localizedDescription)
-        }
-        if let saved { prefer(saved.type) }
+    func open(by deadline: Date, trust: Trust) throws {
+        if let known = trust.saved ?? trust.once { prefer(known.type) }
         guard try finish(by: deadline, { libssh2_session_handshake(session, socket) }) == 0 else { throw failure() }
 
         var length = 0
         var type: Int32 = 0
         guard let bytes = libssh2_session_hostkey(session, &length, &type), length > 0 else { throw failure() }
         let key = HostKey(data: Data(bytes: bytes, count: length))
-        if let saved {
-            guard saved == key else {
-                throw ConnectionFailure.hostKeyChanged(
-                    endpoint: endpoint.description, saved: saved.fingerprint, presented: key.fingerprint)
-            }
-            return
-        }
-        switch trust(key, endpoint) {
-        case .cancel: throw ConnectionFailure.hostKeyRefused
-        case .once: break
-        case .save:
-            do { try knownHosts.trust(key, for: endpoint) } catch {
-                throw ConnectionFailure.knownHosts(error.localizedDescription)
-            }
-        }
+        hostKey = key
+        if let required = trust.required, required != key.fingerprint { throw ConnectionFailure.hostKeyMismatch(presented: key.fingerprint) }
+        if key == trust.saved || (trust.saved == nil && key == trust.once) { return }
+        try trust.decide(key)
+    }
+
+    var agreement: SSHAgreement {
+        func method(_ kind: Int32) -> String { libssh2_session_methods(session, kind).map { String(cString: $0) } ?? "" }
+        return SSHAgreement(serverVersion: libssh2_session_banner_get(session).map { String(cString: $0) } ?? "", clientVersion: "SSH-2.0-libssh2_\(LIBSSH2_VERSION)",
+                            keyExchange: method(LIBSSH2_METHOD_KEX),
+                            hostKeyAlgorithm: method(LIBSSH2_METHOD_HOSTKEY), hostKeyFingerprint: hostKey?.fingerprint ?? "",
+                            cipherOut: method(LIBSSH2_METHOD_CRYPT_CS), cipherIn: method(LIBSSH2_METHOD_CRYPT_SC),
+                            macOut: method(LIBSSH2_METHOD_MAC_CS), macIn: method(LIBSSH2_METHOD_MAC_SC),
+                            compressionOut: method(LIBSSH2_METHOD_COMP_CS), compressionIn: method(LIBSSH2_METHOD_COMP_SC))
     }
 
     /// A server has several keys. Ask for the kind that was saved, or a server that merely
@@ -105,7 +124,7 @@ final class SSHLink {
     }
 
     /// Uses only the method the user chose. A refused key never turns into a password sign-in.
-    func signIn(_ method: SSHMethod, by deadline: () -> Date) throws {
+    func signIn(_ login: SSHLogin, by deadline: () -> Date) throws {
         let length = UInt32(user.utf8.count)
         var offered = ""
         while true {
@@ -119,8 +138,19 @@ final class SSHLink {
         }
         let methods = offered.split(separator: ",").map(String.init)
 
-        switch method {
-        case .password(let password):
+        if login.triesAgentFirst, methods.contains("publickey") {
+            do { return try signInWithAgent(by: deadline) } catch ConnectionFailure.agentUnavailable, ConnectionFailure.agentEmpty,
+                                                                 ConnectionFailure.rejected {}
+        }
+
+        switch login.method {
+        case .password(var password):
+            if password.isEmpty, methods.contains("password") {
+                guard let answer = ask("\(user)@\(endpoint)", [SignInPrompt(text: "SSH password / 비밀번호", isSecret: true)])?.first else {
+                    throw ConnectionFailure.cancelled
+                }
+                password = answer
+            }
             if methods.contains("password") {
                 let result = try finish(by: deadline()) {
                     libssh2_userauth_password_ex(session, user, length, password, UInt32(password.utf8.count), nil)
@@ -140,16 +170,17 @@ final class SSHLink {
 
         case .key(let path, let passphrase):
             guard methods.contains("publickey") else { throw ConnectionFailure.methodUnavailable(offered) }
-            let file = (path as NSString).expandingTildeInPath
-            guard let start = FileHandle(forReadingAtPath: file)?.readData(ofLength: 20) else { throw ConnectionFailure.keyFile }
-            if start.starts(with: Data("PuTTY-User-Key-File".utf8)) { throw ConnectionFailure.puttyKey }
-            let result = try finish(by: deadline()) {
-                libssh2_userauth_publickey_fromfile_ex(session, user, length, nil, file, passphrase)
+            let result = try PrivateKey.read(path, passphrase: passphrase) {
+                ask("\(user)@\(endpoint)", [SignInPrompt(text: "Key passphrase", isSecret: true)])?.first
+            }.use { key, passphrase in
+                try finish(by: deadline()) {
+                    libssh2_userauth_publickey_frommemory(session, user, Int(length), nil, 0, key.baseAddress, key.count, passphrase)
+                }
             }
             switch result {
             case 0: return
             case LIBSSH2_ERROR_AUTHENTICATION_FAILED, LIBSSH2_ERROR_PUBLICKEY_UNVERIFIED: throw ConnectionFailure.rejected
-            case LIBSSH2_ERROR_FILE: throw ConnectionFailure.keyFile
+            case LIBSSH2_ERROR_FILE, LIBSSH2_ERROR_KEYFILE_AUTH_FAILED: throw ConnectionFailure.passphrase
             default: throw failure()
             }
 
@@ -159,12 +190,12 @@ final class SSHLink {
         }
     }
 
-    // libssh2 uses the same callbacks for two sockets. Its Unix agent code loops
-    // over partial transfers and cannot resume them on EAGAIN. Wait here only
-    // for the agent, leaving the SSH transport nonblocking as usual.
+    // The Unix agent code of libssh2 loops over partial transfers and cannot resume them on EAGAIN.
+    // Wait here only for the agent, leaving the SSH transport nonblocking as usual.
     private func transfer(_ fd: Int32, event: Int16, operation: () -> Int) -> Int {
         if fd == socket {
             let result = operation()
+            if event == Int16(POLLIN), result > 0 { received &+= result }
             return result < 0 ? -Int(errno == EINTR ? EAGAIN : errno) : result
         }
         NetworkSocket.configure(fd)
@@ -188,19 +219,10 @@ final class SSHLink {
     private func signInWithAgent(by deadline: () -> Date) throws {
         guard let agent = libssh2_agent_init(session) else { throw failure() }
         defer { libssh2_agent_free(agent) }
-        let original = sutty_agent_callbacks(session, { fd, buffer, count, flags, context in
-            guard let owner = context?.pointee else { return -Int(EINVAL) }
-            let link = Unmanaged<SSHLink>.fromOpaque(owner).takeUnretainedValue()
-            return link.transfer(fd, event: Int16(POLLIN)) { recv(fd, buffer, count, flags) }
-        }, { fd, buffer, count, flags, context in
-            guard let owner = context?.pointee else { return -Int(EINVAL) }
-            let link = Unmanaged<SSHLink>.fromOpaque(owner).takeUnretainedValue()
-            return link.transfer(fd, event: Int16(POLLOUT)) { send(fd, buffer, count, flags) }
-        })
-        defer { sutty_restore_callbacks(session, original) }
+        agentFailure = nil
         agentDeadline = deadline()
         guard libssh2_agent_connect(agent) == 0, libssh2_agent_list_identities(agent) == 0 else {
-            throw agentFailure ?? ConnectionFailure.agent
+            throw agentFailure ?? ConnectionFailure.agentUnavailable
         }
         var identity: UnsafeMutablePointer<libssh2_agent_publickey>?
         var previous: UnsafeMutablePointer<libssh2_agent_publickey>?
@@ -211,7 +233,7 @@ final class SSHLink {
             if result == 0 { return }
             previous = identity
         }
-        throw previous == nil ? ConnectionFailure.agent : .rejected
+        throw previous == nil ? ConnectionFailure.agentEmpty : .rejected
     }
 
     private func signInInteractively(password: String, by deadline: () -> Date) throws {
@@ -251,7 +273,7 @@ final class SSHLink {
         }
         link.hasAnswered = true
         var answers: [String]?
-        if questions.count == 1, questions[0].isSecret, !link.interactivePassword.isEmpty {
+        if questions.count == 1, questions[0].isSecret, questions[0].text.lowercased().contains("password"), !link.interactivePassword.isEmpty {
             answers = [link.interactivePassword]
             link.interactivePassword = ""
         } else if !link.interactiveCancelled {
@@ -290,5 +312,40 @@ final class SSHLink {
             if libssh2_session_free(session) != LIBSSH2_ERROR_EAGAIN { break }
         }
         Darwin.close(socket)
+    }
+}
+
+/// A private key file, read into memory. PPK files are converted, so libssh2 sees one format.
+struct PrivateKey {
+    private let data: Data
+    private let passphrase: String
+
+    static func read(_ path: String, passphrase: String, ask: () -> String?) throws -> PrivateKey {
+        let file = (path as NSString).expandingTildeInPath
+        guard FileManager.default.fileExists(atPath: file) else { throw ConnectionFailure.keyFileMissing(path) }
+        guard let handle = FileHandle(forReadingAtPath: file) else { throw ConnectionFailure.keyFileDenied(path) }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 1024 * 1024), !data.isEmpty else { throw ConnectionFailure.keyFile((path as NSString).lastPathComponent) }
+        var passphrase = passphrase
+        if passphrase.isEmpty, isEncrypted(data) {
+            guard let answer = ask() else { throw ConnectionFailure.cancelled }
+            passphrase = answer
+        }
+        if PuttyKey.isPuttyKey(data) { return PrivateKey(data: try PuttyKey.openSSH(data, passphrase: passphrase), passphrase: "") }
+        return PrivateKey(data: data, passphrase: passphrase)
+    }
+
+    static func isEncrypted(_ data: Data) -> Bool {
+        let text = String(decoding: data, as: UTF8.self)
+        if PuttyKey.isPuttyKey(data) { return !text.contains("Encryption: none") }
+        guard text.contains("BEGIN OPENSSH PRIVATE KEY") else { return text.contains("ENCRYPTED") }
+        let body = text.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("-") }.joined()
+        guard let bytes = Data(base64Encoded: body, options: .ignoreUnknownCharacters) else { return false }
+        // The name of the cipher follows the 15 bytes of the format's name.
+        return !bytes.dropFirst(15).starts(with: Data([0, 0, 0, 4]) + Data("none".utf8))
+    }
+
+    func use<Result>(_ body: (UnsafeBufferPointer<CChar>, String) throws -> Result) rethrows -> Result {
+        try data.withUnsafeBytes { try body($0.bindMemory(to: CChar.self), passphrase) }
     }
 }

@@ -1,122 +1,136 @@
 # Windows v0.7.1 기능 비교
 
-기준은 v0.7.1 태그(`536d9f3`)의 소스, 자체 테스트, 문서입니다. 이 문서를 시작할 때 `main`과 같은 커밋이었습니다. 단계 번호는 이슈 #148의 PR 순서입니다.
+기준은 v0.7.1 태그(`536d9f3`)의 소스, 자체 테스트, 문서입니다. 화면 구성, 문구, 설정 이름, 기본값, 제한값은 그 소스를 보고 옮겼습니다.
 
 | 상태 | 뜻 |
 |---|---|
 | Implemented | 구현했고 macOS에서 자동 테스트가 통과했다 |
-| Partially Implemented | 일부만 구현했다 |
-| Not Implemented | 아직 없다 |
-| Windows Only | macOS에 만들지 않는다 |
-| macOS Specific | Windows에는 없는 macOS 동작이다 |
+| Drawn | 구현했고 화면을 그려 눈으로 비교했다. 손으로 조작하는 확인은 하지 않았다 |
 | Not Tested | 구현했지만 확인하지 못했다 |
+| macOS Specific | macOS에 맞춰 Windows와 다르게 만들었다 |
+| Windows Only | macOS에 만들지 않는다 |
+
+확인은 macOS 15.8 Apple Silicon에서 Swift 6.1 명령줄 도구와 Xcode 26.3으로 했습니다. **`SuttyUITests`는 Not Tested입니다.** 지원 대상은 M1 이상이며 Intel Mac은 제외합니다.
 
 ## 창과 화면
 
-| Windows v0.7.1 | macOS | 단계 |
-|---|---|---|
-| 왼쪽 레일, 탭 줄, 정보 줄, 가운데 터미널 | Partially Implemented. 배치와 기본 색은 같다. 레일에는 로고만 있고, 동작하지 않는 메뉴는 표시하지 않는다 | 6 |
-| 홈, 호스트, 전송, 명령, AI, Multi Command, 설정 화면 | Not Implemented | 3~6 |
-| 창 하나, 다시 실행하면 기존 창에 새 탭 | Partially Implemented. 창은 하나다. 탭 연결은 없다 | 2 |
-| 밝은·어두운 기본 테마 | Implemented. 시스템 설정을 따른다. 두 색의 화면을 그려 확인했다. 실행 중에 시스템 설정을 바꾸는 것은 Not Tested | 1 |
-| 앱·터미널 테마 66종, 테마 선택 | Not Implemented | 4 |
-| 한국어·영어 | Partially Implemented. 시스템 언어를 따르며 앱 안에서 바꿀 수 없다 | 4 |
-| 창 크기와 위치 복원 | Not Tested. 시스템 기본 동작에 맡긴다 | 6 |
-| 표준 메뉴 막대, 신호등 버튼, 전체 화면 | macOS Specific. Not Tested | 1 |
+| Windows v0.7.1 | macOS |
+|---|---|
+| 왼쪽 레일, 탭 줄, 정보 줄, 가운데 터미널, 오른쪽 패널(좁은 창에서는 아래) | Drawn |
+| 홈, 호스트, 전송, 명령, AI, Multi Command, 설정 화면 | Drawn |
+| 세션의 터미널·파일·명령·터널 | Drawn |
+| 앱·터미널 테마 66종, 앱 테마에 맞추기, 대비 보정 | Implemented. 256색과 TrueColor는 보정하지 않는다 |
+| 한국어·영어를 앱 안에서 전환 | Drawn. Windows와 같은 문구다 |
+| 확인창 | Drawn. 창 안에서 테마에 맞춰 표시한다 |
+| 창 크기, 패널 너비 저장 | Not Tested |
+| 창 하나, 다시 실행하면 기존 창에 새 탭 | Implemented |
+| 작업공간 복원(최대 16개 탭, SSH는 먼저 확인) | Implemented |
+| 메뉴 막대, 신호등 버튼, Dock | macOS Specific. 창을 닫으면 앱을 끝낸다 |
 
 ## 터미널
 
-| Windows v0.7.1 | macOS | 단계 |
-|---|---|---|
-| 로컬 PowerShell, CMD (ConPTY) | macOS Specific. 계정의 로그인 셸(zsh, bash 등)을 의사 터미널에서 실행한다 | 1 |
-| 탭 최대 16개, 끌어서 이동 | Not Implemented | 2 |
-| 분할 최대 4열 × 2행, 이동, 합치기 | Not Implemented | 2 |
-| ANSI 16·256·TrueColor, 대체 화면, 붙여넣기 묶음 처리 | Implemented | 1 |
-| Vim, vi, nano, less, top | Implemented. 열고 나와서 셸로 돌아온다 | 1 |
-| tmux, htop | Implemented. Apple Silicon에서 확인했다. Intel은 Not Tested | 1 |
-| psql, ssh | Not Tested | 2 |
-| 마우스 보고 | Not Tested. SwiftTerm 기능을 그대로 쓴다 | 2 |
-| 유니코드, 한글 출력과 붙여넣기 | Implemented | 1 |
-| 한글 입력기 조합 | Not Tested. 조합 신호를 흉내 낸 테스트만 있다. 실제 두벌식 입력은 확인하지 못했다 | 2 |
-| 크기 변경 전달 | Implemented | 1 |
-| 스크롤백 | Partially Implemented. 5,000줄 고정이고 설정이 없다 | 4 |
-| 출력 검색 | Partially Implemented. SwiftTerm 검색 막대를 쓴다 | 2 |
-| 화면의 텍스트 복사 버튼 | Implemented | 1 |
-| 놓으면 복사, 더블클릭 단어, 세 번 클릭 줄 | Not Tested | 2 |
-| Alt+드래그 사각형 선택 | Not Implemented | 2 |
-| 우클릭 붙여넣기 | Not Tested | 2 |
-| 긴 붙여넣기 확인 (10줄 또는 1,000자), 4 MiB 한도 | Implemented. 내용 미리 보기와 설정은 없다 | 4 |
-| 프로그램의 클립보드 접근(OSC 52) 차단 | Implemented | 1 |
-| 대비 보정, Ctrl+H·VT220 키 설정, 화면 낭독 | Not Implemented | 4 |
-| 셸이 끝나면 탭 자동 닫기 | Partially Implemented. 끝난 것을 알리고 다시 시작할 수 있다 | 2 |
-| 닫을 때 프로세스 트리 전체 종료 (Job Object) | macOS Specific. 셸과 작업에 종료를 알리고, 1초 뒤에는 셸을 강제로 끝낸다. tmux 서버와 nohup 프로세스는 다른 macOS 터미널처럼 남는다 | 1 |
+| Windows v0.7.1 | macOS |
+|---|---|
+| 로컬 PowerShell, CMD | macOS Specific. 계정의 로그인 셸과 bash |
+| 탭 최대 16개, 분할 최대 4열 × 2행, 이동, 접기, 합치기 | Implemented. 탭을 마우스로 끄는 동작은 Not Tested |
+| ANSI 16·256·TrueColor, 대체 화면, 크기 변경 전달 | Implemented |
+| Vim, nano, less, top, tmux, htop | Implemented. 열고 나와서 셸로 돌아온다. tmux와 htop은 설치된 경우에만 검사한다 |
+| 한글 출력, 붙여넣기 | Implemented |
+| 한글 입력기 조합, 조합 중 영역 이동과 다른 키, 한글 자판의 Ctrl·Option 조합 | 조합 신호와 한글 자판의 키 값을 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
+| 스크롤백, 글꼴, 커서, Ctrl+H, Home/End 코드 설정 | Implemented |
+| 놓으면 복사, 더블클릭 단어, 세 번 클릭 줄 | Not Tested |
+| Alt+드래그 사각형 선택 | Implemented. ⌥+드래그 |
+| 우클릭 붙여넣기 | Not Tested |
+| 긴 붙여넣기 확인과 기준 설정, 4,194,304자 한도 | Implemented |
+| 화면의 텍스트 복사(숨긴 글자는 공백) | Implemented |
+| 프로그램의 클립보드 접근(OSC 52) 차단 | Implemented |
+| 출력 검색 | Not Tested. SwiftTerm 검색 막대를 쓴다 |
+| 출력이 너무 많으면 버리고 안내 | macOS Specific. 버리지 않고 읽는 속도를 늦춘다 |
+| 화면 낭독 모드 | Not Tested |
+| 셸이 끝나면 탭 자동 닫기, 끄기 | Implemented |
+| 닫을 때 프로세스 트리 종료(Job Object) | macOS Specific. 셸과 작업에 종료를 알리고 1초 뒤 강제로 끝낸다. tmux 서버와 nohup 프로세스는 남는다 |
 
 ## 키보드
 
-| Windows | macOS | 상태 |
-|---|---|---|
-| Ctrl+Insert, Ctrl+Shift+C / Shift+Insert, Ctrl+Shift+V | Cmd+C / Cmd+V | Implemented |
-| Ctrl+F, Ctrl+Shift+F | Cmd+F | Implemented |
-| Ctrl+T 새 탭, Ctrl+1~9 탭 전환 | Cmd+T, Cmd+1~9 | Not Implemented, 2단계 |
-| Alt+1~9 화면 이동 | 미정. Option은 글자 입력과 Meta에 쓰인다 | Not Implemented, 6단계 |
-| Ctrl+, 설정 | Cmd+, | Not Implemented, 4단계 |
-| Alt+₩ 분할, Ctrl+Alt+방향키 이동 | 미정 | Not Implemented, 2단계 |
-| 없음 | Cmd+R 셸 다시 시작, Cmd+W 창 닫기 | macOS Specific |
+Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로 Ctrl+C는 항상 SIGINT입니다.
 
-앱 단축키는 Command만 씁니다. Control 조합은 모두 셸로 갑니다.
+| Windows | macOS |
+|---|---|
+| Ctrl+Insert / Shift+Insert | ⌘C / ⌘V |
+| Ctrl+F, Ctrl+Shift+F | ⌘F |
+| Ctrl+T 새 탭 메뉴 | ⌘T |
+| Ctrl+1~9 탭 전환 | ⌘1~9 |
+| Alt+1~9 화면 이동 | ⌥⌘1~9 |
+| Ctrl+, 설정 | ⌘, |
+| Alt+₩, Alt+Shift+₩, Ctrl+Shift+₩ 분할·합치기 | ⌘D, ⇧⌘D, ⇧⌘J. 설정에서 바꾸거나 끌 수 있다 |
+| Ctrl+Alt+방향키 영역 이동 | ⌥⌘방향키 |
+| Alt+Enter AI 줄바꿈 | ⌥Return |
+| Page Up/Down을 셸에 전송 | macOS 관례대로 화면을 스크롤한다. Vim, less 같은 전체 화면 프로그램에는 전송한다 |
+| 없음 | ⌘W 탭 닫기, ⌘N 새 SSH 연결, ⌘R 재연결 |
 
 ## 연결
 
-| Windows v0.7.1 | macOS | 단계 |
-|---|---|---|
-| 비밀번호, 개인 키, 키 암호, SSH Agent, 다단계 OTP | Not Implemented. 키, 키 암호, Agent는 라이브러리에서 확인했다 | 2 |
-| PPK v2·v3 키 | Not Implemented. libssh2는 PPK를 읽지 못한다. 변환 안내나 별도 읽기가 필요하다 | 2 |
-| host key 확인, 변경 시 차단 | Not Implemented. 라이브러리에서 확인했다 | 2 |
-| Bastion, HTTP CONNECT, SOCKS4·5, ProxyCommand | Not Implemented. Bastion에 필요한 채널만 라이브러리에서 확인했다 | 2 |
-| 로컬·원격·동적 터널 | Not Implemented. 이슈의 단계 목록에 없어 2단계에서 범위를 정해야 한다 | 2 |
-| Telnet, 평문 경고, SFTP 비활성화 | Not Implemented | 2 |
-| 외부 실행 인자, `sftp://` | Not Implemented. macOS는 URL 처리로 만든다 | 2 |
-| PuTTY 실행 파일 대체, 레지스트리 세션, Pageant | Windows Only | |
+| Windows v0.7.1 | macOS |
+|---|---|
+| 개인 키(Ed25519, ECDSA, RSA)와 키 암호, SSH Agent | Implemented. 실제 OpenSSH 서버로 확인했다 |
+| PPK v2·v3 키 | Implemented |
+| 비밀번호, 여러 단계 OTP | Not Tested. `passwordsAndCodes` 테스트에 asyncssh가 필요하고 CI에서만 실행된다 |
+| host key 확인, 이번만 허용, 변경 시 차단, 교체 사유 기록 | Implemented |
+| SSH Jump, HTTP CONNECT, SOCKS4·5, ProxyCommand | Implemented |
+| 경로를 강제하고 직접 연결 차단 | Implemented |
+| 로컬·원격·동적 터널, 터널별 오류 | Implemented |
+| 끊김 감지, 재연결 | Implemented |
+| 연결 진단 9단계, 오류 코드, 연결 정보 | Implemented |
+| Telnet, 평문 경고 | Implemented |
+| 한 줄 연결(`ssh worker1`, `multipass …`) | Implemented |
+| `--host`, `--version`, `--help`, PuTTY 형식 인자, `sftp://` | Implemented. 터미널에서 실행하면 터미널에 답한다 |
+| 없음 | macOS Specific. `ssh://`와 `telnet://`도 연다. 다른 앱이 연 주소는 먼저 확인한다 |
+| PuTTY 저장 세션(레지스트리) | macOS Specific. `~/.putty/sessions`를 읽는다 |
+| PuTTY 실행 파일 이름으로 동작, `.role` 파일, Pageant | Windows Only |
 
 ## SFTP
 
-| Windows v0.7.1 | macOS | 단계 |
-|---|---|---|
-| 로컬·원격 탐색, 정렬, 여러 개 선택, 즐겨찾는 폴더 | Not Implemented | 3 |
-| 업로드·다운로드, 폴더 전송, 끌어서 놓기 | Not Implemented. 64 MiB 왕복, 한글 이름, 기존 파일 보호를 라이브러리에서 확인했다 | 3 |
-| 전송 큐, 진행률, 일시 정지, 재시도, 이어받기 | Not Implemented | 3 |
-| 임시 이름으로 올린 뒤 교체, SHA-256 확인 | Not Implemented | 3 |
-| 이름 바꾸기, 이동, 삭제 확인, 권한 변경 | Not Implemented | 3 |
-| 외부 편집기로 원격 파일 편집 | Not Implemented. 이슈의 단계 목록에 없다 | 3 |
-| Finder에서 끌어 놓기 | macOS Specific. Not Implemented | 3 |
+| Windows v0.7.1 | macOS |
+|---|---|
+| 로컬·원격 두 패널, 정렬, 숨김 항목, 즐겨찾는 폴더, 폴더 비교 | 원격 작업은 Implemented, 화면은 Drawn. 손으로 하는 조작은 Not Tested |
+| 업로드·다운로드, 폴더 전송, 링크 제외 | Implemented. 직접 고른 링크도 전송하지 않는다. 내려받아 교체한 파일은 원래 권한을 유지한다 |
+| 충돌 확인, 임시 이름으로 올린 뒤 교체, SHA-256·시각·권한 보존 | Implemented |
+| 전송 큐, 일시 정지, 재시도, 이어받기, 재시작 뒤 복구 | Implemented |
+| 새 폴더, 이름 바꾸기, 삭제, 권한 변경 | Implemented |
+| 끌어서 놓기, Finder에서 놓기 | Not Tested. Windows처럼 원격 파일을 Finder로 끌 수는 없다 |
+| Multi SFTP 1→N, N→1 | Not Tested. 설정의 동시 전송 수를 단일 전송과 함께 지킨다. 같은 파일을 쓰는 전송이 끝나기를 기다리는 것은 자동 테스트가 통과했다 |
+| 외부 편집기로 원격 파일 편집(8 MiB) | Not Tested. 기본 편집기는 텍스트 편집기다 |
 
 ## 호스트, 명령, 설정
 
-| Windows v0.7.1 | macOS | 단계 |
-|---|---|---|
-| 저장 호스트, 그룹, 환경, 태그, 기록 (SQLite) | Not Implemented | 4 |
-| 비밀번호 보관 (DPAPI) | Not Implemented. Keychain을 쓴다. Windows의 암호화 데이터는 옮길 수 없다 | 4 |
-| 명령 라이브러리, 리눅스 명령 28종, 제안 | Not Implemented | 4 |
-| Multi Command, 대상 확인, PROD 경고 | Not Implemented | 4 |
-| JSON 가져오기·내보내기 (schema v1, 비밀정보 제외) | Not Implemented. 두 앱이 정보를 주고받는 형식으로 쓴다 | 4 |
-| OpenSSH config, SFTP XML, INI 가져오기 | Not Implemented | 4 |
-| 작업공간 복원 | Not Implemented | 4 |
-| 연결 진단, 지원 번들 | Not Implemented. 이슈의 단계 목록에 없다 | 6 |
+| Windows v0.7.1 | macOS |
+|---|---|
+| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented. 경유 경로를 썼던 기록은 직접 연결하지 않고 편집기에서 경로를 다시 확인한다 |
+| 비밀번호 보관(DPAPI) | macOS Specific. 키체인에 저장하며 이 Mac 밖으로 옮겨지지 않는다. Windows의 암호화 데이터는 옮길 수 없다 |
+| 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
+| 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |
+| Multi Command 3×3, 대상 확인, PROD 경고, 결과 | 명령 전달과 결과 읽기는 Implemented, 화면은 Drawn |
+| 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn |
+| 지원 ZIP(호스트·계정 이름 제외) | Implemented. `macOSBuild` 항목이 추가된다 |
+
+데이터는 `~/Library/Application Support/sutty`에 있습니다. `SUTTY_DATA`로 다른 폴더를 지정하면 별도의 앱처럼 동작합니다.
 
 ## AI
 
-| Windows v0.7.1 | macOS | 단계 |
-|---|---|---|
-| Ollama, LM Studio, OpenAI, Claude, Gemini | Not Implemented | 5 |
-| 모델과 추론 강도, 대화 탭, 파일 첨부, 화면 캡처 | Not Implemented | 5 |
-| 답변을 한 번에 표시 | Not Implemented. 이슈는 스트리밍을 요구하므로 Windows보다 넓은 범위다 | 5 |
-| API 키를 메모리에만 보관 | 이슈는 Keychain 저장을 요구한다. Windows와 다르므로 5단계에서 저장 여부를 사용자가 고르게 할지 정해야 한다 | 5 |
-| 터미널 화면을 그림으로 첨부 | Not Implemented. `cacheDisplay`로 그리면 터미널 배경이 투명하게 나오는 것을 확인했다. 배경을 먼저 칠해야 한다 | 5 |
+| Windows v0.7.1 | macOS |
+|---|---|
+| Ollama, LM Studio, OpenAI, Claude, Gemini | 요청과 답변 형식은 Implemented. 실제 서비스와의 대화는 Not Tested |
+| 클라우드로 보내기 전 확인, API 키는 메모리에만 보관 | Implemented |
+| 대화 탭, 파일 첨부, 코드 복사, 실패하면 질문 복원 | Implemented |
+| 터미널 화면을 그림으로 첨부 | Drawn |
+
+이슈 #148은 스트리밍과 키 저장을 언급하지만 v0.7.1에는 둘 다 없습니다. "그대로 포팅"에 맞춰 v0.7.1과 같게 했습니다.
 
 ## 배포
 
-| Windows v0.7.1 | macOS | 단계 |
-|---|---|---|
-| 단일 EXE, MSIX, PuTTY 이름으로 바꿔 쓰기 | Windows Only | |
-| 실행에 필요한 것 | macOS 14 이상. 별도 런타임이 없다 | 1 |
-| ZIP | Partially Implemented. 개발용 ZIP만 있다. 정식 배포에는 Developer ID 서명과 공증이 필요하다 | 7 |
+| Windows v0.7.1 | macOS |
+|---|---|
+| 단일 EXE, MSIX | Windows Only |
+| 별도 런타임 없음 | macOS 14 이상. 서명과 공증이 필요하며 아직 하지 않았다 |
+
+Windows 테스트: SKIPPED (platform not affected). `macOS/` 밖의 파일은 바꾸지 않았습니다.

@@ -1,0 +1,143 @@
+import AppKit
+import Testing
+@testable import Sutty
+
+/// Whole starts with arguments, from the parser to the tab, with real servers. The dialogs are the
+/// app's own and are answered as a user would.
+@MainActor
+@Suite(.serialized, .timeLimit(.minutes(2)))
+struct AppFlowTests {
+    private let model = AppModel.shared
+    init() { _ = NSApplication.shared }
+
+    /// Answers the dialogs that open until the work is done, and returns their titles.
+    private func answering(_ answers: [String: DialogCenter.Answer], _ work: () async -> Void) async -> [String] {
+        var titles: [String] = []
+        let answerer = Task {
+            while !Task.isCancelled {
+                if let dialog = DialogCenter.shared.current {
+                    titles.append(dialog.title)
+                    DialogCenter.shared.reply(answers[dialog.title] ?? .close)
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        await work()
+        answerer.cancel()
+        await answerer.value
+        return titles
+    }
+
+    private func launch(_ arguments: [String], _ answers: [String: DialogCenter.Answer] = [:]) async -> (LaunchRun, [String]) {
+        let run = LaunchRun()
+        let titles = await answering(answers) { await model.run(LaunchRequest.parse(arguments), run) }
+        return (run, titles)
+    }
+
+    private func trusted(offersSFTP: Bool = true) throws -> SSHServer {
+        let server = try SSHServer(offersSFTP: offersSFTP)
+        let line = try String(contentsOfFile: server.key("host.pub"), encoding: .utf8).split(separator: " ")
+        try KnownHosts.shared.trust(HostKey(data: #require(Data(base64Encoded: String(line[1])))), for: server.endpoint)
+        return server
+    }
+
+    private var credentials: String { T("이번 연결의 인증", "Connection credentials") }
+
+    @Test func anSSHTabGivesItsResultWhenItCloses() async throws {
+        let server = try trusted()
+        let (run, titles) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")], [credentials: .primary])
+        #expect(titles == [credentials, T("호스트 저장", "Save host")])
+        let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        #expect(run.exit == .success && session.state == .open && session.ssh?.isConnected == true)
+        async let result = run.result
+        await model.close(session.id)
+        #expect(await result == .success)
+        #expect(model.workspace.sessions[session.id] == nil)
+    }
+
+    @Test func anSFTPAddressOpensFilesOnly() async throws {
+        let server = try trusted()
+        // An address has no place for a key, so the agent's or a password would be asked for.
+        let (run, titles) = await launch(["sftp://\(SSHServer.user)@127.0.0.1:\(server.port)/tmp"])
+        #expect(titles == [credentials] && run.exit == .cancelled && run.sessionID == nil)
+    }
+
+    private func files(_ server: SSHServer, _ run: LaunchRun) -> SSHRequest {
+        SSHRequest(target: SSHTarget(login: server.login()), mode: .filesOnly, initialPath: "/tmp")
+    }
+
+    @Test(arguments: [true, false]) func filesOnlyNeedsSFTP(_ offersSFTP: Bool) async throws {
+        let server = try trusted(offersSFTP: offersSFTP), run = LaunchRun()
+        _ = await answering([:]) { await model.open(files(server, run), launch: run) }
+        #expect(run.exit == (offersSFTP ? .success : .connection))
+        if let id = run.sessionID { await model.close(id) }
+    }
+
+    /// Whoever started the tab waits for the reconnected one, not for a tab that has gone.
+    @Test func areconnectedTabKeepsItsCaller() async throws {
+        let server = try trusted()
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username) = ("Again", "127.0.0.1", server.port, SSHServer.user)
+        (host.authMethod, host.privateKeyPath) = (.key, server.key("ed25519"))
+        let saved = try HostStore.shared.save(host)
+        defer { _ = try? HostStore.shared.delete(saved.id) }
+        let (run, _) = await launch(["--host", saved.id], [credentials: .primary])
+        let old = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        async let result = run.result
+        _ = try? await old.ssh?.connection?.execute("kill -9 $PPID")
+        while !model.canReconnect(old) { try await Task.sleep(for: .milliseconds(20)) }
+        _ = await answering([T("새 SSH 셸 열기", "Open a new SSH shell"): .primary, credentials: .primary]) { await model.reconnect(old) }
+        let new = try #require(run.sessionID)
+        #expect(new != old.id && model.workspace.sessions[old.id] == nil && model.workspace.sessions[new]?.ssh?.isConnected == true)
+        await model.close(new)
+        #expect(await result == .success)
+    }
+
+    /// A visit that needed a route is never repeated without one.
+    @Test func aVisitWithARouteOpensTheForm() async throws {
+        let server = try trusted(), before = model.workspace.sessions.count
+        for (route, isRequired) in [(HostRoute.Kind.jump, true), (.socks5, false), (nil, false)] as [(HostRoute.Kind?, Bool)] {
+            let entry = HistoryEntry(alias: "x", host: "127.0.0.1", username: SSHServer.user, port: server.port, authMethod: .key,
+                                     privateKeyPath: server.key("ed25519"), route: route, requiresRoute: isRequired)
+            _ = await answering([:]) { await model.open(.visit(entry, nil)) }
+            #expect(model.workspace.sessions.count == before && model.page == .home)
+            #expect(model.home.problem?.input == .route && model.home.isStrict == (route != nil))
+        }
+        model.closePage()
+    }
+
+    @Test(arguments: [("echo hello-$((40+2))", LaunchRun.Exit.success), ("exit 3", .remote)])
+    func aCommandFileRunsOnce(_ command: String, _ exit: LaunchRun.Exit) async throws {
+        let server = try trusted()
+        let file = server.key("run.sh")
+        try command.write(toFile: file, atomically: true, encoding: .utf8)
+        let review = T("원격 명령 확인", "Review remote command")
+        let arguments = ["\(SSHServer.user)@127.0.0.1", "\(server.port)", "-i", server.key("ed25519"), "-m", file]
+        let (run, titles) = await launch(arguments, [review: .primary, credentials: .primary])
+        #expect(run.exit == exit && run.sessionID == nil)
+        #expect(titles == [review, credentials, exit == .success ? T("실행 완료", "Command completed") : T("실행 실패", "Command failed")])
+        let (declined, _) = await launch(arguments)
+        #expect(declined.exit == .cancelled)
+        let (missing, _) = await launch(Array(arguments.dropLast()) + [file + ".none"])
+        #expect(missing.exit == .file)
+    }
+
+    @Test func refusalsAndQuestions() async throws {
+        SettingsStore.shared.change { $0.telnetPlaintextAcknowledged = false }
+        let port = try SSHServer.freePort()
+        let notice = T("Telnet은 암호화되지 않습니다", "Telnet is not encrypted")
+        let (declined, first) = await launch(["telnet://127.0.0.1:\(port)"])
+        #expect(first == [notice] && declined.exit == .cancelled && declined.sessionID == nil)
+        let (refused, second) = await launch(["telnet://127.0.0.1:\(port)"], [notice: .primary])
+        #expect(second == [notice] && refused.exit == .connection)
+        #expect(await refused.result == .connection)
+        if let id = refused.sessionID { await model.close(id) }
+
+        let (nameless, third) = await launch(["127.0.0.1", "\(port)"])
+        #expect(third == ["127.0.0.1:\(port)"] && nameless.exit == .cancelled)
+        let (unknown, fourth) = await launch(["--host", "no such host"])
+        #expect(fourth == [T("저장 Host를 찾을 수 없음", "Saved Host not found")] && unknown.sessionID == nil)
+        let (invalid, fifth) = await launch(["server", "0"])
+        #expect(fifth == [T("명령줄 확인", "Check command line")] && invalid.exit == .invalid)
+    }
+}

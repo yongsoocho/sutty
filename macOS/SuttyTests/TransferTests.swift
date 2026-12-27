@@ -1,0 +1,375 @@
+import Foundation
+import Testing
+@testable import Sutty
+
+@Suite(.timeLimit(.minutes(1)))
+struct TransferTests {
+    let server: SSHServer
+    let remote: String
+    let local: URL
+    private let files = FileManager.default
+
+    init() throws {
+        server = try SSHServer()
+        remote = server.folder.appendingPathComponent("remote").path
+        local = server.folder.appendingPathComponent("local")
+        try files.createDirectory(atPath: remote, withIntermediateDirectories: true)
+        try files.createDirectory(at: local, withIntermediateDirectories: true)
+    }
+
+    private func engine() async throws -> TransferEngine {
+        let connection = try await connect(SSHTarget(login: server.login()), Answers().make())
+        connection.watch { _ in }
+        return TransferEngine(connection: connection, scope: UUID().uuidString)
+    }
+
+    /// Blocks that all differ, so that a part in the wrong place is noticed.
+    private func data(_ size: Int, _ seed: UInt8 = 7) -> Data {
+        var data = Data(capacity: size + 4_096)
+        var block = [UInt8]((0..<4_096).map { UInt8(truncatingIfNeeded: $0 &* 131) &+ seed })
+        for number in 0...(size / 4_096) {
+            withUnsafeBytes(of: UInt64(number)) { block.replaceSubrange(0..<8, with: $0) }
+            data.append(contentsOf: block)
+        }
+        return data.prefix(size)
+    }
+    private func write(_ data: Data, _ path: String, modified: Double = 1_600_000_000) throws {
+        try data.write(to: URL(fileURLWithPath: path))
+        try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: modified)], ofItemAtPath: path)
+    }
+    private func leftovers(_ folder: String) throws -> [String] { try files.contentsOfDirectory(atPath: folder).filter { $0.contains(".sutty-") } }
+
+    @Test func copiesAFileBothWaysWithItsTimeAndHash() async throws {
+        let engine = try await engine()
+        let content = data(5_000_000)
+        try write(content, local.path + "/한글 파일.bin")
+        let up = try await engine.upload(local.path + "/한글 파일.bin", to: remote + "/new folder/한글 파일.bin", options: TransferOptions(), report: { _ in })
+        #expect(up.files == 1 && up.bytes == 5_000_000 && up.sha256?.count == 64)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: remote + "/new folder/한글 파일.bin")) == content)
+        let phases = Collector<TransferPhase>()
+        let down = try await engine.download(remote + "/new folder/한글 파일.bin", to: local.path + "/back.bin", options: TransferOptions()) { phases.add($0.phase) }
+        #expect(down.sha256 == up.sha256)
+        #expect(try Data(contentsOf: local.appendingPathComponent("back.bin")) == content)
+        #expect(try TransferEngine.stamp(local.appendingPathComponent("back.bin")).modified == Date(timeIntervalSince1970: 1_600_000_000))
+        #expect(phases.values.last == .completed && phases.values.contains(.verifying) && phases.values.contains(.promoting))
+        #expect(try leftovers(remote + "/new folder").isEmpty && leftovers(local.path).isEmpty)
+    }
+
+    @Test(arguments: [TransferDirection.upload, .download])
+    func followsTheConflictPolicy(_ direction: TransferDirection) async throws {
+        let engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+        func run(_ policy: ConflictPolicy) async throws -> TransferResult {
+            direction == .upload
+                ? try await engine.upload(from + "/a.txt", to: to + "/a.txt", options: TransferOptions(policy: policy, retries: 0), report: { _ in })
+                : try await engine.download(from + "/a.txt", to: to + "/a.txt", options: TransferOptions(policy: policy, retries: 0), report: { _ in })
+        }
+        func target(_ name: String = "a.txt") -> String? { try? String(contentsOfFile: to + "/" + name, encoding: .utf8) }
+        try write(Data("new".utf8), from + "/a.txt", modified: 1_600_000_000)
+        try write(Data("old one".utf8), to + "/a.txt", modified: 1_500_000_000)
+        try files.setAttributes([.posixPermissions: 0o640], ofItemAtPath: to + "/a.txt")
+
+        let failure = await #expect(throws: TransferError.self) { try await run(.ask) }
+        #expect(failure?.kind == .conflict)
+        #expect(try await run(.skip).skipped == 1)
+        #expect(target() == "old one")
+        #expect(try await run(.rename).destination.hasSuffix("/a (1).txt"))
+        #expect(target("a (1).txt") == "new" && target() == "old one")
+        #expect(try await run(.newerOnly).files == 1)
+        #expect(target() == "new")
+        if direction == .upload {
+            #expect(try files.attributesOfItem(atPath: to + "/a.txt")[.posixPermissions] as? Int == 0o640)
+        }
+        try write(Data("newest here".utf8), to + "/a.txt", modified: 1_700_000_000)
+        #expect(try await run(.newerOnly).skipped == 1)
+        #expect(try await run(.overwrite).files == 1)
+        #expect(target() == "new")
+        // The same file again is only compared.
+        #expect(try await run(.overwrite).resumed == 3)
+        #expect(try leftovers(to).isEmpty)
+    }
+
+    @Test(arguments: [TransferDirection.upload, .download])
+    func goesOnWhereACancelledTransferStopped(_ direction: TransferDirection) async throws {
+        let engine = try await engine()
+        let content = data(60_000_000)
+        let (from, to) = direction == .upload ? (local.path + "/big", remote + "/big") : (remote + "/big", local.path + "/big")
+        try write(content, from)
+        let run: @Sendable (@escaping TransferEngine.Report) async throws -> TransferResult = { report in
+            direction == .upload ? try await engine.upload(from, to: to, options: TransferOptions(), report: report)
+                : try await engine.download(from, to: to, options: TransferOptions(), report: report)
+        }
+        // The SFTP thread can finish before a polling task gets scheduled on a busy runner.
+        // Hold it at the first checkpoint until cancellation reaches the transfer.
+        let (checkpoints, checkpoint) = AsyncStream<Void>.makeStream()
+        let resume = DispatchSemaphore(value: 0)
+        let first = Task {
+            defer { checkpoint.finish() }
+            return try await run { progress in
+                guard progress.phase == .transferring, progress.bytes >= 8_000_000 else { return }
+                if case .enqueued = checkpoint.yield(()) {
+                    checkpoint.finish()
+                    _ = resume.wait(timeout: .now() + 30)
+                }
+            }
+        }
+        for await _ in checkpoints { break }
+        first.cancel()
+        resume.signal()
+        await #expect(throws: (any Error).self) { try await first.value }
+        #expect(!files.fileExists(atPath: to))
+        #expect(try leftovers((to as NSString).deletingLastPathComponent).count == 1)
+        let result = try await run { _ in }
+        #expect(result.resumed >= 4_000_000 && result.resumed < 60_000_000)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: to)) == content)
+        #expect(try leftovers((to as NSString).deletingLastPathComponent).isEmpty)
+        await engine.connection.close()
+    }
+
+    @Test func startsAgainWhenTheSourceHasChanged() async throws {
+        let engine = try await engine()
+        try write(data(60_000_000), local.path + "/big")
+        let first = Task { try await engine.upload(local.path + "/big", to: remote + "/big", options: TransferOptions()) { _ in } }
+        while try leftovers(remote).isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        first.cancel()
+        _ = try? await first.value
+        let changed = data(1_000_000, 99)
+        try write(changed, local.path + "/big", modified: 1_650_000_000)
+        #expect(try await engine.upload(local.path + "/big", to: remote + "/big", options: TransferOptions(), report: { _ in }).resumed == 0)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: remote + "/big")) == changed)
+    }
+
+    @Test func copiesFoldersAndLeavesLinksOut() async throws {
+        let engine = try await engine()
+        let folder = local.appendingPathComponent("tree/inner/empty")
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        for number in 0..<20 { try write(data(1_000 + number, UInt8(number)), local.path + "/tree/inner/f\(number)") }
+        try files.createSymbolicLink(atPath: local.path + "/tree/link", withDestinationPath: "/etc/passwd")
+        let up = try await engine.upload(local.path + "/tree", to: remote + "/tree", options: TransferOptions(), report: { _ in })
+        #expect(up.files == 20)
+        #expect(files.fileExists(atPath: remote + "/tree/inner/empty"))
+        #expect(!files.fileExists(atPath: remote + "/tree/link"))
+        try files.createSymbolicLink(atPath: remote + "/tree/link", withDestinationPath: "/etc/passwd")
+        let down = try await engine.download(remote + "/tree", to: local.path + "/copy", options: TransferOptions(), report: { _ in })
+        #expect(down.files == 20)
+        #expect(files.contentsEqual(atPath: local.path + "/copy/inner", andPath: local.path + "/tree/inner"))
+        #expect(!files.fileExists(atPath: local.path + "/copy/link"))
+        await #expect(throws: TransferError.self) {
+            try await engine.download(remote + "/tree/link", to: local.path + "/passwd", options: TransferOptions(retries: 0), report: { _ in })
+        }
+    }
+
+    /// A chosen link is no more followed than one inside a folder.
+    @Test func leavesAChosenLinkAlone() async throws {
+        let engine = try await engine()
+        for place in [local.path, remote] {
+            try files.createDirectory(atPath: place + "/folder", withIntermediateDirectories: true)
+            try write(Data("inside".utf8), place + "/folder/file")
+            try files.createSymbolicLink(atPath: place + "/to-folder", withDestinationPath: place + "/folder")
+            try files.createSymbolicLink(atPath: place + "/to-file", withDestinationPath: place + "/folder/file")
+        }
+        for name in ["to-folder", "to-file"] {
+            let up = await #expect(throws: TransferError.self) { try await engine.upload(local.path + "/" + name, to: remote + "/new", options: TransferOptions(), report: { _ in }) }
+            let down = await #expect(throws: TransferError.self) { try await engine.download(remote + "/" + name, to: local.path + "/new", options: TransferOptions(), report: { _ in }) }
+            #expect(up?.kind == .link && down?.kind == .link)
+        }
+        #expect(!files.fileExists(atPath: remote + "/new") && !files.fileExists(atPath: local.path + "/new"))
+    }
+
+    @Test(arguments: [0o600, 0o755, 0o640])
+    func aDownloadKeepsTheModeOfTheFileItReplaces(_ mode: Int) async throws {
+        let engine = try await engine()
+        try write(data(3_000_000), remote + "/a")
+        try write(Data("old".utf8), local.path + "/a")
+        try files.setAttributes([.posixPermissions: mode], ofItemAtPath: local.path + "/a")
+        let folder = local.path, partial = Collector<Int>()
+        _ = try await engine.download(remote + "/a", to: folder + "/a", options: TransferOptions(policy: .overwrite)) { progress in
+            guard progress.phase == .transferring, progress.bytes > 0, let name = try? FileManager.default.contentsOfDirectory(atPath: folder).first(where: { $0.contains(".sutty-") }),
+                  let mode = try? FileManager.default.attributesOfItem(atPath: folder + "/" + name)[.posixPermissions] as? Int else { return }
+            partial.add(mode)
+        }
+        #expect(!partial.values.isEmpty && partial.values.allSatisfy { $0 == 0o600 })
+        #expect(try files.attributesOfItem(atPath: folder + "/a")[.posixPermissions] as? Int == mode)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: folder + "/a")).count == 3_000_000)
+    }
+
+    @Test func deletesOnlyWhatWasShown() async throws {
+        let engine = try await engine(), folder = remote + "/gone"
+        try files.createDirectory(atPath: folder + "/inner", withIntermediateDirectories: true)
+        try write(Data("a".utf8), folder + "/inner/a")
+        let sftp = try await SFTPSession.open(on: engine.connection)
+        let shown = try await sftp.perform { try TransferEngine.tree(folder, $0) }
+        try write(Data("new".utf8), folder + "/inner/later")
+        #expect(try await !sftp.perform { try TransferEngine.delete(folder, approved: shown, $0) })
+        #expect(files.fileExists(atPath: folder + "/inner/a") && files.fileExists(atPath: folder + "/inner/later"))
+        let again = try await sftp.perform { try TransferEngine.tree(folder, $0) }
+        try write(Data("changed".utf8), folder + "/inner/a")
+        #expect(try await !sftp.perform { try TransferEngine.delete(folder, approved: again, $0) })
+        let last = try await sftp.perform { try TransferEngine.tree(folder, $0) }
+        #expect(try await sftp.perform { try TransferEngine.delete(folder, approved: last, $0) })
+        #expect(!files.fileExists(atPath: folder))
+        sftp.close()
+    }
+
+    /// The size of a folder is only known once it has been read.
+    @MainActor @Test func theTimeLeftNeedsASizeAndProgress() async throws {
+        let row = TransferRow(TransferJob(direction: .upload, source: "/a", destination: "/b", options: TransferOptions(), targets: [.init(id: "one", source: "/a", destination: "/b")]))
+        let began = Date()
+        row.start()
+        row.report(TransferProgress(phase: .transferring), at: began)
+        #expect(!row.details(at: began + 5).contains("ETA"))
+        row.report(TransferProgress(phase: .transferring, bytes: 512, total: 1024), at: began + 0.65)
+        #expect(row.details(at: began + 1).hasSuffix("/s · ETA 0:01"))
+        row.report(TransferProgress(phase: .transferring, bytes: 1024, total: 1024), at: began + 1)
+        #expect(!row.details(at: began + 2).contains("ETA"))
+    }
+
+    @MainActor private func browser(_ name: String) async throws -> FileBrowser {
+        let ssh = SSHSession(SSHRequest(target: SSHTarget(login: server.login())))
+        try await ssh.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known-\(name)")))
+        let browser = FileBrowser(ssh, title: { name })
+        // Keep the test inside its fixture instead of opening the user’s Downloads folder.
+        await browser.local.open(local.path)
+        try await browser.open(on: #require(ssh.connection))
+        return browser
+    }
+
+    /// macOS can hold a folder of this Mac until the user allows it.
+    @MainActor @Test func aSlowLocalFolderDoesNotHoldTheConnection() async throws {
+        let ssh = SSHSession(SSHRequest(target: SSHTarget(login: server.login())))
+        try await ssh.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known-slow")))
+        let browser = FileBrowser(ssh, title: { "slow" }), allowed = DispatchSemaphore(value: 0)
+        browser.local.read = { _ in
+            allowed.wait()
+            return []
+        }
+        try await browser.open(on: #require(ssh.connection))
+        #expect(browser.isReady && browser.local.path.isEmpty)
+        allowed.signal()
+        while browser.local.path.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        browser.close()
+    }
+
+    @MainActor @Test func aRestoredTransferCanBeCancelled() async throws {
+        let first = try await browser("one")
+        let queue = first.queue, identity = try #require(first.identity)
+        let job = first.job(.upload, local.path + "/a", remote + "/a", 3, .skip)
+        try queue.add([job])
+        queue.update(job.id, identity, .interrupted)
+        let second = try await browser("two")
+        let row = try #require(second.rows.first { $0.job.id == job.id })
+        #expect(row.state == .interrupted && !row.canPause && row.canResume && !row.isActive)
+        second.cancel(row)
+        #expect(row.state == .cancelled && !second.canResumeRestored)
+        #expect(try queue.job(job.id)?.state == .cancelled && !queue.unfinished().contains { $0.id == job.id })
+        first.close()
+        second.close()
+    }
+
+    /// Two tabs of one account: the button reaches the one that copies.
+    @MainActor @Test func theOwnerOfATransferCancelsIt() async throws {
+        let idle = try await browser("one"), busy = try await browser("two")
+        try write(data(200_000_000), local.path + "/big")
+        SettingsStore.shared.change { $0.sftpConflictPolicy = "Skip" }
+        let upload = Task { await busy.upload([local.path + "/big"], to: remote) }
+        while busy.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
+        let job = busy.rows[0].job, target = job.targets[0]
+        #expect(idle.identity == busy.identity && !idle.can(.cancel, job, target) && busy.can(.cancel, job, target))
+        #expect(await idle.run(.cancel, job, target) != nil)
+        _ = await TransferCenter.shared.run(.cancel, job.id)
+        await upload.value
+        #expect(busy.rows.first?.state == .cancelled)
+        #expect(try busy.queue.job(job.id)?.state == .cancelled)
+        #expect(!files.fileExists(atPath: remote + "/big"))
+        idle.close()
+        busy.close()
+    }
+
+    /// The note for a recovery is written beside the copy and must not become its content.
+    @MainActor @Test(arguments: ["RECOVER.txt", "recover.txt"])
+    func editsAFileNamedLikeTheNote(_ name: String) async throws {
+        try write(Data("original".utf8), remote + "/" + name)
+        let browser = try await browser("one")
+        let edit = RemoteEdit(remote: remote + "/" + name, server: "s", environment: "e", version: browser.version)
+        try await browser.fetch(edit)
+        let file = try #require(edit.file)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "original")
+        #expect(!edit.hasChanges && files.fileExists(atPath: edit.folder.path + "/RECOVER.txt"))
+        browser.close()
+    }
+
+    @MainActor @Test func aMultiUploadWaitsForTheSameFile() async throws {
+        let gate = TransferGate.shared
+        let single = TransferJob(direction: .upload, source: "/l/a", destination: "/r/a", options: TransferOptions(), targets: [])
+        var multi = TransferJob(mode: .fanOut, direction: .upload, source: "/l/a", destination: "/r", options: TransferOptions(), targets: [])
+        multi.destination = MultiTransfers.destination(multi, folder: "web")
+        #expect(multi.destination == "/r/a")
+        #expect(MultiTransfers.destination(TransferJob(mode: .fanIn, direction: .download, source: "/r/a", destination: "/l", options: TransferOptions(), targets: []), folder: "web") == "/l/web/a")
+        SettingsStore.shared.change { $0.sftpTransferWorkers = 4 }
+        let first = try await gate.enter(single)
+        var isIn = false
+        let second = Task { let pass = try await gate.enter(multi); isIn = true; return pass }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!isIn)
+        gate.leave(first)
+        gate.leave(try await second.value)
+        #expect(isIn)
+        // One job reaches several servers with the same path at the same time.
+        #expect(!TransferGate.Pass(multi).conflicts(with: TransferGate.Pass(multi)))
+    }
+
+    @Test func neverReplacesALink() async throws {
+        let engine = try await engine()
+        try write(Data("secret".utf8), remote + "/real")
+        try files.createSymbolicLink(atPath: remote + "/link", withDestinationPath: remote + "/real")
+        try write(Data("x".utf8), local.path + "/x")
+        let failure = await #expect(throws: TransferError.self) {
+            try await engine.upload(local.path + "/x", to: remote + "/link", options: TransferOptions(policy: .overwrite, retries: 0), report: { _ in })
+        }
+        #expect(failure?.kind == .link)
+        #expect(try String(contentsOfFile: remote + "/real", encoding: .utf8) == "secret")
+    }
+
+    @Test func keepsTheQueueOnDisk() throws {
+        let file = local.appendingPathComponent("queue.json")
+        let queue = TransferQueue(file)
+        let job = TransferJob(direction: .upload, source: "/a/b", destination: "/c/b", options: TransferOptions(), targets: [
+            .init(id: "one", source: "/a/b", destination: "/c/b"), .init(id: "two", source: "/a/b", destination: "/c/b"),
+        ])
+        try queue.add([job])
+        #expect(queue.claim(job.id, "one") && !queue.claim(job.id, "one"))
+        queue.update(job.id, "one", .running, bytes: 5, total: 10)
+        #expect(try queue.job(job.id)?.state == .running)
+        // After a restart nobody works on it.
+        let next = TransferQueue(file)
+        #expect(try next.unfinished().first?.targets.map(\.state) == [.interrupted, .pending])
+        next.update(job.id, "one", .completed, result: TransferResult(files: 1))
+        next.update(job.id, "one", .running, bytes: 1, phase: .transferring)
+        #expect(try next.job(job.id)?.targets.first?.state == .completed)
+        next.update(job.id, "two", .completed, result: TransferResult(skipped: 1))
+        #expect(try next.job(job.id)?.state == .completed)
+        #expect(try next.removeCompleted() == 1 && next.all().isEmpty)
+        try Data("not json".utf8).write(to: file)
+        #expect(throws: (any Error).self) { try TransferQueue(file).add([job]) }
+        #expect(try String(contentsOf: file, encoding: .utf8) == "not json")
+    }
+
+    @Test @MainActor func letsOnlySafePairsRunTogether() {
+        func pass(_ direction: TransferDirection, _ local: String, _ remote: String, _ policy: ConflictPolicy = .ask) -> TransferGate.Pass {
+            let (from, to) = direction == .upload ? (local, remote) : (remote, local)
+            return TransferGate.Pass(TransferJob(direction: direction, source: from, destination: to, options: TransferOptions(policy: policy), targets: []))
+        }
+        #expect(!pass(.upload, "/a", "/r/a").conflicts(with: pass(.upload, "/a", "/r/b")))
+        #expect(pass(.upload, "/a", "/r").conflicts(with: pass(.upload, "/b", "/r/b")))
+        #expect(pass(.download, "/a", "/r/a").conflicts(with: pass(.upload, "/A/x", "/r/b")))
+        #expect(!pass(.download, "/a", "/r/a").conflicts(with: pass(.download, "/b", "/r/a")))
+        #expect(pass(.upload, "/a", "/r/a", .rename).conflicts(with: pass(.upload, "/b", "/s")))
+    }
+}
+
+final class Collector<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [Value] = []
+    var values: [Value] { lock.withLock { list } }
+    func add(_ value: Value) { lock.withLock { list.append(value) } }
+}

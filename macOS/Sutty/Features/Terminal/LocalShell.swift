@@ -14,6 +14,16 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
     private static let chunksInFlight = 8
 
     let processID: pid_t
+
+    /// Where the shell is now.
+    var folder: String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard proc_pidinfo(processID, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return path.hasPrefix("/") ? path : nil
+    }
+
     private let terminal: Int32
     // Closing the write end wakes every poll that also watches the read end.
     private let wakeReader: Int32
@@ -53,7 +63,7 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
         var window = Self.windowSize(size)
         // SwiftTerm allocates everything before the fork. The child only changes its folder and execs.
         guard let child = PseudoTerminalHelpers.fork(
-            andExec: configuration.path, args: [configuration.loginName],
+            andExec: configuration.path, args: configuration.arguments,
             env: configuration.environment.map { "\($0)=\($1)" },
             currentDirectory: NSHomeDirectory(), desiredWindowSize: &window
         ) else {

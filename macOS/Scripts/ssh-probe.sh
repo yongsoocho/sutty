@@ -3,9 +3,8 @@
 # only, runs without administrator rights, and accepts only keys made for this run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-architecture="$(uname -m)"
-Scripts/build-libssh2.sh "$architecture"
-prefix="$PWD/.dependencies/$architecture"
+Scripts/build-libssh2.sh
+prefix="$PWD/.dependencies/arm64"
 swift build --package-path SSHProbe -Xcc "-I$prefix/include" -Xswiftc "-I$PWD/CLibssh2" -Xlinker "-L$prefix/lib"
 
 # sshd checks every parent of authorized_keys, so a world-writable /tmp does not work.

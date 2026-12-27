@@ -64,7 +64,7 @@ final class TelnetConnection: TerminalBackend, @unchecked Sendable {
         let socket: Int32
         do {
             socket = try NetworkSocket.connect(
-                to: endpoint, until: Date(timeIntervalSinceNow: SSHShell.connectLimit), wake: wake) { isCancelled }
+                to: endpoint, until: Date(timeIntervalSinceNow: SSHConnection.connectLimit), wake: wake) { isCancelled }
         } catch {
             send(.failed(error as? ConnectionFailure ?? .lost))
             return
