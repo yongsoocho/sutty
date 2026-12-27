@@ -115,8 +115,14 @@ final class Workspace: ObservableObject {
     /// Every change that can move the keyboard goes through here. Text that is still being
     /// composed is finished first, in the terminal it was typed in.
     private func change(_ body: () -> Void) {
-        activeSession?.view.commitComposition()
+        let previous = activeSession?.view
+        previous?.commitComposition()
         body()
+        // An empty pane or an authentication card has no terminal to take focus.
+        if let previous, previous !== activeSession?.view, let window = previous.window,
+           window.firstResponder === previous {
+            window.makeFirstResponder(nil)
+        }
         focusActive()
     }
 

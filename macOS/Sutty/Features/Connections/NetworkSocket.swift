@@ -51,6 +51,8 @@ enum ConnectionFailure: LocalizedError, Equatable {
 final class Wake: @unchecked Sendable {
     let reader: Int32
     private let writer: Int32
+    private let lock = NSLock()
+    private var finished = false
 
     init() {
         var ends: [Int32] = [-1, -1]
@@ -63,13 +65,26 @@ final class Wake: @unchecked Sendable {
         }
     }
 
-    deinit {
-        close(reader)
-        close(writer)
+    deinit { finish() }
+
+    // Only the connection thread retires the pipe after its last poll. A late
+    // resize or close must never write to a recycled descriptor.
+    func finish() {
+        lock.withLock {
+            guard !finished else { return }
+            finished = true
+            close(writer)
+            close(reader)
+        }
     }
 
     // A full pipe already wakes the reader, so a refused byte does not matter.
-    func signal() { _ = withUnsafeBytes(of: UInt8(1)) { write(writer, $0.baseAddress!, 1) } }
+    func signal() {
+        lock.withLock {
+            guard !finished else { return }
+            _ = withUnsafeBytes(of: UInt8(1)) { write(writer, $0.baseAddress!, 1) }
+        }
+    }
 
     func drain() {
         var buffer = [UInt8](repeating: 0, count: 256)

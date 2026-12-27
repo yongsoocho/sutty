@@ -42,7 +42,9 @@ struct ConnectionDraft {
         }
 
         /// Accepts what people paste into a host field: user@server, or with a port.
-        mutating func splitHost() {
+        @discardableResult
+        mutating func splitHost() -> String? {
+            var pastedPort: String?
             var text = host.trimmingCharacters(in: .whitespaces)
             if let at = text.lastIndex(of: "@") {
                 user = String(text[..<at])
@@ -51,9 +53,11 @@ struct ConnectionDraft {
             if let colon = text.lastIndex(of: ":"), text.hasSuffix("]") == false,
                text.filter({ $0 == ":" }).count == 1 || text.contains("]:"), Int(text[text.index(after: colon)...]) != nil {
                 port = String(text[text.index(after: colon)...])
+                pastedPort = port
                 text = String(text[..<colon])
             }
             host = text
+            return pastedPort
         }
     }
 
@@ -82,6 +86,19 @@ struct ConnectionDraft {
             service = .telnet
             telnetPort = String(link.endpoint.port)
         }
+    }
+
+    // Validation and submission must resolve the same address.
+    var submittedKind: TerminalSession.Kind? {
+        var copy = self
+        switch service {
+        case .ssh:
+            copy.target.splitHost()
+            if usesJump { copy.jump.splitHost() }
+        case .telnet:
+            if let port = copy.target.splitHost() { copy.telnetPort = port }
+        }
+        return copy.kind
     }
 
     var kind: TerminalSession.Kind? {

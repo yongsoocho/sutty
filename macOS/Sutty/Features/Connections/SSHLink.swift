@@ -5,7 +5,14 @@ import Foundation
 /// One SSH connection. It is used on its owner's thread only and never blocks by itself: every
 /// step that has to wait goes through `wait`, where the owner watches for cancellation.
 final class SSHLink {
-    let login: SSHLogin
+    // libssh2_init mutates process-wide state and must never run concurrently.
+    private static let initialization = libssh2_init(0)
+    private let endpoint: Endpoint
+    private let user: String
+    private let wake: Wake
+    private let cancelled: () -> Bool
+    private var agentDeadline = Date.distantPast
+    private var agentFailure: ConnectionFailure?
     let socket: Int32
     let session: OpaquePointer
     private let wait: (SSHLink, Date) throws -> Void
@@ -16,14 +23,17 @@ final class SSHLink {
 
     /// Takes over the socket.
     init(
-        login: SSHLogin, socket: Int32,
+        login: SSHLogin, socket: Int32, wake: Wake, cancelled: @escaping () -> Bool,
         wait: @escaping (SSHLink, Date) throws -> Void, ask: @escaping (String, [SignInPrompt]) -> [String]?
     ) throws {
-        self.login = login
+        self.endpoint = login.endpoint
+        self.user = login.user
+        self.wake = wake
+        self.cancelled = cancelled
         self.socket = socket
         self.wait = wait
         self.ask = ask
-        guard libssh2_init(0) == 0, let created = libssh2_session_init_ex(nil, nil, nil, nil) else {
+        guard Self.initialization == 0, let created = libssh2_session_init_ex(nil, nil, nil, nil) else {
             Darwin.close(socket)
             throw ConnectionFailure.ssh("libssh2")
         }
@@ -52,7 +62,7 @@ final class SSHLink {
     /// Agrees on keys and checks who the server is, before anything about the user is sent.
     func open(by deadline: Date, knownHosts: KnownHosts, trust: (HostKey, Endpoint) -> HostKeyDecision) throws {
         let saved: HostKey?
-        do { saved = try knownHosts.key(for: login.endpoint) } catch {
+        do { saved = try knownHosts.key(for: endpoint) } catch {
             throw ConnectionFailure.knownHosts(error.localizedDescription)
         }
         if let saved { prefer(saved.type) }
@@ -65,15 +75,15 @@ final class SSHLink {
         if let saved {
             guard saved == key else {
                 throw ConnectionFailure.hostKeyChanged(
-                    endpoint: login.endpoint.description, saved: saved.fingerprint, presented: key.fingerprint)
+                    endpoint: endpoint.description, saved: saved.fingerprint, presented: key.fingerprint)
             }
             return
         }
-        switch trust(key, login.endpoint) {
+        switch trust(key, endpoint) {
         case .cancel: throw ConnectionFailure.hostKeyRefused
         case .once: break
         case .save:
-            do { try knownHosts.trust(key, for: login.endpoint) } catch {
+            do { try knownHosts.trust(key, for: endpoint) } catch {
                 throw ConnectionFailure.knownHosts(error.localizedDescription)
             }
         }
@@ -95,8 +105,7 @@ final class SSHLink {
     }
 
     /// Uses only the method the user chose. A refused key never turns into a password sign-in.
-    func signIn(by deadline: () -> Date) throws {
-        let user = login.user
+    func signIn(_ method: SSHMethod, by deadline: () -> Date) throws {
         let length = UInt32(user.utf8.count)
         var offered = ""
         while true {
@@ -110,7 +119,7 @@ final class SSHLink {
         }
         let methods = offered.split(separator: ",").map(String.init)
 
-        switch login.method {
+        switch method {
         case .password(let password):
             if methods.contains("password") {
                 let result = try finish(by: deadline()) {
@@ -150,17 +159,56 @@ final class SSHLink {
         }
     }
 
+    // libssh2 uses the same callbacks for two sockets. Its Unix agent code loops
+    // over partial transfers and cannot resume them on EAGAIN. Wait here only
+    // for the agent, leaving the SSH transport nonblocking as usual.
+    private func transfer(_ fd: Int32, event: Int16, operation: () -> Int) -> Int {
+        if fd == socket {
+            let result = operation()
+            return result < 0 ? -Int(errno == EINTR ? EAGAIN : errno) : result
+        }
+        NetworkSocket.configure(fd)
+        while !cancelled(), agentDeadline > Date() {
+            var descriptors = [pollfd(fd: fd, events: event, revents: 0),
+                               pollfd(fd: wake.reader, events: Int16(POLLIN), revents: 0)]
+            if poll(&descriptors, 2, NetworkSocket.milliseconds(until: agentDeadline)) < 0 {
+                if errno == EINTR { continue }
+                return -Int(errno)
+            }
+            if descriptors[1].revents != 0 { wake.drain() }
+            guard !cancelled(), descriptors[0].revents != 0 else { continue }
+            let result = operation()
+            if result >= 0 { return result }
+            if errno != EINTR, errno != EAGAIN { return -Int(errno) }
+        }
+        agentFailure = cancelled() ? .cancelled : .timedOut
+        return -Int(ECANCELED)
+    }
+
     private func signInWithAgent(by deadline: () -> Date) throws {
         guard let agent = libssh2_agent_init(session) else { throw failure() }
-        defer {
-            libssh2_agent_disconnect(agent)
-            libssh2_agent_free(agent)
+        defer { libssh2_agent_free(agent) }
+        let original = sutty_agent_callbacks(session, { fd, buffer, count, flags, context in
+            guard let owner = context?.pointee else { return -Int(EINVAL) }
+            let link = Unmanaged<SSHLink>.fromOpaque(owner).takeUnretainedValue()
+            return link.transfer(fd, event: Int16(POLLIN)) { recv(fd, buffer, count, flags) }
+        }, { fd, buffer, count, flags, context in
+            guard let owner = context?.pointee else { return -Int(EINVAL) }
+            let link = Unmanaged<SSHLink>.fromOpaque(owner).takeUnretainedValue()
+            return link.transfer(fd, event: Int16(POLLOUT)) { send(fd, buffer, count, flags) }
+        })
+        defer { sutty_restore_callbacks(session, original) }
+        agentDeadline = deadline()
+        guard libssh2_agent_connect(agent) == 0, libssh2_agent_list_identities(agent) == 0 else {
+            throw agentFailure ?? ConnectionFailure.agent
         }
-        guard libssh2_agent_connect(agent) == 0, libssh2_agent_list_identities(agent) == 0 else { throw ConnectionFailure.agent }
         var identity: UnsafeMutablePointer<libssh2_agent_publickey>?
         var previous: UnsafeMutablePointer<libssh2_agent_publickey>?
         while libssh2_agent_get_identity(agent, &identity, previous) == 0 {
-            if try finish(by: deadline(), { libssh2_agent_userauth(agent, login.user, identity) }) == 0 { return }
+            agentDeadline = deadline()
+            let result = try finish(by: agentDeadline) { libssh2_agent_userauth(agent, user, identity) }
+            if let agentFailure { throw agentFailure }
+            if result == 0 { return }
             previous = identity
         }
         throw previous == nil ? ConnectionFailure.agent : .rejected
@@ -174,7 +222,7 @@ final class SSHLink {
         var result: Int32
         while true {
             hasAnswered = false
-            result = libssh2_userauth_keyboard_interactive_ex(session, login.user, UInt32(login.user.utf8.count), Self.respond)
+            result = libssh2_userauth_keyboard_interactive_ex(session, user, UInt32(user.utf8.count), Self.respond)
             guard result == LIBSSH2_ERROR_EAGAIN else { break }
             // The time the user takes to answer does not count against the server.
             if hasAnswered { limit = deadline() }
@@ -238,7 +286,9 @@ final class SSHLink {
     func close(polite: Bool) {
         if polite { libssh2_session_disconnect_ex(session, 11, "", "") }
         shutdown(socket, SHUT_RDWR)
-        for _ in 0..<100 where libssh2_session_free(session) == LIBSSH2_ERROR_EAGAIN {}
+        for _ in 0..<100 {
+            if libssh2_session_free(session) != LIBSSH2_ERROR_EAGAIN { break }
+        }
         Darwin.close(socket)
     }
 }

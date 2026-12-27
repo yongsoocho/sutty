@@ -12,7 +12,7 @@ struct PaneView: View {
         VStack(spacing: 0) {
             tabs
             if let session = pane.selected.flatMap({ workspace.sessions[$0] }) {
-                SessionView(workspace: workspace, session: session, theme: theme).id(session.id)
+                SessionView(workspace: workspace, session: session, theme: theme, isActive: isActive).id(session.id)
             } else {
                 EmptyPane(workspace: workspace, pane: pane)
             }
@@ -114,6 +114,7 @@ private struct SessionView: View {
     let workspace: Workspace
     @ObservedObject var session: TerminalSession
     let theme: Theme
+    let isActive: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -122,7 +123,9 @@ private struct SessionView: View {
                 .padding(.leading, 6)
                 .overlay {
                     if let question = session.question {
-                        QuestionCard(question: question).id(session.questionNumber)
+                        QuestionCard(question: question, isActive: isActive)
+                            .id(session.questionNumber)
+                            .simultaneousGesture(TapGesture().onEnded { workspace.select(session.id) })
                     } else if case .failed(let reason) = session.state {
                         problem(reason)
                     }

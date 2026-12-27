@@ -24,6 +24,7 @@ final class TelnetConnection: TerminalBackend, @unchecked Sendable {
         finished.enter()
         let thread = Thread { [self] in
             run(endpoint)
+            wake.finish()
             finished.leave()
         }
         thread.name = "Sutty Telnet"

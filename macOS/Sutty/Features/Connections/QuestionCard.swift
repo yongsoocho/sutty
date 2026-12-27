@@ -4,12 +4,13 @@ import SwiftUI
 /// it is always clear which server is asking.
 struct QuestionCard: View {
     let question: TerminalSession.Question
+    let isActive: Bool
 
     var body: some View {
         Group {
             switch question {
-            case .hostKey(let key, let endpoint, let reply): HostKeyCard(key: key, endpoint: endpoint, reply: reply)
-            case .prompts(let title, let prompts, let reply): PromptCard(title: title, prompts: prompts, reply: reply)
+            case .hostKey(let key, let endpoint, let reply): HostKeyCard(key: key, endpoint: endpoint, reply: reply, isActive: isActive)
+            case .prompts(let title, let prompts, let reply): PromptCard(title: title, prompts: prompts, reply: reply, isActive: isActive)
             }
         }
         .padding(20)
@@ -24,6 +25,7 @@ private struct HostKeyCard: View {
     let key: HostKey
     let endpoint: Endpoint
     let reply: (HostKeyDecision) -> Void
+    let isActive: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -38,7 +40,7 @@ private struct HostKeyCard: View {
             .textSelection(.enabled)
             HStack {
                 Button("Cancel", role: .cancel) { reply(.cancel) }
-                    .keyboardShortcut(.defaultAction) // Return must not trust a server by accident.
+                    .keyboardShortcut(isActive ? .defaultAction : nil) // Return must not trust a server by accident.
                 Spacer()
                 Button("Connect once") { reply(.once) }
                 Button("Trust and save") { reply(.save) }
@@ -53,10 +55,12 @@ private struct PromptCard: View {
     let title: String
     let prompts: [SignInPrompt]
     let reply: ([String]?) -> Void
+    let isActive: Bool
     @State private var answers: [String]
     @FocusState private var focused: Int?
 
-    init(title: String, prompts: [SignInPrompt], reply: @escaping ([String]?) -> Void) {
+    init(title: String, prompts: [SignInPrompt], reply: @escaping ([String]?) -> Void, isActive: Bool) {
+        self.isActive = isActive
         self.title = title
         self.prompts = prompts
         self.reply = reply
@@ -84,12 +88,14 @@ private struct PromptCard: View {
             }
             HStack {
                 Button("Cancel", role: .cancel) { reply(nil) }
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(isActive ? .cancelAction : nil)
                 Spacer()
                 Button("Continue") { reply(answers) }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(isActive ? .defaultAction : nil)
             }
         }
-        .onAppear { focused = 0 }
+        .onChange(of: isActive, initial: true) { _, active in
+            focused = active && !prompts.isEmpty ? 0 : nil
+        }
     }
 }

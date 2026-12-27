@@ -40,23 +40,16 @@ struct ConnectionForm: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Connect") {
-                    draft.target.splitHost()
-                    if let kind = draft.kind { connect(kind) }
+                    if let kind = draft.submittedKind { connect(kind) }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!isComplete)
+                .disabled(draft.submittedKind == nil)
                 .accessibilityIdentifier("connect")
             }
             .padding()
         }
         .frame(width: 460)
         .frame(minHeight: 380, maxHeight: 640)
-    }
-
-    private var isComplete: Bool {
-        var complete = draft
-        complete.target.splitHost()
-        return complete.kind != nil
     }
 }
 

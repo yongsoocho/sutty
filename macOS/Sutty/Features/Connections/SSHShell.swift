@@ -33,6 +33,7 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
     private var hasNewSize = false
 
     // Only the connection thread uses these.
+    private var pending: SSHTarget?
     private var target: SSHLink?
     private var bridge: JumpBridge?
 
@@ -40,6 +41,7 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
         _ target: SSHTarget, size: TerminalSize, knownHosts: KnownHosts = .shared, questions: SSHQuestions,
         onOutput: @escaping (ArraySlice<UInt8>) -> Void, onEvent: @escaping (Event) -> Void
     ) {
+        pending = target
         self.size = size
         self.knownHosts = knownHosts
         self.questions = questions
@@ -47,7 +49,8 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
         self.onEvent = onEvent
         finished.enter()
         let thread = Thread { [self] in
-            run(target)
+            run()
+            wake.finish()
             finished.leave()
         }
         thread.name = "Sutty SSH"
@@ -90,18 +93,25 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
 
     // MARK: - The connection thread
 
-    private func run(_ request: SSHTarget) {
+    // Keep credentials out of the long-running thread closure and serve loop.
+    private func authenticate() throws {
+        guard let request = pending else { throw ConnectionFailure.cancelled }
+        pending = nil
+        if let jump = request.jump {
+            let first: SSHLink
+            do { first = try connect(jump, socket: tcp(jump.endpoint)) } catch let failure as ConnectionFailure
+                where failure != .cancelled { throw ConnectionFailure.jumpHost(failure.localizedDescription) }
+            bridge = try JumpBridge(through: first, to: request.login.endpoint, by: soon())
+            target = try connect(request.login, socket: bridge!.takeSocket())
+        } else {
+            target = try connect(request.login, socket: tcp(request.login.endpoint))
+        }
+    }
+
+    private func run() {
         var isOpen = false
         do {
-            if let jump = request.jump {
-                let first: SSHLink
-                do { first = try connect(jump, socket: tcp(jump.endpoint)) } catch let failure as ConnectionFailure
-                    where failure != .cancelled { throw ConnectionFailure.jumpHost(failure.localizedDescription) }
-                bridge = try JumpBridge(through: first, to: request.login.endpoint, by: soon())
-                target = try connect(request.login, socket: bridge!.takeSocket())
-            } else {
-                target = try connect(request.login, socket: tcp(request.login.endpoint))
-            }
+            try authenticate()
             let channel = try openShell(target!)
             isOpen = true
             send(.opened)
@@ -123,7 +133,8 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
     }
 
     private func connect(_ login: SSHLogin, socket: Int32) throws -> SSHLink {
-        let link = try SSHLink(login: login, socket: socket, wait: { [unowned self] in try wait(for: $0, until: $1) },
+        let link = try SSHLink(login: login, socket: socket, wake: wake, cancelled: { [unowned self] in isCancelled },
+                               wait: { [unowned self] in try wait(for: $0, until: $1) },
                                ask: { [unowned self] title, prompts in
                                    askUser { [questions] in await questions.answer(title, prompts) } ?? nil
                                })
@@ -131,7 +142,7 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
             try link.open(by: soon(), knownHosts: knownHosts) { key, endpoint in
                 askUser { [questions] in await questions.trust(key, endpoint) } ?? .cancel
             }
-            try link.signIn(by: soon)
+            try link.signIn(login.method, by: soon)
             libssh2_keepalive_config(link.session, 1, Self.keepaliveSeconds)
             return link
         } catch {

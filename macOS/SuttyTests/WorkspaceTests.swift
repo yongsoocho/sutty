@@ -91,7 +91,11 @@ final class WorkspaceTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         workspace.open(.local)
         workspace.split(.right)
+        let left = try XCTUnwrap(workspace.activeSession)
+        try await eventually("left has focus") { window.firstResponder === left.view }
         workspace.activate(workspace.layout.panes[1].id)
+        XCTAssertNil(workspace.activeSession)
+        XCTAssertFalse(window.firstResponder === left.view)
         workspace.open(.local)
         let sessions = workspace.layout.tabs.compactMap { workspace.sessions[$0] }
         XCTAssertEqual(sessions.count, 2)

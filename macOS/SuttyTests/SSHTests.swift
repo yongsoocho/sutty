@@ -106,6 +106,58 @@ final class SSHTests: XCTestCase {
         await connection.close()
     }
 
+    func testClosingInterruptsASilentAgent() async throws {
+        let path = server.key("agent.sock")
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8) + [0]
+        guard bytes.count <= MemoryLayout.size(ofValue: address.sun_path) else { throw XCTSkip("Socket path too long") }
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        let listener = socket(AF_UNIX, SOCK_STREAM, 0)
+        defer { close(listener) }
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        guard result == 0, listen(listener, 1) == 0 else { return XCTFail("Agent listener failed") }
+        let previous = ProcessInfo.processInfo.environment["SSH_AUTH_SOCK"]
+        setenv("SSH_AUTH_SOCK", path, 1)
+        defer {
+            if let previous { setenv("SSH_AUTH_SOCK", previous, 1) } else { unsetenv("SSH_AUTH_SOCK") }
+        }
+        let connection = TestConnection(try target(.agent), hosts: hosts)
+        var waiting = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+        guard poll(&waiting, 1, 5000) > 0 else {
+            await connection.close()
+            return XCTFail("Agent was never contacted")
+        }
+        let client = accept(listener, nil, nil)
+        defer { close(client) }
+        waiting.fd = client
+        XCTAssertGreaterThan(poll(&waiting, 1, 2000), 0, "Expected an identity request")
+        let start = ContinuousClock.now
+        await connection.close()
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+        XCTAssertTrue(connection.events.isEmpty)
+    }
+
+    @MainActor
+    func testReconnectingCancelsPendingTrustAndIgnoresOldAnswers() async throws {
+        let session = TerminalSession(.ssh(try target(key)), knownHosts: hosts)
+        session.start()
+        for _ in 0..<200 where session.question == nil { try await Task.sleep(for: .milliseconds(25)) }
+        guard case .hostKey(_, _, let oldReply) = session.question else {
+            await session.close()
+            return XCTFail("Missing trust question")
+        }
+        session.reopen(as: .ssh(try target(key)))
+        XCTAssertNil(session.question)
+        for _ in 0..<200 where session.question == nil { try await Task.sleep(for: .milliseconds(25)) }
+        oldReply(.save)
+        XCTAssertNotNil(session.question)
+        await session.close()
+        XCTAssertTrue(try hosts.entries().isEmpty)
+    }
+
     func testAgent() async throws {
         let previous = ProcessInfo.processInfo.environment["SSH_AUTH_SOCK"]
         let started = execute("/usr/bin/ssh-agent", ["-s"]).output

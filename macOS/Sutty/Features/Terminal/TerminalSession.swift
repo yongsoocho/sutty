@@ -45,6 +45,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     private var backend: TerminalBackend?
     private var reopening: Task<Void, Never>?
     private var isClosed = false
+    private var attempt = 0
 
     init(_ kind: Kind, configuration: ShellConfiguration = .current(), knownHosts: KnownHosts = .shared) {
         self.kind = kind
@@ -74,13 +75,14 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// nothing is replaced without being closed.
     func reopen(as kind: Kind? = nil) {
         guard reopening == nil, !isClosed else { return }
+        attempt += 1
+        answerNothing()
         reopening = Task {
             await backend?.close()
             backend = nil
             reopening = nil
             guard !isClosed else { return }
             if let kind { self.kind = kind }
-            question = nil
             title = ""
             view.feed(text: "\u{1B}c") // Modes that a program left on must not remain.
             open()
@@ -144,18 +146,21 @@ final class TerminalSession: ObservableObject, Identifiable {
     }
 
     private var questions: SSHQuestions {
-        SSHQuestions { [weak self] key, endpoint in
-            await self?.ask { .hostKey(key, endpoint, $0) } ?? .cancel
+        let current = attempt
+        return SSHQuestions { [weak self] key, endpoint in
+            await self?.ask(current) { .hostKey(key, endpoint, $0) } ?? .cancel
         } answer: { [weak self] title, prompts in
-            await self?.ask { .prompts(title: title, prompts, $0) } ?? nil
+            await self?.ask(current) { .prompts(title: title, prompts, $0) } ?? nil
         }
     }
 
-    private func ask<Answer>(_ question: (@escaping (Answer) -> Void) -> Question) async -> Answer? {
-        guard !isClosed else { return nil }
+    private func ask<Answer>(_ current: Int, _ question: (@escaping (Answer) -> Void) -> Question) async -> Answer? {
+        guard !isClosed, current == attempt, !Task.isCancelled else { return nil }
         return await withCheckedContinuation { continuation in
+            let number = questionNumber + 1
             self.question = question { [weak self] answer in
-                self?.question = nil
+                guard let self, questionNumber == number else { return }
+                self.question = nil
                 continuation.resume(returning: answer)
             }
         }

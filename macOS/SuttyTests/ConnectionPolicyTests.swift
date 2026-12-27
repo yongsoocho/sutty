@@ -41,6 +41,18 @@ final class ConnectionPolicyTests: XCTestCase {
         XCTAssertNil(login.login, "A key needs a file")
     }
 
+    func testPastedTelnetPortIsUsedForTheConnection() {
+        var draft = ConnectionDraft()
+        draft.service = .telnet
+        draft.target.host = "console.example:2323"
+        XCTAssertEqual(draft.submittedKind, .telnet(Endpoint(host: "console.example", port: 2323)!))
+        draft.target.host = "[::1]:65536"
+        XCTAssertNil(draft.submittedKind)
+        draft.target.host = "::1"
+        draft.telnetPort = "2023"
+        XCTAssertEqual(draft.submittedKind, .telnet(Endpoint(host: "::1", port: 2023)!))
+    }
+
     func testSecretsAreDroppedAfterAnAttempt() {
         let endpoint = Endpoint(host: "server.example", port: 22)!
         let target = SSHTarget(login: SSHLogin(endpoint: endpoint, user: "a", method: .password("one")),
