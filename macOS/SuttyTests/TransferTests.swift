@@ -99,10 +99,23 @@ struct TransferTests {
             direction == .upload ? try await engine.upload(from, to: to, options: TransferOptions(), report: report)
                 : try await engine.download(from, to: to, options: TransferOptions(), report: report)
         }
-        let halfway = Collector<Int64>()
-        let first = Task { try await run { if $0.phase == .transferring { halfway.add($0.bytes) } } }
-        while (halfway.values.last ?? 0) < 8_000_000 { try await Task.sleep(for: .milliseconds(2)) }
+        // The SFTP thread can finish before a polling task gets scheduled on a busy runner.
+        // Hold it at the first checkpoint until cancellation reaches the transfer.
+        let (checkpoints, checkpoint) = AsyncStream<Void>.makeStream()
+        let resume = DispatchSemaphore(value: 0)
+        let first = Task {
+            defer { checkpoint.finish() }
+            return try await run { progress in
+                guard progress.phase == .transferring, progress.bytes >= 8_000_000 else { return }
+                if case .enqueued = checkpoint.yield(()) {
+                    checkpoint.finish()
+                    _ = resume.wait(timeout: .now() + 30)
+                }
+            }
+        }
+        for await _ in checkpoints { break }
         first.cancel()
+        resume.signal()
         await #expect(throws: (any Error).self) { try await first.value }
         #expect(!files.fileExists(atPath: to))
         #expect(try leftovers((to as NSString).deletingLastPathComponent).count == 1)
@@ -215,6 +228,8 @@ struct TransferTests {
         let ssh = SSHSession(SSHRequest(target: SSHTarget(login: server.login())))
         try await ssh.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known-\(name)")))
         let browser = FileBrowser(ssh, title: { name })
+        // Keep the test inside its fixture instead of opening the user’s Downloads folder.
+        await browser.local.open(local.path)
         try await browser.open(on: #require(ssh.connection))
         return browser
     }

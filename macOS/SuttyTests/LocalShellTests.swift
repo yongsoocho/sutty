@@ -203,14 +203,14 @@ import Testing
     }
 
     @MainActor @Test func startingTwiceOpensOneShell() async throws {
-        let before = childCount()
+        let before = shellCount()
         let session = TerminalSession(.local)
         for _ in 0..<3 { session.start() }
-        try await waitForMain { session.state == .open && childCount() == before + 1 }
+        try await waitForMain { session.state == .open && shellCount() == before + 1 }
         await session.close()
         session.start()
         try await Task.sleep(for: .seconds(1))
-        #expect(childCount() == before, "A closed tab starts nothing")
+        #expect(shellCount() == before, "A closed tab starts nothing")
     }
 
     @MainActor
@@ -220,8 +220,12 @@ import Testing
         #expect(condition())
     }
 
-    private func childCount() -> Int {
-        execute("/usr/bin/pgrep", ["-P", "\(getpid())"]).output.split(separator: "\n").count
+    private func shellCount() -> Int {
+        // Other suites start and stop sshd and Python children in the same test process.
+        let name = ShellConfiguration.current().name
+        return execute("/usr/bin/pgrep", ["-l", "-P", "\(getpid())"]).output.split(separator: "\n").count {
+            $0.split(separator: " ").last == Substring(name)
+        }
     }
 }
 
