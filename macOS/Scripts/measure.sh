@@ -3,7 +3,9 @@
 #   Scripts/measure.sh path/to/Sutty.app
 set -euo pipefail
 app="$(cd "$1" && pwd)"
-open -n "$app"
+# A data folder of its own: tabs left by an earlier run would make the app ask before it opens a shell.
+data="$(mktemp -d)"
+open -n --env "SUTTY_DATA=$data" "$app"
 process=
 for _ in $(seq 100); do
   process="$(pgrep -f "$app/Contents/MacOS/Sutty" | head -1 || true)"

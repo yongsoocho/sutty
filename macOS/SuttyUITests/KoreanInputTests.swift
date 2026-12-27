@@ -31,6 +31,8 @@ final class KoreanInputTests: XCTestCase {
 
     func testMovingToAnotherPaneFinishesTheSyllableWhereItWasTyped() throws {
         app.typeKey("d", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Remove split"].waitForExistence(timeout: 5))
+        app.typeKey(.rightArrow, modifierFlags: [.command, .option])
         app.openLocalShell()
         Thread.sleep(forTimeInterval: 3)
         app.typeText("printf '%s=%s\\n' ")
@@ -41,6 +43,7 @@ final class KoreanInputTests: XCTestCase {
         app.typeKey(.rightArrow, modifierFlags: [.command, .option])
         try selectPrevious()
         app.typeText(" $((3+3))\r")
+        guard app.buttons.matching(identifier: "copyScreen").count == 2 else { return XCTFail("Two terminals are not shown") }
         let screens = app.buttons.matching(identifier: "copyScreen").allElementsBoundByIndex
             .sorted { $0.frame.minX < $1.frame.minX }.map(screen)
         try XCTSkipIf(screens[1].contains("gks"), "NOT TESTED: the input method did not reach the app")
