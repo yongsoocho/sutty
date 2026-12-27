@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,11 +9,14 @@ namespace sutty.Core.Sftp;
 /// <summary>
 /// Non-secret restart checkpoints for resumable transfers. The document is replaced
 /// atomically and contains paths, sizes and offsets only; credentials are never stored.
+/// Every Sutty process of a user shares one document, so each change reads and replaces it
+/// under a lock file.
 /// </summary>
 public sealed class SftpTransferCheckpointStore
 {
     private readonly object _gate = new();
     private readonly string _path;
+    private readonly string _lockPath;
 
     public static SftpTransferCheckpointStore Default { get; } = new();
 
@@ -22,12 +26,17 @@ public sealed class SftpTransferCheckpointStore
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "sutty",
             "sftp-transfer-checkpoints.json");
+        _lockPath = _path + ".lock";
     }
 
     public SftpTransferCheckpoint? Load(string id)
     {
         lock (_gate)
+        {
+            if (!File.Exists(_path)) return null;
+            using var documentLock = AcquireDocumentLock();
             return ReadDocument().Items.FirstOrDefault(item => item.Id == id);
+        }
     }
 
     public void Save(SftpTransferCheckpoint checkpoint)
@@ -35,6 +44,7 @@ public sealed class SftpTransferCheckpointStore
         ArgumentNullException.ThrowIfNull(checkpoint);
         lock (_gate)
         {
+            using var documentLock = AcquireDocumentLock();
             var document = ReadDocument();
             document.Items.RemoveAll(item => item.Id == checkpoint.Id);
             document.Items.Add(checkpoint with { UpdatedAtUtc = DateTimeOffset.UtcNow });
@@ -46,6 +56,8 @@ public sealed class SftpTransferCheckpointStore
     {
         lock (_gate)
         {
+            if (!File.Exists(_path)) return;
+            using var documentLock = AcquireDocumentLock();
             var document = ReadDocument();
             if (document.Items.RemoveAll(item => item.Id == id) == 0)
                 return;
@@ -63,21 +75,47 @@ public sealed class SftpTransferCheckpointStore
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))).ToLowerInvariant();
     }
 
+    private FileStream AcquireDocumentLock()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_lockPath)!);
+        var wait = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(_lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+            }
+            catch (IOException error)
+            {
+                if (wait.Elapsed >= TimeSpan.FromSeconds(5))
+                    throw new IOException("The transfer checkpoints are busy in another process.", error);
+                Thread.Sleep(10);
+            }
+        }
+    }
+
     private SftpTransferCheckpointDocument ReadDocument()
     {
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            if (!File.Exists(_path))
+            try
+            {
+                return JsonSerializer.Deserialize(
+                           File.ReadAllText(_path),
+                           SftpCheckpointJsonContext.Default.SftpTransferCheckpointDocument)
+                       ?? new SftpTransferCheckpointDocument();
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or JsonException)
+            {
+                // A missing or corrupt document holds nothing to resume and must not block a transfer.
                 return new SftpTransferCheckpointDocument();
-            return JsonSerializer.Deserialize(
-                       File.ReadAllText(_path),
-                       SftpCheckpointJsonContext.Default.SftpTransferCheckpointDocument)
-                   ?? new SftpTransferCheckpointDocument();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
-        {
-            // A corrupt or inaccessible checkpoint must never block a fresh transfer.
-            return new SftpTransferCheckpointDocument();
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                // Another program, such as a backup, may hold the file for a moment. If it stays
+                // unreadable, fail: an empty document would replace the checkpoints of every transfer.
+                Thread.Sleep(25 << attempt);
+            }
         }
     }
 
