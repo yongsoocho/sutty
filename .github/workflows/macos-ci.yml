@@ -44,6 +44,8 @@ jobs:
             -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile \
             | grep -E '(error|warning):|\*\* |Resolved source|SwiftTerm:|swift-' | sort -u
 
+      # One at a time: these tests time real processes and count this process's open files, and
+      # together they starve each other on the runner's three cores.
       - name: Test policies, real shells and real servers
         run: |
           python3 -m venv "$RUNNER_TEMP/servers"
@@ -52,7 +54,7 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet tmux htop
           set -o pipefail
           xcodebuild test-without-building -project Sutty.xcodeproj -scheme Sutty -derivedDataPath build \
-            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyTests \
+            -destination 'platform=macOS,arch=arm64' -only-testing:SuttyTests -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath build/unit.xcresult | grep -vE '^\s*$|^\s+(cd|export|builtin)'
 
