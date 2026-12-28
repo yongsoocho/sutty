@@ -212,7 +212,7 @@ final class ConnectionForm: ObservableObject {
         }
     }
 
-    func chooseBastion(_ id: String?) {
+    func chooseBastion(_ id: String?) async {
         guard let id else { return clearRouteSecrets() }
         guard let profile = try? hosts.host(id), profile.canBeBastion else {
             fill { (routeHost, routePort, routeUser, jumpMethod, jumpKey) = ("", "22", "", .password, "") }
@@ -220,11 +220,11 @@ final class ConnectionForm: ObservableObject {
             return note("선택한 경유 서버가 삭제되었거나 사용할 수 없습니다. 다시 선택하거나 직접 입력하세요.",
                         "The selected bastion was deleted or is unavailable. Select another or enter it manually.")
         }
-        var secret = CredentialSecret()
-        var isMissing = false
-        if let id = profile.credentialID {
-            do { secret = try vault.read(id) ?? { isMissing = true; return CredentialSecret() }() } catch { isMissing = true }
-        }
+        bastion = id
+        // macOS may ask the user first. The terminals go on meanwhile, and another choice made by then counts.
+        let stored = await Task.detached { [vault] in profile.credentialID.flatMap { try? vault.read($0) } }.value
+        guard bastion == id else { return }
+        let secret = stored ?? CredentialSecret(), isMissing = profile.credentialID != nil && stored == nil
         fill {
             route = .jump
             (routeHost, routePort, routeUser) = (profile.host, String(profile.port), profile.username)
@@ -390,7 +390,8 @@ final class ConnectionForm: ObservableObject {
         (hostID, credentialID) = (draft.hostID, draft.credentialID)
         if hostID != nil { savedServer = (host.trimmed, port, user.trimmed) }
         savesHost = draft.savesHost || hostID != nil
-        remembersSecrets = draft.remembersSecrets && credentialID != nil
+        // A secret that could not be read is typed again, and then takes the place of the old one.
+        remembersSecrets = (draft.remembersSecrets || draft.isSecretMissing) && credentialID != nil
         (group, isFavorite, environment) = (draft.group.trimmed, draft.isFavorite, draft.environment)
         tags = HostProfile.tags(draft.tags)
         isOrganizing = draft.savesHost || hostID != nil || !displayName.isEmpty || !group.isEmpty || !tags.isEmpty || isFavorite

@@ -85,6 +85,31 @@ struct HostStoreTests {
         #expect(try !plain.request(route: .profile, hosts: store.hosts, vault: vault).isSecretMissing)
     }
 
+    /// After an update macOS asks before it gives a secret. The terminals must not wait for the answer.
+    @MainActor @Test func secretsAreReadOffTheMainThread() async throws {
+        let store = try Store()
+        let web = try store.hosts.save(Store.host("Web") { $0.credentialID = "w" }), gate = try store.hosts.save(Store.host("Gate") { $0.credentialID = "g" })
+        let request = try await web.request(route: .bastion(gate.id), hosts: store.hosts, read: { id in
+            #expect(!Thread.isMainThread)
+            return CredentialSecret(password: "secret of \(id)")
+        })
+        #expect(request.target.login.method == .password("secret of w") && !request.isSecretMissing)
+        guard case .jump(let login) = request.target.route else { Issue.record("The bastion is missing"); return }
+        #expect(login.method == .password("secret of g"))
+    }
+
+    /// The user refused, or an earlier version stored it. What is typed instead is kept, or the host would ask for ever.
+    @MainActor @Test func aRefusedSecretIsStoredAgain() async throws {
+        let store = try Store(), web = try store.hosts.save(Store.host("Web") { $0.credentialID = "old" })
+        let request = try await web.request(route: .profile, hosts: store.hosts, read: { _ in throw VaultError(status: -25_293) })
+        #expect(request.isSecretMissing)
+        let form = ConnectionForm(hosts: store.hosts, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
+        form.fill(request)
+        #expect(form.savesHost && form.remembersSecrets)
+        form.password = "typed again"
+        #expect(try form.request().remembersSecrets)
+    }
+
     /// Two accounts of one server, and one account with two ways there, are never taken for each other.
     @MainActor @Test func aVisitOpensTheRightHost() throws {
         let store = try Store(), history = HistoryStore(database: store.database)

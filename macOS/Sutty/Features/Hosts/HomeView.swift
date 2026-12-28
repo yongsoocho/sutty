@@ -211,7 +211,7 @@ struct ConnectionFormView: View {
         VStack(alignment: .leading, spacing: 8) {
             Labeled(T("저장된 Bastion · Beta", "SAVED BASTION · BETA")) {
                 HStack(spacing: 8) {
-                    Choice(selection: Binding { form.bastion } set: { form.chooseBastion($0) },
+                    Choice(selection: Binding { form.bastion } set: { id in Task { await form.chooseBastion(id) } },
                            options: [(nil, T("직접 입력", "Enter manually"))] + form.bastions.map { ($0.id, $0.bastionTitle) },
                            label: T("저장된 경유 서버", "Saved bastion server")).disabled(form.isConnecting)
                     IconButton("square.and.arrow.down", T("경유 서버를 새 프로필로 저장", "Save bastion as a new profile"), size: 34) { Task { await form.saveBastion() } }
