@@ -131,7 +131,7 @@ public sealed partial class SshNetSession
             try
             {
                 using var diagnosticCapture = _diagnosticLoggerFactory.BeginCapture();
-                await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
+                await ConnectClientAsync(client, ct).ConfigureAwait(false);
                 TryMarkHostKeyUsed(verifier, endpoint);
                 return client;
             }

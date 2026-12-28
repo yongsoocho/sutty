@@ -520,6 +520,7 @@ namespace sutty.UI.Views
                     Mode = request.Mode, InitialRemotePath = request.InitialRemotePath,
                     AuthMethod = target.AuthMethod, PrivateKeyPath = target.KeyPath,
                     PortForwardings = [.. target.Forwardings], RequiredHostKey = target.RequiredHostKey,
+                    KeepAliveSeconds = SettingsService.Current.DefaultKeepAliveSeconds,
                     SaveProfile = false,
                 };
                 await OpenLaunchDraftAsync(draft, target.CommandFile);
