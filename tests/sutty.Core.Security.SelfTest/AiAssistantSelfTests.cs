@@ -22,6 +22,7 @@ internal static class AiAssistantSelfTests
         {
             (AiProvider.Ollama, "127.0.0.1", 11434, """{"choices":[{"message":{"content":"ok"}}]}"""),
             (AiProvider.LmStudio, "127.0.0.1", 1234, """{"choices":[{"message":{"content":"ok"}}]}"""),
+            (AiProvider.Vllm, "127.0.0.1", 8000, """{"choices":[{"message":{"content":"ok"}}]}"""),
             (AiProvider.OpenAi, "api.openai.com", 443, """{"choices":[{"message":{"content":"ok"}}]}"""),
             (AiProvider.Claude, "api.anthropic.com", 443, """{"content":[{"type":"text","text":"ok"}]}"""),
             (AiProvider.Gemini, "generativelanguage.googleapis.com", 443, """{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}""")
