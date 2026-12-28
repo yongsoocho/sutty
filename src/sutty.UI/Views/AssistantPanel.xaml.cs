@@ -73,15 +73,15 @@ public sealed partial class AssistantPanel : UserControl
     /// </summary>
     internal void FocusQuestion(Func<bool> stillCurrent)
     {
+        // A request that is out of date leaves a newer one in place, which may still be waiting.
+        if (_closed || !stillCurrent()) return;
         CancelQuestionFocus();
-        if (_closed || !stillCurrent() || Options.Visibility == Visibility.Visible || Review.Visibility == Visibility.Visible)
+        if (Options.Visibility == Visibility.Visible || Review.Visibility == Visibility.Visible) return;
+        // WinUI can arrange the question before it dispatches Loaded. A question that is on
+        // screen but refuses the keyboard before Loaded gets one more request then.
+        if ((Question.IsLoaded || Question is { XamlRoot: not null, ActualWidth: > 0 }) &&
+            (Question.Focus(FocusState.Programmatic) || Question.IsLoaded))
             return;
-        // WinUI can arrange the question before it dispatches Loaded.
-        if (Question.IsLoaded || Question is { XamlRoot: not null, ActualWidth: > 0 })
-        {
-            Question.Focus(FocusState.Programmatic);
-            return;
-        }
         _focusRequest = stillCurrent;
         Question.Loaded += Question_Ready;
     }
@@ -94,7 +94,9 @@ public sealed partial class AssistantPanel : UserControl
 
     private void Question_Ready(object sender, RoutedEventArgs args)
     {
-        if (_focusRequest is { } request) FocusQuestion(request);
+        var request = _focusRequest;
+        CancelQuestionFocus();
+        if (request is not null) FocusQuestion(request);
     }
 
     private AiModel[] _models = [];
@@ -276,6 +278,7 @@ public sealed partial class AssistantPanel : UserControl
     internal void Close()
     {
         _closed = true;
+        CancelQuestionFocus();
         _active?.Cancel();
         ClosePreview();
         Key.Password = "";

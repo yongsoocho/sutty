@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -118,12 +119,13 @@ namespace sutty.UI.Views
             appWindow.SetIcon(_appIconPath);
             appWindow.Closing += AppWindow_Closing;
             InitializeTitleBarInteraction();
+            Activated += MainWindow_Activated;
 
             // sutty를 닫으면 설정 창도 같이 닫고, 저장 안 된 패널 폭이 있으면 마저 저장
             Closed += (_, _) =>
             {
                 _windowClosing = true;
-                CancelHostsFocus();
+                CancelPanelFocus();
                 _endTabDrag?.Invoke();
                 CompleteLaunchRuns();
                 if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
@@ -805,15 +807,18 @@ namespace sutty.UI.Views
             finally { _updatingDetailsLayout = false; }
         }
 
-        private void CancelHostsFocus()
+        // A search box or chat question that is still loading must not take the keyboard later.
+        private void CancelPanelFocus()
         {
             if (RightPanel.Content is Border { Child: HostListPanel hosts })
                 hosts.CancelSearchFocus();
+            else if (RightPanel.Content is ChatWorkspace chat)
+                chat.CancelQuestionFocus();
         }
 
         private void HideDetailsPane()
         {
-            CancelHostsFocus();
+            CancelPanelFocus();
             FlushRightPanelWidth();
             RightPanelHost.Visibility = Visibility.Collapsed;
             RightPanelSplitter.Visibility = Visibility.Collapsed;
@@ -2619,6 +2624,8 @@ namespace sutty.UI.Views
                 var identity = Helpers.TerminalPathText.TabIdentity(endpoint, savedName(), remoteHost);
                 label.Text = identity.Label;
                 ToolTipService.SetToolTip(tab, identity.Tooltip);
+                // The header is a panel, so a screen reader finds no name in it.
+                AutomationProperties.SetName(tab, identity.Label);
             }
 
             // The renderer raises this on the UI thread and drops its handlers when it closes.
@@ -2810,7 +2817,10 @@ namespace sutty.UI.Views
             if (view.IsTelnet)
                 FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle, () => null);
             else
+            {
                 ToolTipService.SetToolTip(tab, view.DisplayTitle);
+                AutomationProperties.SetName(tab, $"{title.Text} {metadata.Text}");
+            }
 
             _panes.Add(tab);
             view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
