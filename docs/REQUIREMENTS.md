@@ -1,5 +1,8 @@
 # Requirements Traceability / 요구사항 추적표
 
+> **기획 우선순위 / Specification precedence (2026-12-29):** [PRODUCT_SPEC.md](PRODUCT_SPEC.md)가 현재 제품/UX/최소 CI·QA 기획의 단일 기준이다. 이 문서의 과거 단계, 세부 구현/검증 기록은 참고용이며, 최신 동작·지원 범위의 근거로 단독 사용하지 않는다. 현재 적용되는 기술적 안전성 및 실제 검증 결과는 유지한다.
+
+
 This document maps the product specification and the September 2026 daily-workflow additions to the current Sutty working tree. It is a development trace, not a GA certification. See [Daily workflow](DAILY_WORKFLOW.md) for usage and short reproduction steps.
 
 이 문서는 제품 명세와 2026년 9월 일상 작업 개선을 현재 Sutty 작업 트리에 연결합니다. 개발 추적표이며 GA 인증이 아닙니다. 사용법과 짧은 재현 절차는 [일상 작업 안내](DAILY_WORKFLOW.md)에 있습니다.
@@ -192,17 +195,21 @@ The workspace centers on the selected local or SSH terminal. Fresh startup opens
 
 ## Scope decisions / 범위 결정
 
+Scope status **In scope** means approved product direction, not an implemented or verified state. See the [unified specification](PRODUCT_SPEC.md) for the latest direction. 범위 상태 In scope는 제품 기획에 포함됨을 뜻하며 구현·검증 완료 판정이 아니다.
+
 | Capability / 기능 | Status | Decision / 결정 |
 | --- | --- | --- |
-| Mobile, macOS, Linux apps / 모바일, macOS, Linux 앱 | Drop | Windows-native quality is the product boundary.<br>Windows 네이티브 품질이 제품 경계입니다. |
+| macOS desktop / macOS 데스크톱 | In scope | Native Apple Silicon arm64 only, same product specification as Windows; implementation and validation are tracked separately.<br>Apple Silicon arm64 네이티브 앱만, Windows와 동일 기획. 구현·검증 상태는 별도 추적. |
+| Mobile, Linux desktop, Intel Mac / 모바일, Linux 데스크톱, Intel Mac | Drop | Outside product scope.<br>제품 범위 밖. |
 | Cloud account and sync / 클라우드 계정과 동기화 | Drop | No backend or account system.<br>Backend와 계정 시스템을 만들지 않습니다. |
 | Team Vault, RBAC, SSO, collaboration / Team Vault, RBAC, SSO, 협업 | Drop | Requires a separate server product and security model.<br>별도 서버 제품과 보안 모델이 필요합니다. |
 | Terminal multiplayer / 터미널 공동 작업 | Drop | Session relay and authorization are outside scope.<br>세션 중계와 권한 부여는 범위 밖입니다. |
-| FTP and FTPS | Drop | Sutty is SSH/SFTP only.<br>Sutty는 SSH/SFTP 전용입니다. |
-| Telnet, Serial, RDP, VNC | Drop | Protocol and security expansion is outside scope.<br>프로토콜·보안 범위 확장은 제외합니다. |
+| FTP and FTPS | Drop | File operations use SFTP; FTP/FTPS are outside scope.<br>파일 작업은 SFTP이며 FTP/FTPS는 범위 밖. |
+| Telnet | In scope | Existing legacy-device connection flow with plaintext warning; UI extension proposal is not approved.<br>기존 평문 경고 및 레거시 연결 동작 유지, UI 확장은 미승인. |
+| Serial, RDP, VNC | Drop | Outside product scope.<br>제품 범위 밖. |
 | X11 forwarding / X11 포워딩 | Drop | Windows X-server dependency and low core value; dormant planned UI must not be treated as support.<br>Windows X server 의존과 낮은 핵심 가치 때문에 제외하며 비활성 계획 UI를 지원 기능으로 보면 안 됩니다. |
 | Built-in IDE / 내장 IDE | Drop | External editors remain the integration boundary.<br>외부 editor를 연동 경계로 유지합니다. |
-| AI command generation / AI 명령 생성 | Drop | Dropped for v1 because of security and correctness scope.<br>보안·정확성 범위 때문에 v1에서 제외합니다. |
+| Optional AI Chat / 선택형 AI 채팅 | In scope | Existing chat, capture and providers; user-selected send only. No automatic command execution.<br>기존 대화·캡처·공급자 유지, 사용자가 선택해 전송. AI 자동 명령 실행은 제외. |
 | Declarative extension SDK and GitHub catalog / 선언형 확장 SDK와 GitHub 카탈로그 | Planned | After core stabilization, verify command-pack and theme lifecycles under #49 and #50. Executable plugins and paid distribution remain unsupported.<br>핵심 기능 안정화 뒤 #49와 #50에서 명령 팩과 테마의 수명주기를 검증합니다. 실행형 플러그인과 유료 유통은 미지원입니다. |
 | FIPS certification claim / FIPS 인증 주장 | Drop | No certification claim without formal validation.<br>공식 검증 없이 인증을 주장하지 않습니다. |
 | Remote full-text search / 원격 전체 텍스트 검색 | Planned | Post-GA candidate.<br>GA 이후 후보입니다. |

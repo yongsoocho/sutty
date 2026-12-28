@@ -1,5 +1,8 @@
 # Sutty release governance / Sutty 릴리스 거버넌스
 
+> **기획 우선순위 / Specification precedence (2026-12-29):** [PRODUCT_SPEC.md](PRODUCT_SPEC.md)가 현재 제품/UX/최소 CI·QA 기획의 단일 기준이다. 이 문서의 과거 단계, 세부 구현/검증 기록은 참고용이며, 최신 동작·지원 범위의 근거로 단독 사용하지 않는다. 현재 적용되는 기술적 안전성 및 실제 검증 결과는 유지한다.
+
+
 This document defines the repository controls that make an Alpha release traceable from source to published bytes. It is a release contract, not evidence that a release already exists.
 
 이 문서는 Alpha 릴리스를 소스부터 공개 바이트까지 추적할 수 있게 만드는 저장소 통제 계약입니다. 이 문서 자체는 릴리스가 이미 존재한다는 증거가 아닙니다.

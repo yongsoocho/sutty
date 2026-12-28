@@ -1,5 +1,8 @@
 # Sutty Product Direction / Sutty 제품 방향
 
+> **Historical / 이전 기획 (2026-12-29 superseded).** 이 문서는 당시 상태와 결정 근거를 보존한다. 최신 확정 제품 기획(Windows/macOS 공통, Apple Silicon arm64 전용)은 [PRODUCT_SPEC.md](PRODUCT_SPEC.md)를 따른다. 아래의 플랫폼 제외·과거 범위·검증 목표가 상충하면 통합 기획이 우선한다.
+
+
 > A local-first SSH/SFTP operations workspace for Windows. Alpha, not GA.
 >
 > Windows local-first SSH/SFTP operations workspace. Alpha이며 GA가 아닙니다.

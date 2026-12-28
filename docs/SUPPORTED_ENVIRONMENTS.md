@@ -1,5 +1,8 @@
 # Sutty supported environments / Sutty 지원 환경
 
+> **기획 우선순위 / Specification precedence (2026-12-29):** [PRODUCT_SPEC.md](PRODUCT_SPEC.md)가 현재 제품/UX/최소 CI·QA 기획의 단일 기준이다. 이 문서의 과거 단계, 세부 구현/검증 기록은 참고용이며, 최신 동작·지원 범위의 근거로 단독 사용하지 않는다. 현재 적용되는 기술적 안전성 및 실제 검증 결과는 유지한다.
+
+
 [SSH launch support matrix](MIGRATION.md#ssh-launch) · External launch compatibility is partial. External caller and live TUI acceptance remain blocked.
 
 This document is the authoritative compatibility-claim matrix for Sutty. It separates source implementation from real-environment validation and from an immutable released package. A row applies only to the exact combination that its evidence identifies; adjacent versions, authentication methods, routes, or workloads are never implied.
@@ -36,7 +39,8 @@ There are currently no repository-recorded **Live Validated** or **Released** ro
 | Windows 11 24H2 or later | arm64 | **Implemented** | Target, locked restore, build, publish, and packaging paths exist. A real arm64 Windows run is still required before promotion. |
 | Windows earlier than Windows 11 24H2 | any | **Unsupported** | Below the declared minimum operating-system boundary. |
 | Windows x86 | x86 | **Unsupported** | No x86 target or package is provided. |
-| macOS or Linux desktop application | any | **Unsupported** | Sutty is a Windows-native desktop product. Remote SSH servers may run another OS, but that does not create a Sutty desktop-app claim. |
+| macOS desktop application | Apple Silicon (arm64), current minimum macOS 14 | **In scope, not a blanket validation claim** | Native port; see [macOS build and validation status](../macOS/FEATURE_PARITY.md). Intel Mac is outside scope. |
+| Linux desktop application / Intel Mac | any | **Unsupported** | Remote SSH servers may run another OS; this does not create a desktop-app support claim. |
 
 ### SSH server, authentication, and key formats / SSH 서버·인증·키 형식
 
