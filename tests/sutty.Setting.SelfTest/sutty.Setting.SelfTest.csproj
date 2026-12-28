@@ -29,6 +29,8 @@
              Link="ShellState\NavigationService.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\MultiSessionSelectionState.cs"
              Link="ShellState\MultiSessionSelectionState.cs" />
+    <Compile Include="..\..\src\sutty.UI\Services\DialogTurn.cs"
+             Link="ShellState\DialogTurn.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\TerminalHandoffInput.cs"
              Link="ShellState\TerminalHandoffInput.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\MultiSessionGridGeometry.cs"

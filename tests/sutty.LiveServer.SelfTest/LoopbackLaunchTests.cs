@@ -16,6 +16,7 @@ internal static class LoopbackLaunchTests
     {
         await ProbeAsync("테스트 키.pem", pin, null);
         await ProbeAsync("ubuntu", pin, null);
+        await TestSilentAgentAsync(root, username, port, pin);
         await ProbeAsync("rsa-v2.ppk", pin, null);
         await ProbeAsync("rsa-v3.ppk", pin, null);
         await ProbeAsync("rejected", pin, ConnectionDiagnosticErrorCodes.AuthenticationFailed);
@@ -50,6 +51,74 @@ internal static class LoopbackLaunchTests
             }
             finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
         }
+    }
+
+    // A real login that waits for an SSH agent whose user never answers. Cancelling the attempt
+    // and disconnecting the session both have to end it at once.
+    public static async Task TestSilentAgentAsync(string root, string username, int port, string pin)
+    {
+        var path = Path.Combine(root, "agent.sock");
+        var key = Convert.FromBase64String(File.ReadAllText(Path.Combine(root, "ubuntu.pub")).Split(' ')[1]);
+        byte[] Frame(byte[] data) => [(byte)(data.Length >> 24), (byte)(data.Length >> 16), (byte)(data.Length >> 8), (byte)data.Length, .. data];
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen();
+        var signing = System.Threading.Channels.Channel.CreateUnbounded<bool>();
+        async Task ServeAsync(Socket client)
+        {
+            using var stream = new NetworkStream(client, ownsSocket: true);
+            var header = new byte[4];
+            await stream.ReadExactlyAsync(header, stop.Token);
+            var request = new byte[System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header)];
+            await stream.ReadExactlyAsync(request, stop.Token);
+            if (request[0] == 11)
+                await stream.WriteAsync(Frame([12, 0, 0, 0, 1, .. Frame(key), .. Frame("test"u8.ToArray())]), stop.Token);
+            else
+            {
+                await signing.Writer.WriteAsync(true, stop.Token);
+                try { _ = await stream.ReadAsync(header, stop.Token); } catch (IOException) { }
+            }
+        }
+        var agent = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested) _ = ServeAsync(await listener.AcceptAsync(stop.Token));
+        });
+        var previous = Environment.GetEnvironmentVariable("SSH_AUTH_SOCK");
+        Environment.SetEnvironmentVariable("SSH_AUTH_SOCK", path);
+        try
+        {
+            foreach (var disconnect in new[] { false, true })
+            {
+                var session = new SshNetSession(new SshConnectionInfo
+                {
+                    Host = "127.0.0.1", Port = port, Username = username, Mode = SessionMode.TerminalOnly,
+                    AuthMethod = SshAuthMethod.Agent, RequiredHostKey = pin,
+                    HostKeyPromptAsync = (presented, _) => Task.FromResult(presented.PresentedKey.Sha256Fingerprint == pin
+                        ? HostKeyDecision.TrustOnce : HostKeyDecision.Cancel),
+                }, new KnownHostsStore(Path.Combine(root, "known-hosts.json")));
+                using var tab = new CancellationTokenSource();
+                var connecting = session.ConnectAsync(tab.Token);
+                await signing.Reader.ReadAsync(stop.Token);
+                Check(!connecting.IsCompleted && session.State == SessionState.Connecting, "the login waits for the agent");
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+                if (disconnect) await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                else tab.Cancel();
+                var cancelled = false;
+                try { await connecting.WaitAsync(TimeSpan.FromSeconds(10)); }
+                catch (OperationCanceledException) { cancelled = true; }
+                await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Check(cancelled && session.State == SessionState.Disconnected && wait.Elapsed < TimeSpan.FromSeconds(3),
+                    $"a silent agent does not hold up closing (disconnect: {disconnect}, {wait.Elapsed}, {session.State})");
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SSH_AUTH_SOCK", previous);
+            stop.Cancel();
+            try { await agent; } catch (Exception) when (stop.IsCancellationRequested) { }
+        }
+        Console.WriteLine("Closing during a silent SSH agent approval passed.");
     }
 
     public static async Task RunAsync(string root, int port, string pin)
