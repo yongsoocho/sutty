@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -76,7 +77,7 @@ public sealed class LocalCredentialVault : IDisposable
 
         lock (_gate)
         {
-            EnsureLoaded();
+            using var vaultLock = LoadLatest();
 
             var id = NormalizeOrCreateId(existingId);
             var existingIndex = _document!.Entries.FindIndex(item =>
@@ -130,7 +131,7 @@ public sealed class LocalCredentialVault : IDisposable
 
         lock (_gate)
         {
-            EnsureLoaded();
+            using var vaultLock = LoadLatest();
             var entry = _document!.Entries.FirstOrDefault(item =>
                 string.Equals(item.Id, id, StringComparison.Ordinal));
             if (entry is null)
@@ -174,7 +175,7 @@ public sealed class LocalCredentialVault : IDisposable
 
         lock (_gate)
         {
-            EnsureLoaded();
+            using var vaultLock = LoadLatest();
             var removed = _document!.Entries.RemoveAll(item =>
                 string.Equals(item.Id, id, StringComparison.Ordinal)) > 0;
             if (removed)
@@ -188,7 +189,7 @@ public sealed class LocalCredentialVault : IDisposable
         ThrowIfDisposed();
         lock (_gate)
         {
-            EnsureLoaded();
+            using var vaultLock = LoadLatest();
             return _document!.Entries
                 .Select(entry => new CredentialVaultMetadata(entry.Id, entry.UpdatedAtUtc))
                 .OrderByDescending(entry => entry.UpdatedAtUtc)
@@ -209,14 +210,39 @@ public sealed class LocalCredentialVault : IDisposable
         }
     }
 
-    private void EnsureLoaded()
+    // Every Sutty window is a process of its own and shares these files. Each operation reads the
+    // newest records and keeps the lock until it is done, so no window writes back an old copy.
+    private FileStream LoadLatest()
     {
-        if (_masterKey is not null && _document is not null)
-            return;
-
         Directory.CreateDirectory(_directory);
-        _masterKey = LoadOrCreateMasterKey();
-        _document = LoadDocument();
+        var vaultLock = AcquireVaultLock();
+        try
+        {
+            _masterKey ??= LoadOrCreateMasterKey();
+            _document = LoadDocument();
+            return vaultLock;
+        }
+        catch
+        {
+            vaultLock.Dispose();
+            throw;
+        }
+    }
+
+    private FileStream AcquireVaultLock()
+    {
+        var wait = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(_vaultPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+            }
+            catch (IOException) when (wait.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                Thread.Sleep(10);
+            }
+        }
     }
 
     private byte[] LoadOrCreateMasterKey()

@@ -22,12 +22,16 @@ public sealed partial class HomePanel : UserControl
 {
     private const int MaxSavedKeyPaths = 12;
     private const int MaxRecentTags = 20;
-    private const int MaxConnectionTags = 8;
+    private const int MaxConnectionTags = 16;
 
     private readonly List<string> _keyPathHistory = [];
     private SshAuthMethod _authMethod = SshAuthMethod.Password;
     private string? _savedHostId;
     private string? _credentialId;
+    // The endpoint the form last connected to. Another one typed after that is another host.
+    private (string Host, int Port, string Username)? _connected;
+    // The form edits the first tunnel of a saved host. The others stay as they are.
+    private SshPortForwardingRule[] _otherForwardings = [];
     private bool _connectInFlight;
 
     public event HomeConnectRequestedEventHandler? ConnectRequested;
@@ -131,6 +135,7 @@ public sealed partial class HomePanel : UserControl
             }
             SavedBastionCombo.SelectedIndex = SavedBastionCombo.Items.Count > 0 ? 0 : -1;
             BastionStatusText.Visibility = Visibility.Collapsed;
+            _appliedBastion = BastionIdentity();
         }
         finally { _updatingBastion = false; }
         RefreshBastionPath();
@@ -147,6 +152,9 @@ public sealed partial class HomePanel : UserControl
             ForwardDestinationPortBox.Text = forwarding.DestinationPort.ToString();
         }
 
+        _otherForwardings = draft.PortForwardings?.Skip(1).ToArray() ?? [];
+
+        _connected = null;
         _savedHostId = string.IsNullOrWhiteSpace(draft.SavedHostId) ? null : draft.SavedHostId;
         _credentialId = string.IsNullOrWhiteSpace(draft.CredentialId) ? null : draft.CredentialId;
         SaveProfileCheck.IsChecked = draft.SaveProfile || _savedHostId is not null;
@@ -186,7 +194,9 @@ public sealed partial class HomePanel : UserControl
 
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_authMethod == SshAuthMethod.Password)
+            if (string.IsNullOrWhiteSpace(UsernameBox.Text))
+                UsernameBox.Focus(FocusState.Programmatic);
+            else if (_authMethod == SshAuthMethod.Password)
                 PasswordBox.Focus(FocusState.Programmatic);
             else if (string.IsNullOrWhiteSpace(KeyPathBox.Text))
                 KeyPathBox.Focus(FocusState.Programmatic);
@@ -460,7 +470,16 @@ public sealed partial class HomePanel : UserControl
         if (OwnerWindowHandle != IntPtr.Zero)
             InitializeWithWindow.Initialize(picker, OwnerWindowHandle);
 
-        var file = await picker.PickSingleFileAsync();
+        Windows.Storage.StorageFile? file;
+        try { file = await picker.PickSingleFileAsync(); }
+        catch (Exception error)
+        {
+            // Windows refuses this picker, for example, when Sutty runs as administrator.
+            System.Diagnostics.Debug.WriteLine($"Key picker failed: {error.GetType().Name}");
+            ShowFormError(KeyPathBox, "파일 선택 창을 열 수 없습니다. 키 파일 경로를 직접 입력하세요.",
+                "The file picker is unavailable. Enter the key file path.");
+            return;
+        }
         if (file is null) return;
         KeyPathBox.Text = file.Path;
         RememberKeyPath(file.Path);
@@ -798,6 +817,16 @@ public sealed partial class HomePanel : UserControl
 
         SettingsSaveStatusText.Visibility = Visibility.Collapsed;
 
+        if (_connected is { } connected && connected != (host, port, UsernameBox.Text.Trim()))
+        {
+            // Without this the new host would replace the saved one.
+            _connected = null;
+            _savedHostId = null;
+            _credentialId = null;
+            _otherForwardings = [];
+        }
+        forwardings.AddRange(_otherForwardings);
+
         var info = new SshConnectionInfo
         {
             Host = host,
@@ -858,9 +887,21 @@ public sealed partial class HomePanel : UserControl
         await InvokeConnectRequestedAsync(info);
     }
 
+    /// <summary>Keeps the saved host that this form connected to, so connecting again does not save a second one.</summary>
+    public void RememberConnected(SshConnectionInfo info)
+    {
+        if (!ReferenceEquals(info, _submitted) || info.IsOneTimeBastion) return;
+        _connected = (info.Host, info.Port, info.Username);
+        _savedHostId = info.SavedHostId;
+        _credentialId = info.CredentialId;
+    }
+
+    private SshConnectionInfo? _submitted;
+
     private async Task InvokeConnectRequestedAsync(SshConnectionInfo info)
     {
         _connectInFlight = true;
+        _submitted = info;
         UpdateOneTimeBastionControls();
         ConnectButton.IsEnabled = false;
         SavedBastionCombo.IsEnabled = false;

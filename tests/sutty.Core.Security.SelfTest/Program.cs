@@ -605,6 +605,20 @@ try
         Assert(!reloadedVault.TryRead(disposableId, out _), "deleted credential stays deleted");
     }
 
+    // Two open windows are two processes that keep a vault object each.
+    using (var windowA = new LocalCredentialVault(vaultDirectory))
+    using (var windowB = new LocalCredentialVault(vaultDirectory))
+    {
+        Assert(windowA.TryRead(credentialId, out _), "window A has read the vault");
+        var savedInB = windowB.Store(new CredentialSecret(CreateTestSecret("window-b"), ""));
+        Assert(windowA.TryRead(savedInB, out _), "window A sees a credential saved in window B");
+        var savedInA = windowA.Store(new CredentialSecret(CreateTestSecret("window-a"), ""));
+        Assert(windowB.TryRead(savedInB, out _) && windowB.TryRead(savedInA, out _),
+            "saving in window A keeps the credential of window B");
+        Assert(windowB.Delete(savedInB) && windowA.Delete(savedInA) && !windowB.TryRead(savedInB, out _),
+            "a deleted credential does not come back from another window");
+    }
+
     var vaultDocument = JsonNode.Parse(File.ReadAllText(vaultDocumentPath))!.AsObject();
     var tag = vaultDocument["entries"]!.AsArray()[0]!["tag"]!.GetValue<string>();
     vaultDocument["entries"]!.AsArray()[0]!["tag"] =

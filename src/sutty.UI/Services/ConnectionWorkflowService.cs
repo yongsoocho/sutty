@@ -79,6 +79,7 @@ public sealed class ConnectionWorkflowService
                 }
             }
             catch (Exception error) when (error is IOException or
+                                          InvalidDataException or
                                           UnauthorizedAccessException or
                                           CryptographicException or
                                           Win32Exception or
