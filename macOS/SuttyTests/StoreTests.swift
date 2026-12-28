@@ -211,6 +211,28 @@ struct HostStoreTests {
         #expect(try vault.read(id) == secret)
     }
 
+    /// Every window replaces or forgets the password of one host, and clears the Keychain as the reset does.
+    @Test func windowsThatChangeASignInAtOnceKeepTheLastOne() throws {
+        let store = try Store(), file = store.database.file, host = try store.hosts.save(Store.host())
+        let vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        let isWhole = Collector<Bool>()
+        DispatchQueue.concurrentPerform(iterations: 4) { window in
+            let hosts = HostStore(database: Database(file: file))
+            for round in 0..<8 {
+                var secret = CredentialSecret()
+                secret.password = UUID().uuidString
+                _ = try? hosts.save(host, id: host.id, secret: (window + round) % 4 == 0 ? nil : secret, in: vault)
+                for id in (try? vault.ids()) ?? [] { try? hosts.discardCredential(id, in: vault) }
+                // What the host refers to can still be read, whatever the others do.
+                if let answer = try? hosts.database.transaction({ try hosts.host(host.id)?.credentialID.map { try vault.read($0) != nil } ?? true }) { isWhole.add(answer) }
+            }
+        }
+        #expect(!isWhole.values.isEmpty && !isWhole.values.contains(false))
+        for id in try vault.ids() { try store.hosts.discardCredential(id, in: vault) }
+        #expect(try vault.ids() == [store.hosts.host(host.id)?.credentialID].compactMap { $0 })
+    }
+
     @Test func aHostIsSavedWithItsSignIn() throws {
         let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
         defer { try? vault.deleteAll() }

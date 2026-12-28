@@ -157,8 +157,10 @@ final class HostList: ObservableObject {
             switch item {
             case .visit(let entry, _): try history.delete(entry.id)
             case .saved(let host):
+                // Another window may have saved a new password since the list was read.
+                let credential = try hosts.host(host.id)?.credentialID
                 _ = try hosts.delete(host.id)
-                try? hosts.discardCredential(host.credentialID)
+                try? hosts.discardCredential(credential)
             }
         }
     }
