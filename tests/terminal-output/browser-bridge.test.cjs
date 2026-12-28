@@ -562,6 +562,81 @@ test('full-screen programs preserve TUI mouse bytes, application cursor, F keys,
   } finally { await f.close(); }
 });
 
+test('syllables committed while the page is busy are sent once, and new input that looks the same is kept', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const cdp = await f.page.context().newCDPSession(f.page);
+    const commit = text => [
+      cdp.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 }),
+      cdp.send('Input.insertText', { text })
+    ];
+    const press = (key, code, windowsVirtualKeyCode, text) => ['keyDown', 'keyUp'].map(type =>
+      cdp.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, text: type === 'keyDown' ? text : undefined }));
+    const a = () => press('a', 'KeyA', 65, 'a');
+    const enter = () => press('Enter', 'Enter', 13, '\r');
+    const paste = text => [f.send({ type: 'paste', text })];
+    const blur = () => [f.page.evaluate(() => document.activeElement.blur())];
+    for (const [name, steps, expected] of [
+      ['one burst', () => [...'안녕하세요'].flatMap(commit), '안녕하세요'],
+      ['the same syllable twice', () => [...commit('가'), ...commit('가')], '가가'],
+      ['a key between two commits', () => [...commit('가'), ...a(), ...commit('가')], '가a가'],
+      ['Enter forces an early read', () => [...commit('가'), ...commit('나'), ...enter()], '가나\r'],
+      ['a paste that ends like the commit', () => [...commit('나'), ...paste('가나')], '나가나'],
+      ['a paste of the committed text', () => [...commit('나'), ...paste('나')], '나나'],
+      ['the focus leaves for another tab', () => [...commit('가'), ...commit('나'), ...blur()], '가나']
+    ]) {
+      await f.send({ type: 'focus' });
+      await f.page.evaluate(() => { window.__suttyTest.messages.length = 0; });
+      await Promise.all(steps());
+      await f.page.waitForTimeout(200);
+      assert.equal(await f.page.evaluate(() => window.__suttyTest.messages
+        .filter(m => m.type === 'input').map(m => m.data).join('')), expected, name);
+    }
+  } finally { await f.close(); }
+});
+
+test('what the user types or pastes is told apart from the replies of the terminal', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const inputs = () => f.page.evaluate(() => window.__suttyTest.messages
+      .filter(m => m.type === 'input').map(m => ({ data: m.data, user: m.user === true })));
+    const reset = () => f.page.evaluate(() => { window.__suttyTest.messages.length = 0; });
+    await f.send({ type: 'focus' });
+    // Keys whose data starts with Esc, as the replies below do.
+    for (const [key, expected] of [
+      ['ArrowUp', '\x1b[A'], ['Home', '\x1b[H'], ['End', '\x1b[F'], ['Delete', '\x1b[3~'],
+      ['F5', '\x1b[15~'], ['Alt+x', '\x1bx'], ['Escape', '\x1b'], ['a', 'a'], ['Enter', '\r']
+    ]) {
+      await reset();
+      await f.page.keyboard.press(key);
+      assert.deepEqual(await inputs(), [{ data: expected, user: true }], key);
+    }
+    await f.send({ type: 'options', homeEndTilde: true });
+    await reset();
+    await f.page.keyboard.press('Home');
+    assert.deepEqual(await inputs(), [{ data: '\x1b[1~', user: true }], 'Home in tilde mode');
+
+    await f.write('\x1b[?2004h');
+    await reset();
+    await f.send({ type: 'paste', text: 'ls' });
+    assert.deepEqual(await inputs(), [{ data: '\x1b[200~ls\x1b[201~', user: true }], 'a bracketed paste');
+
+    // A program asks for the device, the cursor position and focus reports.
+    await reset();
+    await f.write('\x1b[c\x1b[6n\x1b[?1004h');
+    await f.page.evaluate(() => document.activeElement.blur());
+    await f.send({ type: 'focus' });
+    const replies = await inputs();
+    assert.ok(replies.length >= 4, `replies: ${JSON.stringify(replies)}`);
+    assert.ok(replies.every(m => m.data.startsWith('\x1b') && !m.user), `replies: ${JSON.stringify(replies)}`);
+
+    // The same data right after a reply is still a key.
+    await reset();
+    await f.page.keyboard.press('ArrowUp');
+    assert.deepEqual(await inputs(), [{ data: '\x1b[A', user: true }], 'a key after replies');
+  } finally { await f.close(); }
+});
+
 test('a keydown from an active IME composition does not trigger an app shortcut', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

@@ -639,25 +639,49 @@ final class PartialFiles: @unchecked Sendable {
 
     static func name(_ destination: String, _ id: String) -> String { "\(destination).sutty-\(id.prefix(12)).part" }
 
-    func record(_ id: String) -> Record? { lock.withLock { load()[id] } }
+    func record(_ id: String) -> Record? { lock.withLock { ((try? read()) ?? records ?? [:])[id] } }
     func remember(_ id: String, _ record: Record) { change { $0[id] = record } }
     func forget(_ id: String) { change { $0[id] = nil } }
 
-    private func load() -> [String: Record] {
-        if let records { return records }
-        let loaded = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: Record].self, from: $0) } ?? [:]
-        records = loaded
-        return loaded
+    /// What the file holds now. Another Sutty may have saved the records of its own transfers since the last look.
+    /// A missing file holds none. A file that cannot be read or understood throws, because it may hold some.
+    private func read() throws -> [String: Record] {
+        let data: Data
+        do { data = try Data(contentsOf: file) } catch {
+            if AppFolder.isMissing(error) { return [:] }
+            throw error
+        }
+        return try JSONDecoder().decode([String: Record].self, from: data)
     }
 
+    /// No transfer can go on with a damaged file, but it is kept beside the new one rather than thrown away.
+    private func readOrSetAside() throws -> [String: Record] {
+        do { return try read() } catch is DecodingError {
+            let copy = file.path + ".damaged"
+            try? FileManager.default.removeItem(atPath: copy)
+            try FileManager.default.moveItem(atPath: file.path, toPath: copy)
+            return [:]
+        }
+    }
+
+    /// Changes one record and leaves every other one as the file has it, also those of another Sutty.
     private func change(_ body: (inout [String: Record]) -> Void) {
         lock.withLock {
-            var changed = load()
-            body(&changed)
-            guard changed != records else { return }
-            records = changed
-            // Without this file a transfer only starts from the beginning.
-            if let data = try? JSONEncoder().encode(changed) { try? AppFolder.write(data, to: file) }
+            do {
+                let descriptor = try AppFolder.lock(file)
+                defer { AppFolder.unlock(descriptor) }
+                let saved = try readOrSetAside()
+                var changed = saved
+                body(&changed)
+                records = changed
+                if changed != saved, let data = try? JSONEncoder().encode(changed) { try? AppFolder.write(data, to: file) }
+            } catch {
+                // Locked or unreadable for now. Writing could drop the records of others, and without the file
+                // a transfer only starts from the beginning, so this process goes on with what it knows.
+                var known = records ?? [:]
+                body(&known)
+                records = known
+            }
         }
     }
 }

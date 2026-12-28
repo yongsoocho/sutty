@@ -279,6 +279,8 @@ public static class SettingsService
         settings.ExternalEditorExecutable = settings.ExternalEditorExecutable?.Trim() ?? "";
         settings.ExternalEditorArguments = string.IsNullOrWhiteSpace(settings.ExternalEditorArguments)
             ? "{file}" : settings.ExternalEditorArguments;
+        settings.VllmServer = settings.VllmServer?.Trim() ?? "";
+        settings.VllmModel = settings.VllmModel?.Trim() ?? "";
         settings.SftpVerificationMode = settings.SftpVerificationMode?.ToLowerInvariant() switch
         {
             "sizeonly" => "SizeOnly",

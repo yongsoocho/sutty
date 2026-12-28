@@ -31,6 +31,31 @@ test('explicit transcript isolates tabs, renders Unicode and discards on request
   other.terminal.dispose();
 });
 
+test('recording goes on after the screen is cleared', async () => {
+  for (const clear of ['\x1b[H\x1b[2J\x1b[3J', '\x1b[H\x1b[J', '\x1b[M']) {
+    const f = fixture();
+    await f.write('$ ');
+    f.capture.startRecording();
+    await f.write('before\r\n$ clear\r\n' + clear + '$ after\r\nlast');
+    const text = f.capture.stopRecording();
+    assert.match(text, /before\r\n/);
+    assert.match(text, /after\r\nlast$/, JSON.stringify(clear));
+    f.terminal.dispose();
+  }
+});
+
+test('a taller ConPTY screen keeps the rows its shell knows', async () => {
+  const f = fixture();
+  await f.write(Array.from({ length: 12 }, (_, index) => `line${index}`).join('\r\n') + '\r\n> ');
+  // As sutty-terminal.js sets it for a local shell.
+  f.terminal.options.windowsPty = { backend: 'conpty', buildNumber: 26100 };
+  f.terminal.resize(40, 8);
+  const buffer = f.terminal.buffer.active;
+  assert.equal(buffer.cursorY, 4, 'the prompt stays on the row ConPTY has it on');
+  assert.equal(buffer.getLine(buffer.baseY).translateToString(true), 'line8');
+  f.terminal.dispose();
+});
+
 test('recording stops at the memory limit without splitting a surrogate pair', async () => {
   const f = fixture(80, 10);
   let stopped = 0;

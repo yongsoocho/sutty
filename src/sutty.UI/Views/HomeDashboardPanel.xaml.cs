@@ -25,11 +25,13 @@ public sealed partial class HomeDashboardPanel : UserControl
         set => QuickConnect.OwnerWindowHandle = value;
     }
 
-    public void FocusQuickConnect() => QuickConnect.FocusHost();
+    public void FocusQuickConnect(Func<bool> stillCurrent) => QuickConnect.FocusHost(stillCurrent);
 
     public void ClearTransientSecrets() => QuickConnect.ClearTransientSecrets();
 
     public void ApplyConnectionDraft(SshConnectionInfo draft) => QuickConnect.ApplyConnectionDraft(draft);
+
+    public void RememberConnected(SshConnectionInfo info) => QuickConnect.RememberConnected(info);
 
     public void ApplyConnectionDefaults(bool applyPort, bool applyKeepAlive) =>
         QuickConnect.ApplyConnectionDefaults(applyPort, applyKeepAlive);

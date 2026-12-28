@@ -40,7 +40,7 @@ struct ShellConfiguration {
         self.path = path
         self.arguments = arguments
         environment = Self.environment(
-            inherited: inherited, shell: path, language: Locale.current.identifier(.icu)
+            inherited: inherited, shell: path, language: Self.systemLanguage
         ) { FileManager.default.fileExists(atPath: $0) }
     }
 
@@ -69,6 +69,9 @@ struct ShellConfiguration {
         }
         return result
     }
+
+    /// Read before Sutty sets a language of its own.
+    static let systemLanguage = Locale.current.identifier(.icu)
 
     /// Language and region can differ on a Mac (en_KR), and such a pair often has no locale data.
     static func locale(for language: String, exists: (String) -> Bool) -> String {
