@@ -337,11 +337,12 @@ namespace sutty.UI.Views
             try
             {
                 var restoredSnapshotIndices = new List<int>(snapshot.Tabs.Count);
+                var restoredTabs = new List<TabViewItem>(snapshot.Tabs.Count);
                 var snapshotTabs = snapshot.Tabs.Take(MaxSessions).ToList();
                 for (var snapshotIndex = 0; snapshotIndex < snapshotTabs.Count; snapshotIndex++)
                 {
                     var tab = snapshotTabs[snapshotIndex];
-                    var tabCountBeforeRestore = OpenTabs.Count;
+                    var before = OpenTabs.ToHashSet();
                     if (tab.Kind == WorkspaceTabKinds.LocalTerminal)
                     {
                         await OpenLocalTerminalTabAsync(shellKind:
@@ -363,11 +364,17 @@ namespace sutty.UI.Views
                         }
                     }
 
-                    if (OpenTabs.Count > tabCountBeforeRestore)
+                    // A tab opened by the user or another program meanwhile was not restored here.
+                    if (OpenTabs.FirstOrDefault(opened => !before.Contains(opened)) is { } restored)
+                    {
                         restoredSnapshotIndices.Add(snapshotIndex);
+                        restoredTabs.Add(restored);
+                    }
                 }
 
-                if (restoredSnapshotIndices.Count > 0)
+                // Connecting takes a while. A tab the user picked meanwhile stays in front, or the
+                // rest of what they type would go to another server.
+                if (restoredTabs.Count > 0 && ReferenceEquals(SelectedTab, restoredTabs[^1]))
                 {
                     var selectedIndex = restoredSnapshotIndices.FindIndex(
                         index => index == snapshot.SelectedIndex);
@@ -378,7 +385,7 @@ namespace sutty.UI.Views
                     }
                     if (selectedIndex < 0)
                         selectedIndex = 0;
-                    SelectTab(OpenTabs[selectedIndex]);
+                    if (_panes.Contains(restoredTabs[selectedIndex])) SelectTab(restoredTabs[selectedIndex]);
                     SwitchSelectedSession();
                     UpdateSessionArea();
                 }
@@ -4397,6 +4404,10 @@ namespace sutty.UI.Views
             }
             RefreshCapture();
 
+            // Only startup opens a shell by itself. A window whose last tab closed stays empty (#199).
+            NoSessionTitle.Text = _closedLastTab
+                ? Helpers.Loc.T("열린 세션이 없습니다", "No open sessions")
+                : Helpers.Loc.T("로컬 셸을 시작하는 중입니다", "Starting the local shell");
             NoSessionState.Visibility = _shellState.IsSessionContentVisible && _panes.PaneCount == 1 && OpenTabs.Count == 0
                 ? Visibility.Visible
                 : Visibility.Collapsed;

@@ -16,6 +16,17 @@ internal static class TunnelAndDirectoryTests
     private static void CheckDirectoryPreparation()
     {
         Check(TerminalDirectoryCommand.Prepare("/") == "cd '/'", "root command");
+        foreach (var (command, argument) in new[]
+                 {
+                     ("cd", "~"), (" cd /srv/app ", "'/srv/app'"), ("cd My Dir", "'My Dir'"), ("cd ~/project", "~/project"),
+                     ("cd \"My Dir\"", "\"My Dir\""), ("cd My\\ Dir", "My\\ Dir"), ("cd $HOME/x", "$HOME/x"),
+                 })
+            Check(TerminalDirectoryCommand.TryReadChange(command, out var read) && read == argument, $"folder of '{command}'");
+        foreach (var command in new[] { "cd /srv/app && git pull", "cd /srv; ls", "cd -", "cd /a\nls", "cdrecord", "ls", "cd $(pwd)" })
+            Check(!TerminalDirectoryCommand.TryReadChange(command, out _), $"'{command}' runs as it is");
+        Check(TerminalDirectoryCommand.IsAbsoluteArgument("'/srv'") && TerminalDirectoryCommand.IsAbsoluteArgument("~") &&
+              TerminalDirectoryCommand.IsAbsoluteArgument("~/x") && !TerminalDirectoryCommand.IsAbsoluteArgument("'srv'"),
+            "only an absolute folder can be opened from a deleted one");
         Check(TerminalDirectoryCommand.Prepare("/한글 디렉터리/$HOME; `whoami` $(id)") ==
             "cd '/한글 디렉터리/$HOME; `whoami` $(id)'", "metacharacters remain literal");
         Check(TerminalDirectoryCommand.Prepare("/it's a path ") == "cd '/it'\"'\"'s a path '",

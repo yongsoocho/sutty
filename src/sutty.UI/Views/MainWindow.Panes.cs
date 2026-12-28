@@ -140,7 +140,7 @@ public sealed partial class MainWindow
                     changed = true;
                 }
                 view.ShowState(_shellState.IsSessionContentVisible, id == _panes.ActivePane,
-                    _panes.PaneCount == 1, tabs.Count == 0);
+                    _panes.PaneCount == 1, tabs.Count == 0, starting: !_closedLastTab);
             }
 
             if (changed) SyncBoundaries();

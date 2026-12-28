@@ -746,7 +746,8 @@ namespace sutty.UI.Views
             string remotePath,
             long? expectedRequestVersion = null,
             Action<CommandExecutionResult>? resultCaptured = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? shellArgument = null)
         {
             if (IsDetached || Session.State != SessionState.Connected || string.IsNullOrWhiteSpace(remotePath))
                 return null;
@@ -757,10 +758,12 @@ namespace sutty.UI.Views
                 Volatile.Read(ref _workingDirectoryRequestVersion) != requestVersion)
                 return null;
 
-            var target = remotePath.Trim();
+            var target = shellArgument ?? ShellDirectoryArgument(remotePath.Trim());
+            // The current folder can be deleted meanwhile. Leaving it must still work.
+            var start = TerminalDirectoryCommand.IsAbsoluteArgument(target)
+                ? "" : $"cd {ShellDirectoryArgument(_cwd)} 2>/dev/null || exit $?; ";
             var result = await Session.ExecuteCommandAsync(
-                $"cd {ShellDirectoryArgument(_cwd)} 2>/dev/null || exit $?; " +
-                $"cd {ShellDirectoryArgument(target)} 2>/dev/null && pwd",
+                $"{start}cd {target} 2>/dev/null && pwd",
                 cancellationToken);
             resultCaptured?.Invoke(result);
             var output = result.StandardOutput.Trim();
@@ -842,11 +845,10 @@ namespace sutty.UI.Views
                 var trimmed = command.Trim();
 
                 // cd 추적은 한 줄짜리 cd 명령일 때만 (멀티라인은 그대로 실행)
-                if (!trimmed.Contains('\n') && (trimmed == "cd" || trimmed.StartsWith("cd ")))
+                if (TerminalDirectoryCommand.TryReadChange(trimmed, out var folder))
                 {
-                    var target = trimmed == "cd" ? "~" : trimmed[3..].Trim();
                     output = await ResolveWorkingDirectoryCoreAsync(
-                        target,
+                        folder, shellArgument: folder,
                         resultCaptured: captured => result = captured,
                         cancellationToken: cancellationToken) ?? "";
                     if (result is null)
