@@ -30,7 +30,7 @@ public sealed partial class SshNetSftpService
         CancellationToken ct = default) => SerializedAsync<IReadOnlyList<RemoteTreeEntry>>(() =>
     {
         var normalized = SftpSearchRules.Normalize(query, maximumResults);
-        return EnumerateRemoteTreeCore(Client, path, ct)
+        return EnumerateRemoteTreeCore(Client, path, ct, skipUnreadable: true)
             .Where(entry => entry.Entry.Name.Contains(
                 normalized.Query,
                 StringComparison.OrdinalIgnoreCase))
@@ -935,7 +935,8 @@ public sealed partial class SshNetSftpService
         SftpClient client,
         string path,
         CancellationToken ct,
-        Action<ISftpFile>? found = null)
+        Action<ISftpFile>? found = null,
+        bool skipUnreadable = false)
     {
         var root = RemotePath.Normalize(path);
         var result = new List<RemoteTreeEntry>();
@@ -945,7 +946,14 @@ public sealed partial class SshNetSftpService
         void Walk(string directory, string relativeDirectory, int depth)
         {
             ct.ThrowIfCancellationRequested();
-            var entries = client.ListDirectory(directory)
+            IEnumerable<ISftpFile> listing;
+            try { listing = client.ListDirectory(directory); }
+            catch (SshException error) when (skipUnreadable && depth > 0 &&
+                error is SftpPermissionDeniedException or SftpPathNotFoundException)
+            {
+                return; // One private or vanished folder must not end a whole search.
+            }
+            var entries = listing
                 .Where(item => item.Name is not "." and not "..")
                 .OrderByDescending(item => item.IsDirectory)
                 .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)

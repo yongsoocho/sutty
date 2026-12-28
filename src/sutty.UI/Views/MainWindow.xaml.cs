@@ -1723,7 +1723,8 @@ namespace sutty.UI.Views
                         progress);
                 PersistMultiSftpBatch(job.Id, _lastMultiSftpBatch);
                 panel.CompleteSftpBatch(_lastMultiSftpBatch);
-                if (missing > 0)
+                // A failed server is already on show and must not be covered by "completed".
+                if (missing > 0 && _lastMultiSftpBatch.IsSuccessful)
                 {
                     panel.ShowSftpStatus(
                         $"현재 일치한 서버 전송 완료 · 나머지 {missing}개 대상은 복원 대기 중입니다.",

@@ -31,6 +31,7 @@ internal static class OpenSshSftpTests
             await CheckNamesDifferingInCaseAsync(session.Sftp, folder, timeout.Token);
             await CheckKeepBothTwiceAsync(session.Sftp, folder, timeout.Token);
             await CheckGrowingFileAsync(session.Sftp, folder, timeout.Token);
+            await CheckSearchAsync(session.Sftp, folder, timeout.Token);
         }
         finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
         Console.WriteLine("OpenSSH SFTP checks passed: links, permissions, folder transfers.");
@@ -162,6 +163,25 @@ internal static class OpenSshSftpTests
             Check(attempts == 1 && File.ReadAllBytes(copy).AsSpan().SequenceEqual(bytes) && new FileInfo(log).Length > bytes.Length,
                 $"a growing file is copied once up to its size at the start (upload: {upload}, attempts: {attempts})");
         }
+    }
+
+    private static async Task CheckSearchAsync(ISftpService sftp, string folder, CancellationToken ct)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateDirectory(Path.Combine(folder, "search")).FullName;
+        var closed = Directory.CreateDirectory(Path.Combine(root, "a-private")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "b")).FullName, "wanted.txt"), "", ct);
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+        try
+        {
+            var matches = await sftp.SearchByNameAsync(root, "wanted", ct: ct);
+            Check(matches.Count == 1, "a search goes on past a folder it may not read");
+            var refused = false;
+            try { await sftp.DownloadPathAsync(root, Path.Combine(folder, "search-copy"), SftpTransferOptions.Default, ct: ct); }
+            catch (Exception error) when (error is not OperationCanceledException) { refused = true; }
+            Check(refused, "a folder download still reports what it could not read");
+        }
+        finally { File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
     }
 
     private sealed class Growth(Action<SftpTransferProgress> report) : IProgress<SftpTransferProgress>
