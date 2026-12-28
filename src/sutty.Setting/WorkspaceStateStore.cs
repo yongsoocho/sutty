@@ -67,7 +67,7 @@ public static class WorkspaceStateStore
                 return new WorkspaceSnapshot();
 
             var snapshot = JsonSerializer.Deserialize(
-                File.ReadAllText(WorkspacePath),
+                ReadFile(),
                 SettingsJsonContext.Default.WorkspaceSnapshot);
             return Normalize(snapshot);
         }
@@ -76,6 +76,20 @@ public static class WorkspaceStateStore
                                       NotSupportedException)
         {
             return new WorkspaceSnapshot();
+        }
+    }
+
+    // A backup or virus scanner can hold the file for a moment. Taken for "no tabs", that would
+    // make the next save drop the tabs of the last run.
+    private static string ReadFile()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return File.ReadAllText(WorkspacePath); }
+            catch (IOException error) when (attempt < 5 && error is not FileNotFoundException)
+            {
+                Thread.Sleep(25 << attempt);
+            }
         }
     }
 
