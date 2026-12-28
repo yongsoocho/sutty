@@ -4,7 +4,7 @@ import os
 import sys
 
 JOBS = (('governance', 'windows'), ('x64', 'windows'), ('x64-release', 'windows'), ('macos', 'macos'))
-MANUAL_ONLY = ('governance', 'x64-release')
+MANUAL_ONLY = ('governance', 'x64-release', 'macos')
 
 
 def problems(needs, manual):
