@@ -261,9 +261,12 @@ namespace sutty.UI.Views
         public void FocusTerminal()
         {
             if (IsDetached) return;
-            if (Session.State == SessionState.Connected && TerminalSurface.IsLoaded)
+            // WinUI can put the terminal on screen before it dispatches Loaded. Waiting for that
+            // would leave the next key on the tab header (#172).
+            if (Session.State == SessionState.Connected &&
+                (TerminalSurface.IsLoaded || TerminalSurface is { XamlRoot: not null, ActualWidth: > 0 }))
             {
-                _ = EnsureTerminalStartedAsync();
+                if (TerminalSurface.IsLoaded) _ = EnsureTerminalStartedAsync();
                 TerminalSurface.FocusTerminal();
             }
         }
