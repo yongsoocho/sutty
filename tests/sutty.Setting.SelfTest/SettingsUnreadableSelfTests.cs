@@ -5,11 +5,30 @@ internal static class SettingsUnreadableSelfTests
 {
     public static async Task RunAsync()
     {
-        // Other systems do not stop a reader that ignores the sharing mode.
-        if (!OperatingSystem.IsWindows()) return;
         var path = SettingsService.SettingsPath;
         Assert(SettingsService.Save(new AppSettings { Theme = "Light", TerminalFontSize = 20 }).Succeeded, "fixture save");
         var before = File.ReadAllText(path);
+
+        // A directory in its place makes the path refuse a read like a file without permission,
+        // and File.Exists answers false for it as for a file that cannot be reached.
+        File.Move(path, path + ".kept");
+        Directory.CreateDirectory(path);
+        SettingsService.ResetForTests();
+        Assert(SettingsService.Load().TerminalFontSize == 13, "a file that refuses access starts with defaults");
+        Directory.Delete(path);
+        File.Move(path + ".kept", path);
+        SettingsService.Current.RightPanelOpen = false;
+        Assert(!SettingsService.Save().Succeeded && File.ReadAllText(path) == before,
+            "a file that can be reached again is not replaced by defaults");
+        SettingsService.ResetForTests();
+        Assert(SettingsService.Load() is { Theme: "Light", TerminalFontSize: 20 }, "and is read at the next start");
+
+        // Other systems do not stop a reader that ignores the sharing mode.
+        if (!OperatingSystem.IsWindows())
+        {
+            SettingsService.ResetToDefaults();
+            return;
+        }
 
         SettingsService.ResetForTests();
         var held = Hold();
