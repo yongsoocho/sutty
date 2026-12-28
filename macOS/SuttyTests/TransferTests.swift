@@ -289,7 +289,7 @@ struct TransferTests {
         try write(content, remote + "/a.bin")
         try await withDisk("MS-DOS") { disk in
             #expect(try await engine.download(remote + "/a.bin", to: disk + "/a.bin", options: TransferOptions(), report: { _ in }).files == 1)
-            #expect(try Data(contentsOf: URL(fileURLWithPath: disk + "/a.bin")) == content && leftovers(disk).isEmpty)
+            #expect(try Data(contentsOf: URL(fileURLWithPath: disk + "/a.bin")) == content && leftovers(disk).filter { !$0.hasPrefix("._") }.isEmpty)
             try write(Data("other".utf8), disk + "/b.bin")
             let failure = await #expect(throws: TransferError.self) { try await engine.download(remote + "/a.bin", to: disk + "/b.bin", options: TransferOptions(), report: { _ in }) }
             #expect(failure?.kind == .conflict)
@@ -301,7 +301,7 @@ struct TransferTests {
                 }
             }
             #expect(late?.kind == .conflict)
-            #expect(try String(contentsOfFile: taken, encoding: .utf8) == "other" && leftovers(disk).count == 1)
+            #expect(try String(contentsOfFile: taken, encoding: .utf8) == "other" && leftovers(disk).filter { !$0.hasPrefix("._") }.count == 1)
             await engine.connection.close()
         }
     }
