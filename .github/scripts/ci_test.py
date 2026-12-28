@@ -66,7 +66,7 @@ class RequiredTests(unittest.TestCase):
     def blocked(self, windows=True, mac=True, manual=False, **results):
         needs = {'scope': {'result': results.pop('scope', 'success'),
                            'outputs': {'windows': str(windows).lower(), 'macos': str(mac).lower()}}}
-        defaults = {'x64': 'success' if windows else 'skipped', 'macos': 'success' if mac else 'skipped'}
+        defaults = {'x64': 'success' if windows else 'skipped', 'macos': 'success' if mac and manual else 'skipped'}
         for job in ('governance', 'x64_release'):
             defaults[job] = 'success' if windows and manual else 'skipped'
         for job, result in {**defaults, **results}.items():
@@ -82,12 +82,12 @@ class RequiredTests(unittest.TestCase):
     def test_anything_but_success_blocks_an_applicable_job(self):
         # GitHub has reported 'abandoned' for a job that no hosted runner picked up.
         for result in ('failure', 'cancelled', 'skipped', 'abandoned'):
-            for job in ('x64', 'macos'):
+            for job in ('x64',):
                 with self.subTest(job=job, result=result):
                     self.assertTrue(self.blocked(**{job: result}))
-            for job in ('governance', 'x64_release'):
+            for job in ('governance', 'x64_release', 'macos'):
                 with self.subTest(job=job, result=result, manual=True):
-                    self.assertTrue(self.blocked(mac=False, manual=True, **{job: result}))
+                    self.assertTrue(self.blocked(manual=True, **{job: result}))
 
     def test_failed_routing_blocks(self):
         for result in ('failure', 'cancelled', 'skipped'):
