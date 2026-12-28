@@ -309,9 +309,9 @@ public sealed class TransferCenterService : IDisposable
                     .ThenByDescending(job => job.CreatedAtUtc)
                     .ToArray();
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                return;
+                return; // This also runs on a timer, where an exception would end the app.
             }
 
             lock (_gate)

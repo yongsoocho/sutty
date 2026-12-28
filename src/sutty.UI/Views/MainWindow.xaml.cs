@@ -1059,11 +1059,7 @@ namespace sutty.UI.Views
         private TransfersDashboardPanel CreateTransfersDashboard()
         {
             var panel = new TransfersDashboardPanel();
-            panel.ConnectSshRequested += (_, _) =>
-            {
-                SelectNavigationItem("Home");
-                DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
-            };
+            panel.ConnectSshRequested += (_, _) => OpenNewSshConnection();
             return panel;
         }
 
@@ -1235,12 +1231,22 @@ namespace sutty.UI.Views
                 }
             }
 
-            if (loaded.SavedDataReadFailed)
+            // Imported and shared hosts can lack what only this PC or this user knows.
+            static bool NoKey(SshAuthMethod method, string path) =>
+                method == SshAuthMethod.PublicKey && !File.Exists(path);
+            var viaJump = draft.Route.Type == ConnectionRouteType.SshJump;
+            var incomplete = string.IsNullOrWhiteSpace(draft.Username) || NoKey(draft.AuthMethod, draft.PrivateKeyPath) ||
+                (viaJump && (string.IsNullOrWhiteSpace(draft.Route.Username) ||
+                             NoKey(draft.Route.AuthMethod, draft.Route.PrivateKeyPath)));
+            if (loaded.SavedDataReadFailed || incomplete)
             {
                 var warning = new ContentDialog
                 {
                     Title = Helpers.Loc.T("저장 Host 확인 필요", "Saved Host needs attention"),
-                    Content = Helpers.Loc.T(
+                    Content = incomplete ? Helpers.Loc.T(
+                        "이 호스트에는 사용자 이름이나 이 PC의 개인 키 파일 같은 연결 정보가 빠져 있습니다. 연결 편집기에서 채운 뒤 연결하면 저장됩니다.",
+                        "This host lacks something it needs, such as a username or a private-key file on this PC. Fill it in in the connection editor; connecting saves it.")
+                        : Helpers.Loc.T(
                         "재연결에 필요할 수 있는 자격증명이 저장되어 있지 않거나 읽히지 않았습니다. 연결 편집기에서 비밀번호, 키 Passphrase, Proxy 또는 SSH Jump 자격증명을 확인한 뒤 연결하세요.",
                         "A credential that may be required for reconnect is not stored or could not be read. Review the password, key passphrase, and proxy or SSH Jump credentials in the connection editor before connecting."),
                     PrimaryButtonText = Helpers.Loc.T("연결 정보 확인", "Review connection"),
@@ -1253,7 +1259,7 @@ namespace sutty.UI.Views
 
                 SelectNavigationItem("Home");
                 _homeDashboard?.ApplyConnectionDraft(loaded.Draft);
-                DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
+                DispatcherQueue.TryEnqueue(FocusQuickConnect);
                 return;
             }
 
@@ -1261,7 +1267,11 @@ namespace sutty.UI.Views
             // Secrets never live in SQLite, so request only a missing password in place.
             draft.SaveProfile = false;
             if (launchOwned) LaunchExitCode = LaunchExit.Cancelled;
-            if (draft.AuthMethod == SshAuthMethod.Password &&
+            if (viaJump && draft.Route.AuthMethod == SshAuthMethod.Password && string.IsNullOrEmpty(draft.Route.Password))
+            {
+                if (!await ConfirmRouteCredentialsAsync(draft)) return;
+            }
+            else if (draft.AuthMethod == SshAuthMethod.Password &&
                 string.IsNullOrEmpty(draft.Password) &&
                 !await PromptForHistoryPasswordAsync(draft))
             {
@@ -1433,7 +1443,7 @@ namespace sutty.UI.Views
                 _lastMultiSftpSourcePath = request.LocalPath;
                 _lastMultiSftpDestinationPath = request.RemoteDirectory;
                 _lastMultiSftpQueueJobId = queueJob.Id;
-                _lastMultiSftpOptions = options;
+                _lastMultiSftpOptions = options = options with { JobId = queueJob.Id };
                 var progress = CreateMultiSftpProgress(panel, queueJob.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
                     queueJob.Id,
@@ -1528,7 +1538,7 @@ namespace sutty.UI.Views
                 _lastMultiSftpSourcePath = request.RemotePath;
                 _lastMultiSftpDestinationPath = request.LocalDirectory;
                 _lastMultiSftpQueueJobId = queueJob.Id;
-                _lastMultiSftpOptions = options;
+                _lastMultiSftpOptions = options = options with { JobId = queueJob.Id };
                 var progress = CreateMultiSftpProgress(panel, queueJob.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
                     queueJob.Id,
@@ -1708,7 +1718,7 @@ namespace sutty.UI.Views
                 _lastMultiSftpOperation = job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
                     ? MultiSftpOperation.Upload
                     : MultiSftpOperation.Download;
-                _lastMultiSftpOptions = job.Options;
+                var options = _lastMultiSftpOptions = job.Options with { JobId = job.Id };
                 var progress = CreateMultiSftpProgress(panel, job.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
                     job.Id,
@@ -1727,17 +1737,18 @@ namespace sutty.UI.Views
                     ? await _multiSftpCoordinator.UploadAsync(
                         job.SourcePath,
                         leasedTargets.Targets,
-                        job.Options,
+                        options,
                         progress)
                     : await _multiSftpCoordinator.DownloadAsync(
                         job.SourcePath,
                         job.DestinationPath,
                         leasedTargets.Targets,
-                        job.Options,
+                        options,
                         progress);
                 PersistMultiSftpBatch(job.Id, _lastMultiSftpBatch);
                 panel.CompleteSftpBatch(_lastMultiSftpBatch);
-                if (missing > 0)
+                // A failed server is already on show and must not be covered by "completed".
+                if (missing > 0 && _lastMultiSftpBatch.IsSuccessful)
                 {
                     panel.ShowSftpStatus(
                         $"현재 일치한 서버 전송 완료 · 나머지 {missing}개 대상은 복원 대기 중입니다.",
@@ -2736,7 +2747,20 @@ namespace sutty.UI.Views
         private void OpenNewSshConnection()
         {
             SelectNavigationItem("Home");
-            DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
+            // At once, so that the next key does not reach the shell. And again when the menu that
+            // was used has closed and given the keyboard back to the shell.
+            FocusQuickConnect();
+            DispatcherQueue.TryEnqueue(FocusQuickConnect);
+        }
+
+        private void FocusQuickConnect()
+        {
+            var revision = _navigation.Revision;
+            // As for Hosts and AI Chat: off WebView2 first, then finish inserting the panel.
+            RightPanel.Focus(FocusState.Programmatic);
+            RightPanel.UpdateLayout();
+            _homeDashboard?.FocusQuickConnect(() => !_windowClosing && revision == _navigation.Revision &&
+                _navigation.IsGlobalPageOpen(AppGlobalPage.Home) && RightPanelHost.Visibility == Visibility.Visible);
         }
 
         private void OpenSavedHost_Click(object sender, RoutedEventArgs e) =>
@@ -3062,6 +3086,7 @@ namespace sutty.UI.Views
                     {
                         savedProfile = await PersistSavedProfileAsync(info);
                     }
+                    _homeDashboard?.RememberConnected(info);
                     var connectedProfileId = savedProfile?.Id ?? info.SavedHostId;
                     if (!string.IsNullOrWhiteSpace(connectedProfileId))
                         sutty.Command.HostProfileStore.MarkConnected(connectedProfileId);
@@ -3299,7 +3324,7 @@ namespace sutty.UI.Views
 
                 SelectNavigationItem("Home");
                 _homeDashboard?.ApplyConnectionDraft(draft);
-                DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
+                DispatcherQueue.TryEnqueue(FocusQuickConnect);
             }
             finally
             {
