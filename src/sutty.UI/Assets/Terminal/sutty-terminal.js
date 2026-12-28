@@ -695,8 +695,10 @@
     return true;
   });
 
+  // user: the person typed or pasted this. A terminal also answers its program by itself, for
+  // example with its cursor position, and those answers start with Esc like an arrow key does.
   function sendKey(data, id = move) {
-    post(id ? { type: 'moveKey', id, data } : { type: 'input', data });
+    post(id ? { type: 'moveKey', id, data } : { type: 'input', data, user: true });
   }
 
   // Bind a composition to its starting pane, even if another move starts before commit.
@@ -757,7 +759,7 @@
       }
     }
     if (typeof data === 'string' && data.length <= maxInputLength) {
-      post({ type: 'input', data: data });
+      post({ type: 'input', data: data, user: typed || pasting || !data.startsWith('\x1b') });
     }
   });
 

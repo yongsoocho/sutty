@@ -341,6 +341,7 @@
                         Foreground="{ThemeResource TextMuted}"
                         Glyph="&#xE756;" />
                     <TextBlock
+                        x:Name="NoSessionTitle"
                         HorizontalAlignment="Center"
                         Foreground="{ThemeResource TextMuted}"
                         Style="{StaticResource BodyStrongTextBlockStyle}"

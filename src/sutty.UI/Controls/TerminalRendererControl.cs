@@ -234,6 +234,8 @@ public sealed class TerminalRendererControl : UserControl
     }
 
     public event EventHandler<byte[]>? InputReceived;
+    /// <summary>The person typed or pasted here. Not raised for a terminal's own replies to its program.</summary>
+    public event EventHandler? UserInputReceived;
     public event EventHandler<TerminalSize>? TerminalSizeChanged;
     public event EventHandler<string>? TitlePathChanged;
     /// <summary>A shell title named its host. Never raised with an empty name.</summary>
@@ -310,6 +312,7 @@ public sealed class TerminalRendererControl : UserControl
         _resetText = null;
         _moveTarget = null;
         InputReceived = null;
+        UserInputReceived = null;
         TerminalSizeChanged = null;
         TitlePathChanged = null;
         TitleHostReceived = null;
@@ -486,11 +489,17 @@ public sealed class TerminalRendererControl : UserControl
         if (_handoffInput.Take(args.Character, IsDown(Windows.System.VirtualKey.Control),
                 IsDown(Windows.System.VirtualKey.Menu), IsDown(Windows.System.VirtualKey.Shift),
                 _pendingOptions?.BackspaceControlH == true) is { } text)
-            InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(text));
+            ReceiveUserInput(text);
 
         static bool IsDown(Windows.System.VirtualKey key) =>
             Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
                 .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+    }
+
+    private void ReceiveUserInput(string text)
+    {
+        UserInputReceived?.Invoke(this, EventArgs.Empty);
+        InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(text));
     }
 
     // A web view that was hidden, for example behind Settings, refuses the keyboard until it is
@@ -695,12 +704,13 @@ public sealed class TerminalRendererControl : UserControl
                 case "moveKey":
                     if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength } &&
                         _moveTarget?.Resolve(message.Id) is { IsClosed: false, IsLoaded: true, _failed: false } target)
-                        target.InputReceived?.Invoke(target, Encoding.UTF8.GetBytes(message.Data));
+                        target.ReceiveUserInput(message.Data);
                     break;
 
                 case "input":
-                    if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength })
-                        InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(message.Data));
+                    if (message.Data is not { Length: > 0 and <= TerminalPaste.MaxInputLength }) break;
+                    if (message.User) ReceiveUserInput(message.Data);
+                    else InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(message.Data));
                     break;
 
                 case "binaryInput":
