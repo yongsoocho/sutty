@@ -76,8 +76,8 @@ final class DialogCenter: ObservableObject {
 
     func tell(_ title: String, _ message: String) async { _ = await ask(title, message) }
 
-    /// Return in a field of the question presses its main button.
-    func submit() { if let current, current.primary != nil, current.isPrimaryEnabled() { reply(.primary) } }
+    /// Return in a field of the question presses the main button, if that is the one that is marked for it.
+    func submit() { if let current, current.standard == .primary, current.isPrimaryEnabled() { reply(.primary) } }
 
     func reply(_ answer: Answer) {
         guard !requests.isEmpty else { return }

@@ -397,16 +397,28 @@ private struct AboutSettings: View {
     }
 
     private func resetData() async {
-        guard await isSure(T("SQLite 데이터를 초기화할까요?", "Reset SQLite data?"),
-                           T("저장 Host, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·Keychain 자격증명·전송 복구 파일과 열린 세션은 유지됩니다. 계속할까요?",
-                             "Delete all user data in sutty.db, including saved hosts, connection history, command templates, launcher favorites, and launcher history. This cannot be undone. App settings, trusted keys, Keychain credentials, transfer recovery files, and open sessions are kept. Continue?")) else { return }
+        let deletesCredentials = Box(false)
+        let answer = await DialogCenter.shared.ask(T("SQLite 데이터를 초기화할까요?", "Reset SQLite data?"), primary: T("예", "Yes"), close: T("아니오", "No")) {
+            DialogText(T("저장 Host, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·전송 복구 파일과 열린 세션은 유지됩니다. 계속할까요?",
+                         "Delete all user data in sutty.db, including saved hosts, connection history, command templates, launcher favorites, and launcher history. This cannot be undone. App settings, trusted keys, transfer recovery files, and open sessions are kept. Continue?"))
+            BoxCheck(box: deletesCredentials, label: T("이 Mac의 키체인에 저장한 호스트 비밀번호와 키 암호도 삭제", "Also delete the host passwords and key passphrases saved in this Mac's Keychain"))
+        }
+        guard answer == .primary else { return }
+        let isChosen = deletesCredentials.value
         do {
-            try await Task.detached { try Database.shared.reset() }.value
+            let kept = try await Task.detached { () -> Int in
+                // Listed first, and looked up again after the reset: what another window saves meanwhile stays.
+                let credentials = isChosen ? try CredentialVault.hosts.ids() : []
+                try Database.shared.reset()
+                return credentials.count { (try? HostStore.shared.discardCredential($0)) == nil }
+            }.value
             StoreChange.post(StoreChange.hosts)
             StoreChange.post(StoreChange.commands)
             StoreChange.post(StoreChange.launcher)
             model.hosts.reload()
-            result = (T("SQLite 데이터를 초기화했습니다.", "SQLite data reset."), true)
+            result = kept == 0 ? (T("SQLite 데이터를 초기화했습니다.", "SQLite data reset."), true)
+                : (T("SQLite 데이터는 초기화했지만 키체인 자격증명 \(kept)개를 삭제하지 못했습니다. 키체인 접근 앱에서 'Sutty' 항목을 확인하세요.",
+                     "SQLite data was reset, but \(kept) Keychain credential(s) could not be deleted. Check the 'Sutty' items in Keychain Access."), false)
         } catch {
             result = (T("SQLite 초기화를 완료하지 못했습니다. 데이터베이스 접근 상태를 확인한 후 다시 시도하세요.", "Could not complete the SQLite reset. Check database access and try again."), false)
         }

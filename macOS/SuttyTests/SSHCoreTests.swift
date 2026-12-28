@@ -35,6 +35,78 @@ struct SSHCoreTests {
         }
     }
 
+    /// libssh2 cannot finish a keep-alive that went out only in part. A socket that is ready for writing always takes a whole one.
+    @Test func aReadySocketTakesAWholeKeepAlive() throws {
+        let port = try SSHServer.freePort(), listener = try NetworkSocket.listen(host: "127.0.0.1", port: port)
+        let writer = try NetworkSocket.connect(to: #require(Endpoint(host: "127.0.0.1", port: port)), until: Date(timeIntervalSinceNow: 5), wake: Wake(), isCancelled: { false })
+        var pending = [pollfd(fd: listener, events: Int16(POLLIN), revents: 0)]
+        try #require(poll(&pending, 1, 5_000) == 1)
+        let reader = accept(listener, nil, nil)
+        defer { [listener, writer, reader].forEach { close($0) } }
+        var block = [UInt8](repeating: 1, count: 64 * 1024), rounds = 0
+        for _ in 0..<20_000 where rounds < 10 {
+            // The upload fills the buffer until not one byte more goes in.
+            while write(writer, block, block.count) > 0 {}
+            while write(writer, block, 1) > 0 {}
+            _ = read(reader, &block, 4_096)
+            var ready = [pollfd(fd: writer, events: Int16(POLLOUT), revents: 0)]
+            guard poll(&ready, 1, 0) > 0 else { continue }
+            #expect(write(writer, block, 256) == 256)
+            rounds += 1
+        }
+        #expect(rounds == 10)
+    }
+
+    /// Keep-alives every second while the connection is busy.
+    @Test func aBusyUploadSurvivesItsKeepAlives() async throws {
+        let connection = try await open(SSHTarget(login: server.login(), keepAliveSeconds: 1)), path = server.folder.path + "/busy"
+        let sftp = try await SFTPSession.open(on: connection)
+        try await sftp.perform { sftp in
+            let block = [UInt8](repeating: 7, count: 512 * 1024), end = Date(timeIntervalSinceNow: 5)
+            try sftp.withFile(path, .create) { file in
+                while Date() < end {
+                    file.seek(to: 0)
+                    for _ in 0..<50 { try block.withUnsafeBytes { try file.write($0) } }
+                }
+            }
+        }
+        #expect(connection.isOpen)
+        #expect(try await connection.execute("echo alive").output == "alive\n")
+        await connection.close()
+    }
+
+    /// With no file left for its pipe, a job cannot be woken, but it still ends when it is cancelled.
+    @Test func aJobWithoutAPipeCanBeCancelled() async throws {
+        let connection = try await open(), job = SSHJob(wake: Wake { _ in -1 }), began = Date()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { job.cancel() }
+        await withCheckedContinuation { done in
+            connection.start(job, name: "test") { job in
+                while !job.isCancelled { connection.pause(job, until: Date(timeIntervalSinceNow: 30), watchesServer: false) }
+                done.resume()
+            }
+        }
+        #expect(Date().timeIntervalSince(began) < 3)
+        await connection.close()
+    }
+
+    /// The app raised its limit when it started. More than the system allows changes nothing.
+    @Test func theAppMayOpenManyFiles() {
+        func limit() -> rlimit {
+            var files = rlimit()
+            getrlimit(RLIMIT_NOFILE, &files)
+            return files
+        }
+        #expect(limit().rlim_cur >= min(limit().rlim_max, 10_240))
+        let before = limit().rlim_cur
+        Main.raiseFileLimit(to: .max)
+        #expect(limit().rlim_cur >= before)
+    }
+
+    @Test func knowsWhichKeysNeedAPassphrase() {
+        for name in ["ed25519", "rsa", "ecdsa"] { #expect(!PrivateKey.isEncrypted(file: server.key(name))) }
+        #expect(PrivateKey.isEncrypted(file: server.key("locked")) && !PrivateKey.isEncrypted(file: server.key("missing")))
+    }
+
     @Test func refusesAStrangerAndAnUntrustedServer() async throws {
         await #expect(throws: ConnectionFailure.rejected) { try await connect(SSHTarget(login: server.login("stranger")), Answers().make()) }
         await #expect(throws: ConnectionFailure.hostKeyRefused) { try await connect(SSHTarget(login: server.login()), Answers().make(trust: .cancel)) }

@@ -130,10 +130,125 @@ struct HostStoreTests {
         form.password = host.displayName
         let saved = try store.hosts.save(form.request().profile, id: host.id)
         #expect(saved.tunnels == host.tunnels && saved.tags == host.tags && saved.route == host.route)
+        #expect(try form.request().hostID == host.id)
         form.route = .http
         form.removeOtherTunnels()
         let changed = try form.request().profile
         #expect(changed.tunnels.count == 1 && changed.route.proxyDns, "Another route starts with its own defaults")
+    }
+
+    /// The form shows a saved host. What is typed over its address, port or user is another server.
+    @MainActor @Test(arguments: [\ConnectionForm.host, \.port, \.user])
+    func anotherServerGetsNothingOfTheSavedHost(_ field: ReferenceWritableKeyPath<ConnectionForm, String>) throws {
+        let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        var secret = CredentialSecret()
+        secret.password = UUID().uuidString
+        let credential = try vault.store(secret)
+        defer { try? vault.delete(credential) }
+        let host = try store.hosts.save(Store.host("Web") {
+            ($0.credentialID, $0.tags) = (credential, ["prod"])
+            $0.tunnels = [HostTunnel(.local, bindPort: 8080, destinationHost: "db", destinationPort: 5432), HostTunnel(.dynamic, bindPort: 1081)]
+        })
+        let form = ConnectionForm(hosts: store.hosts, vault: vault, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
+        form.fill(try host.request(route: .profile, hosts: store.hosts, vault: vault))
+        #expect(form.password == secret.password && form.hostID == host.id)
+        form[keyPath: field] = field == \ConnectionForm.host ? "other.example" : "2200"
+        let request = try form.request()
+        #expect(request.hostID == nil && request.credentialID == nil && !request.savesHost && request.tags.isEmpty && request.displayName.isEmpty)
+        #expect(request.target.login.method == .password("") && request.target.tunnels.isEmpty)
+        #expect(try store.hosts.host(host.id)?.host == host.host)
+    }
+
+    /// An imported host can lack its user. Filling that in is no other server.
+    @MainActor @Test func aMissingUserIsAddedToTheHost() throws {
+        let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        let host = try store.hosts.save(Store.host("Web") { $0.username = "" })
+        let form = ConnectionForm(hosts: store.hosts, vault: vault, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
+        form.fill(try host.request(route: .profile, hosts: store.hosts, vault: vault))
+        for text in ["d", "de", "demo"] { form.user = text }
+        #expect(try form.request().hostID == host.id)
+    }
+
+    /// A sign-in goes only with the last host that uses it.
+    @Test func aSharedCredentialStaysWithItsHosts() throws {
+        let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        var secret = CredentialSecret()
+        secret.password = UUID().uuidString
+        let used = try vault.store(secret), unused = try vault.store(secret)
+        let hosts = try ["One", "Two"].map { name in try store.hosts.save(Store.host(name) { $0.credentialID = used }) }
+        for id in try vault.ids() { try store.hosts.discardCredential(id, in: vault) }
+        #expect(try vault.ids() == [used] && vault.read(unused) == nil)
+        try store.hosts.delete(hosts[0].id)
+        try store.hosts.discardCredential(used, in: vault)
+        #expect(try vault.read(used) == secret)
+        try store.hosts.delete(hosts[1].id)
+        try store.hosts.discardCredential(used, in: vault)
+        #expect(try vault.ids().isEmpty)
+    }
+
+    /// Two windows share one file and one Keychain. While one saves a host, the other cannot take its sign-in for an unused one.
+    @Test func aCredentialInUseIsNotDiscardedByAnotherWindow() throws {
+        let store = try Store(), other = HostStore(database: Database(file: store.database.file))
+        let vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        var secret = CredentialSecret()
+        secret.password = UUID().uuidString
+        #expect(try other.all().isEmpty)
+        let isDone = DispatchSemaphore(value: 0)
+        let id = try store.database.transaction { () -> String in
+            let id = try vault.store(secret)
+            // As the reset does with everything that it finds in the Keychain.
+            DispatchQueue.global().async {
+                try? other.discardCredential(id, in: vault)
+                isDone.signal()
+            }
+            #expect(isDone.wait(timeout: .now() + 0.5) == .timedOut, "It waits for the host")
+            try store.hosts.save(Store.host { $0.credentialID = id })
+            return id
+        }
+        #expect(isDone.wait(timeout: .now() + 5) == .success)
+        #expect(try vault.read(id) == secret)
+    }
+
+    /// Every window replaces or forgets the password of one host, and clears the Keychain as the reset does.
+    @Test func windowsThatChangeASignInAtOnceKeepTheLastOne() throws {
+        let store = try Store(), file = store.database.file, host = try store.hosts.save(Store.host())
+        let vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        let isWhole = Collector<Bool>()
+        DispatchQueue.concurrentPerform(iterations: 4) { window in
+            let hosts = HostStore(database: Database(file: file))
+            for round in 0..<8 {
+                var secret = CredentialSecret()
+                secret.password = UUID().uuidString
+                _ = try? hosts.save(host, id: host.id, secret: (window + round) % 4 == 0 ? nil : secret, in: vault)
+                for id in (try? vault.ids()) ?? [] { try? hosts.discardCredential(id, in: vault) }
+                // What the host refers to can still be read, whatever the others do.
+                if let answer = try? hosts.database.transaction({ try hosts.host(host.id)?.credentialID.map { try vault.read($0) != nil } ?? true }) { isWhole.add(answer) }
+            }
+        }
+        #expect(!isWhole.values.isEmpty && !isWhole.values.contains(false))
+        for id in try vault.ids() { try store.hosts.discardCredential(id, in: vault) }
+        #expect(try vault.ids() == [store.hosts.host(host.id)?.credentialID].compactMap { $0 })
+    }
+
+    @Test func aHostIsSavedWithItsSignIn() throws {
+        let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        var secret = CredentialSecret()
+        secret.password = UUID().uuidString
+        let first = try store.hosts.save(Store.host(), id: nil, secret: secret, in: vault)
+        #expect(try vault.read(#require(first.credentialID)) == secret)
+        // Nothing new was typed.
+        #expect(try store.hosts.save(first, id: first.id, secret: CredentialSecret(), in: vault).credentialID == first.credentialID)
+        secret.password = UUID().uuidString
+        let second = try store.hosts.save(first, id: first.id, secret: secret, in: vault)
+        #expect(try vault.ids() == [#require(second.credentialID)] && second.credentialID != first.credentialID)
+        // A host that cannot be saved leaves no sign-in behind and keeps the old one.
+        #expect(throws: (any Error).self) { try store.hosts.save(Store.host { $0.host = "" }, id: first.id, secret: secret, in: vault) }
+        #expect(try vault.ids() == [#require(second.credentialID)] && store.hosts.host(first.id)?.credentialID == second.credentialID)
+        #expect(try store.hosts.save(second, id: first.id, secret: nil, in: vault).credentialID == nil && vault.ids().isEmpty)
     }
 
     @MainActor @Test func aHostSavedLaterCanBeReconnected() throws {
@@ -233,14 +348,14 @@ struct SharingTests {
         _ = sharing.apply(preview)
         let host = try #require(try target.hosts.all().first)
         let request = try host.request(route: .profile, hosts: target.hosts, vault: .hosts)
-        #expect(request.isKeyMissing && !request.isSecretMissing)
+        #expect(request.isLoginIncomplete && !request.isSecretMissing)
         let form = ConnectionForm(hosts: target.hosts, settings: SettingsStore(file: target.folder.appendingPathComponent("settings.json")))
         form.fill(request)
         #expect(form.focus == .keyPath)
         #expect(throws: ConnectionForm.Problem.self) { try form.request() }
         form.keyPath = "/Users/me/key"
         let saved = try target.hosts.save(form.request().profile, id: host.id)
-        #expect(try !saved.request(route: .profile, hosts: target.hosts, vault: .hosts).isKeyMissing)
+        #expect(try !saved.request(route: .profile, hosts: target.hosts, vault: .hosts).isLoginIncomplete)
     }
 
     @Test func refusesWhatItCannotShow() throws {
@@ -262,6 +377,8 @@ struct SharingTests {
         Host db
             Port 2222
             ProxyJump gate@jump.example.test:2200
+        Host inner
+            ProxyJump db
         Host *.lab
             User lab
         Match user root
@@ -270,8 +387,12 @@ struct SharingTests {
             LocalForward 8080 localhost:80
             ForwardAgent yes
         """)
-        #expect(batch.hosts.map(\.displayName) == ["web", "db"])
-        #expect(batch.hosts.map(\.port) == [22, 2222])
+        #expect(batch.hosts.map(\.displayName) == ["web", "db", "inner"])
+        #expect(batch.hosts.map(\.port) == [22, 2222, 22])
+        #expect(batch.hosts.map(\.host) == ["web.example.test", "db.example.test", "inner"])
+        #expect(batch.hosts.map(\.username) == ["demo", "demo", NSUserName()], "As ssh does without a user")
+        let jump = batch.hosts[2].route
+        #expect(jump.host == "db.example.test" && jump.port == 2222 && jump.username == "demo", "The bastion is a Host of the same file")
         #expect(batch.hosts[1].route.kind == .jump && batch.hosts[1].route.host == "jump.example.test" && batch.hosts[1].route.port == 2200)
         #expect(batch.hosts[0].tunnels.count == 1)
         #expect(batch.warnings.contains { $0.contains("Match") } && batch.warnings.contains { $0.contains("ForwardAgent") } && batch.warnings.contains { $0.contains("*.lab") })
