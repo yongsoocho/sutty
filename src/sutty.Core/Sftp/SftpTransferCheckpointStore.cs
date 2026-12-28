@@ -17,12 +17,10 @@ public sealed class SftpTransferCheckpointStore
     private readonly object _gate = new();
     private readonly string _path;
     private readonly string _lockPath;
-    // The record each transfer last read or wrote here. A transfer that is over removes that
-    // record only, never one that another process saved under the same id since.
-    private readonly Dictionary<string, SftpTransferCheckpoint> _own = [];
     // Records of finished transfers that could not be removed while the document was busy.
-    // The next change of the document removes them.
-    private readonly Dictionary<string, SftpTransferCheckpoint> _finished = [];
+    // The next change of the document removes them. Records compare by value, time of the save
+    // included, and saves are made one at a time under the lock file.
+    private readonly HashSet<SftpTransferCheckpoint> _finished = [];
 
     public static SftpTransferCheckpointStore Default { get; } = new();
 
@@ -39,16 +37,14 @@ public sealed class SftpTransferCheckpointStore
     {
         lock (_gate)
         {
-            _own.Remove(id);
             if (!File.Exists(_path)) return null;
             using var documentLock = AcquireDocumentLock(cancellationToken);
-            var checkpoint = ReadDocument().Items.FirstOrDefault(item => item.Id == id);
-            if (checkpoint is not null) _own[id] = checkpoint;
-            return checkpoint;
+            return ReadDocument().Items.FirstOrDefault(item => item.Id == id);
         }
     }
 
-    public void Save(SftpTransferCheckpoint checkpoint, CancellationToken cancellationToken = default)
+    /// <summary>Saves the checkpoint and returns the record as it was written.</summary>
+    public SftpTransferCheckpoint Save(SftpTransferCheckpoint checkpoint, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
         lock (_gate)
@@ -61,7 +57,7 @@ public sealed class SftpTransferCheckpointStore
             document.Items.Add(saved);
             WriteDocument(document);
             _finished.Clear();
-            _own[saved.Id] = saved;
+            return saved;
         }
     }
 
@@ -70,7 +66,6 @@ public sealed class SftpTransferCheckpointStore
     {
         lock (_gate)
         {
-            _own.Remove(id);
             if (!File.Exists(_path)) return;
             using var documentLock = AcquireDocumentLock(cancellationToken);
             var document = ReadDocument();
@@ -82,18 +77,18 @@ public sealed class SftpTransferCheckpointStore
 
     /// <summary>
     /// Removes the checkpoint of a transfer that is over: the record that transfer last read or
-    /// wrote, and no other. A busy document or a cancellation must not change what the transfer
-    /// reports, so neither is thrown; the record then leaves with the next change. Until then it
-    /// is harmless: a transfer resumes only while its partial file exists.
+    /// saved, which it passes here, and no other. A record saved under the same id since, by
+    /// another process or by another transfer in this one, stays. A busy document or a
+    /// cancellation must not change what the transfer reports, so neither is thrown; the record
+    /// then leaves with the next change. Until then it is harmless: a transfer resumes only
+    /// while its partial file exists.
     /// </summary>
-    public bool TryDelete(string id, CancellationToken cancellationToken = default)
+    public bool TryDelete(SftpTransferCheckpoint? own, CancellationToken cancellationToken = default)
     {
+        if (own is null) return true;
         lock (_gate)
         {
-            // Chosen before any waiting. A record saved while this waits belongs to a transfer
-            // that started again.
-            if (!_own.Remove(id, out var record)) return true;
-            _finished[id] = record;
+            _finished.Add(own);
             try
             {
                 if (File.Exists(_path))
@@ -112,11 +107,8 @@ public sealed class SftpTransferCheckpointStore
         }
     }
 
-    // Records compare by value, time of the save included, and saves are made one at a time
-    // under the lock file.
-    private int RemoveFinished(SftpTransferCheckpointDocument document) => _finished.Count == 0
-        ? 0
-        : document.Items.RemoveAll(item => _finished.TryGetValue(item.Id, out var record) && item == record);
+    private int RemoveFinished(SftpTransferCheckpointDocument document) =>
+        _finished.Count == 0 ? 0 : document.Items.RemoveAll(_finished.Contains);
 
     public static string CreateId(
         string scope,

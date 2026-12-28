@@ -462,7 +462,7 @@ public sealed partial class SshNetSftpService
                 if (CryptographicOperations.FixedTimeEquals(localHash, remoteHash))
                 {
                     DeleteRemoteIfExists(client, partialPath);
-                    _checkpointStore.TryDelete(id, ct);
+                    _checkpointStore.TryDelete(checkpoint, ct);
                     reportBytes(source.Length);
                     return new FileTransferResult(source.Length, source.Length, Convert.ToHexString(localHash));
                 }
@@ -520,11 +520,12 @@ public sealed partial class SshNetSftpService
         {
             DeleteRemoteIfExists(client, partialPath);
             _checkpointStore.Delete(id, ct);
+            checkpoint = null;
             offset = 0;
         }
 
         reportBytes(offset);
-        SaveCheckpoint(id, SftpTransferDirection.Upload, source.FullName, remotePath,
+        checkpoint = SaveCheckpoint(id, SftpTransferDirection.Upload, source.FullName, remotePath,
             partialPath, source.Length, offset, sourceTicks, ct);
         try
         {
@@ -548,7 +549,7 @@ public sealed partial class SshNetSftpService
                     transferred =>
                     {
                         reportBytes(transferred);
-                        SaveCheckpoint(id, SftpTransferDirection.Upload, source.FullName, remotePath,
+                        checkpoint = SaveCheckpoint(id, SftpTransferDirection.Upload, source.FullName, remotePath,
                             partialPath, source.Length, transferred, sourceTicks, ct);
                     },
                     ct);
@@ -573,7 +574,7 @@ public sealed partial class SshNetSftpService
             ct.ThrowIfCancellationRequested();
             reportPhase(SftpTransferPhase.Promoting);
             PromoteRemoteFile(client, partialPath, remotePath, replaceExistingDestination, source.LastWriteTimeUtc, ct);
-            _checkpointStore.TryDelete(id, ct);
+            _checkpointStore.TryDelete(checkpoint, ct);
             return new FileTransferResult(source.Length, offset, checksum);
         }
         catch (SftpChecksumMismatchException)
@@ -581,7 +582,7 @@ public sealed partial class SshNetSftpService
             // A complete but corrupt partial cannot be repaired by resuming at EOF.
             // Remove only Sutty's deterministic partial/checkpoint so the retry starts fresh.
             DeleteRemoteIfExists(client, partialPath);
-            _checkpointStore.TryDelete(id, ct);
+            _checkpointStore.TryDelete(checkpoint, ct);
             throw;
         }
         catch
@@ -589,7 +590,7 @@ public sealed partial class SshNetSftpService
             if (!options.Resume)
             {
                 DeleteRemoteIfExists(client, partialPath);
-                _checkpointStore.TryDelete(id, ct);
+                _checkpointStore.TryDelete(checkpoint, ct);
             }
             throw;
         }
@@ -682,11 +683,12 @@ public sealed partial class SshNetSftpService
         {
             TryDeleteLocal(partialPath);
             _checkpointStore.Delete(id, ct);
+            checkpoint = null;
             offset = 0;
         }
 
         reportBytes(offset);
-        SaveCheckpoint(id, SftpTransferDirection.Download, remotePath, destination,
+        checkpoint = SaveCheckpoint(id, SftpTransferDirection.Download, remotePath, destination,
             partialPath, attributes.Size, offset, sourceTicks, ct);
         try
         {
@@ -710,7 +712,7 @@ public sealed partial class SshNetSftpService
                     transferred =>
                     {
                         reportBytes(transferred);
-                        SaveCheckpoint(id, SftpTransferDirection.Download, remotePath, destination,
+                        checkpoint = SaveCheckpoint(id, SftpTransferDirection.Download, remotePath, destination,
                             partialPath, attributes.Size, transferred, sourceTicks, ct);
                     },
                     ct);
@@ -737,7 +739,7 @@ public sealed partial class SshNetSftpService
             SftpFileMetadata.SetLocalWriteTime(partialPath, attributes.LastWriteTimeUtc);
             ct.ThrowIfCancellationRequested();
             File.Move(partialPath, destination, replaceExistingDestination);
-            _checkpointStore.TryDelete(id, ct);
+            _checkpointStore.TryDelete(checkpoint, ct);
             return new FileTransferResult(attributes.Size, offset, checksum);
         }
         catch (SftpChecksumMismatchException)
@@ -745,7 +747,7 @@ public sealed partial class SshNetSftpService
             // A checksum retry must re-download bytes instead of repeatedly validating
             // the same corrupt completed partial.
             TryDeleteLocal(partialPath);
-            _checkpointStore.TryDelete(id, ct);
+            _checkpointStore.TryDelete(checkpoint, ct);
             throw;
         }
         catch
@@ -753,7 +755,7 @@ public sealed partial class SshNetSftpService
             if (!options.Resume)
             {
                 TryDeleteLocal(partialPath);
-                _checkpointStore.TryDelete(id, ct);
+                _checkpointStore.TryDelete(checkpoint, ct);
             }
             throw;
         }
@@ -1222,7 +1224,7 @@ public sealed partial class SshNetSftpService
         checkpoint(Math.Min(transferred, totalBytes));
     }
 
-    private void SaveCheckpoint(
+    private SftpTransferCheckpoint SaveCheckpoint(
         string id,
         SftpTransferDirection direction,
         string sourcePath,

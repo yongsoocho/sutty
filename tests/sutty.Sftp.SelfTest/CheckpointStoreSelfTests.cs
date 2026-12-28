@@ -11,6 +11,7 @@ internal static class CheckpointStoreSelfTests
         await KeepsRecordsOfConcurrentProcessesAsync(Path.Combine(scratch, "shared-checkpoints.json"));
         await KeepsRecordsOfLockedFileAsync(Path.Combine(scratch, "locked-checkpoints.json"));
         RemovesFinishedRecordsLater(Path.Combine(scratch, "busy-checkpoints.json"));
+        KeepsRecordOfTransferInTheSameStore(Path.Combine(scratch, "same-store-checkpoints.json"));
         await KeepsRecordOfTransferStartedAgainAsync(Path.Combine(scratch, "restarted-checkpoints.json"));
 
         var damaged = Path.Combine(scratch, "damaged-checkpoints.json");
@@ -69,17 +70,18 @@ internal static class CheckpointStoreSelfTests
     private static void RemovesFinishedRecordsLater(string path)
     {
         var store = new SftpTransferCheckpointStore(path);
-        // Read with another store, as another process would: a read marks a record as the reader's.
         var reader = new SftpTransferCheckpointStore(path);
-        foreach (var id in new[] { "finished", "started-again", "other" }) Save(store, id);
+        var finished = Save(store, "finished");
+        var startedAgain = Save(store, "started-again");
+        var other = Save(store, "other");
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         using (HoldLock(path))
         {
             var wait = Stopwatch.StartNew();
-            Assert(!store.TryDelete("started-again", cancelled.Token) && wait.Elapsed < TimeSpan.FromSeconds(2),
+            Assert(!store.TryDelete(startedAgain, cancelled.Token) && wait.Elapsed < TimeSpan.FromSeconds(2),
                 "a cancelled transfer does not wait for a busy document");
-            Assert(!store.TryDelete("finished"), "a busy document is reported without an error");
+            Assert(!store.TryDelete(finished), "a busy document is reported without an error");
         }
         Assert(reader.Load("finished") is not null && reader.Load("started-again") is not null && reader.Load("other") is not null,
             "a busy document keeps every checkpoint");
@@ -90,9 +92,10 @@ internal static class CheckpointStoreSelfTests
         Assert(reader.Load("finished") is null, "the finished checkpoint leaves with the next change");
         Assert(reader.Load("started-again") is not null && reader.Load("other") is not null && reader.Load("next") is not null,
             "a transfer started again and other transfers keep their checkpoints");
-        Assert(store.TryDelete("other", cancelled.Token) && reader.Load("other") is null,
+        Assert(store.TryDelete(other, cancelled.Token) && reader.Load("other") is null,
             "a free document is changed at once, also after a cancellation");
-        Assert(store.TryDelete("never-saved") && reader.Load("next") is not null, "a transfer without a checkpoint removes nothing");
+        Assert(store.TryDelete(null) && store.TryDelete(finished) && reader.Load("next") is not null,
+            "a transfer without a checkpoint, or whose checkpoint is gone, removes nothing");
     }
 
     // The same transfer starts again in another process, which saves its own checkpoint under
@@ -103,14 +106,14 @@ internal static class CheckpointStoreSelfTests
         var other = new SftpTransferCheckpointStore(path);
         var reader = new SftpTransferCheckpointStore(path);
 
-        Save(store, "before");
+        var before = Save(store, "before");
         Save(other, "before", transferred: 75);
-        Assert(store.TryDelete("before") && reader.Load("before") is { TransferredBytes: 75 },
+        Assert(store.TryDelete(before) && reader.Load("before") is { TransferredBytes: 75 },
             "a record saved by another process before the removal is kept");
 
         // The other process saves while this one waits for the document. It holds the lock
         // while it replaces the document, as a save does.
-        Save(store, "waiting");
+        var waiting = Save(store, "waiting");
         var prepared = Path.Combine(Path.GetDirectoryName(path)!, "prepared-" + Path.GetFileName(path));
         var writer = new SftpTransferCheckpointStore(prepared);
         Save(writer, "before", transferred: 75);
@@ -119,7 +122,7 @@ internal static class CheckpointStoreSelfTests
         Task<bool> removal;
         using (HoldLock(path))
         {
-            removal = Task.Run(() => store.TryDelete("waiting", cancel.Token));
+            removal = Task.Run(() => store.TryDelete(waiting, cancel.Token));
             await Task.Delay(200);
             Assert(!removal.IsCompleted, "the removal waits for the busy document");
             File.Copy(prepared, path, overwrite: true);
@@ -148,6 +151,39 @@ internal static class CheckpointStoreSelfTests
             catch (OperationCanceledException) { return true; }
             return false;
         }
+    }
+
+    // Two transfers of one process share a store and, for the same file, an id. The one that is
+    // over removes its own record, not the progress the other saved since.
+    private static void KeepsRecordOfTransferInTheSameStore(string path)
+    {
+        var store = new SftpTransferCheckpointStore(path);
+        var first = Save(store, "same");
+        var read = store.Load("same");
+        var second = Save(store, "same", transferred: 75);
+        Assert(read == first && second != first, "a save returns the record that was written");
+        Assert(store.TryDelete(first) && store.Load("same") == second,
+            "the newer record of another transfer survives a removal at once");
+
+        using (HoldLock(path))
+        {
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            Assert(!store.TryDelete(second, cancelled.Token), "the removal is put off");
+        }
+        var third = Save(store, "same", transferred: 90);
+        Save(store, "next");
+        Assert(store.Load("same") == third, "the newer record of another transfer survives a removal that was put off");
+
+        using (HoldLock(path))
+        {
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            Assert(!store.TryDelete(third, cancelled.Token), "the removal is put off again");
+        }
+        Save(store, "later");
+        Assert(store.Load("same") is null && store.Load("next") is not null && store.Load("later") is not null,
+            "a record that nobody saved again leaves with the next change");
     }
 
     // What another process does for the time of one change.
@@ -185,7 +221,7 @@ internal static class CheckpointStoreSelfTests
         }
     }
 
-    private static void Save(SftpTransferCheckpointStore store, string id, long transferred = 50,
+    private static SftpTransferCheckpoint Save(SftpTransferCheckpointStore store, string id, long transferred = 50,
         CancellationToken cancellationToken = default) => store.Save(new SftpTransferCheckpoint
     {
         Id = id, SourcePath = "from-" + id, DestinationPath = "to-" + id, TotalBytes = 100, TransferredBytes = transferred,
