@@ -32,6 +32,8 @@ internal static class ThemedDialogExtensions
     /// </summary>
     public static async Task<ContentDialogResult> ShowThemedInTurnAsync(
         this ContentDialog dialog, Func<bool> stillWanted, CancellationToken ct) =>
-        (await Turn.ShowAsync(dialog.ShowThemedAsync, () => dialog.DispatcherQueue.TryEnqueue(dialog.Hide),
+        // Not TryEnqueue(dialog.Hide): a delegate made straight from a WinRT object cannot be passed
+        // back to WinRT, and what it throws would end the app while the window is closing.
+        (await Turn.ShowAsync(dialog.ShowThemedAsync, () => dialog.DispatcherQueue.TryEnqueue(() => dialog.Hide()),
             stillWanted, ct)).Result;
 }

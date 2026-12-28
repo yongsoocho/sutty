@@ -52,6 +52,12 @@ public static class WorkspaceStateStore
 
     internal static string? PathOverride { get; set; }
 
+    // The file is there but could not be read, so the tabs of the last run are not known here.
+    private static bool _unread;
+    // Those tabs, once a later save could read them. They were never opened in this run, so each
+    // save keeps them behind the open ones and the next run offers them again.
+    private static List<WorkspaceTabState> _missed = [];
+
     public static string WorkspacePath => PathOverride ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "sutty", "workspace.json");
@@ -61,22 +67,63 @@ public static class WorkspaceStateStore
 
     public static WorkspaceSnapshot Load()
     {
-        try
+        lock (SaveGate)
         {
-            if (!File.Exists(WorkspacePath))
-                return new WorkspaceSnapshot();
+            _missed = [];
+            _unread = !TryRead(retries: 5, out var snapshot, out _);
+            return snapshot;
+        }
+    }
 
-            var snapshot = JsonSerializer.Deserialize(
-                File.ReadAllText(WorkspacePath),
-                SettingsJsonContext.Default.WorkspaceSnapshot);
-            return Normalize(snapshot);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-                                      System.Security.SecurityException or JsonException or
-                                      NotSupportedException)
+    /// <summary>
+    /// False when the file is there but cannot be read now. A missing or damaged file holds
+    /// nothing to keep and reads as empty. File.Exists is not asked, because it also answers no
+    /// when access is denied.
+    /// </summary>
+    private static bool TryRead(int retries, out WorkspaceSnapshot snapshot, out Exception? failure)
+    {
+        snapshot = new WorkspaceSnapshot();
+        failure = null;
+        for (var attempt = 0; ; attempt++)
         {
-            return new WorkspaceSnapshot();
+            try
+            {
+                snapshot = Normalize(JsonSerializer.Deserialize(
+                    File.ReadAllText(WorkspacePath), SettingsJsonContext.Default.WorkspaceSnapshot));
+                return true;
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or
+                                          JsonException or NotSupportedException)
+            {
+                return true;
+            }
+            catch (IOException) when (attempt < retries)
+            {
+                // A backup or virus scanner can hold the file for a moment.
+                Thread.Sleep(25 << attempt);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                                          System.Security.SecurityException)
+            {
+                failure = error;
+                return false;
+            }
         }
+    }
+
+    // The open tabs first. A missed tab that the user has opened again meanwhile is not kept twice.
+    private static WorkspaceSnapshot WithMissedTabs(WorkspaceSnapshot snapshot)
+    {
+        if (_missed.Count == 0) return snapshot;
+        var open = snapshot.Tabs.Select(Key).ToList();
+        return Normalize(new WorkspaceSnapshot
+        {
+            Tabs = [.. snapshot.Tabs, .. _missed.Where(tab => !open.Remove(Key(tab)))],
+            SelectedIndex = snapshot.SelectedIndex,
+            SavedAtUtc = snapshot.SavedAtUtc,
+        });
+
+        static (string, string, string) Key(WorkspaceTabState tab) => (tab.Kind, tab.SavedHostId, tab.LocalShell);
     }
 
     public static WorkspaceSaveResult Save(WorkspaceSnapshot snapshot)
@@ -84,7 +131,16 @@ public static class WorkspaceStateStore
         ArgumentNullException.ThrowIfNull(snapshot);
         lock (SaveGate)
         {
-            var normalized = Normalize(snapshot);
+            if (_unread)
+            {
+                // Saves follow tab changes on the UI thread, so look once and leave the rest to the next one.
+                if (!TryRead(retries: 0, out var missed, out var failure))
+                    return WorkspaceSaveResult.Failure(new IOException(
+                        "The workspace file still cannot be read and was left unchanged.", failure));
+                _missed = missed.Tabs;
+                _unread = false;
+            }
+            var normalized = WithMissedTabs(Normalize(snapshot));
             var directory = Path.GetDirectoryName(WorkspacePath)!;
             var temporaryPath = Path.Combine(
                 directory,
@@ -128,8 +184,10 @@ public static class WorkspaceStateStore
         {
             try
             {
-                if (File.Exists(WorkspacePath))
-                    File.Delete(WorkspacePath);
+                try { File.Delete(WorkspacePath); }
+                catch (DirectoryNotFoundException) { }
+                _unread = false;
+                _missed = [];
                 return WorkspaceSaveResult.Success();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
