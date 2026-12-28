@@ -48,8 +48,8 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
 
     /// <summary>
     /// Asked each time the shell ends: whether programs with a window of their own that were
-    /// started from it go on running. The shell, its commands and background programs always end
-    /// with it. A tab that runs one program directly, such as an external connection, owns all of
+    /// started from it go on running. The shell, its commands, every console program and background
+    /// programs always end with it. A tab that runs one program directly, such as an external connection, owns all of
     /// its processes and never asks.
     /// </summary>
     public Func<bool> KeepsStartedPrograms { get; init; } = () => false;
@@ -509,9 +509,17 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
 
             _process.Exited -= Process_Exited;
             try { _input.Dispose(); } catch { }
-            // Can take a moment, and the caller is usually the UI thread.
-            if (KeepsStartedPrograms())
-                await Task.Run(() => LocalProgramRelease.TryRelease(_job, _process.Id)).ConfigureAwait(false);
+            try
+            {
+                // Can take a moment, and the caller is usually the UI thread.
+                if (KeepsStartedPrograms())
+                    await Task.Run(() => LocalProgramRelease.TryRelease(_job, _process.Id)).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                // Whatever happens there, the job, the console and the pipes below are still closed.
+                Debug.WriteLine($"Local programs end with their tab: {error.GetType().Name}");
+            }
             // Ends everything that is still tied to the job.
             try { _job.Dispose(); } catch { }
 

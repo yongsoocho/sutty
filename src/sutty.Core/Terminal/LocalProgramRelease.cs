@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -9,8 +10,8 @@ namespace sutty.Core.Terminal;
 
 /// <summary>
 /// Lets programs with a window of their own, such as an editor, outlive the local shell they were
-/// started from. Everything else in the shell's job ends: the shell, its commands, other consoles
-/// and background programs. Without such a program the job is left alone and ends all of it.
+/// started from. Everything else in the shell's job ends: the shell, its commands, every console
+/// program and background programs. Without such a program the job is left alone and ends all of it.
 /// </summary>
 [SupportedOSPlatform("windows10.0.17763")]
 internal static class LocalProgramRelease
@@ -18,67 +19,107 @@ internal static class LocalProgramRelease
     private static readonly TimeSpan StartingWindow = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// True when window programs were released and the rest was ended. False when there is none or
-    /// it did not work: the job still has its limit then, and closing it ends every process.
+    /// True when only window programs are left and closing the job no longer ends them. False when
+    /// there is none, or when it is not certain that everything else has ended: closing the job
+    /// then ends every process, as without this option. Never throws.
     /// </summary>
     public static bool TryRelease(SafeFileHandle job, int shellId)
     {
+        var lifted = false;
         try
         {
-            if (KeptPrograms(job, shellId, wait: true).Count == 0) return false;
-            SetEndsWithJob(job, false);
-        }
-        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
-        {
-            Debug.WriteLine($"Local programs end with their tab: {error.GetType().Name}");
-            return false;
-        }
-
-        try
-        {
+            if (Split(job, shellId, wait: true).Kept.Count == 0) return false;
             // A process can start another one before it ends itself.
             for (var pass = 0; pass < 10; pass++)
             {
-                var kept = KeptPrograms(job, shellId, wait: false);
-                var others = Members(job).Where(id => !kept.Contains(id)).OrderByDescending(id => id == shellId).ToArray();
-                if (others.Length == 0) return true;
-                foreach (var id in others) End(job, id);
+                var (kept, others) = Split(job, shellId, wait: false);
+                if (kept.Count == 0) return false;
+                if (others.Count > 0)
+                {
+                    foreach (var id in others.OrderByDescending(id => id == shellId)) End(job, id);
+                    continue;
+                }
+
+                // The limit goes last. Until here a failure, or a crash of this app, ends everything.
+                lifted = true;
+                SetEndsWithJob(job, false);
+                // Something can have started between the look and the lifted limit.
+                if (Split(job, shellId, wait: false).Others.Count == 0) return true;
+                SetEndsWithJob(job, true);
+                lifted = false;
             }
-            Debug.WriteLine("Some background processes of a local tab did not end.");
-            return true;
+            Debug.WriteLine("Local programs end with their tab: background processes kept starting.");
         }
-        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
+        catch (Exception error)
         {
-            // Not knowing what runs, fall back to ending everything, as without this option.
-            Debug.WriteLine($"Local program release failed: {error.GetType().Name}");
-            SetEndsWithJob(job, true);
-            return false;
+            Debug.WriteLine($"Local programs end with their tab: {error.GetType().Name} {(error as Win32Exception)?.NativeErrorCode}");
+        }
+        if (lifted) EndAll(job);
+        return false;
+    }
+
+    // Closing the job would end nothing while its limit is lifted.
+    private static void EndAll(SafeFileHandle job)
+    {
+        try { SetEndsWithJob(job, true); }
+        catch (Win32Exception error)
+        {
+            Debug.WriteLine($"The limit of a local tab was not restored: {error.NativeErrorCode}");
+            if (!TerminateJobObject(job, 1))
+                Debug.WriteLine($"The processes of a local tab were not ended: {Marshal.GetLastWin32Error()}");
         }
     }
 
-    // Window programs that show a window, with the helper processes they started themselves. A
-    // console program can show one too, but it depends on its console and ends with that.
-    private static HashSet<int> KeptPrograms(SafeFileHandle job, int shellId, bool wait)
+    // Kept are window programs that show a window, with the helper processes they started, such as
+    // the renderers of an editor. A console program always ends, also when it shows a window or
+    // when a kept program has started it, and so does what it started without a window.
+    private static (HashSet<int> Kept, HashSet<int> Others) Split(SafeFileHandle job, int shellId, bool wait)
     {
         var members = Members(job);
-        members.Remove(shellId);
-        // "editor file.txt" and then "exit" can come before the editor has drawn its window.
-        var waited = Stopwatch.StartNew();
-        var kept = WindowOwners(members.Where(id =>
-            IsWindowProgram(id, wait ? StartingWindow - waited.Elapsed : TimeSpan.Zero)).ToHashSet());
-        if (kept.Count == 0) return kept;
+        var programs = members.Where(id => id != shellId && IsWindowProgram(id)).ToHashSet();
+        if (wait)
+        {
+            // "editor file.txt" and then "exit" can come before the editor has drawn its window.
+            var waited = Stopwatch.StartNew();
+            foreach (var id in programs) WaitUntilReady(id, StartingWindow - waited.Elapsed);
+        }
 
-        var children = Parents().Where(entry => members.Contains(entry.Key)).ToLookup(entry => entry.Value, entry => entry.Key);
-        var open = new Queue<int>(kept);
-        while (open.TryDequeue(out var id))
-            foreach (var child in children[id])
-                if (kept.Add(child)) open.Enqueue(child);
-        return kept;
+        var kept = WindowOwners(programs);
+        if (kept.Count > 0)
+        {
+            var children = Parents().Where(entry => programs.Contains(entry.Key)).ToLookup(entry => entry.Value, entry => entry.Key);
+            var open = new Queue<int>(kept);
+            while (open.TryDequeue(out var id))
+                foreach (var child in children[id])
+                    if (kept.Add(child)) open.Enqueue(child);
+        }
+        members.ExceptWith(kept);
+        return (kept, members);
+    }
+
+    // What the program was built as. Asking Windows whether it handles window messages would miss
+    // helpers that never do, and an editor without its helpers can lose unsaved work.
+    private static bool IsWindowProgram(int id)
+    {
+        using var process = OpenProcess(ProcessQueryLimitedInformation, false, id);
+        if (process.IsInvalid) return false; // It ended, or belongs to someone else.
+        var path = new StringBuilder(32_768);
+        var length = path.Capacity;
+        if (!QueryFullProcessImageName(process, 0, path, ref length)) return false;
+        try
+        {
+            using var file = new FileStream(path.ToString(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return new PEHeaders(file).PEHeader?.Subsystem == Subsystem.WindowsGui;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException)
+        {
+            return WaitUntilReady(id, TimeSpan.Zero); // The file is gone or protected.
+        }
     }
 
     // Windows refuses to wait for the input of a console program. For a window program it waits
     // until the program is ready, which it is at once when it has been open for a while.
-    private static bool IsWindowProgram(int id, TimeSpan wait)
+    private static bool WaitUntilReady(int id, TimeSpan wait)
     {
         try
         {
@@ -109,20 +150,22 @@ internal static class LocalProgramRelease
         return owners;
     }
 
+    // Returns only when the process is gone or was never part of the job.
     private static void End(SafeFileHandle job, int id)
     {
-        try
+        using var process = OpenProcess(ProcessTerminate | ProcessQueryLimitedInformation | ProcessSynchronize, false, id);
+        if (process.IsInvalid)
         {
-            using var process = Process.GetProcessById(id);
-            // The number can belong to an unrelated process by now.
-            if (!IsProcessInJob(process.SafeHandle, job, out var member) || !member) return;
-            process.Kill();
-            process.WaitForExit(1_000);
+            var error = Marshal.GetLastWin32Error();
+            if (error == ErrorInvalidParameter) return; // It ended meanwhile.
+            throw new Win32Exception(error);
         }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
-        {
-            // It ended meanwhile.
-        }
+        if (!IsProcessInJob(process, job, out var member)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        // The number can belong to an unrelated process by now.
+        if (!member) return;
+        // Ending a process that is ending already is refused, so the wait decides.
+        var refused = TerminateProcess(process, 1) ? 0 : Marshal.GetLastWin32Error();
+        if (WaitForSingleObject(process, 1_000) != 0) throw new Win32Exception(refused != 0 ? refused : WaitTimeout);
     }
 
     private static HashSet<int> Members(SafeFileHandle job)
@@ -178,7 +221,12 @@ internal static class LocalProgramRelease
     private const int JobObjectBasicProcessIdList = 3;
     private const int JobObjectExtendedLimitInformation = 9;
     private const int JobObjectLimitKillOnJobClose = 0x00002000;
+    private const int ErrorInvalidParameter = 87;
     private const int ErrorMoreData = 234;
+    private const int WaitTimeout = 258;
+    private const uint ProcessTerminate = 0x0001;
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const uint ProcessSynchronize = 0x00100000;
     private const uint SnapshotProcesses = 0x00000002;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -226,6 +274,24 @@ internal static class LocalProgramRelease
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsProcessInJob(
         SafeProcessHandle process, SafeFileHandle job, [MarshalAs(UnmanagedType.Bool)] out bool result);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int id);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TerminateProcess(SafeProcessHandle process, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(SafeProcessHandle process, uint milliseconds);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "QueryFullProcessImageNameW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, StringBuilder path, ref int length);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeFileHandle CreateToolhelp32Snapshot(uint flags, uint processId);
