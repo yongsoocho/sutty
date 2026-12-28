@@ -27,8 +27,8 @@ Logout/disconnect closes the owning shell tab by default; Settings can retain it
 last-tab closure returns to Home. Initial failures and pending-work recovery confirmation remain
 visible. Home separates New connection from One-line connection, whose saves join Hosts favorites.
 
-The selected local or SSH shell anchors the workspace. A fresh start and manually closing the last tab
-open PowerShell; the `+` menu also offers CMD. Global **Home**, **Hosts**, **Transfers**, and
+The selected local or SSH shell anchors the workspace. A fresh start opens PowerShell;
+the `+` menu also offers CMD. Closing the last tab returns to Home and starts no shell. Global **Home**, **Hosts**, **Transfers**, and
 **Commands** keep the terminal visible, opening on the right in wide windows and below it under
 1100 logical pixels. **Settings** is a full-page view that covers the shell while sessions stay
 alive. Each selected SSH tab opens **Files**, **Commands**, and **Tunnels** beside or, in narrow
@@ -125,11 +125,11 @@ Local-first는 임시 구현 방식이 아니라 제품 경계입니다.
 SSH는 수동으로만 재연결합니다. 저장한 대상과 경로를 확인한 뒤 새 셸을 열며 전송 재개와 터널 시작은 각각 사용자가 선택합니다.
 
 로그아웃·연결 종료 시 해당 탭만 자동으로 닫는 것이 기본값이며 설정에서 남겨둘 수 있습니다.
-마지막 탭 자동 종료는 Home으로 돌아갑니다. 최초 연결 실패와 작업 복구 확인창은 유지합니다.
+마지막 탭이 닫히면 Home으로 돌아갑니다. 최초 연결 실패와 작업 복구 확인창은 유지합니다.
 Home은 새 연결과 한 줄 연결을 분리하며 한 줄 연결 저장은 Hosts 즐겨찾기에 통합합니다.
 
-선택한 로컬 또는 SSH 셸을 중심으로 작업합니다. 새로 시작하거나 마지막 탭을 수동으로 닫으면
-PowerShell을 열며, `+` 메뉴에서 CMD도 선택할 수 있습니다. 전역 **Home**, **Hosts**,
+선택한 로컬 또는 SSH 셸을 중심으로 작업합니다. 새로 시작하면
+PowerShell을 열며, `+` 메뉴에서 CMD도 선택할 수 있습니다. 마지막 탭을 닫으면 셸을 새로 열지 않고 Home으로 돌아갑니다. 전역 **Home**, **Hosts**,
 **Transfers**, **Commands**는 터미널을 유지한 채 넓은 창의 오른쪽이나 논리 픽셀 1100 미만
 창의 아래 패널에 엽니다. **Settings**는 셸을 가리는 전체 페이지이며 기존 세션은 계속
 실행됩니다. 선택한 SSH 탭의 **Files**, **Commands**, **Tunnels**는 같은 Host의 터미널 옆이나
