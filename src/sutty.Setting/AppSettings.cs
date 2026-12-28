@@ -114,6 +114,11 @@ public sealed class AppSettings
     /// <summary>User-authored command-line template; {file} is a quoted local working-copy path.</summary>
     public string ExternalEditorArguments { get; set; } = "{file}";
 
+    /// <summary>Address of the user's vLLM server for AI Chat. Empty means the default local one. Never holds a key.</summary>
+    public string VllmServer { get; set; } = "";
+    /// <summary>Model last used with that server.</summary>
+    public string VllmModel { get; set; } = "";
+
     /// <summary>Home 화면에서 마지막으로 선택한 SSH 인증 방식.</summary>
     public string LastAuthMethod { get; set; } = "Password";
 
