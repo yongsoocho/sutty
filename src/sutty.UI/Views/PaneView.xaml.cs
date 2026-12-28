@@ -41,10 +41,10 @@ public sealed partial class PaneView : UserControl
         set => SessionHost.Content = value;
     }
 
-    internal void ShowState(bool sessionsVisible, bool active, bool onlyPane, bool empty)
+    internal void ShowState(bool sessionsVisible, bool active, bool onlyPane, bool empty, bool starting)
     {
         SessionHost.Visibility = sessionsVisible ? Visibility.Visible : Visibility.Collapsed;
-        EmptyTabHeader.Visibility = onlyPane && empty ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTabHeader.Visibility = onlyPane && empty && starting ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Visibility = sessionsVisible && empty && !onlyPane ? Visibility.Visible : Visibility.Collapsed;
         ActiveOutline.Visibility = sessionsVisible && active && !onlyPane ? Visibility.Visible : Visibility.Collapsed;
         // Without a connected terminal the pane itself takes the keyboard, so that typing
