@@ -42,9 +42,9 @@ On macOS, `Ctrl` becomes `⌘` and `Alt` becomes `⌥⌘`. `⌃` combinations go
 | Back to the terminal | `Alt+8` | `⌥⌘8` |
 | Files for the selected shell | `Alt+9` | `⌥⌘9` |
 | New tab menu | `Ctrl+T` | `⌘T` |
-| New SSH connection | — | `⌘N` |
-| Close tab | — | `⌘W` |
-| Reconnect | — | `⌘R` |
+| New SSH connection | `Ctrl+Shift+N` | `⌘N` |
+| Close tab | `Ctrl+Shift+W` | `⌘W` |
+| Reconnect | `Ctrl+Shift+R` | `⌘R` |
 | Search terminal output | `Ctrl+Shift+F` | `⌘F` |
 | Open Settings | `Ctrl+,` | `⌘,` |
 | Copy / Paste | `Ctrl+Insert` / `Shift+Insert` | `⌘C` / `⌘V` |
