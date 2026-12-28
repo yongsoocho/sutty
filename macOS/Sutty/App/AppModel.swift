@@ -486,10 +486,6 @@ final class AppModel: ObservableObject {
         snapshot.save()
     }
 
-    /// For code that runs on the main queue. `terminate` waits for `quit` in an event loop of its own, and as long as
-    /// that code has not returned, the loop runs nothing else of the queue: both would wait for ever.
-    func endApp() { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }
-
     /// Asks about work in progress, then ends every session. False if the user stays.
     func quit() async -> Bool {
         guard !isQuitting else { return true }
