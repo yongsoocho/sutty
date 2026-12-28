@@ -96,7 +96,9 @@ final class AppModel: ObservableObject {
         panelWidth = CGFloat(settings.current.rightPanelWidth)
         workspace.canFocus = { [weak self] in
             guard let self, !coversTerminals else { return false }
-            return DialogCenter.shared.current == nil && (page == nil || !(NSApp.keyWindow?.firstResponder is NSTextView))
+            // While another app is in front there is no key window, but a field of the page still has the keyboard.
+            let windows = [NSApp.keyWindow, workspace.activeSession?.view.window]
+            return DialogCenter.shared.current == nil && (page == nil || !windows.contains { $0?.firstResponder is NSTextView })
         }
         workspace.onChange = { [weak self] in self?.workspaceChanged() }
         workspace.onAutoClose = { [weak self] in self?.closedByItself($0) }
