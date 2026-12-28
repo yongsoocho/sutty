@@ -58,9 +58,6 @@ final class CommandRunner: ObservableObject {
         return await inTurn { await self.runNow(command) }
     }
 
-    /// Moves to a folder. Returns its full path, or nil if it cannot be opened.
-    func change(to path: String) async -> String? { await inTurn { await self.resolve(path).path } }
-
     private func inTurn<Result: Sendable>(_ body: @escaping @MainActor () async -> Result) async -> Result {
         let previous = last
         let task = Task { () -> Result in

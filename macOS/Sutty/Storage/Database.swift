@@ -114,8 +114,6 @@ final class Database {
         }
     }
 
-    var lastID: Int { lock.withLock { Int(sqlite3_last_insert_rowid(handle)) } }
-
     /// Empties every table. The tables stay, so the app keeps working.
     func reset() throws {
         try transaction {

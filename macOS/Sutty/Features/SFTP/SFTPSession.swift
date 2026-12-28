@@ -116,7 +116,6 @@ final class SFTPSession: @unchecked Sendable {
     private var work: [(SFTPSession) -> Void] = []
     private var isOver = false
     private var sftp: OpaquePointer!
-    private var cancelled = false
 
     private init(_ connection: SSHConnection) { self.connection = connection }
 
@@ -240,7 +239,6 @@ final class SFTPSession: @unchecked Sendable {
 
     /// "." is the folder the server starts in.
     func realPath(_ path: String) throws -> String { try link(path, LIBSSH2_SFTP_REALPATH) }
-    func readLink(_ path: String) throws -> String { try link(path, LIBSSH2_SFTP_READLINK) }
 
     private func link(_ path: String, _ kind: Int32) throws -> String {
         var buffer = [CChar](repeating: 0, count: 8192)
@@ -342,7 +340,7 @@ final class SFTPSession: @unchecked Sendable {
 
     // MARK: File contents
 
-    enum Access { case read, create, write, append }
+    enum Access { case read, create, append }
 
     /// The handle is good for this thread only and is closed when the body returns.
     func withFile<Result>(_ path: String, _ access: Access, mode: Int = 0o644, _ body: (RemoteFile) throws -> Result) throws -> Result {
@@ -350,7 +348,6 @@ final class SFTPSession: @unchecked Sendable {
         case .read: LIBSSH2_FXF_READ
         // Fails if the name exists, even as a link that leads nowhere.
         case .create: LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_EXCL
-        case .write: LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_TRUNC
         case .append: LIBSSH2_FXF_WRITE
         }
         let handle = try handle(path, flags: flags, mode: mode, type: LIBSSH2_SFTP_OPENFILE)
@@ -383,12 +380,6 @@ struct RemoteFile {
     fileprivate let session: SFTPSession
     fileprivate let handle: OpaquePointer
     let path: String
-
-    func attributes() throws -> RemoteAttributes {
-        var raw = LIBSSH2_SFTP_ATTRIBUTES()
-        _ = try session.fileCall(path) { libssh2_sftp_fstat_ex(handle, &raw, 0) }
-        return RemoteAttributes(raw)
-    }
 
     func seek(to offset: UInt64) { libssh2_sftp_seek64(handle, offset) }
 
