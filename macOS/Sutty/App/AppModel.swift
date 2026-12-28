@@ -326,31 +326,37 @@ final class AppModel: ObservableObject {
             primary: T("중단하고 닫기", "Stop and close"), close: T("계속 작업", "Keep working")) == .primary
     }
 
-    /// The user closes a tab. A window with no tab gets a new shell.
+    /// The user closes a tab. No shell is opened in its place: that was never asked for.
     func close(_ id: UUID) async {
         guard let session = workspace.sessions[id] else { return }
         if isLastLaunch(id), workspace.sessions.count == 1 { return NSApp.terminate(nil) }
         guard await confirmClosing([session], isWindow: false), workspace.sessions[id] != nil else { return }
         workspace.close(id)
         cleanUp(id)
-        if workspace.sessions.isEmpty, !isQuitting { await openLocalKeepingPage() }
+        leftWithoutTabs()
     }
 
     func closeActive() async { if let id = workspace.layout.active.selected { await close(id) } else { workspace.closeActive() } }
 
-    private func openLocalKeepingPage() async {
-        let was = isReady
-        isReady = false
-        await openLocal()
-        isReady = was
-        workspaceChanged()
-    }
-
     private func closedByItself(_ id: UUID) {
         let isLaunch = isLastLaunch(id)
         cleanUp(id)
+        if isLaunch, workspace.sessions.isEmpty, !isQuitting { NSApp.terminate(nil) } else { leftWithoutTabs() }
+    }
+
+    /// Whether the window goes with its last tab. A request that is about to add a tab keeps it.
+    static func quitsWithLastTab(isEnabled: Bool, incoming: Int) -> Bool { isEnabled && incoming == 0 }
+
+    /// After a tab has closed, by hand or by itself. An empty window shows Home, or quits if the user chose that.
+    private func leftWithoutTabs() {
         guard workspace.sessions.isEmpty, !isQuitting else { return }
-        if isLaunch { NSApp.terminate(nil) } else if Launch.mode == .host { closeIfIdle() } else if page == nil { open(.home) }
+        if Self.quitsWithLastTab(isEnabled: settings.current.closeApplicationWithLastSession, incoming: waitingLaunches + openingLaunches) {
+            NSApp.terminate(nil)
+        } else if Launch.mode == .host {
+            closeIfIdle()
+        } else if page == nil {
+            open(.home)
+        }
     }
 
     /// The window that a request opened closes with the tab of the request.

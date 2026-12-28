@@ -142,6 +142,44 @@ import Testing
         window.close()
     }
 
+    /// A question takes the keyboard from the terminal. After the last answer the terminal has it again without a click.
+    @MainActor @Test func theTerminalTypesAgainAfterAQuestion() async throws {
+        let workspace = Workspace()
+        workspace.area = size
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: PaneArea(workspace: workspace, model: .shared, leadingInset: 0))
+        window.makeKeyAndOrderFront(nil)
+        let session = workspace.add(.local)
+        session.start()
+        try await eventually("the terminal is in the window") { session.view.window === window }
+        workspace.focusActive()
+        try await eventually("the terminal has the keyboard") { window.firstResponder === session.view }
+
+        let dialogs = DialogCenter()
+        dialogs.window = { window }
+        let first = Task { await dialogs.ask("First", "Text", primary: "OK") }
+        let second = Task { await dialogs.ask("Second", "Text", primary: "OK") }
+        try await eventually("both questions wait") { dialogs.requests.count == 2 }
+        #expect(!(window.firstResponder === session.view))
+        dialogs.reply(.close)
+        #expect(!(window.firstResponder === session.view), "Another question is still open")
+        dialogs.reply(.primary)
+        #expect(window.firstResponder === session.view)
+        #expect(await first.value == .close)
+        #expect(await second.value == .primary)
+
+        // A terminal that has gone in the meantime is left alone.
+        let last = Task { await dialogs.ask("Last", "Text") }
+        try await eventually("the question is open") { dialogs.current != nil }
+        await workspace.closeAll()
+        try await eventually("the terminal has left the window") { session.view.window == nil }
+        dialogs.reply(.close)
+        #expect(await last.value == .close)
+        #expect(!(window.firstResponder is TerminalSurface))
+        window.close()
+    }
+
     @MainActor @Test func noMoreThanSixteenTabs() async {
         let workspace = Workspace()
         for _ in 0..<20 where workspace.canOpen { workspace.add(.local).start() }

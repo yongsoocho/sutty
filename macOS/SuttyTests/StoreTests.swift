@@ -299,6 +299,68 @@ struct SettingsTests {
         #expect(!blocked.save())
     }
 
+    /// Two Sutty processes share the file. Each one writes what it changed and keeps what the other saved.
+    @Test func keepsWhatAnotherSuttySaved() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { for path in [file.path, file.path + ".lock"] { try? FileManager.default.removeItem(atPath: path) } }
+        let first = SettingsStore(file: file), second = SettingsStore(file: file)
+        first.change { $0.terminalFontSize = 20 }
+        #expect(first.save())
+        second.change { $0.defaultSshPort = 2222 }
+        #expect(second.save())
+        #expect(second.current.terminalFontSize == 20, "It shows what the file now holds")
+        let saved = SettingsStore(file: file).current
+        #expect(saved.terminalFontSize == 20 && saved.defaultSshPort == 2222)
+
+        // Both changed the same value: the later save stays.
+        first.change { $0.defaultSshPort = 2200 }
+        #expect(first.save() && SettingsStore(file: file).current.defaultSshPort == 2200)
+        // A save without a change of its own, as at quit, brings nothing back.
+        #expect(second.save() && SettingsStore(file: file).current.defaultSshPort == 2200)
+        #expect(second.current.defaultSshPort == 2200 && second.current.terminalFontSize == 20)
+    }
+
+    /// A settings file that cannot be read may be sound, so the defaults never replace it.
+    @Test func leavesAFileItCouldNotRead() throws {
+        // The superuser reads every file.
+        guard getuid() != 0 else { return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { for path in [file.path, file.path + ".lock"] { try? FileManager.default.removeItem(atPath: path) } }
+        let text = #"{"DefaultSshPort":2222}"#
+        try Data(text.utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        let store = SettingsStore(file: file)
+        #expect(store.isUnread && store.current == AppSettings().normalized)
+        store.change { $0.terminalFontSize = 20 }
+        #expect(!store.save() && store.status == .failed(isDenied: true))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try String(contentsOf: file, encoding: .utf8) == text)
+        #expect(SettingsStore(file: file).current.defaultSshPort == 2222)
+
+        // Resetting is the user's own decision to replace it.
+        #expect(store.reset() && !store.isUnread)
+        #expect(SettingsStore(file: file).current == AppSettings().normalized)
+        // A file that is not there is not one that could not be read.
+        try FileManager.default.removeItem(at: file)
+        let fresh = SettingsStore(file: file)
+        #expect(!fresh.isUnread && fresh.save())
+    }
+
+    /// The window stays when its last tab closes, unless the user chose otherwise and no tab is on its way.
+    @Test func quittingWithTheLastTabIsAChoice() throws {
+        #expect(!AppSettings().closeApplicationWithLastSession)
+        #expect(AppSettings.read(Data("{}".utf8))?.closeApplicationWithLastSession == false, "A file from before the setting")
+        var settings = AppSettings()
+        settings.closeApplicationWithLastSession = true
+        let data = try AppSettings.encoder.encode(settings)
+        let saved = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect(saved?["CloseApplicationWithLastSession"] as? Bool == true, "The name Sutty for Windows writes")
+        #expect(AppSettings.read(data)?.closeApplicationWithLastSession == true)
+        #expect(AppModel.quitsWithLastTab(isEnabled: true, incoming: 0))
+        #expect(!AppModel.quitsWithLastTab(isEnabled: false, incoming: 0))
+        #expect(!AppModel.quitsWithLastTab(isEnabled: true, incoming: 1))
+    }
+
     @Test func paneShortcuts() {
         #expect(PaneShortcut("Cmd+Shift+D")?.description == "Cmd+Shift+D" && PaneShortcut.display("Cmd+Option+J") == "⌥⌘J")
         for text in ["D", "Ctrl+D", "Cmd+C", "Cmd+Q", "Cmd+", "Cmd+Cmd+D", "Cmd+DD", "Cmd+1", ""] { #expect(PaneShortcut(text) == nil, "\(text)") }
