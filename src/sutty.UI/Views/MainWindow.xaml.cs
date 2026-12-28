@@ -1059,11 +1059,7 @@ namespace sutty.UI.Views
         private TransfersDashboardPanel CreateTransfersDashboard()
         {
             var panel = new TransfersDashboardPanel();
-            panel.ConnectSshRequested += (_, _) =>
-            {
-                SelectNavigationItem("Home");
-                DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
-            };
+            panel.ConnectSshRequested += (_, _) => OpenNewSshConnection();
             return panel;
         }
 
@@ -1263,7 +1259,7 @@ namespace sutty.UI.Views
 
                 SelectNavigationItem("Home");
                 _homeDashboard?.ApplyConnectionDraft(loaded.Draft);
-                DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
+                DispatcherQueue.TryEnqueue(FocusQuickConnect);
                 return;
             }
 
@@ -2750,7 +2746,20 @@ namespace sutty.UI.Views
         private void OpenNewSshConnection()
         {
             SelectNavigationItem("Home");
-            DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
+            // At once, so that the next key does not reach the shell. And again when the menu that
+            // was used has closed and given the keyboard back to the shell.
+            FocusQuickConnect();
+            DispatcherQueue.TryEnqueue(FocusQuickConnect);
+        }
+
+        private void FocusQuickConnect()
+        {
+            var revision = _navigation.Revision;
+            // As for Hosts and AI Chat: off WebView2 first, then finish inserting the panel.
+            RightPanel.Focus(FocusState.Programmatic);
+            RightPanel.UpdateLayout();
+            _homeDashboard?.FocusQuickConnect(() => !_windowClosing && revision == _navigation.Revision &&
+                _navigation.IsGlobalPageOpen(AppGlobalPage.Home) && RightPanelHost.Visibility == Visibility.Visible);
         }
 
         private void OpenSavedHost_Click(object sender, RoutedEventArgs e) =>
@@ -3314,7 +3323,7 @@ namespace sutty.UI.Views
 
                 SelectNavigationItem("Home");
                 _homeDashboard?.ApplyConnectionDraft(draft);
-                DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
+                DispatcherQueue.TryEnqueue(FocusQuickConnect);
             }
             finally
             {
