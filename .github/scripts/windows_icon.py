@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Build or check the Windows application icon (src/sutty.UI/Assets/sutty.ico).
+"""Build or check the Windows application icons in src/sutty.UI/Assets.
 
-    python .github/scripts/windows_icon.py build   # needs Pillow; rewrites the .ico
+sutty.ico is used by the exe and its windows. The sutty.*targetsize-*.png files are
+the MSIX counterparts for the taskbar, Alt+Tab and Win+Tab.
+
+    python .github/scripts/windows_icon.py build   # needs Pillow; rewrites the icons
     python .github/scripts/windows_icon.py check   # standard library only; used by CI
 
 Every frame is drawn from the vector outline in Assets/sutty.svg at its own pixel
-size. Nothing is scaled down from a larger bitmap. Frames up to 64 px use the
+size. Nothing is scaled down from a larger bitmap. The SVG is the shared brand logo
+and keeps its transparent wordmark; these icons fill the wordmark with opaque white
+so that it stays readable on any taskbar color. Frames up to 64 px use the
 adjustments in SMALL_FRAMES so that the wordmark's strokes land on whole pixels.
 Frames below 256 px are stored as 32-bit BMP with an AND mask and the 256 px frame
 as PNG, which is the layout every Windows icon loader accepts.
@@ -24,6 +29,18 @@ ICO_PATH = os.path.join(ASSETS, 'sutty.ico')
 
 SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
 VIEW = 256.0
+WHITE = (255, 255, 255)
+
+# The light edge of the tile: its width, never less than one pixel, and its opacity
+# from top to bottom. The same stops are in sutty.svg and in the logo inside the app.
+RIM_WIDTH = 2.0
+RIM = ((0.0, 0.40), (0.3, 0.12), (0.75, 0.05), (1.0, 0.22))
+
+# MSIX icon sizes. The unplated files fill the canvas, like the .ico frames. The plain
+# files leave an eighth of the canvas clear on every side.
+PACKAGE_SIZES = (16, 24, 32, 48, 256)
+UNPLATED = ('sutty.altform-unplated_targetsize-%d.png', 'sutty.altform-lightunplated_targetsize-%d.png')
+PLATED = 'sutty.targetsize-%d.png'
 
 # The values Assets/sutty.svg uses. `build` stops if the SVG no longer has them.
 SVG_SCALE = 1.23
@@ -123,6 +140,13 @@ def frame_geometry(size, contours):
 
 # ------------------------------------------------------------------- rasterizing
 
+def rim_opacity(position):
+    for (start, first), (end, last) in zip(RIM, RIM[1:]):
+        if position <= end:
+            return first + (last - first) * (position - start) / (end - start)
+    return RIM[-1][1]
+
+
 def render(size, contours):
     """Returns `size` rows of (r, g, b, a) tuples, top row first."""
     from PIL import Image, ImageDraw
@@ -131,18 +155,25 @@ def render(size, contours):
     sample = max(8, 2048 // size)
     unit = size * sample / VIEW
     big = size * sample
-    mask = Image.new('L', (big, big), 0)
-    draw = ImageDraw.Draw(mask)
-    draw.rounded_rectangle((0, 0, big - 1, big - 1), radius=CORNER_RADIUS * unit, fill=255)
+    tile = Image.new('L', (big, big), 0)
+    ImageDraw.Draw(tile).rounded_rectangle((0, 0, big - 1, big - 1), radius=CORNER_RADIUS * unit, fill=255)
+    edge = max(sample, round(RIM_WIDTH * unit))
+    rim = tile.copy()
+    ImageDraw.Draw(rim).rounded_rectangle((edge, edge, big - 1 - edge, big - 1 - edge),
+                                          radius=max(0.0, CORNER_RADIUS * unit - edge), fill=0)
+    word = Image.new('L', (big, big), 0)
+    draw = ImageDraw.Draw(word)
     half = stroke * scale * unit / 2.0
     for contour in contours:
         outline = [((128.0 + (px - 128.0) * scale) * unit,
                     (128.0 + (py - 128.0) * scale + dy) * unit) for px, py in contour]
-        draw.polygon(outline, fill=0)
-        draw.line(outline + outline[:1], fill=0, width=max(1, round(half * 2.0)))
+        draw.polygon(outline, fill=255)
+        draw.line(outline + outline[:1], fill=255, width=max(1, round(half * 2.0)))
         for cx, cy in outline:  # round joins
-            draw.ellipse((cx - half, cy - half, cx + half, cy + half), fill=0)
-    coverage = list(mask.reduce(sample).getdata())
+            draw.ellipse((cx - half, cy - half, cx + half, cy + half), fill=255)
+    coverage = tile.reduce(sample).tobytes()
+    lettering = word.reduce(sample).tobytes()
+    light = rim.reduce(sample).tobytes()
 
     (x1, y1, first), (x2, y2, last) = GRADIENT
     dx, dyg = x2 - x1, y2 - y1
@@ -154,7 +185,10 @@ def render(size, contours):
             ux, uy = (column + 0.5) * VIEW / size, (row + 0.5) * VIEW / size
             t = min(1.0, max(0.0, ((ux - x1) * dx + (uy - y1) * dyg) / length))
             alpha = coverage[row * size + column]
-            pixels.append(tuple(round(a + (b - a) * t) for a, b in zip(first, last)) + (alpha,)
+            shine = light[row * size + column] / 255.0 * rim_opacity((row + 0.5) / size)
+            white = max(lettering[row * size + column] / 255.0, shine)
+            color = (a + (b - a) * t for a, b in zip(first, last))
+            pixels.append(tuple(round(c + (w - c) * white) for c, w in zip(color, WHITE)) + (alpha,)
                           if alpha else (0, 0, 0, 0))
         rows.append(pixels)
     return rows
@@ -189,6 +223,14 @@ def encode_png(rows):
             chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
 
 
+def pad(rows, size):
+    """Centers `rows` on a transparent canvas of `size` pixels."""
+    margin = (size - len(rows)) // 2
+    clear = (0, 0, 0, 0)
+    middle = [[clear] * margin + row + [clear] * margin for row in rows]
+    return [[clear] * size for _ in range(margin)] + middle + [[clear] * size for _ in range(margin)]
+
+
 def build():
     contours = read_wordmark()
     frames = []
@@ -203,13 +245,20 @@ def build():
     with open(ICO_PATH, 'wb') as target:
         target.write(directory + b''.join(payload for _, payload in frames))
     print('wrote %s (%d bytes)' % (os.path.relpath(ICO_PATH, ROOT), offset))
+    for size in PACKAGE_SIZES:
+        full = encode_png(render(size, contours))
+        images = [(name % size, full) for name in UNPLATED]
+        images.append((PLATED % size, encode_png(pad(render(size * 3 // 4, contours), size))))
+        for name, payload in images:
+            with open(os.path.join(ASSETS, name), 'wb') as target:
+                target.write(payload)
     check()
 
 
 # ---------------------------------------------------------------------- checking
 
 def decode_png(payload):
-    """8-bit RGBA, not interlaced. Returns (width, height, alpha rows)."""
+    """8-bit RGBA, not interlaced. Returns (width, height, RGBA rows)."""
     position, header, data = 8, None, b''
     while position < len(payload):
         length, kind = struct.unpack('>I4s', payload[position:position + 8])
@@ -230,7 +279,7 @@ def decode_png(payload):
     stride = width * 4
     if len(raw) != (stride + 1) * height:
         raise ValueError('PNG pixel data has the wrong length')
-    previous, alpha = bytearray(stride), []
+    previous, rows = bytearray(stride), []
     for row in range(height):
         kind = raw[row * (stride + 1)]
         line = bytearray(raw[row * (stride + 1) + 1:(row + 1) * (stride + 1)])
@@ -251,13 +300,13 @@ def decode_png(payload):
                 line[i] = (line[i] + near) & 255
             elif kind != 0:
                 raise ValueError('PNG filter type is invalid')
-        alpha.append(bytes(line[3::4]))
+        rows.append([tuple(line[i:i + 4]) for i in range(0, stride, 4)])
         previous = line
-    return width, height, alpha
+    return width, height, rows
 
 
 def decode_bmp(payload):
-    """32-bit BI_RGB icon DIB. Returns (width, height, alpha rows)."""
+    """32-bit BI_RGB icon DIB. Returns (width, height, RGBA rows)."""
     if len(payload) < 40:
         raise ValueError('BMP frame is too short')
     head, width, height, planes, bits, compression = struct.unpack('<IiiHHI', payload[:20])
@@ -266,9 +315,23 @@ def decode_bmp(payload):
     stride = ((width + 31) // 32) * 4
     if len(payload) != 40 + width * width * 4 + stride * width:
         raise ValueError('BMP frame length does not match its size')
-    alpha = [payload[40 + row * width * 4 + 3:40 + (row + 1) * width * 4:4]
-             for row in reversed(range(width))]
-    return width, width, alpha
+    rows = []
+    for row in reversed(range(width)):
+        line = payload[40 + row * width * 4:40 + (row + 1) * width * 4]
+        rows.append([(line[i + 2], line[i + 1], line[i], line[i + 3]) for i in range(0, width * 4, 4)])
+    return width, width, rows
+
+
+def inspect_wordmark(rows):
+    """Returns a problem with the lettering, or None. It must be opaque and white."""
+    size = len(rows)
+    middle = [pixel for row in rows[size * 3 // 8:size * 5 // 8] for pixel in row[size // 4:size * 3 // 4]]
+    if min(pixel[3] for pixel in middle) != 255:
+        return 'has a transparent wordmark'
+    # Strokes thinner than a pixel cannot reach full white in the small frames.
+    if max(min(pixel[:3]) for pixel in middle) < (255 if size >= 48 else 144):
+        return 'has no white wordmark'
+    return None
 
 
 def inspect(data, sizes=SIZES):
@@ -301,25 +364,25 @@ def inspect(data, sizes=SIZES):
         payload = data[offset:offset + length]
         try:
             if payload[:8] == b'\x89PNG\r\n\x1a\n':
-                real_width, real_height, alpha = decode_png(payload)
+                real_width, real_height, rows = decode_png(payload)
             else:
-                real_width, real_height, alpha = decode_bmp(payload)
+                real_width, real_height, rows = decode_bmp(payload)
         except (ValueError, struct.error, zlib.error) as error:
             problems.append('%s: %s' % (label, error))
             continue
         if (real_width, real_height) != (size, size):
             problems.append('%s holds a %dx%d image' % (label, real_width, real_height))
             continue
+        alpha = [[pixel[3] for pixel in row] for row in rows]
         corners = (alpha[0][0], alpha[0][-1], alpha[-1][0], alpha[-1][-1])
         # Small frames antialias the rounded corner, so it is faint rather than empty.
         if max(corners) >= 224:
             problems.append('%s has opaque corners, so its alpha channel is missing' % label)
         if max(max(line) for line in alpha) != 255:
             problems.append('%s has no opaque tile' % label)
-        # The wordmark is a transparent cutout, so the middle rows must have holes.
-        middle = b''.join(alpha[size * 3 // 8:size * 5 // 8])
-        if min(middle) > 96:
-            problems.append('%s has no wordmark cutout' % label)
+        lettering = inspect_wordmark(rows)
+        if lettering:
+            problems.append('%s %s' % (label, lettering))
     spans.sort()
     for (_, end, label), (start, _, _) in zip(spans, spans[1:]):
         if start < end:
@@ -332,27 +395,47 @@ def inspect(data, sizes=SIZES):
     return problems
 
 
+def inspect_package(name, size):
+    """Returns a problem with one MSIX icon file, or None."""
+    try:
+        with open(os.path.join(ASSETS, name), 'rb') as source:
+            width, height, rows = decode_png(source.read())
+    except (OSError, ValueError, struct.error, zlib.error) as error:
+        return str(error)
+    if (width, height) != (size, size):
+        return 'is %dx%d' % (width, height)
+    return inspect_wordmark(rows)
+
+
 def check():
     with open(ICO_PATH, 'rb') as source:
         data = source.read()
-    problems = inspect(data)
+    problems = ['sutty.ico: ' + problem for problem in inspect(data)]
+    names = [(name % size, size) for size in PACKAGE_SIZES for name in UNPLATED + (PLATED,)]
+    for name, size in names:
+        problem = inspect_package(name, size)
+        if problem:
+            problems.append('%s: %s' % (name, problem))
     for problem in problems:
-        print('sutty.ico: ' + problem, file=sys.stderr)
+        print(problem, file=sys.stderr)
     if problems:
         raise SystemExit(1)
     print('sutty.ico: %d bytes, frames %s' % (len(data), ' '.join(str(size) for size in SIZES)))
+    print('MSIX icons: %d files' % len(names))
 
 
 def self_test():
     """Feeds `inspect` icons that must be rejected, and one that must pass."""
-    def tile(size, cutout=True, alpha=True):
+    def tile(size, wordmark=(255, 255, 255, 255), alpha=True):
         rows = []
         for row in range(size):
             line = []
             for column in range(size):
                 corner = row in (0, size - 1) and column in (0, size - 1)
-                hole = cutout and row == size // 2 and column % 2 == 1
-                line.append((16, 120, 150, 0 if alpha and (corner or hole) else 255))
+                if wordmark and row == size // 2 and column % 2 == 1:
+                    line.append(wordmark)
+                else:
+                    line.append((16, 120, 150, 0 if alpha and corner else 255))
             rows.append(line)
         return rows
 
@@ -378,7 +461,9 @@ def self_test():
         ('repeated size', icon(good[:2] + good[1:]), 'repeats a size'),
         ('wrong pixel size', icon(good[:1] + [(20, good[0][1])] + good[2:]), 'holds a 16x16 image'),
         ('no alpha', icon([frame(16, alpha=False)] + good[1:]), 'opaque corners'),
-        ('no cutout', icon([frame(16, cutout=False)] + good[1:]), 'no wordmark cutout'),
+        ('no wordmark', icon([frame(16, wordmark=None)] + good[1:]), 'no white wordmark'),
+        ('cutout wordmark', icon([frame(16, wordmark=(0, 0, 0, 0))] + good[1:]), 'transparent wordmark'),
+        ('gray wordmark', icon(good[:-1] + [frame(256, wordmark=(200, 200, 200, 255))]), 'no white wordmark'),
         ('truncated', icon(good)[:-40], 'points outside the file'),
         ('not an icon', b'\0\0\2\0\1\0' + bytes(16), 'not an icon header'),
         ('empty', b'', 'too short'),
