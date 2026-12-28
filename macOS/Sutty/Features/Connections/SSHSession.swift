@@ -173,11 +173,6 @@ final class SSHSession: ObservableObject {
         runner?.stop(id)
     }
 
-    func removeTunnel(_ id: UUID) {
-        runner?.stop(id)
-        tunnels.removeAll { $0.id == id }
-    }
-
     private func change(_ id: UUID, _ state: Tunnel.State, _ error: Tunnel.Problem?) {
         guard let index = tunnels.firstIndex(where: { $0.id == id }) else { return }
         tunnels[index].state = state

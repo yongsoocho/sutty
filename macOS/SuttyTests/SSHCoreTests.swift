@@ -264,7 +264,7 @@ struct SSHCoreTests {
             try sftp.setModified(Date(timeIntervalSince1970: 1_000_000_000), of: file)
             let attributes = try sftp.attributes(file)
             #expect(attributes.size == UInt64(content.count))
-            #expect(attributes.permissions & 0o777 == 0o600)
+            #expect(attributes.mode == 0o600)
             #expect(attributes.modified == Date(timeIntervalSince1970: 1_000_000_000))
             let second = RemotePath.join(folder, "second")
             try sftp.withFile(second, .create) { _ in }

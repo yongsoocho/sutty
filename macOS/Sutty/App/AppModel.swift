@@ -149,7 +149,7 @@ final class AppModel: ObservableObject {
         if page == .home { home.moveFocus(to: home.host.isEmpty ? .host : home.focus) }
         if page == .hosts { hosts.reload() }
         if page == .multi { multi.clearSelection() }
-        if coversTerminals { workspace.releaseKeyboard() }
+        if hidesTabs { workspace.releaseKeyboard() }
         panelChanged()
     }
 
@@ -254,9 +254,6 @@ final class AppModel: ObservableObject {
         if page != nil { workspace.sessions[id]?.section = nil }
         workspace.select(id)
     }
-
-    /// The user picked a pane.
-    func activate(pane: Int) { workspace.activate(pane) }
 
     @discardableResult
     func openLocal(_ kind: TerminalSession.Kind = .local, launch: LaunchRun? = nil) async -> TerminalSession? {
@@ -495,10 +492,6 @@ final class AppModel: ObservableObject {
         }
         snapshot.save()
     }
-
-    /// For code that runs on the main queue. `terminate` waits for `quit` in an event loop of its own, and as long as
-    /// that code has not returned, the loop runs nothing else of the queue: both would wait for ever.
-    func endApp() { NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0) }
 
     /// Asks about work in progress, then ends every session. False if the user stays.
     func quit() async -> Bool {

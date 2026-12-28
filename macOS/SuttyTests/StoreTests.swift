@@ -537,6 +537,13 @@ struct SupportTests {
         #expect(SupportTarget.failure(in: events.events("b")) == nil)
     }
 
+    /// The bytes that Sutty 0.7.1 writes for these files.
+    @Test func theArchiveKeepsItsBytes() {
+        let archive = ZipArchive.data([("report.json", Data("{\"version\":1}\n".utf8)), ("한글.txt", Data("내용".utf8)), ("empty", Data())])
+        #expect(archive.count == 322)
+        #expect(SupportBundle.hash(archive) == "c97bfaf9d2f7bccd439da9f01bcf5625bbeb7af220afad4cadb95c47099972b2")
+    }
+
     /// The system's own unzip reads the file, and nothing that names a person or a server is in it.
     @Test func theBundleIsAPlainZipWithoutNames() throws {
         let events = ConnectionEvents()

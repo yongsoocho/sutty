@@ -119,8 +119,6 @@ final class Database {
         }
     }
 
-    var lastID: Int { lock.withLock { Int(sqlite3_last_insert_rowid(handle)) } }
-
     /// Empties every table. The tables stay, so the app keeps working.
     func reset() throws {
         try transaction {
@@ -226,5 +224,7 @@ enum StoreChange {
 
 extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Hangul as whole syllables. `URL` and Finder give the letters of each one, which other systems take for another name.
+    var composed: String { precomposedStringWithCanonicalMapping }
     var hasControlCharacters: Bool { unicodeScalars.contains { $0.properties.generalCategory == .control } }
 }

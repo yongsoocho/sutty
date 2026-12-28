@@ -17,6 +17,8 @@ final class SSHLink {
     let session: OpaquePointer
     /// Bytes that came from the server. A change means that other users of the connection may go on.
     private(set) var received = 0
+    /// The network connection itself is gone. libssh2 reports the end of a single channel with the same errors.
+    private(set) var hasEnded = false
     private let wait: (SSHLink, Date) throws -> Void
     private let ask: (String, [SignInPrompt]) -> [String]?
     private var interactivePassword = ""
@@ -44,7 +46,7 @@ final class SSHLink {
         libssh2_session_abstract(session).pointee = Unmanaged.passUnretained(self).toOpaque()
         libssh2_session_set_blocking(session, 0)
         // libssh2 uses the same callbacks for the server and for the agent's socket.
-        _ = sutty_agent_callbacks(session, { fd, buffer, count, flags, context in
+        sutty_agent_callbacks(session, { fd, buffer, count, flags, context in
             guard let owner = context?.pointee else { return -Int(EINVAL) }
             let link = Unmanaged<SSHLink>.fromOpaque(owner).takeUnretainedValue()
             return link.transfer(fd, event: Int16(POLLIN)) { recv(fd, buffer, count, flags) }
@@ -195,8 +197,10 @@ final class SSHLink {
     private func transfer(_ fd: Int32, event: Int16, operation: () -> Int) -> Int {
         if fd == socket {
             let result = operation()
+            let code = result < 0 ? errno == EINTR ? EAGAIN : errno : 0
             if event == Int16(POLLIN), result > 0 { received &+= result }
-            return result < 0 ? -Int(errno == EINTR ? EAGAIN : errno) : result
+            if event == Int16(POLLIN) && result == 0 || code != 0 && code != EAGAIN { hasEnded = true }
+            return result < 0 ? -Int(code) : result
         }
         NetworkSocket.configure(fd)
         while !cancelled(), agentDeadline > Date() {
@@ -287,14 +291,6 @@ final class SSHLink {
             let text = answers.flatMap { index < $0.count ? $0[index] : nil } ?? ""
             responses[index].text = strdup(text)
             responses[index].length = UInt32(text.utf8.count)
-        }
-    }
-
-    func openChannel(_ deadline: Date, _ open: () -> OpaquePointer?) throws -> OpaquePointer {
-        while true {
-            if let channel = open() { return channel }
-            guard libssh2_session_last_errno(session) == LIBSSH2_ERROR_EAGAIN else { throw failure() }
-            try wait(self, deadline)
         }
     }
 
