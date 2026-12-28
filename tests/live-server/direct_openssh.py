@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+SFTP_SERVER = "/usr/lib/openssh/sftp-server"
+
 
 @contextmanager
 def server(root):
@@ -29,7 +31,8 @@ def server(root):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
 
-    # Only the disposable keys work, and input is never evaluated as a command.
+    # Only the disposable keys work, and input is never evaluated as a command: anything but
+    # the probe gets SFTP, whose checks touch only the temporary folder.
     config = root / "sshd_config"
     config.write_text(f"""ListenAddress 127.0.0.1
 Port {port}
@@ -46,7 +49,8 @@ PrintMotd no
 PrintLastLog no
 PermitTTY no
 LogLevel ERROR
-ForceCommand test "$SSH_ORIGINAL_COMMAND" = sutty-probe && echo sutty-ready
+Subsystem sftp {SFTP_SERVER}
+ForceCommand test $SSH_ORIGINAL_COMMAND = sutty-probe && echo sutty-ready || exec {SFTP_SERVER}
 """, encoding="utf-8")
     with subprocess.Popen(["/usr/sbin/sshd", "-D", "-e", "-f", config]) as daemon:
         try:

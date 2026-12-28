@@ -20,6 +20,7 @@ internal static class LoopbackLaunchTests
         await ProbeAsync("rsa-v3.ppk", pin, null);
         await ProbeAsync("rejected", pin, ConnectionDiagnosticErrorCodes.AuthenticationFailed);
         await ProbeAsync("ubuntu", "SHA256:" + new string('A', 43), ConnectionDiagnosticErrorCodes.HostKeyRejected);
+        await OpenSshSftpTests.RunAsync(root, username, port, pin);
 
         async Task ProbeAsync(string identity, string requiredPin, string? expectedError)
         {

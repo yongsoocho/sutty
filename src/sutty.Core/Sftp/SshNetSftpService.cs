@@ -1,4 +1,5 @@
 using Renci.SshNet;
+using Renci.SshNet.Sftp;
 using sutty.Core.Models;
 
 namespace sutty.Core.Sftp;
@@ -216,8 +217,7 @@ public sealed partial class SshNetSftpService : ISftpService
                 throw new IOException("The remote root cannot be moved.");
             if (source == destination)
                 throw new IOException("The source and destination paths are the same.");
-            if (!client.Exists(source))
-                throw new FileNotFoundException($"Remote path does not exist: {source}", source);
+            var entry = FindEntry(client, source);
             if (client.Exists(destination))
                 throw new IOException($"Remote path already exists: {destination}");
 
@@ -228,14 +228,25 @@ public sealed partial class SshNetSftpService : ISftpService
                 throw new DirectoryNotFoundException(
                     $"Remote destination directory does not exist: {destinationParent}");
             }
-            if (IsDirectoryNotLink(client, source) &&
+            if (entry.IsDirectory && !entry.IsSymbolicLink &&
                 destination.StartsWith(source + "/", StringComparison.Ordinal))
             {
                 throw new IOException("A remote directory cannot be moved inside itself.");
             }
 
-            client.RenameFile(source, destination);
+            entry.MoveTo(destination);
         }, ct);
+
+    /// <summary>
+    /// SSH.NET resolves links in a path before it deletes or renames, so DeleteFile and RenameFile
+    /// on a link change the file it points to. An entry read from its folder keeps its own path.
+    /// </summary>
+    private static ISftpFile FindEntry(SftpClient client, string path)
+    {
+        var name = RemotePath.GetName(path);
+        return client.ListDirectory(RemotePath.GetDirectory(path)).FirstOrDefault(item => item.Name == name)
+            ?? throw new FileNotFoundException($"Remote path does not exist: {path}", path);
+    }
 
     private static string NormalizeRemoteMovePath(string path)
     {
@@ -247,7 +258,7 @@ public sealed partial class SshNetSftpService : ISftpService
     }
 
     public Task DeleteFileAsync(string path, CancellationToken ct = default)
-        => SerializedAsync(() => { ct.ThrowIfCancellationRequested(); Client.DeleteFile(path); }, ct);
+        => SerializedAsync(() => { ct.ThrowIfCancellationRequested(); FindEntry(Client, RemotePath.Normalize(path)).Delete(); }, ct);
 
     public Task DeleteDirectoryAsync(string path, CancellationToken ct = default)
         => SerializedAsync(() => { ct.ThrowIfCancellationRequested(); Client.DeleteDirectory(path); }, ct);

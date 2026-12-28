@@ -1057,7 +1057,7 @@ public sealed partial class FileTreePanel : UserControl
                     var attributes = info.Attributes;
                     localItems.Add(new LocalFileItemViewModel(new LocalFileEntry(info.Name, info.FullName,
                         item is StorageFolder, info is FileInfo file ? file.Length : 0, info.LastWriteTime,
-                        (attributes & System.IO.FileAttributes.ReparsePoint) != 0, (attributes & System.IO.FileAttributes.Hidden) != 0)));
+                        LocalLink.IsLink(info), (attributes & System.IO.FileAttributes.Hidden) != 0)));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
