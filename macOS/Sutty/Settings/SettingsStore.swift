@@ -37,18 +37,22 @@ enum AppFolder {
         return error.domain == NSCocoaErrorDomain && [NSFileReadNoSuchFileError, NSFileNoSuchFileError].contains(error.code)
     }
 
-    /// Waits until no other Sutty reads and replaces this file. The lock is a file beside it, because
+    /// Keeps every other Sutty from replacing this file. The lock is a file beside it, because
     /// replacing the file itself would release a lock on it. Give the result to `unlock`.
+    /// Another Sutty holds it for as long as it takes to save a small file. If it keeps it longer, it is stuck,
+    /// and this throws `CocoaError.fileLocking` instead of waiting along: the caller can be the main thread.
     static func lock(_ file: URL) throws -> Int32 {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let descriptor = open(file.path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteNoPermission) }
-        while flock(descriptor, LOCK_EX) != 0 {
-            guard errno == EINTR else {
+        let deadline = DispatchTime.now() + 0.1
+        while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            guard DispatchTime.now() < deadline else {
                 close(descriptor)
-                throw CocoaError(.fileWriteUnknown)
+                throw CocoaError(.fileLocking)
             }
+            usleep(5_000)
         }
         return descriptor
     }
@@ -106,11 +110,15 @@ final class SettingsStore: ObservableObject {
         changed = changed.normalized
         guard changed != current else { return }
         current = changed
+        status = .saving
+        save(after: 0.4)
+    }
+
+    private func save(after delay: TimeInterval) {
         pending?.cancel()
         let work = DispatchWorkItem { [weak self] in _ = self?.save() }
         pending = work
-        status = .saving
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     /// Also called at quit, so a change made just before is not lost. Another Sutty may share the file:
@@ -134,7 +142,10 @@ final class SettingsStore: ObservableObject {
             return true
         } catch {
             let codes: [CocoaError.Code] = [.fileWriteNoPermission, .fileReadNoPermission]
-            status = .failed(isDenied: (error as? CocoaError).map { codes.contains($0.code) } ?? false)
+            let code = (error as? CocoaError)?.code
+            status = .failed(isDenied: code.map { codes.contains($0) } ?? false)
+            // The changes stay here until the other Sutty lets go of the file.
+            if code == .fileLocking { save(after: 2) }
             return false
         }
     }

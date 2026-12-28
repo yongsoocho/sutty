@@ -320,6 +320,31 @@ struct SettingsTests {
         #expect(second.current.defaultSshPort == 2200 && second.current.terminalFontSize == 20)
     }
 
+    /// Another process that holds the lock and is stuck must not stop the window or the quitting of this one.
+    @Test func doesNotWaitForALockThatStays() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { for path in [file.path, file.path + ".lock"] { try? FileManager.default.removeItem(atPath: path) } }
+        let store = SettingsStore(file: file)
+        store.change { $0.defaultSshPort = 2222 }
+        #expect(store.save())
+        let original = try Data(contentsOf: file)
+
+        let holder = try LockHolder(file)
+        store.change { $0.terminalFontSize = 20 }
+        let began = ContinuousClock.now
+        #expect(!store.save() && store.status == .failed(isDenied: false))
+        #expect(ContinuousClock.now - began < .seconds(1))
+        #expect(try Data(contentsOf: file) == original)
+        #expect(store.current.terminalFontSize == 20, "The change is kept until it can be saved")
+
+        // The other one saves and lets go. The change here then follows without anyone asking.
+        try Data(#"{"DefaultSshPort":2200}"#.utf8).write(to: file, options: .atomic)
+        holder.release()
+        for _ in 0..<100 where store.status != .saved { try await Task.sleep(for: .milliseconds(50)) }
+        let saved = SettingsStore(file: file).current
+        #expect(saved.terminalFontSize == 20 && saved.defaultSshPort == 2200)
+    }
+
     /// A settings file that cannot be read may be sound, so the defaults never replace it.
     @Test func leavesAFileItCouldNotRead() throws {
         // The superuser reads every file.
@@ -399,5 +424,27 @@ struct SupportTests {
         let text = try SSHServer.run("/usr/bin/unzip", ["-p", file.path])
         #expect(text.contains("NET.REFUSED") && text.contains("sutty-support-bundle") && text.contains("macOSBuild"))
         #expect(!text.contains("secret") && !text.contains(NSUserName()) && !text.contains(ProcessInfo.processInfo.hostName))
+    }
+}
+
+/// Another process that holds the lock of a file until it is told to let go.
+final class LockHolder {
+    private let process = Process()
+
+    init(_ file: URL) throws {
+        let ready = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = ["-e", "use Fcntl ':flock'; $| = 1; open(F, '>>', $ARGV[0]) or die; flock(F, LOCK_EX) or die; print 'x'; sleep 60", file.path + ".lock"]
+        process.standardOutput = ready
+        try process.run()
+        guard try ready.fileHandleForReading.read(upToCount: 1)?.count == 1 else { throw CocoaError(.fileLocking) }
+    }
+
+    deinit { release() }
+
+    func release() {
+        guard process.isRunning else { return }
+        process.terminate()
+        process.waitUntilExit()
     }
 }
