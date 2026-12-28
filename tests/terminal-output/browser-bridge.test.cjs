@@ -576,6 +576,30 @@ test('Hosts shortcut releases input before the host responds and leaves terminal
   } finally { await f.close(); }
 });
 
+test('shortcuts to pages that cover the terminal release input until the host returns the focus', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    for (const [keys, request] of [
+      ['Alt+6', ['navigate', 6]], ['Alt+7', ['navigate', 7]], ['Control+,', ['settings', 0]]
+    ]) {
+      await f.send({ type: 'focus' });
+      await f.page.evaluate(() => { window.__suttyTest.messages.length = 0; });
+      await f.page.keyboard.press(keys);
+      await f.page.keyboard.press('x');
+      await f.page.keyboard.press('Enter');
+      await f.write('\x1b[5n');
+      // The same shortcut still works before the page has lost the keyboard.
+      await f.page.keyboard.press(keys);
+      assert.deepEqual(await f.page.evaluate(() => window.__suttyTest.messages
+        .filter(m => m.type === 'input' || m.type === 'appShortcut')
+        .map(m => m.data || [m.action, m.number])), [request, '\x1b[0n', request], keys);
+      await f.send({ type: 'focus' });
+      await f.page.keyboard.press('y');
+      assert.equal(await f.page.evaluate(() => window.__suttyTest.messages.at(-1).data), 'y');
+    }
+  } finally { await f.close(); }
+});
+
 test('paste limits preserve one complete input across bracketed mode and buffer changes', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
