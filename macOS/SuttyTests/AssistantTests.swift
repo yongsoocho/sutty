@@ -126,9 +126,9 @@ struct CommandTests {
     }
 
     /// Neither the prompt nor what was typed is part of the result, in the shells of a Mac.
-    @Test(.timeLimit(.minutes(1)), arguments: [TerminalSession.Kind.local, .bash])
-    func aTerminalGivesOnlyTheOutput(_ kind: TerminalSession.Kind) async throws {
-        let session = TerminalSession(kind)
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    func aTerminalGivesOnlyTheOutput(inBash: Bool) async throws {
+        let session = TerminalSession(inBash ? .bash : .local)
         session.start()
         while session.view.visibleText.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         #expect(try await MultiCommand.execute("echo result-$((6*7))", on: session).output == "result-42")
