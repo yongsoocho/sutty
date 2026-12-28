@@ -799,6 +799,9 @@ public sealed class TerminalRendererControl : UserControl
                         "focusDown" => new TerminalAppShortcutRequest(TerminalAppShortcutAction.FocusDown),
                         "mergePane" => new TerminalAppShortcutRequest(
                             TerminalAppShortcutAction.MergePane),
+                        "newSsh" => new TerminalAppShortcutRequest(TerminalAppShortcutAction.NewSshConnection),
+                        "closeTab" => new TerminalAppShortcutRequest(TerminalAppShortcutAction.CloseTab),
+                        "reconnect" => new TerminalAppShortcutRequest(TerminalAppShortcutAction.Reconnect),
                         _ => (TerminalAppShortcutRequest?)null,
                     };
                     if (shortcut is { } request)

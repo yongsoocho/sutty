@@ -377,6 +377,40 @@ test('full-screen programs receive control and meta keys and search remains avai
   } finally { await f.close(); }
 });
 
+test('Ctrl+Shift+N, W and R reach the app once from a shell and stay with full-screen programs', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const events = type => f.page.evaluate(type => window.__suttyTest.messages.filter(
+      message => message.type === type), type);
+    const textarea = f.page.locator('.xterm-helper-textarea');
+    await textarea.focus();
+    // The shell keeps the keys without Shift.
+    for (const key of ['Control+n', 'Control+w', 'Control+r']) await f.page.keyboard.press(key);
+    assert.equal((await events('input')).map(message => message.data).join(''), '\x0e\x17\x12');
+    assert.equal((await events('appShortcut')).length, 0);
+
+    for (const code of ['KeyW', 'KeyR']) {
+      const init = { code, key: code[3], ctrlKey: true, shiftKey: true };
+      await textarea.dispatchEvent('keydown', init);
+      await textarea.dispatchEvent('keydown', { ...init, repeat: true });
+    }
+    assert.deepEqual((await events('appShortcut')).map(m => m.action), ['closeTab', 'reconnect']);
+    assert.equal((await events('input')).length, 3);
+
+    await f.write('\x1b[?1049h');
+    for (const code of ['KeyN', 'KeyW', 'KeyR']) {
+      await textarea.dispatchEvent('keydown', { code, key: code[3], ctrlKey: true, shiftKey: true });
+    }
+    assert.equal((await events('appShortcut')).length, 2);
+    await f.write('\x1b[?1049l');
+
+    // Last, because the terminal gives up the keyboard for Quick Connect.
+    await textarea.dispatchEvent('keydown', { code: 'KeyN', key: 'N', ctrlKey: true, shiftKey: true });
+    assert.equal((await events('appShortcut')).at(-1).action, 'newSsh');
+    assert.equal(await textarea.evaluate(el => el === document.activeElement), false);
+  } finally { await f.close(); }
+});
+
 test('full-screen programs and shells give the split keys to the app once and get them back when off', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

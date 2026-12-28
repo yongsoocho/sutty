@@ -670,7 +670,10 @@ namespace sutty.UI.Views
             ReconnectButton.IsEnabled = available && !_reconnectPending;
         }
 
-        private void ReconnectButton_Click(object sender, RoutedEventArgs e)
+        private void ReconnectButton_Click(object sender, RoutedEventArgs e) => RequestReconnect();
+
+        /// <summary>Asks for a reconnect, as the button does. Ignored while one is pending or unavailable.</summary>
+        internal void RequestReconnect()
         {
             if (_reconnectPending ||
                 ReconnectPolicy.GetDisposition(Session.State, Session.Info) ==

@@ -609,6 +609,31 @@
       }
     }
 
+    // Ctrl+N, Ctrl+W and Ctrl+R belong to the shell, so the tab actions also need Shift.
+    // Full-screen programs keep these keys, as they keep Ctrl+T.
+    if (!fullScreenProgram && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) {
+      let action = null;
+      if (event.code === 'KeyN') {
+        action = 'newSsh';
+      } else if (event.code === 'KeyW') {
+        action = 'closeTab';
+      } else if (event.code === 'KeyR') {
+        action = 'reconnect';
+      }
+
+      if (action) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) {
+          // The host moves focus to Quick Connect asynchronously. Do not type into the old
+          // shell until then.
+          if (action === 'newSsh' && terminalElement.contains(event.target)) terminal.blur();
+          post({ type: 'appShortcut', action: action });
+        }
+        return true;
+      }
+    }
+
     return false;
   }
 
