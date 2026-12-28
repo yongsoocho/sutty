@@ -494,6 +494,122 @@ function Test-LocalTree($Child) {
     Write-Host "Pass local root shows its folders: $($shown -join ', ')"
 }
 
+# Issue #202: Alt+Tab and the taskbar must always show "sutty", whatever the sessions
+# call themselves. Watches every top-level window of the test's process tree, so a failure
+# names the window that caused it. Only visible windows are read, and nothing is sent.
+function Test-WindowTitle {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+public sealed class SuttyTitleWatch {
+    private delegate bool EnumProcedure(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProcedure procedure, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
+    [DllImport("user32.dll")] private static extern int GetWindowLongW(IntPtr window, int index);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
+    private readonly HashSet<uint> _processes;
+    private readonly HashSet<string> _seen = new HashSet<string>();
+    private readonly List<string> _switcher = new List<string>();
+    private readonly List<string> _other = new List<string>();
+    private readonly Thread _thread;
+    private volatile bool _stop;
+    private Exception _error;
+    public int Samples;
+    public string[] Switcher { get { return _switcher.ToArray(); } }
+    public string[] Other { get { return _other.ToArray(); } }
+
+    public SuttyTitleWatch(uint[] processes) {
+        _processes = new HashSet<uint>(processes);
+        _thread = new Thread(Run) { IsBackground = true };
+        _thread.Start();
+    }
+
+    public void Stop() {
+        _stop = true;
+        _thread.Join();
+        if (_error != null) throw new InvalidOperationException("Title watch failed", _error);
+    }
+
+    private void Run() {
+        try {
+            while (!_stop) { EnumWindows(Read, IntPtr.Zero); Samples++; Thread.Sleep(15); }
+        }
+        catch (Exception error) { _error = error; }
+    }
+
+    private bool Read(IntPtr window, IntPtr data) {
+        uint process;
+        GetWindowThreadProcessId(window, out process);
+        if (!_processes.Contains(process) || !IsWindowVisible(window)) return true;
+        var title = new StringBuilder(512);
+        var name = new StringBuilder(256);
+        GetWindowTextW(window, title, title.Capacity);
+        GetClassNameW(window, name, name.Capacity);
+        int cloaked, style = GetWindowLongW(window, -20); // GWL_EXSTYLE
+        if (DwmGetWindowAttribute(window, 14, out cloaked, 4) != 0) cloaked = 0; // DWMWA_CLOAKED
+        // The windows Alt+Tab and the taskbar list: WS_EX_APPWINDOW, or neither owned nor a tool window.
+        bool listed = cloaked == 0 && ((style & 0x40000) != 0 ||
+            (GetWindow(window, 4) == IntPtr.Zero && (style & 0x80) == 0));
+        string entry = window.ToInt64() + "|" + title;
+        if (_seen.Add(listed + entry))
+            (listed ? _switcher : _other).Add(entry + "|" + name + "|PID " + process);
+        return true;
+    }
+}
+'@
+    $users = 'title-1', 'title-2', 'title-3'
+    $launches = @()
+    foreach ($user in $users) {
+        $launch = Start-FixtureSession $user
+        $launches += $launch
+        Wait-FixtureSession $launch $user
+    }
+    # The tabs keep following the first name each shell reported.
+    for ($index = 0; $index -lt $users.Count; $index++) {
+        [void](Wait-FixtureControl $launches[0] ([System.Windows.Automation.ControlType]::TabItem) "^$($users[$index])-0\b")
+    }
+
+    $owner = Get-WindowOwner $launches[0]
+    if (!$owner) { throw 'The window under test is gone' }
+    # WebView2 and console hosts are descendants with windows of their own.
+    $processes = @([uint32]$owner.Id)
+    $all = @(Get-CimInstance Win32_Process)
+    for ($index = 0; $index -lt $processes.Count; $index++) {
+        $processes += @($all | Where-Object { $_.ParentProcessId -eq $processes[$index] -and
+            $processes -notcontains $_.ProcessId } | ForEach-Object { [uint32]$_.ProcessId })
+    }
+    $watch = [SuttyTitleWatch]::new([uint32[]]$processes)
+    try {
+        $until = [datetime]::UtcNow.AddSeconds(12)
+        for ($index = 0; [datetime]::UtcNow -lt $until; $index++) {
+            Select-FixtureTab $launches[0] ($index % $users.Count)
+            Start-Sleep -Milliseconds 400
+        }
+    }
+    finally { $watch.Stop() }
+    Write-Host "Window titles in $($watch.Samples) samples. Listed: $($watch.Switcher -join '; '). Other: $($watch.Other -join '; ')"
+    $wanted = "$($owner.MainWindowHandle.ToInt64())|sutty|"
+    if ($watch.Samples -lt 50) { throw 'Too few title samples' }
+    if ($watch.Switcher.Count -ne 1 -or
+        !$watch.Switcher[0].StartsWith($wanted, [StringComparison]::Ordinal)) {
+        throw "Alt+Tab would show more than one fixed 'sutty': $($watch.Switcher -join '; ')"
+    }
+    $name = [System.Windows.Automation.AutomationElement]::FromHandle($owner.MainWindowHandle).Current.Name
+    if ($name -cne 'sutty') { throw "Unexpected accessible window name '$name'" }
+    New-Item -ItemType File -Path (Join-Path $Root 'titles-done') | Out-Null
+    foreach ($launch in $launches) { Wait-FixtureSession $launch '' 0 -ExitOnly }
+    Write-Host 'Pass the window title stays sutty while three sessions rename themselves'
+}
+
 try {
     if ($FolderTree) {
         $files = Start-PlainSftp
@@ -611,6 +727,7 @@ try {
         Wait-TelnetLaunch (Start-TelnetLaunch "telnet://127.0.0.1:$TelnetPort/") '' 0
         Assert-TelnetConnections 2 'remembered acceptance'
     }
+    Test-WindowTitle
 }
 finally {
     foreach ($child in $started) {

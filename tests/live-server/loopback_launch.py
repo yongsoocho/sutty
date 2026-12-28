@@ -66,7 +66,8 @@ async def run(root, app, folder_tree=False):
             async for entry in super().scandir(path):
                 yield entry
 
-    shell_users = {"terminal", "manual", "logout", "rapid", "slow-sftp"}
+    title_users = {"title-1", "title-2", "title-3"}
+    shell_users = {"terminal", "manual", "logout", "rapid", "slow-sftp"} | title_users
     allowed_users = shell_users | {"command", "pty-denied", "shell-denied", "agent-ok"}
     password_users = {"terminal", "files", "second", "no-agent", "no-keys", "rejected-key", "agent-ok", "strict-agent",
                       "cancel-prompt", "wrong-pin", "no-agent-option", "key-only"}
@@ -188,6 +189,18 @@ async def run(root, app, folder_tree=False):
                 (root / "terminal-open").touch()
                 while not (root / "logout-now").exists():
                     await asyncio.sleep(0.1)
+            process.exit(0)
+            return
+        if username in title_users:
+            # Keep renaming the terminal, with both title codes and both terminators.
+            count = 0
+            while not (root / "titles-done").exists():
+                code, end = 2 * (count % 2), ("\x07", "\x1b\\")[count // 2 % 2]
+                process.stdout.write(f"\x1b]{code};user@{username}-{count}:/work/{count}{end}")
+                if count == 0:
+                    (root / username).touch()
+                count += 1
+                await asyncio.sleep(0.1)
             process.exit(0)
             return
         if username == "manual":
