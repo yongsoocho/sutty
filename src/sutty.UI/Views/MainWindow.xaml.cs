@@ -316,12 +316,11 @@ namespace sutty.UI.Views
                 return;
             }
             restore.Add(tab);
-            // Typing is a choice as well. A terminal's own replies to its program start with Esc.
-            terminal.InputReceived += (_, data) =>
-            {
-                if (data is [not 0x1b, ..]) restore.UserChose();
-            };
+            terminal.UserInputReceived += RestoredTerminal_UserInputReceived;
         }
+
+        // Typing is a choice as well. It means nothing once the restore has ended.
+        private void RestoredTerminal_UserInputReceived(object? sender, EventArgs e) => _restore?.UserChose();
 
         private async Task RestoreWorkspaceAsync()
         {

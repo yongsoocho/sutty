@@ -595,6 +595,48 @@ test('syllables committed while the page is busy are sent once, and new input th
   } finally { await f.close(); }
 });
 
+test('what the user types or pastes is told apart from the replies of the terminal', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const inputs = () => f.page.evaluate(() => window.__suttyTest.messages
+      .filter(m => m.type === 'input').map(m => ({ data: m.data, user: m.user === true })));
+    const reset = () => f.page.evaluate(() => { window.__suttyTest.messages.length = 0; });
+    await f.send({ type: 'focus' });
+    // Keys whose data starts with Esc, as the replies below do.
+    for (const [key, expected] of [
+      ['ArrowUp', '\x1b[A'], ['Home', '\x1b[H'], ['End', '\x1b[F'], ['Delete', '\x1b[3~'],
+      ['F5', '\x1b[15~'], ['Alt+x', '\x1bx'], ['Escape', '\x1b'], ['a', 'a'], ['Enter', '\r']
+    ]) {
+      await reset();
+      await f.page.keyboard.press(key);
+      assert.deepEqual(await inputs(), [{ data: expected, user: true }], key);
+    }
+    await f.send({ type: 'options', homeEndTilde: true });
+    await reset();
+    await f.page.keyboard.press('Home');
+    assert.deepEqual(await inputs(), [{ data: '\x1b[1~', user: true }], 'Home in tilde mode');
+
+    await f.write('\x1b[?2004h');
+    await reset();
+    await f.send({ type: 'paste', text: 'ls' });
+    assert.deepEqual(await inputs(), [{ data: '\x1b[200~ls\x1b[201~', user: true }], 'a bracketed paste');
+
+    // A program asks for the device, the cursor position and focus reports.
+    await reset();
+    await f.write('\x1b[c\x1b[6n\x1b[?1004h');
+    await f.page.evaluate(() => document.activeElement.blur());
+    await f.send({ type: 'focus' });
+    const replies = await inputs();
+    assert.ok(replies.length >= 4, `replies: ${JSON.stringify(replies)}`);
+    assert.ok(replies.every(m => m.data.startsWith('\x1b') && !m.user), `replies: ${JSON.stringify(replies)}`);
+
+    // The same data right after a reply is still a key.
+    await reset();
+    await f.page.keyboard.press('ArrowUp');
+    assert.deepEqual(await inputs(), [{ data: '\x1b[A', user: true }], 'a key after replies');
+  } finally { await f.close(); }
+});
+
 test('a keydown from an active IME composition does not trigger an app shortcut', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
