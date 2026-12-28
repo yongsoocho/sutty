@@ -91,6 +91,27 @@ struct AppFlowTests {
         await model.close(session.id)
     }
 
+    /// The form stays open while it connects. It is emptied at once, and what is typed meanwhile is for the next connection.
+    @Test func whatIsTypedWhileConnectingStays() async throws {
+        let server = try trusted(), form = model.home
+        (form.host, form.port, form.user, form.keyPath) = ("127.0.0.1", String(server.port), SSHServer.user, server.key("locked"))
+        form.choose(.key)
+        form.passphrase = SSHServer.phrase
+        let before = Set(model.workspace.sessions.keys)
+        _ = await answering([:]) {
+            async let submitted: Void = form.submit()
+            while !form.isConnecting { await Task.yield() }
+            #expect(form.passphrase.isEmpty)
+            form.passphrase = "typed later"
+            await submitted
+        }
+        let session = try #require(model.workspace.sessions.values.first { !before.contains($0.id) })
+        #expect(session.ssh?.isConnected == true && form.passphrase == "typed later")
+        form.clearSecrets()
+        (form.host, form.keyPath) = ("", "")
+        await model.close(session.id)
+    }
+
     /// Every try used to leave another dead tab, until there was no room for a new one.
     @Test func aFailedReconnectLeavesOneTab() async throws {
         let server = try trusted()
