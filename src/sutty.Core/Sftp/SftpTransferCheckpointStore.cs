@@ -17,6 +17,10 @@ public sealed class SftpTransferCheckpointStore
     private readonly object _gate = new();
     private readonly string _path;
     private readonly string _lockPath;
+    // Records of finished transfers that could not be removed while the document was busy.
+    // The next change of the document removes them. Records compare by value, time of the save
+    // included, and saves are made one at a time under the lock file.
+    private readonly HashSet<SftpTransferCheckpoint> _finished = [];
 
     public static SftpTransferCheckpointStore Default { get; } = new();
 
@@ -29,41 +33,82 @@ public sealed class SftpTransferCheckpointStore
         _lockPath = _path + ".lock";
     }
 
-    public SftpTransferCheckpoint? Load(string id)
+    public SftpTransferCheckpoint? Load(string id, CancellationToken cancellationToken = default)
     {
         lock (_gate)
         {
             if (!File.Exists(_path)) return null;
-            using var documentLock = AcquireDocumentLock();
+            using var documentLock = AcquireDocumentLock(cancellationToken);
             return ReadDocument().Items.FirstOrDefault(item => item.Id == id);
         }
     }
 
-    public void Save(SftpTransferCheckpoint checkpoint)
+    /// <summary>Saves the checkpoint and returns the record as it was written.</summary>
+    public SftpTransferCheckpoint Save(SftpTransferCheckpoint checkpoint, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
         lock (_gate)
         {
-            using var documentLock = AcquireDocumentLock();
+            using var documentLock = AcquireDocumentLock(cancellationToken);
             var document = ReadDocument();
+            RemoveFinished(document);
             document.Items.RemoveAll(item => item.Id == checkpoint.Id);
-            document.Items.Add(checkpoint with { UpdatedAtUtc = DateTimeOffset.UtcNow });
+            var saved = checkpoint with { UpdatedAtUtc = DateTimeOffset.UtcNow };
+            document.Items.Add(saved);
             WriteDocument(document);
+            _finished.Clear();
+            return saved;
         }
     }
 
-    public void Delete(string id)
+    /// <summary>Removes whatever checkpoint has this id, for a transfer that starts over.</summary>
+    public void Delete(string id, CancellationToken cancellationToken = default)
     {
         lock (_gate)
         {
             if (!File.Exists(_path)) return;
-            using var documentLock = AcquireDocumentLock();
+            using var documentLock = AcquireDocumentLock(cancellationToken);
             var document = ReadDocument();
-            if (document.Items.RemoveAll(item => item.Id == id) == 0)
-                return;
-            WriteDocument(document);
+            if (document.Items.RemoveAll(item => item.Id == id) + RemoveFinished(document) > 0)
+                WriteDocument(document);
+            _finished.Clear();
         }
     }
+
+    /// <summary>
+    /// Removes the checkpoint of a transfer that is over: the record that transfer last read or
+    /// saved, which it passes here, and no other. A record saved under the same id since, by
+    /// another process or by another transfer in this one, stays. A busy document or a
+    /// cancellation must not change what the transfer reports, so neither is thrown; the record
+    /// then leaves with the next change. Until then it is harmless: a transfer resumes only
+    /// while its partial file exists.
+    /// </summary>
+    public bool TryDelete(SftpTransferCheckpoint? own, CancellationToken cancellationToken = default)
+    {
+        if (own is null) return true;
+        lock (_gate)
+        {
+            _finished.Add(own);
+            try
+            {
+                if (File.Exists(_path))
+                {
+                    using var documentLock = AcquireDocumentLock(cancellationToken);
+                    var document = ReadDocument();
+                    if (RemoveFinished(document) > 0) WriteDocument(document);
+                }
+                _finished.Clear();
+                return true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                return false;
+            }
+        }
+    }
+
+    private int RemoveFinished(SftpTransferCheckpointDocument document) =>
+        _finished.Count == 0 ? 0 : document.Items.RemoveAll(_finished.Contains);
 
     public static string CreateId(
         string scope,
@@ -75,7 +120,7 @@ public sealed class SftpTransferCheckpointStore
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))).ToLowerInvariant();
     }
 
-    private FileStream AcquireDocumentLock()
+    private FileStream AcquireDocumentLock(CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_lockPath)!);
         var wait = Stopwatch.StartNew();
@@ -87,6 +132,8 @@ public sealed class SftpTransferCheckpointStore
             }
             catch (IOException error)
             {
+                // A free document is changed even after a cancellation; only the waiting ends.
+                cancellationToken.ThrowIfCancellationRequested();
                 if (wait.Elapsed >= TimeSpan.FromSeconds(5))
                     throw new IOException("The transfer checkpoints are busy in another process.", error);
                 Thread.Sleep(10);

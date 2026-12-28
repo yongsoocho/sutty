@@ -9,8 +9,9 @@
     xmlns:local="using:sutty.UI.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:sizers="using:CommunityToolkit.WinUI.Controls"
-    Title="Sutty"
+    Title="sutty"
     mc:Ignorable="d">
+    <!--  Title: Alt+Tab과 작업표시줄에 보이는 이름. 접속 정보가 드러나지 않도록 실행 중에 바꾸지 않는다 (#202)  -->
     <!--  테마(Dark/Light)는 코드에서 설정값으로 지정하고, 우상단 토글로 전환한다  -->
     <!--  Hidden: WinUI가 첫 번째 단축키(Alt+1)를 창 전체의 자동 툴팁으로 띄우지 않게 한다  -->
     <Grid
