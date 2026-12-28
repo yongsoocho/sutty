@@ -14,6 +14,13 @@ public readonly record struct SettingsSaveResult(bool Succeeded, Exception? Erro
 }
 
 /// <summary>
+/// A save was refused because the settings file could not be read at startup. The file is left
+/// as it is, and trying again does not help: changes made in this run are lost at the next start.
+/// </summary>
+public sealed class SettingsFileUnreadException() : IOException(
+    "The settings file could not be read at startup and was left unchanged. Restart Sutty to load it.");
+
+/// <summary>
 /// %LOCALAPPDATA%\sutty\settings.json 에 설정을 저장/로드한다.
 /// Current는 첫 접근 시 파일에서 읽어 캐시한다. 앱 시작 시 Load()를 한 번 호출할 것.
 ///
@@ -35,6 +42,8 @@ public static class SettingsService
     // was not changed here, so another window may have written a newer one.
     private static JsonObject? _unchanged;
     private static readonly object SaveGate = new();
+    // The file exists but could not be read, so _current holds defaults instead of the user's settings.
+    private static bool _unread;
 
     internal static string? PathOverride { get; set; }
 
@@ -46,11 +55,12 @@ public static class SettingsService
 
     public static AppSettings Load()
     {
+        _unread = false;
         try
         {
-            if (File.Exists(SettingsPath))
+            if (ReadFile() is { } text)
             {
-                using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+                using var document = JsonDocument.Parse(text);
                 var loaded = JsonSerializer.Deserialize(
                     document,
                     SettingsJsonContext.Default.AppSettings);
@@ -62,9 +72,11 @@ public static class SettingsService
                 }
             }
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // 파일이 손상됐으면 기본값으로 시작한다
+            // 파일이 손상됐으면 기본값으로 시작한다. 읽지 못한 파일은 정상일 수 있으므로
+            // 이 기본값으로 덮어쓰지 않도록 표시해 둔다.
+            _unread = error is IOException or UnauthorizedAccessException;
         }
         return Adopt(Normalize(new AppSettings()));
     }
@@ -76,13 +88,18 @@ public static class SettingsService
     /// in this process and keeps the rest from disk. Other instances replace the whole document.
     /// Expected serialization and file-system failures are returned instead of thrown.
     /// </summary>
-    public static SettingsSaveResult Save(AppSettings settings)
+    public static SettingsSaveResult Save(AppSettings settings) => Save(settings, replaceUnread: false);
+
+    private static SettingsSaveResult Save(AppSettings settings, bool replaceUnread)
     {
         if (settings is null)
             return SettingsSaveResult.Failure(new ArgumentNullException(nameof(settings)));
 
         lock (SaveGate)
         {
+            if (_unread && !replaceUnread)
+                return SettingsSaveResult.Failure(new SettingsFileUnreadException());
+
             settings = Normalize(settings);
             var directory = Path.GetDirectoryName(SettingsPath)!;
             var tempPath = Path.Combine(
@@ -112,6 +129,7 @@ public static class SettingsService
                 }
 
                 Storage.AtomicSnapshot.Publish(tempPath, SettingsPath);
+                _unread = false;
 
                 _current = settings;
                 _unchanged = values;
@@ -129,7 +147,8 @@ public static class SettingsService
     public static SettingsSaveResult Save() => Save(Current);
 
     /// <summary>Atomically restore defaults; a failed write preserves the current settings.</summary>
-    public static SettingsSaveResult ResetToDefaults() => Save(new AppSettings());
+    /// <remarks>The only save that may replace a file that could not be read at startup.</remarks>
+    public static SettingsSaveResult ResetToDefaults() => Save(new AppSettings(), replaceUnread: true);
 
     internal static void ResetForTests() => _current = null;
 
@@ -145,11 +164,13 @@ public static class SettingsService
     /// <summary>Takes from disk every value this process has not changed since it last read or saved.</summary>
     private static JsonObject KeepOtherChanges(JsonObject values)
     {
-        if (_unchanged is null || !File.Exists(SettingsPath)) return values;
+        if (_unchanged is not { } unchanged) return values;
         JsonObject saved;
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+            // A file that is there but cannot be read fails this save and stays as it is.
+            if (ReadFile() is not { } text) return values;
+            using var document = JsonDocument.Parse(text);
             if (JsonSerializer.Deserialize(document, SettingsJsonContext.Default.AppSettings) is not { } other)
                 return values;
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.TerminalCursorPreferenceVersion), out _))
@@ -161,10 +182,27 @@ public static class SettingsService
             return values; // A damaged file holds nothing to keep.
         }
 
+        bool Changed(string name) => !JsonNode.DeepEquals(values[name], unchanged[name]);
         var merged = new JsonObject();
         foreach (var (name, value) in values)
-            merged[name] = (JsonNode.DeepEquals(value, _unchanged[name]) ? saved[name] : value)?.DeepClone();
-        return merged;
+            merged[name] = (Changed(name) ? value : saved[name])?.DeepClone();
+
+        // Each window alone can give a free key to a different pane action. The key set here stays,
+        // as the later save does for one value, and the action of the other window loses it. This
+        // window then shows what the file holds and what the next start reads.
+        string[] shortcuts =
+        [
+            nameof(AppSettings.SplitPaneShortcut), nameof(AppSettings.MergePaneShortcut),
+            nameof(AppSettings.SplitPaneDownShortcut),
+        ];
+        foreach (var kept in shortcuts.Where(name => !Changed(name)))
+        {
+            if (shortcuts.Any(name => Changed(name) && values[name]?.GetValue<string>() is { Length: > 0 } key &&
+                                      key == merged[kept]?.GetValue<string>()))
+                merged[kept] = "";
+        }
+        // Whatever else the combined values break is put right as the next start would do it.
+        return ToValues(Normalize(merged.Deserialize(SettingsJsonContext.Default.AppSettings)!));
     }
 
     // Held from reading the newest file until it is replaced, also against other processes.
@@ -281,6 +319,29 @@ public static class SettingsService
             .Take(limit)
             .ToList()
         ?? [];
+
+    // Null when there is no file. Another program, such as a backup or virus scanner, may hold
+    // the file for a moment, so a read that fails is repeated for about 0.8 seconds. The read
+    // itself tells a missing file from an unreadable one: File.Exists is also false for a file
+    // that is there but cannot be reached.
+    private static string? ReadFile()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.ReadAllText(SettingsPath);
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                Thread.Sleep(25 << attempt);
+            }
+        }
+    }
 
     private static bool IsExpectedSaveFailure(Exception exception) => exception is
         IOException or
