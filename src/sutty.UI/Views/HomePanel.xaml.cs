@@ -98,6 +98,7 @@ public sealed partial class HomePanel : UserControl
     public void ApplyConnectionDraft(SshConnectionInfo draft)
     {
         EndOneTimeBastion();
+        _submitted = null; // A connection that is still being made belongs to what the form held before.
         HostBox.Text = draft.Host?.Trim() ?? "";
         PortBox.Text = (draft.Port is >= 1 and <= 65535 ? draft.Port : 22).ToString();
         DisplayNameBox.Text = draft.DisplayName?.Trim() ?? "";
@@ -709,7 +710,8 @@ public sealed partial class HomePanel : UserControl
             return;
         }
 
-        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim()) == true)
+        if (_saved is { TypedRoute: null } loaded &&
+            loaded.IsAnotherServer(host, port, UsernameBox.Text.Trim(), route: ""))
         {
             LeaveSavedHost();
             return;
@@ -865,6 +867,36 @@ public sealed partial class HomePanel : UserControl
 
         forwardings.AddRange(_otherForwardings);
 
+        var route = new ConnectionRoute
+        {
+            Id = routeType == ConnectionRouteType.Direct
+                ? "direct"
+                : $"adhoc-{routeType.ToString().ToLowerInvariant()}",
+            Type = routeType,
+            Host = routeUsesHost ? ProxyHostBox.Text.Trim() : "",
+            Port = routeUsesHost ? proxyPort : 0,
+            Username = routeUsesHost ? ProxyUsernameBox.Text.Trim() : "",
+            Password = routeUsesHost ? ProxyPasswordBox.Password : "",
+            AuthMethod = routeType == ConnectionRouteType.SshJump
+                ? jumpAuthMethod
+                : SshAuthMethod.Password,
+            PrivateKeyPath = routeType == ConnectionRouteType.SshJump &&
+                             jumpAuthMethod == SshAuthMethod.PublicKey
+                ? JumpKeyPathBox.Text.Trim()
+                : "",
+            Passphrase = routeType == ConnectionRouteType.SshJump &&
+                         jumpAuthMethod == SshAuthMethod.PublicKey
+                ? JumpPassphraseBox.Password
+                : "",
+            Command = routeType == ConnectionRouteType.ExternalProxyCommand
+                ? ProxyCommandBox.Text.Trim()
+                : "",
+            ProxyDns = true,
+        };
+        // The user typed this form, and it only connected to the last host. Naming another server is a new host.
+        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim(), RouteKey(route)) == true)
+            _saved = null;
+
         var info = new SshConnectionInfo
         {
             Host = host,
@@ -888,32 +920,7 @@ public sealed partial class HomePanel : UserControl
             GroupName = saveProfile || _oneTimeBastionBaseline is not null ? GroupBox.Text.Trim() : "",
             Environment = saveProfile || _oneTimeBastionBaseline is not null ? selectedEnvironment : "Unclassified",
             IsFavorite = (saveProfile || _oneTimeBastionBaseline is not null) && FavoriteCheck.IsChecked == true,
-            Route = new ConnectionRoute
-            {
-                Id = routeType == ConnectionRouteType.Direct
-                    ? "direct"
-                    : $"adhoc-{routeType.ToString().ToLowerInvariant()}",
-                Type = routeType,
-                Host = routeUsesHost ? ProxyHostBox.Text.Trim() : "",
-                Port = routeUsesHost ? proxyPort : 0,
-                Username = routeUsesHost ? ProxyUsernameBox.Text.Trim() : "",
-                Password = routeUsesHost ? ProxyPasswordBox.Password : "",
-                AuthMethod = routeType == ConnectionRouteType.SshJump
-                    ? jumpAuthMethod
-                    : SshAuthMethod.Password,
-                PrivateKeyPath = routeType == ConnectionRouteType.SshJump &&
-                                 jumpAuthMethod == SshAuthMethod.PublicKey
-                    ? JumpKeyPathBox.Text.Trim()
-                    : "",
-                Passphrase = routeType == ConnectionRouteType.SshJump &&
-                             jumpAuthMethod == SshAuthMethod.PublicKey
-                    ? JumpPassphraseBox.Password
-                    : "",
-                Command = routeType == ConnectionRouteType.ExternalProxyCommand
-                    ? ProxyCommandBox.Text.Trim()
-                    : "",
-                ProxyDns = true,
-            },
+            Route = route,
             RoutePolicy = new ConnectionRoutePolicy
             {
                 DisableDirect = strictRouteOnly,
@@ -933,8 +940,13 @@ public sealed partial class HomePanel : UserControl
     public void RememberConnected(SshConnectionInfo info)
     {
         if (!ReferenceEquals(info, _submitted) || info.IsOneTimeBastion) return;
-        _saved = SavedHostBinding.Create(info.SavedHostId, info.CredentialId, info.Host, info.Port, info.Username);
+        var filledFromHost = _saved is { TypedRoute: null };
+        _saved = SavedHostBinding.Create(info.SavedHostId, info.CredentialId, info.Host, info.Port, info.Username)
+            is { } saved ? saved with { TypedRoute = filledFromHost ? null : RouteKey(info.Route) } : null;
     }
+
+    private static string RouteKey(ConnectionRoute route) =>
+        $"{route.Type}|{route.Host}|{route.Port}|{route.Command}";
 
     private SshConnectionInfo? _submitted;
 

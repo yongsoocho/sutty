@@ -115,7 +115,8 @@ public sealed class ConnectionWorkflowService
             Tags = [.. tags],
             SavedHostId = profileId,
             SaveProfile = !string.IsNullOrWhiteSpace(profileId),
-            RememberCredential = credential is not null,
+            // Also when it could not be read just now, or saving the host would delete it.
+            RememberCredential = !string.IsNullOrWhiteSpace(credentialId),
             KeepAliveSeconds = SettingsService.Current.DefaultKeepAliveSeconds,
             CredentialId = credentialId,
             GroupName = groupName,

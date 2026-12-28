@@ -3747,7 +3747,10 @@ namespace sutty.UI.Views
 
                     if (secret.IsEmpty)
                     {
-                        credentialId = null;
+                        // The password was not typed into the form but asked for by the server.
+                        // That is no reason to forget the saved one.
+                        credentialId = info.AuthMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
+                            ? originalCredentialId : null;
                     }
                     else
                     {
