@@ -52,15 +52,6 @@ struct TerminalTitle: Equatable {
     }
 }
 
-enum RemoteDirectory {
-    /// Something `cd` can take as it is, and nothing that would run as a second command.
-    static func isValid(_ path: String) -> Bool {
-        path.hasPrefix("/") && path.count <= 32_768 && !path.hasControlCharacters && !path.contains("\u{2028}") && !path.contains("\u{2029}")
-    }
-
-    static func command(_ path: String) -> String? { isValid(path) ? "cd " + Shell.quote(path) : nil }
-}
-
 /// Marks JSON and YAML, warnings, errors and dangerous commands in command output.
 enum TextClassifier {
     enum Kind: Int, CaseIterable { case comment, string, number, keyword, property, warning, critical }

@@ -245,9 +245,6 @@ final class AppModel: ObservableObject {
         workspace.select(id)
     }
 
-    /// The user picked a pane.
-    func activate(pane: Int) { workspace.activate(pane) }
-
     @discardableResult
     func openLocal(_ kind: TerminalSession.Kind = .local, launch: LaunchRun? = nil) async -> TerminalSession? {
         guard workspace.canOpen else {

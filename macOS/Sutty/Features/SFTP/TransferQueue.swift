@@ -294,7 +294,6 @@ protocol TransferWorker: AnyObject {
 @MainActor
 final class TransferCenter: ObservableObject {
     enum Action { case pause, resume, retry, cancel }
-    enum Unavailable { case editReview, nothingToDo, originalConnection }
 
     static let shared = TransferCenter(.shared)
 

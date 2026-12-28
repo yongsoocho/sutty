@@ -69,19 +69,17 @@ struct Field: View {
     @Binding var text: String
     var isSecret = false
     var isMonospaced = false
-    var axis = Axis.horizontal
     var size: CGFloat = 12.5
     var onSubmit: () -> Void = {}
     @Environment(\.palette) private var palette
     @FocusState private var isFocused: Bool
 
     init(_ placeholder: String, text: Binding<String>, isSecret: Bool = false, isMonospaced: Bool = false,
-         axis: Axis = .horizontal, size: CGFloat = 12.5, onSubmit: @escaping () -> Void = {}) {
+         size: CGFloat = 12.5, onSubmit: @escaping () -> Void = {}) {
         self.placeholder = placeholder
         _text = text
         self.isSecret = isSecret
         self.isMonospaced = isMonospaced
-        self.axis = axis
         self.size = size
         self.onSubmit = onSubmit
     }
@@ -91,7 +89,7 @@ struct Field: View {
             if isSecret {
                 SecureField("", text: $text, prompt: prompt)
             } else {
-                TextField("", text: $text, prompt: prompt, axis: axis)
+                TextField("", text: $text, prompt: prompt)
             }
         }
         .textFieldStyle(.plain)
@@ -443,12 +441,6 @@ struct FlowLayout: Layout {
         }
         return rows
     }
-}
-
-struct HeaderDot: View {
-    var role = Palette.Role.accentTeal
-    @Environment(\.palette) private var palette
-    var body: some View { Circle().fill(palette[role]).frame(width: 7, height: 7).accessibilityHidden(true) }
 }
 
 struct Line: View {
