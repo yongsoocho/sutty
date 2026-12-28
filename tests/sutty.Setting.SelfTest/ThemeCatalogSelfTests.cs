@@ -39,31 +39,23 @@ internal static class ThemeCatalogSelfTests
                 $"{preset.Name} follows named application palette");
         }
 
-        string[] legacyIds =
-        [
-            "DeepField", "DeepFieldLight", "VSCodeDarkPlus", "VSCodeLightPlus", "VSCodeDarkModern",
-            "VSCodeLightModern", "Dracula", "Monokai", "MonokaiDimmed", "AtomOneDark", "AtomOneLight",
-            "GitHubDark", "GitHubLight", "GitHubDarkDimmed", "SolarizedDark", "SolarizedLight", "Nord",
-            "TokyoNight", "TokyoNightStorm", "TokyoNightLight", "CatppuccinMocha", "CatppuccinMacchiato",
-            "CatppuccinFrappe", "CatppuccinLatte", "GruvboxDark", "GruvboxLight", "NightOwl", "LightOwl",
-            "Material", "MaterialPalenight", "AyuDark", "AyuLight", "AyuMirage", "Cobalt2", "SynthWave84",
-        ];
-        Assert(legacyIds.All(id => ThemeCatalog.NormalizeTerminalId(id) == id), "legacy terminal ids survive");
+        Assert(new[] { "DeepField", "DeepFieldLight", "PlumPink", "Aubergine" }.All(id => ThemeCatalog.NormalizeTerminalId(id) == id),
+            "current terminal ids survive");
         VerifyRenamedThemes();
         Assert(ThemeCatalog.NormalizeTerminalId("untrusted-theme") == ThemeCatalog.FollowApplication,
             "unknown terminal ids fall back safely");
-        Assert(ThemeCatalog.ResolveTerminal("unknown", "Dracula").Id == "Dracula",
+        Assert(ThemeCatalog.ResolveTerminal("unknown", "Violet Dusk").Id == "VioletDusk",
             "unknown terminal ids follow the named app palette");
-        Assert(ThemeCatalog.ResolveTerminal(null, "GitHub Light").Id == "GitHubLight",
+        Assert(ThemeCatalog.ResolveTerminal(null, "Ink Blue Light").Id == "InkBlueLight",
             "missing terminal preference follows light palette");
-        Assert(ThemeCatalog.ResolveTerminal("Nord", "Dracula").Id == "Nord", "independent terminal override");
-        var dracula = ThemeCatalog.ResolveTerminal(ThemeCatalog.FollowApplication, "Dracula");
-        var monokai = ThemeCatalog.ResolveTerminal(ThemeCatalog.FollowApplication, "Monokai");
-        Assert(dracula.IsDark && monokai.IsDark && dracula.Background != monokai.Background &&
-               !dracula.AnsiColors.SequenceEqual(monokai.AnsiColors),
+        Assert(ThemeCatalog.ResolveTerminal("GlacierBlue", "Violet Dusk").Id == "GlacierBlue", "independent terminal override");
+        var violetDusk = ThemeCatalog.ResolveTerminal(ThemeCatalog.FollowApplication, "Violet Dusk");
+        var oliveNeon = ThemeCatalog.ResolveTerminal(ThemeCatalog.FollowApplication, "Olive Neon");
+        Assert(violetDusk.IsDark && oliveNeon.IsDark && violetDusk.Background != oliveNeon.Background &&
+               !violetDusk.AnsiColors.SequenceEqual(oliveNeon.AnsiColors),
             "dark-to-dark switch changes the actual background and ANSI palette");
         Assert(ThemeCatalog.FindApplication("unknown").Name == "Dark", "unknown application fallback");
-        Assert(catalog.Count >= 50, "popular palette coverage");
+        Assert(catalog.Count >= 90 && catalog.Count(preset => !preset.IsDark) >= 25, "dark and light palette coverage");
         Console.WriteLine($"Theme catalog: {catalog.Count} named app/terminal palettes, persistence, and UI contrast passed.");
     }
 
@@ -124,10 +116,75 @@ internal static class ThemeCatalogSelfTests
 
     private static void VerifyRenamedThemes()
     {
+        // Every name and terminal id an earlier version saved.
         (string Old, string Id, string Name)[] renamed =
         [
             ("Instagram", "PlumPink", "Plum Pink"), ("ChatGPT", "MonoLight", "Mono Light"),
             ("Claude", "WarmIvory", "Warm Ivory"), ("Ubuntu", "Aubergine", "Aubergine"),
+            ("VS Code Dark+", "GraphiteBlue", "Graphite Blue"), ("VSCodeDarkPlus", "GraphiteBlue", "Graphite Blue"),
+            ("VS Code Light+", "PaperBlue", "Paper Blue"), ("VSCodeLightPlus", "PaperBlue", "Paper Blue"),
+            ("VS Code Dark Modern", "CharcoalSky", "Charcoal Sky"),
+            ("VSCodeDarkModern", "CharcoalSky", "Charcoal Sky"),
+            ("VS Code Light Modern", "WhiteAzure", "White Azure"),
+            ("VSCodeLightModern", "WhiteAzure", "White Azure"), ("VS Code Quiet Light", "SoftLilac", "Soft Lilac"),
+            ("VSCodeQuietLight", "SoftLilac", "Soft Lilac"), ("VS Code Abyss", "DeepSeaBlue", "Deep Sea Blue"),
+            ("VSCodeAbyss", "DeepSeaBlue", "Deep Sea Blue"),
+            ("VS Code Kimbie Dark", "RoastedAmber", "Roasted Amber"),
+            ("VSCodeKimbieDark", "RoastedAmber", "Roasted Amber"), ("VS Code Red", "CrimsonDark", "Crimson Dark"),
+            ("VSCodeRed", "CrimsonDark", "Crimson Dark"), ("VS Code Tomorrow Night Blue", "RoyalNavy", "Royal Navy"),
+            ("VSCodeTomorrowNightBlue", "RoyalNavy", "Royal Navy"), ("Dracula", "VioletDusk", "Violet Dusk"),
+            ("Monokai", "OliveNeon", "Olive Neon"), ("Monokai Dimmed", "RustCharcoal", "Rust Charcoal"),
+            ("MonokaiDimmed", "RustCharcoal", "Rust Charcoal"), ("Atom One Dark", "SlateBlue", "Slate Blue"),
+            ("AtomOneDark", "SlateBlue", "Slate Blue"), ("Atom One Light", "SlateBlueLight", "Slate Blue Light"),
+            ("AtomOneLight", "SlateBlueLight", "Slate Blue Light"), ("One Dark Pro", "SlateVivid", "Slate Vivid"),
+            ("OneDarkPro", "SlateVivid", "Slate Vivid"),
+            ("One Dark Pro Darker", "SlateVividDeep", "Slate Vivid Deep"),
+            ("OneDarkProDarker", "SlateVividDeep", "Slate Vivid Deep"), ("GitHub Dark", "InkBlue", "Ink Blue"),
+            ("GitHubDark", "InkBlue", "Ink Blue"), ("GitHub Light", "InkBlueLight", "Ink Blue Light"),
+            ("GitHubLight", "InkBlueLight", "Ink Blue Light"),
+            ("GitHub Dark Dimmed", "InkBlueSoft", "Ink Blue Soft"),
+            ("GitHubDarkDimmed", "InkBlueSoft", "Ink Blue Soft"),
+            ("Solarized Dark", "TidepoolDark", "Tidepool Dark"), ("SolarizedDark", "TidepoolDark", "Tidepool Dark"),
+            ("Solarized Light", "TidepoolLight", "Tidepool Light"),
+            ("SolarizedLight", "TidepoolLight", "Tidepool Light"), ("Nord", "GlacierBlue", "Glacier Blue"),
+            ("Tokyo Night", "NeonIndigo", "Neon Indigo"), ("TokyoNight", "NeonIndigo", "Neon Indigo"),
+            ("Tokyo Night Storm", "IndigoSlate", "Indigo Slate"), ("TokyoNightStorm", "IndigoSlate", "Indigo Slate"),
+            ("Tokyo Night Light", "IndigoMist", "Indigo Mist"), ("TokyoNightLight", "IndigoMist", "Indigo Mist"),
+            ("Catppuccin Mocha", "PastelDusk", "Pastel Dusk"), ("CatppuccinMocha", "PastelDusk", "Pastel Dusk"),
+            ("Catppuccin Macchiato", "PastelTwilight", "Pastel Twilight"),
+            ("CatppuccinMacchiato", "PastelTwilight", "Pastel Twilight"),
+            ("Catppuccin Frappé", "PastelHaze", "Pastel Haze"), ("CatppuccinFrappe", "PastelHaze", "Pastel Haze"),
+            ("Catppuccin Latte", "PastelDawn", "Pastel Dawn"), ("CatppuccinLatte", "PastelDawn", "Pastel Dawn"),
+            ("Gruvbox Dark", "HarvestDark", "Harvest Dark"), ("GruvboxDark", "HarvestDark", "Harvest Dark"),
+            ("Gruvbox Light", "HarvestLight", "Harvest Light"), ("GruvboxLight", "HarvestLight", "Harvest Light"),
+            ("Night Owl", "MidnightHarbor", "Midnight Harbor"), ("NightOwl", "MidnightHarbor", "Midnight Harbor"),
+            ("Light Owl", "DaylightHarbor", "Daylight Harbor"), ("LightOwl", "DaylightHarbor", "Daylight Harbor"),
+            ("Material", "SteelTeal", "Steel Teal"), ("Material Palenight", "DuskLavender", "Dusk Lavender"),
+            ("MaterialPalenight", "DuskLavender", "Dusk Lavender"),
+            ("Material Darker", "SteelCarbon", "Steel Carbon"), ("MaterialDarker", "SteelCarbon", "Steel Carbon"),
+            ("Material Ocean", "SteelMidnight", "Steel Midnight"),
+            ("MaterialOcean", "SteelMidnight", "Steel Midnight"), ("Material Lighter", "SteelPaper", "Steel Paper"),
+            ("MaterialLighter", "SteelPaper", "Steel Paper"), ("Ayu Dark", "AmberNight", "Amber Night"),
+            ("AyuDark", "AmberNight", "Amber Night"), ("Ayu Light", "AmberDay", "Amber Day"),
+            ("AyuLight", "AmberDay", "Amber Day"), ("Ayu Mirage", "AmberDusk", "Amber Dusk"),
+            ("AyuMirage", "AmberDusk", "Amber Dusk"), ("Cobalt2", "SapphireGold", "Sapphire Gold"),
+            ("SynthWave '84", "NeonSunset", "Neon Sunset"), ("SynthWave84", "NeonSunset", "Neon Sunset"),
+            ("Rosé Pine", "RoseDusk", "Rose Dusk"), ("RosePine", "RoseDusk", "Rose Dusk"),
+            ("Rosé Pine Moon", "RoseTwilight", "Rose Twilight"), ("RosePineMoon", "RoseTwilight", "Rose Twilight"),
+            ("Rosé Pine Dawn", "RoseMorning", "Rose Morning"), ("RosePineDawn", "RoseMorning", "Rose Morning"),
+            ("Everforest Dark", "MossDark", "Moss Dark"), ("EverforestDark", "MossDark", "Moss Dark"),
+            ("Everforest Light", "MossLight", "Moss Light"), ("EverforestLight", "MossLight", "Moss Light"),
+            ("Kanagawa Wave", "SumiIndigo", "Sumi Indigo"), ("KanagawaWave", "SumiIndigo", "Sumi Indigo"),
+            ("Kanagawa Dragon", "SumiAsh", "Sumi Ash"), ("KanagawaDragon", "SumiAsh", "Sumi Ash"),
+            ("Kanagawa Lotus", "SumiParchment", "Sumi Parchment"),
+            ("KanagawaLotus", "SumiParchment", "Sumi Parchment"), ("Horizon", "CoralNight", "Coral Night"),
+            ("Horizon Bright", "CoralDay", "Coral Day"), ("HorizonBright", "CoralDay", "Coral Day"),
+            ("Andromeda", "ElectricMint", "Electric Mint"), ("Poimandres", "SeafoamNight", "Seafoam Night"),
+            ("Poimandres Storm", "SeafoamSlate", "Seafoam Slate"),
+            ("PoimandresStorm", "SeafoamSlate", "Seafoam Slate"), ("Vesper", "PeachNoir", "Peach Noir"),
+            ("Min Dark", "PlainGraphite", "Plain Graphite"), ("MinDark", "PlainGraphite", "Plain Graphite"),
+            ("Min Light", "PlainPaper", "Plain Paper"), ("MinLight", "PlainPaper", "Plain Paper"),
+            ("Darcula", "UmberGraphite", "Umber Graphite"),
         ];
         foreach (var (old, id, name) in renamed)
         {
@@ -147,7 +204,8 @@ internal static class ThemeCatalogSelfTests
                     $"{saved} is rewritten as {name}");
             }
         }
-        Assert(ThemeCatalog.MigrateApplicationName("Nord") == "Nord", "other names are not migrated");
+        Assert(ThemeCatalog.MigrateApplicationName("Glacier Blue") == "Glacier Blue" &&
+               ThemeCatalog.MigrateApplicationName("My Theme") == "My Theme", "other names are not migrated");
     }
 
     private static void VerifyGradient(IReadOnlyDictionary<string, string> colors, string startKey, string endKey, string theme)

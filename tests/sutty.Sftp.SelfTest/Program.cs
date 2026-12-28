@@ -15,6 +15,12 @@ if (args.Length == 7 && args[0] == "--queue-lease-probe")
     return;
 }
 
+if (args.Length == 3 && args[0] == "--checkpoint-writer")
+{
+    CheckpointStoreSelfTests.RunWriter(args[1], args[2]);
+    return;
+}
+
 await RemoteEditingSelfTests.RunAsync();
 await TransferPhaseSelfTests.RunAsync();
 
@@ -286,6 +292,7 @@ try
         "transfer checkpoint document contains no credential fields");
     checkpointStore.Delete(checkpointId);
     Assert(checkpointStore.Load(checkpointId) is null, "completed checkpoint is removed");
+    await CheckpointStoreSelfTests.RunAsync(scratch);
 
     var goodTarget = new RecordingSftpService();
     var retryTarget = new RecordingSftpService(failFirstUpload: true);

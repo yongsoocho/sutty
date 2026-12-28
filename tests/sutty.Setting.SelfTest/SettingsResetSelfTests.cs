@@ -9,8 +9,8 @@ internal static class SettingsResetSelfTests
         Assert(settingsPath == Path.Combine(scratch, "settings.json"), "reset uses temporary settings only");
         var customized = new AppSettings
         {
-            Theme = "Dracula", Language = "en", TerminalFontSize = 27,
-            TerminalTheme = "Monokai", MainWindowWidth = 1700,
+            Theme = "Violet Dusk", Language = "en", TerminalFontSize = 27,
+            TerminalTheme = "OliveNeon", MainWindowWidth = 1700,
             ExternalEditorExecutable = @"C:\fixture\editor.exe", RecentConnectionTags = ["fixture"],
         };
         Assert(SettingsService.Save(customized).Succeeded, "custom settings fixture save");

@@ -6,12 +6,15 @@ It does not list every library in the package.
 
 TRADEMARKS
 
-Theme and product names identify the upstream project a palette was adapted from.
-They are trademarks or names of their respective owners. Sutty is not affiliated
-with, sponsored by, or endorsed by those owners.
+No Sutty theme is named after another company, product or project. The project
+names in this file identify where a palette's color values came from, as their
+licenses require. They are trademarks or names of their respective owners.
+Sutty is not affiliated with, sponsored by, or endorsed by those owners.
 
-테마와 제품 이름은 색상을 가져온 원본 프로젝트를 가리킵니다. 각 이름과 상표는 해당
-소유자의 것이며, Sutty는 그 소유자와 제휴하거나 후원 또는 보증을 받지 않았습니다.
+Sutty의 테마에는 다른 회사, 제품, 프로젝트의 이름을 쓰지 않습니다. 이 파일의
+프로젝트 이름은 각 라이선스가 요구하는 대로 색상 값의 출처를 밝히기 위한 것입니다.
+각 이름과 상표는 해당 소유자의 것이며, Sutty는 그 소유자와 제휴하거나 후원 또는
+보증을 받지 않았습니다.
 
 TERMINAL RENDERER
 
@@ -24,99 +27,125 @@ THEME PALETTES UNDER THE MIT LICENSE
 Sutty adapted color values only. It includes no extension code from these projects.
 
 VS Code themes, Monokai, Monokai Dimmed, terminal color defaults
+  Sutty themes: Graphite Blue, Paper Blue, Charcoal Sky, White Azure, Soft
+    Lilac, Deep Sea Blue, Roasted Amber, Crimson Dark, Royal Navy, Olive Neon,
+    Rust Charcoal; default terminal colors of other themes
   https://github.com/microsoft/vscode
   Copyright (c) 2015 - present Microsoft Corporation
 
 Dracula
+  Sutty themes: Violet Dusk
   https://github.com/dracula/visual-studio-code
   Copyright (c) 2016 Dracula Theme
 
 Dracula
+  Sutty themes: Violet Dusk
   https://github.com/dracula/spec
   Copyright (c) 2020 Dracula Theme
 
 Atom One Dark, One Dark Pro
+  Sutty themes: Slate Blue, Slate Vivid, Slate Vivid Deep
   https://github.com/Binaryify/OneDark-Pro
   Copyright (c) 2013-2022 Binaryify
 
 Atom One Light
+  Sutty themes: Slate Blue Light
   https://github.com/akamud/vscode-theme-onelight
   Copyright (c) 2015 Mahmoud Ali
 
 GitHub Dark, Light, Dark Dimmed
+  Sutty themes: Ink Blue, Ink Blue Light, Ink Blue Soft
   https://github.com/primer/github-vscode-theme
   Copyright (c) 2020 Primer
 
 Solarized Dark, Light
+  Sutty themes: Tidepool Dark, Tidepool Light
   https://github.com/altercation/solarized
   Copyright (c) 2011 Ethan Schoonover
 
 Nord
+  Sutty themes: Glacier Blue
   https://github.com/nordtheme/nord
   Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)
 
 Tokyo Night, Storm, Light
+  Sutty themes: Neon Indigo, Indigo Slate, Indigo Mist
   https://github.com/tokyo-night/tokyo-night-vscode-theme
   Copyright (c) 2018-present Enkia
 
 Catppuccin Mocha, Macchiato, Frappé, Latte
+  Sutty themes: Pastel Dusk, Pastel Twilight, Pastel Haze, Pastel Dawn
   https://github.com/catppuccin/palette
   Copyright (c) 2021 Catppuccin
 
 Gruvbox Dark, Light
+  Sutty themes: Harvest Dark, Harvest Light
   https://github.com/morhetz/gruvbox
   Author: Pavel Pertsev (morhetz). The project declares MIT/X11 and publishes no
   separate license file or copyright line.
 
 Night Owl, Light Owl
+  Sutty themes: Midnight Harbor, Daylight Harbor
   https://github.com/sdras/night-owl-vscode-theme
   Copyright (c) 2018 Sarah Drasner
 
 Ayu Dark, Light, Mirage
+  Sutty themes: Amber Night, Amber Day, Amber Dusk
   https://github.com/ayu-theme/ayu-colors
   Copyright (c) Konstantin Pschera <me@kons.ch> (kons.ch)
 
 Cobalt2
+  Sutty themes: Sapphire Gold
   https://github.com/wesbos/cobalt2-vscode
   Copyright (c) 2018 Wes Bos, Roberto Achar
 
 SynthWave '84
+  Sutty themes: Neon Sunset
   https://github.com/robb0wen/synthwave-vscode
   Copyright (c) 2019 Robb Owen
 
 Rosé Pine, Moon, Dawn
+  Sutty themes: Rose Dusk, Rose Twilight, Rose Morning
   https://github.com/rose-pine/vscode
   Copyright (c) 2021 Rosé Pine
 
 Everforest Dark, Light
+  Sutty themes: Moss Dark, Moss Light
   https://github.com/sainnhe/everforest-vscode
   Copyright (c) 2020 sainnhe
 
 Kanagawa Wave, Dragon, Lotus
+  Sutty themes: Sumi Indigo, Sumi Ash, Sumi Parchment
   https://github.com/rebelot/kanagawa.nvim
   Copyright (c) 2021 Tommaso Laurenzi
 
 Horizon, Horizon Bright
+  Sutty themes: Coral Night, Coral Day
   https://github.com/jolaleye/horizon-theme-vscode
   Copyright (c) 2018 Jonathan Olaleye
 
 Andromeda
+  Sutty themes: Electric Mint
   https://github.com/EliverLara/Andromeda
   Copyright (c) 2017 <eliverlara@gmail.com>
 
 Poimandres, Storm
+  Sutty themes: Seafoam Night, Seafoam Slate
   https://github.com/drcmda/poimandres-theme
   Copyright (c) 2023 drcmda
 
 Vesper
+  Sutty themes: Peach Noir
   https://github.com/raunofreiberg/vesper
   Copyright (c) 2023 Rauno Freiberg
 
 Min Dark, Min Light
+  Sutty themes: Plain Graphite, Plain Paper
   https://github.com/miguelsolorio/min-theme
   Copyright (c) 2018-2021 Miguel Solorio
 
 Darcula
+  Sutty themes: Umber Graphite
   https://github.com/rokoroku/vscode-theme-darcula
   Copyright (c) 2020 Youngrok Kim
 
@@ -143,11 +172,13 @@ SOFTWARE.
 THEME PALETTES UNDER THE APACHE LICENSE 2.0
 
 Material, Palenight, Darker, Ocean, Lighter
+  Sutty themes: Steel Teal, Dusk Lavender, Steel Carbon, Steel Midnight, Steel
+    Paper
   https://github.com/antfu/vsc-material-theme (archived source snapshot)
   Copyright 2017 Mattia Astorino
   Copyright 2019 Mattia Astorino & Alessio Occhipinti
   Changes: Sutty mapped the published colors to terminal and application roles,
-  and uses a darker default text color in Material Lighter.
+  and uses a darker default text color in Steel Paper.
 
 Apache License
                            Version 2.0, January 2004

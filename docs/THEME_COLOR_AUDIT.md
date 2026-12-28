@@ -59,7 +59,7 @@ This records the audit of all 66 themes: harmony, readability, gradients, color 
 
 ### 2. 그라데이션 / Gradients
 
-21개 테마의 끝색을 바꾸고 시작색은 유지했습니다. 끝색은 해당 테마의 팔레트에서 골랐고, Horizon Bright만 자매 테마 Horizon의 라벤더를 씁니다.
+21개 테마의 끝색을 바꾸고 시작색은 유지했습니다. 끝색은 해당 테마의 팔레트에서 골랐고, Coral Day만 자매 테마 Coral Night의 라벤더를 씁니다.
 
 ![그라데이션 전후 / Gradients before and after](images/themes/gradients-before-after.webp)
 
@@ -98,7 +98,7 @@ This records the audit of all 66 themes: harmony, readability, gradients, color 
 
 ### 4. 터미널 글자 보정 / Terminal text correction
 
-원본 팔레트에는 자기 배경에서 사라지는 색이 있습니다. 예를 들어 Solarized Dark의 밝은 검정은 배경과 같은 색입니다. 이제 글자와 그 칸 배경의 대비가 3:1보다 낮으면 **화면에 그릴 때만** 밝기를 조정합니다.
+원본 팔레트에는 자기 배경에서 사라지는 색이 있습니다. 예를 들어 Tidepool Dark의 밝은 검정은 배경과 같은 색입니다. 이제 글자와 그 칸 배경의 대비가 3:1보다 낮으면 **화면에 그릴 때만** 밝기를 조정합니다.
 
 ![터미널 글자 전후 / Terminal text before and after](images/themes/terminal-before-after.webp)
 
@@ -156,12 +156,12 @@ GitHub의 Windows 러너에서 앱을 실행하고 로컬 SSH/SFTP 서버에 연
 
 ### 테마 전환 / Theme switching
 
-Dark → Nord → GitHub Dark → Light → Solarized Light 순으로 재시작 없이 바꾼 화면을, 같은 테마로 새로 시작한 화면과 픽셀 단위로 비교했습니다. 이전 테마의 색이 남은 곳은 없었습니다.
+Dark → Glacier Blue → Ink Blue → Light → Tidepool Light 순으로 재시작 없이 바꾼 화면을, 같은 테마로 새로 시작한 화면과 픽셀 단위로 비교했습니다. 이전 테마의 색이 남은 곳은 없었습니다.
 
 | 화면 | 차이 |
 | --- | --- |
 | 파일 목록(선택·hover), 메뉴, 대화상자 | 네 테마 모두 0픽셀 |
-| 콤보박스 | GitHub Dark·Solarized Light 0픽셀. Nord·Light는 마우스를 올린 항목의 표시 여부만 다름 |
+| 콤보박스 | Ink Blue·Tidepool Light 0픽셀. Glacier Blue·Light는 마우스를 올린 항목의 표시 여부만 다름 |
 | 설정(탭, 토글, 상태 글자) | "자동 저장됨" 안내 문구만 다름 |
 | 터미널 | 연결 시간 숫자와 버튼 모서리의 몇 픽셀만 다름 |
 
@@ -192,6 +192,6 @@ Dark → Nord → GitHub Dark → Light → Solarized Light 순으로 재시작 
 ## 남은 항목 / Remaining work
 
 - **폴더 트리:** 최상위 폴더를 펼쳐도 하위 폴더가 나타나지 않는 문제를 별도로 확인해야 합니다.
-- **터미널 선택 대비:** Solarized Light(3.61)와 Min Dark(3.71)는 원본 글자색의 대비가 낮아 선택 배경만으로는 4.5:1에 닿지 않습니다.
-- **강조색과 실패 빨강의 유사성:** Monokai, VS Code Red, Horizon 등 7개 테마는 강조색 자체가 빨강 계열입니다. 테마의 정체성이라 유지했습니다.
+- **터미널 선택 대비:** Tidepool Light(3.61)와 Plain Graphite(3.71)는 원본 글자색의 대비가 낮아 선택 배경만으로는 4.5:1에 닿지 않습니다.
+- **강조색과 실패 빨강의 유사성:** Olive Neon, Crimson Dark, Coral Night 등 7개 테마는 강조색 자체가 빨강 계열입니다. 테마의 정체성이라 유지했습니다.
 - **역할 이름:** `AccentBlue`는 기본 테마에서 청록색입니다. 이름 변경은 화면 전체에 영향을 주므로 별도 작업으로 남깁니다.
