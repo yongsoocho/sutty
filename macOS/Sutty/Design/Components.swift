@@ -457,14 +457,31 @@ struct Line: View {
     var body: some View { Rectangle().fill(palette[role]).frame(height: 1).accessibilityHidden(true) }
 }
 
-/// The Sutty mark: a rounded square with the wordmark cut out, in the theme's gradient.
+/// The Sutty mark: a rounded square with the wordmark cut out, in the theme's gradient, with the
+/// light edge of the app icon.
 struct Logo: View {
     @Environment(\.palette) private var palette
     var body: some View {
         LogoShape().fill(palette.logoGradient, style: FillStyle(eoFill: true))
+            .overlay {
+                GeometryReader { area in
+                    RoundedRectangle(cornerRadius: min(area.size.width, area.size.height) * 20 / 208)
+                        .strokeBorder(Self.rim, lineWidth: 1)
+                }
+            }
+            .accessibilityElement()
             .accessibilityLabel("Sutty")
             .accessibilityAddTraits(.isImage)
     }
+
+    private static let rim = LinearGradient(
+        stops: [
+            .init(color: .white.opacity(0.40), location: 0),
+            .init(color: .white.opacity(0.12), location: 0.3),
+            .init(color: .white.opacity(0.05), location: 0.75),
+            .init(color: .white.opacity(0.22), location: 1),
+        ],
+        startPoint: .top, endPoint: .bottom)
 }
 
 private struct LogoShape: Shape {
