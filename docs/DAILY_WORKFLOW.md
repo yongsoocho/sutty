@@ -99,7 +99,7 @@ Files의 **터미널에서 열기**는 안전하게 인용한 `cd` 명령을 준
 
 ### Central shell and supporting panes
 
-After a working shell logs out or disconnects, its tab closes automatically by default. Disable automatic close in Settings to retain the ended tab. Automatic last-tab closure returns to Home without a replacement shell; initial failures remain visible and pending transfers or edits retain close confirmation. This follows actual PTY/process/connection state, never typed logout text.
+After a working shell logs out or disconnects, its tab closes automatically by default. Disable automatic close in Settings to retain the ended tab. Programs with a window of their own that were started from a local tab, such as an editor, go on running after the tab or Sutty closes; Settings can end them with the tab. Automatic last-tab closure returns to Home without a replacement shell; initial failures remain visible and pending transfers or edits retain close confirmation. This follows actual PTY/process/connection state, never typed logout text.
 
 A fresh start opens PowerShell in the center. Use `+` or `Ctrl+T` to add **Local PowerShell** or **Local CMD** tabs. Closing the last tab returns to Home without starting a shell. Optional workspace restoration preserves each local tab's shell choice; older entries without a shell value restore PowerShell.
 
