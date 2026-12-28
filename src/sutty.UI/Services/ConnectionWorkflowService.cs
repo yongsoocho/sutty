@@ -3,6 +3,7 @@ using sutty.Command;
 using sutty.Core.Models;
 using sutty.Core.Routing;
 using sutty.Core.Security;
+using sutty.Setting;
 using sutty.UI.ViewModels;
 using System;
 using System.ComponentModel;
@@ -79,6 +80,7 @@ public sealed class ConnectionWorkflowService
                 }
             }
             catch (Exception error) when (error is IOException or
+                                          InvalidDataException or
                                           UnauthorizedAccessException or
                                           CryptographicException or
                                           Win32Exception or
@@ -114,6 +116,7 @@ public sealed class ConnectionWorkflowService
             SavedHostId = profileId,
             SaveProfile = !string.IsNullOrWhiteSpace(profileId),
             RememberCredential = credential is not null,
+            KeepAliveSeconds = SettingsService.Current.DefaultKeepAliveSeconds,
             CredentialId = credentialId,
             GroupName = groupName,
             Environment = environment,

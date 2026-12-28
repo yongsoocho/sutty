@@ -844,28 +844,26 @@ namespace sutty.UI.Views
                 string output;
                 var trimmed = command.Trim();
 
-                // cd 추적은 한 줄짜리 cd 명령일 때만 (멀티라인은 그대로 실행)
-                if (!trimmed.Contains('\n') && (trimmed == "cd" || trimmed.StartsWith("cd ")))
+                // cd 추적은 한 줄짜리 cd 명령일 때만 (멀티라인은 그대로 실행). 명령은 해석하지 않고
+                // 셸이 그대로 실행하며, 성공했을 때 도착한 폴더만 읽는다
+                if (TerminalDirectoryCommand.ChangesDirectory(trimmed))
                 {
-                    var target = trimmed == "cd" ? "~" : trimmed[3..].Trim();
-                    output = await ResolveWorkingDirectoryCoreAsync(
-                        target,
-                        resultCaptured: captured => result = captured,
-                        cancellationToken: cancellationToken) ?? "";
-                    if (result is null)
+                    var requestVersion = Interlocked.Increment(ref _workingDirectoryRequestVersion);
+                    var marker = $"__sutty_cwd_{Guid.NewGuid():N}__";
+                    result = await Session.ExecuteCommandAsync(
+                        TerminalDirectoryCommand.Follow(command, ShellDirectoryArgument(_cwd), marker),
+                        cancellationToken);
+                    output = result.StandardOutput;
+                    var folder = TerminalDirectoryCommand.ReadFollowed(marker, ref output);
+                    // A plain cd prints nothing. Show where it led.
+                    result = result with { StandardOutput = output.Length == 0 && folder is not null ? folder : output };
+                    output = result.CombinedOutput;
+                    if (folder is not null && !IsDetached &&
+                        Volatile.Read(ref _workingDirectoryRequestVersion) == requestVersion)
                     {
-                        result = new CommandExecutionResult(
-                            command, "", Loc.T("디렉터리를 변경할 수 없습니다.", "Could not change directory."),
-                            null, null, DateTimeOffset.UtcNow, watch.Elapsed);
-                    }
-                    else if (string.IsNullOrWhiteSpace(output) && !result.Succeeded)
-                    {
-                        result = result with
-                        {
-                            StandardError = Loc.T(
-                                "디렉터리를 변경할 수 없습니다.",
-                                "Could not change directory."),
-                        };
+                        _cwd = folder;
+                        UpdatePrompt();
+                        WorkingDirectoryChanged?.Invoke(this, _cwd);
                     }
                 }
                 else
@@ -1107,7 +1105,11 @@ namespace sutty.UI.Views
 
             try
             {
-                await Session.OpenTerminalAsync(_requestedTerminalSize, _lifetimeToken);
+                var opened = _requestedTerminalSize;
+                await Session.OpenTerminalAsync(opened, _lifetimeToken);
+                // The page can report its real size while the shell is still opening.
+                if (_requestedTerminalSize != opened && Session.SupportsTerminalResize)
+                    _ = ResizeTerminalToLatestAsync();
             }
             catch (OperationCanceledException)
             {

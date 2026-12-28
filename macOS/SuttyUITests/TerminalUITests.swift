@@ -2,10 +2,10 @@ import XCTest
 
 extension XCUIApplication {
     /// Starts with a data folder of its own, in English and with the terminal alone in the window.
-    func launchForTest() throws {
+    func launchForTest(_ settings: String = "") throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sutty-ui-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(#"{"Language":"en","RightPanelOpen":false,"RestoreWorkspaceOnStartup":false,"AutoCloseDisconnectedTabs":true}"#.utf8)
+        try Data(#"{"Language":"en","RightPanelOpen":false,"RestoreWorkspaceOnStartup":false,"AutoCloseDisconnectedTabs":true\#(settings)}"#.utf8)
             .write(to: folder.appendingPathComponent("settings.json"))
         launchEnvironment["SUTTY_DATA"] = folder.path
         launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
@@ -117,6 +117,43 @@ final class TerminalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["copyScreen"].waitForExistence(timeout: 10))
         XCTAssertFalse(screen().contains("up=11"))
         expectScreen("a new shell works", after: "printf 'new=%s\\n' $((6*6))\r", "new=36")
+    }
+
+    /// Without that choice the window stays, shows Home and opens no shell that nobody asked for.
+    func testClosingTheLastTabKeepsTheWindow() {
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(app.textFields["form.host"].waitForExistence(timeout: 5), "Home opens")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tab").count, 0)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    /// With a split only the last tab of all panes counts.
+    func testATabInAnotherPaneKeepsTheApp() throws {
+        app.terminate()
+        try app.launchForTest(#","CloseApplicationWithLastSession":true"#)
+        expectScreen("the shell is ready", after: "printf 'up=%s\\n' $((10+1))\r", "up=11")
+        app.typeKey("d", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Remove split"].waitForExistence(timeout: 5))
+        app.typeKey(.rightArrow, modifierFlags: [.command, .option])
+        app.openLocalShell()
+        XCTAssertTrue(wait { self.app.buttons.matching(identifier: "copyScreen").count == 2 })
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(wait { self.app.buttons.matching(identifier: "copyScreen").count == 1 })
+        XCTAssertEqual(app.state, .runningForeground)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15))
+    }
+
+    /// Closing the last tab, by leaving the shell or with ⌘W, ends the app when the user chose so. It once waited for itself.
+    func testTheLastTabEndsTheApp() throws {
+        for (way, close) in [("exit", { self.app.typeText("exit\r") }), ("Command+W", { self.app.typeKey("w", modifierFlags: .command) })] {
+            app.terminate()
+            try app.launchForTest(#","CloseApplicationWithLastSession":true"#)
+            expectScreen("the shell is ready", after: "printf 'up=%s\\n' $((10+1))\r", "up=11")
+            close()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), way)
+        }
     }
 
     func testTabsAndPanes() {

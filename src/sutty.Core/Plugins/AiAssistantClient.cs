@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace sutty.Core.Plugins;
 
 // The caller supplies the user's message. No terminal, filesystem or command-runner access.
-public enum AiProvider { Ollama, LmStudio, OpenAi, Claude, Gemini }
+public enum AiProvider { Ollama, LmStudio, OpenAi, Claude, Gemini, Vllm }
 public sealed record AiTurn(string Question, string Answer);
 public enum AiReplyLimit { Length, ContentFilter }
 public sealed record AiReply(string Text, int? InputTokens, int? OutputTokens)
@@ -39,9 +39,39 @@ public static partial class AiAssistantClient
     public static bool IsCloud(AiProvider provider) =>
         provider is AiProvider.OpenAi or AiProvider.Claude or AiProvider.Gemini;
 
+    /// <summary>Where "vllm serve" listens by default.</summary>
+    public const string DefaultVllmServer = "http://127.0.0.1:8000";
+
+    // The user runs the vLLM server and may have started it with a key.
+    private static bool UsesKey(AiProvider provider) => IsCloud(provider) || provider == AiProvider.Vllm;
+
+    /// <summary>
+    /// The address of a vLLM server without a trailing slash or /v1, or null when it is not an
+    /// http(s) address. A key belongs in its own field, never in the address.
+    /// </summary>
+    public static string? NormalizeServer(string? address)
+    {
+        address = address?.Trim() ?? "";
+        if (!address.Contains("://", StringComparison.Ordinal)) address = "http://" + address;
+        if (address.Length > 2048 || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Host.Length == 0 ||
+            uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps ||
+            uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0) return null;
+        var path = uri.AbsolutePath.TrimEnd('/');
+        if (path.EndsWith("/v1", StringComparison.Ordinal)) path = path[..^3].TrimEnd('/');
+        return uri.GetLeftPart(UriPartial.Authority) + path;
+    }
+
+    // With SUTTY_AI_LOCAL_ONLY, the address cannot lead to another computer either.
+    private static string VllmUrl(string? server, string path)
+    {
+        var address = NormalizeServer(server ?? DefaultVllmServer) ?? throw new ArgumentException("Invalid server address.");
+        if (LocalOnly && !new Uri(address).IsLoopback) throw new AssistantException(AssistantFailure.Consent);
+        return address + path;
+    }
+
     public static HttpRequestMessage CreateRequest(AiProvider provider, string model, string prompt,
         string apiKey, bool cloudConfirmed, AiEffort effort = AiEffort.Default,
-        IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null)
+        IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null, string? server = null)
     {
         if (!Enum.IsDefined(provider)) throw new ArgumentException("Unknown provider.");
         if (IsCloud(provider) && (!cloudConfirmed || LocalOnly)) throw new InvalidOperationException("Cloud confirmation required.");
@@ -50,9 +80,9 @@ public static partial class AiAssistantClient
             throw new AssistantException(AssistantFailure.IncompatibleModel);
         if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > MaxPromptChars)
             throw new ArgumentException("Invalid prompt length.");
-        if (!IsCloud(provider)) apiKey = "";
-        if (apiKey.Length > 4096 || apiKey.Any(c => c <= 32 || c >= 127) ||
-            (IsCloud(provider) && (apiKey.Length == 0 || model.Contains(apiKey, StringComparison.Ordinal) || prompt.Contains(apiKey, StringComparison.Ordinal))))
+        if (!UsesKey(provider)) apiKey = "";
+        if (apiKey.Length > 4096 || apiKey.Any(c => c <= 32 || c >= 127) || (IsCloud(provider) && apiKey.Length == 0) ||
+            (apiKey.Length > 0 && (model.Contains(apiKey, StringComparison.Ordinal) || prompt.Contains(apiKey, StringComparison.Ordinal))))
             throw new ArgumentException("Invalid API key.");
 
         if (!Enum.IsDefined(effort)) throw new ArgumentException("Invalid reasoning effort.");
@@ -61,7 +91,7 @@ public static partial class AiAssistantClient
             throw new InvalidDataException("Context too large.");
         attachments ??= [];
         AiAttachment.Validate(attachments, provider);
-        if (IsCloud(provider) && (history.Any(t => t.Question.Contains(apiKey) || t.Answer.Contains(apiKey)) ||
+        if (apiKey.Length > 0 && (history.Any(t => t.Question.Contains(apiKey) || t.Answer.Contains(apiKey)) ||
             attachments.Any(f => f.Name.Contains(apiKey) || f.Text?.Contains(apiKey) == true)))
             throw new ArgumentException("Invalid API key.");
         foreach (var file in attachments.Where(f => f.Text != null))
@@ -72,6 +102,7 @@ public static partial class AiAssistantClient
             AiProvider.Ollama => "http://127.0.0.1:11434/v1/chat/completions",
             AiProvider.LmStudio when nativeStudio => "http://127.0.0.1:1234/api/v1/chat",
             AiProvider.LmStudio => "http://127.0.0.1:1234/v1/chat/completions",
+            AiProvider.Vllm => VllmUrl(server, "/v1/chat/completions"),
             AiProvider.OpenAi => "https://api.openai.com/v1/chat/completions",
             AiProvider.Claude => "https://api.anthropic.com/v1/messages",
             AiProvider.Gemini => "https://generativelanguage.googleapis.com/v1beta/models/" +
@@ -157,7 +188,7 @@ public static partial class AiAssistantClient
 
     private static void Authenticate(HttpRequestMessage request, AiProvider provider, string apiKey)
     {
-        if (!IsCloud(provider)) return;
+        if (!UsesKey(provider) || (!IsCloud(provider) && apiKey.Length == 0)) return;
         if (apiKey.Length is 0 or > 4096 || apiKey.Any(c => c <= 32 || c >= 127))
             throw new ArgumentException("Invalid API key.");
         if (provider == AiProvider.Claude)
@@ -173,18 +204,19 @@ public static partial class AiAssistantClient
 
     public static Task<AiReply> AskAsync(AiProvider provider, string model, string prompt,
         string apiKey, bool cloudConfirmed, CancellationToken cancellationToken,
-        AiEffort effort, IReadOnlyList<AiTurn> history, IReadOnlyList<AiAttachment>? attachments) =>
+        AiEffort effort, IReadOnlyList<AiTurn> history, IReadOnlyList<AiAttachment>? attachments, string? server = null) =>
         SendAsync(Shared, TimeSpan.FromSeconds(90), provider, model, prompt, apiKey, cloudConfirmed,
-            cancellationToken, effort, history, attachments);
+            cancellationToken, effort, history, attachments, server);
 
     internal static async Task<AiReply> SendAsync(HttpClient client, TimeSpan timeout, AiProvider provider,
         string model, string question, string key, bool cloudConfirmed, CancellationToken token,
-        AiEffort effort = AiEffort.Default, IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null)
+        AiEffort effort = AiEffort.Default, IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null,
+        string? server = null)
     {
         token.ThrowIfCancellationRequested();
         if (IsCloud(provider) && (!cloudConfirmed || LocalOnly)) throw new AssistantException(AssistantFailure.Consent);
         HttpRequestMessage message;
-        try { message = CreateRequest(provider, model, question, key, cloudConfirmed, effort, history, attachments); }
+        try { message = CreateRequest(provider, model, question, key, cloudConfirmed, effort, history, attachments, server); }
         catch (InvalidDataException) { throw new AssistantException(AssistantFailure.Size); }
         catch (Exception ex) when (ex is ArgumentException or FormatException)
         { throw new AssistantException(AssistantFailure.InvalidInput); }
@@ -216,7 +248,7 @@ public static partial class AiAssistantClient
             if (count > MaxResponseBytes) throw new AssistantException(AssistantFailure.Size);
             var answer = ParseReply(provider, buffer.AsMemory(0, count));
             deadline.Token.ThrowIfCancellationRequested();
-            return IsCloud(provider) ? answer with { Text = answer.Text.Replace(key, "[redacted]", StringComparison.Ordinal) } : answer;
+            return UsesKey(provider) && key.Length > 0 ? answer with { Text = answer.Text.Replace(key, "[redacted]", StringComparison.Ordinal) } : answer;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         catch (OperationCanceledException) { throw new AssistantException(AssistantFailure.Timeout); }

@@ -8,6 +8,7 @@ internal sealed class TerminalBridgeMessage
     public string Type { get; set; } = string.Empty;
     public long Id { get; set; }
     public string? Data { get; set; }
+    public bool User { get; set; }
     public string? Text { get; set; }
     public string? Directory { get; set; }
     public string? Host { get; set; }
@@ -25,6 +26,7 @@ internal sealed class TerminalBridgeMessage
     public bool BackspaceControlH { get; set; }
     public bool HomeEndTilde { get; set; }
     public bool PaneNavigation { get; set; }
+    public int WindowsPtyBuild { get; set; }
     public string? SplitPaneShortcut { get; set; }
     public string? SplitPaneDownShortcut { get; set; }
     public string? MergePaneShortcut { get; set; }

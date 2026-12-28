@@ -124,10 +124,9 @@ internal sealed class ProxyCommandBridge : IAsyncDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        startInfo.ArgumentList.Add("/d");
-        startInfo.ArgumentList.Add("/s");
-        startInfo.ArgumentList.Add("/c");
-        startInfo.ArgumentList.Add(_command);
+        // With /s, cmd.exe removes only the outer quotes and keeps the command as written.
+        // ArgumentList would turn every quote inside it, such as those around %h, into \".
+        startInfo.Arguments = $"/d /s /c \"{_command}\"";
         return new Process { StartInfo = startInfo };
     }
 
