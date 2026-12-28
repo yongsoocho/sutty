@@ -163,27 +163,11 @@ extension AppModel {
     }
 
     private func persist(_ request: SSHRequest) async -> HostProfile? {
-        let vault = CredentialVault.hosts
-        var created: String?
         do {
-            var draft = request.profile
-            let old = try request.hostID.flatMap { try HostStore.shared.host($0) }
-            draft.authenticationAlias = old?.authenticationAlias
-            let secret = secret(of: request)
-            draft.credentialID = nil
-            if request.remembersSecrets {
-                // Nothing new was typed, so what is stored stays.
-                if secret.isEmpty { draft.credentialID = old?.credentialID } else {
-                    created = try vault.store(secret)
-                    draft.credentialID = created
-                }
-            }
-            let saved = try HostStore.shared.save(draft, id: request.hostID)
-            if old?.credentialID != saved.credentialID { try? HostStore.shared.discardCredential(old?.credentialID, in: vault) }
+            let saved = try HostStore.shared.save(request.profile, id: request.hostID, secret: request.remembersSecrets ? secret(of: request) : nil)
             hosts.reload()
             return saved
         } catch {
-            if let created { try? vault.delete(created) }
             await DialogCenter.shared.tell(T("호스트 저장 실패", "Could not save host"),
                 T("저장 호스트 또는 자격증명을 기록하지 못했습니다. 이번 연결은 계속 진행합니다.",
                   "The saved host or credential could not be written. This connection attempt will continue."))

@@ -187,6 +187,48 @@ struct HostStoreTests {
         #expect(try vault.ids().isEmpty)
     }
 
+    /// Two windows share one file and one Keychain. While one saves a host, the other cannot take its sign-in for an unused one.
+    @Test func aCredentialInUseIsNotDiscardedByAnotherWindow() throws {
+        let store = try Store(), other = HostStore(database: Database(file: store.database.file))
+        let vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        var secret = CredentialSecret()
+        secret.password = UUID().uuidString
+        #expect(try other.all().isEmpty)
+        let isDone = DispatchSemaphore(value: 0)
+        let id = try store.database.transaction { () -> String in
+            let id = try vault.store(secret)
+            // As the reset does with everything that it finds in the Keychain.
+            DispatchQueue.global().async {
+                try? other.discardCredential(id, in: vault)
+                isDone.signal()
+            }
+            #expect(isDone.wait(timeout: .now() + 0.5) == .timedOut, "It waits for the host")
+            try store.hosts.save(Store.host { $0.credentialID = id })
+            return id
+        }
+        #expect(isDone.wait(timeout: .now() + 5) == .success)
+        #expect(try vault.read(id) == secret)
+    }
+
+    @Test func aHostIsSavedWithItsSignIn() throws {
+        let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        var secret = CredentialSecret()
+        secret.password = UUID().uuidString
+        let first = try store.hosts.save(Store.host(), id: nil, secret: secret, in: vault)
+        #expect(try vault.read(#require(first.credentialID)) == secret)
+        // Nothing new was typed.
+        #expect(try store.hosts.save(first, id: first.id, secret: CredentialSecret(), in: vault).credentialID == first.credentialID)
+        secret.password = UUID().uuidString
+        let second = try store.hosts.save(first, id: first.id, secret: secret, in: vault)
+        #expect(try vault.ids() == [#require(second.credentialID)] && second.credentialID != first.credentialID)
+        // A host that cannot be saved leaves no sign-in behind and keeps the old one.
+        #expect(throws: (any Error).self) { try store.hosts.save(Store.host { $0.host = "" }, id: first.id, secret: secret, in: vault) }
+        #expect(try vault.ids() == [#require(second.credentialID)] && store.hosts.host(first.id)?.credentialID == second.credentialID)
+        #expect(try store.hosts.save(second, id: first.id, secret: nil, in: vault).credentialID == nil && vault.ids().isEmpty)
+    }
+
     @MainActor @Test func aHostSavedLaterCanBeReconnected() throws {
         let store = try Store()
         let session = SSHSession(try store.hosts.save(Store.host()).request(route: .profile, hosts: store.hosts, vault: .hosts))
