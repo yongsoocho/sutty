@@ -515,11 +515,12 @@ final class ConnectionForm: ObservableObject {
         }
         isConnecting = true
         let server = (host, port, user)
+        // The form can stay open beside the new tab. The request has its own copy, and what is typed from now on stays.
+        clearSecrets()
         let session = await AppModel.shared.open(request)
         isConnecting = false
         // Another server that was typed in the meantime keeps its own values.
         guard (host, port, user) == server else { return }
-        clearSecrets()
         // The next one typed here is not this host, and must not take its place in the list.
         if session?.ssh?.isConnected == true { forgetHost() }
     }

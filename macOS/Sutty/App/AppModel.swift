@@ -96,7 +96,9 @@ final class AppModel: ObservableObject {
         panelWidth = CGFloat(settings.current.rightPanelWidth)
         workspace.canFocus = { [weak self] in
             guard let self, !coversTerminals else { return false }
-            return DialogCenter.shared.current == nil && (page == nil || !(NSApp.keyWindow?.firstResponder is NSTextView))
+            // While another app is in front there is no key window, but a field of the page still has the keyboard.
+            let windows = [NSApp.keyWindow, workspace.activeSession?.view.window]
+            return DialogCenter.shared.current == nil && (page == nil || !windows.contains { $0?.firstResponder is NSTextView })
         }
         workspace.onChange = { [weak self] in self?.workspaceChanged() }
         workspace.onAutoClose = { [weak self] in self?.closedByItself($0) }
@@ -143,7 +145,7 @@ final class AppModel: ObservableObject {
         leavePage()
         self.page = page
         // A page and the tools of a session use the same place.
-        for session in workspace.sessions.values where session.section != nil { session.section = nil }
+        workspace.closeSections()
         if page == .home { home.moveFocus(to: home.host.isEmpty ? .host : home.focus) }
         if page == .hosts { hosts.reload() }
         if page == .multi { multi.clearSelection() }
@@ -177,6 +179,14 @@ final class AppModel: ObservableObject {
 
     /// Shows the tabs, with what the selected one had open beside it.
     func showSession() { if page != nil { leavePage(); page = nil; panelChanged() } }
+
+    /// A new tab leaves the open page beside it, as only the user closes that. The settings hide the tabs, so they make way.
+    /// The keyboard goes to the new tab, also from a field of the page.
+    func makeWayForNewTab() {
+        if page == .settings { showSession() }
+        guard !coversTerminals, let window = NSApp.windows.first(where: { $0.identifier == Self.windowID }), window.firstResponder is NSTextView else { return }
+        window.makeFirstResponder(nil)
+    }
 
     /// The tools of the selected SSH session.
     func show(_ section: TerminalSession.Section?, of session: TerminalSession? = nil) {
@@ -253,9 +263,9 @@ final class AppModel: ObservableObject {
                   "You can open up to \(Workspace.maximumTabs) tabs. Close a tab and try again."))
             return nil
         }
+        if isReady { makeWayForNewTab() }
         let session = workspace.add(kind)
         launch?.adopt(session)
-        if page != nil, isReady { showSession() }
         session.start()
         workspace.focusActive()
         return session

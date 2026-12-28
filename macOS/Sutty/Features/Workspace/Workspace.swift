@@ -19,6 +19,8 @@ final class Workspace: ObservableObject {
     /// The space the panes share. The window tells it.
     var area = CGSize.zero
 
+    /// What the last tab of a pane had open beside it, for the tab that takes its place.
+    private var leftSections: [Int: TerminalSession.Section] = [:]
     private var closing: [UUID: Task<Void, Never>] = [:]
 
     var activeSession: TerminalSession? { layout.active.selected.flatMap { sessions[$0] } }
@@ -112,7 +114,9 @@ final class Workspace: ObservableObject {
         let previous = activeSession?.view
         let keyboard = previous?.window?.firstResponder
         previous?.commitComposition()
+        let before = layout.panes, open = sessions.compactMapValues(\.section)
         body()
+        keepSections(from: before, open)
         // An empty pane or an authentication card has no terminal to take focus.
         if let previous, previous !== activeSession?.view, let window = previous.window,
            window.firstResponder === previous {
@@ -122,6 +126,29 @@ final class Workspace: ObservableObject {
             : keyboard is NSTextView && previous === activeSession?.view
         if !keepsKeyboard { focusActive() }
         onChange()
+    }
+
+    /// The tools beside a terminal belong to the place, not to the tab: another tab in the same pane shows the same
+    /// tools with its own data, and closed ones stay closed. Only tabs that are shown have a section.
+    private func keepSections(from before: [PaneLayout.Pane], _ open: [UUID: TerminalSession.Section]) {
+        let panes = layout.panes, wereShown = Set(before.compactMap(\.selected)), shown = Set(panes.compactMap(\.selected))
+        for pane in panes {
+            let old = before.first { $0.id == pane.id }?.selected
+            guard let id = pane.selected else {
+                if let old { leftSections[pane.id] = open[old] }
+                continue
+            }
+            let left = leftSections.removeValue(forKey: pane.id)
+            // A tab that was shown in another pane brings its own.
+            if id != old, !wereShown.contains(id) { sessions[id]?.section = old.map { open[$0] } ?? left }
+        }
+        for (id, session) in sessions where session.section != nil && !shown.contains(id) { session.section = nil }
+    }
+
+    /// A page takes the place of the tools.
+    func closeSections() {
+        leftSections = [:]
+        for session in sessions.values where session.section != nil { session.section = nil }
     }
 
     /// For a page that covers the terminals. What was being composed is finished in the terminal first.

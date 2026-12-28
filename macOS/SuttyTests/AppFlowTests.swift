@@ -55,6 +55,18 @@ struct AppFlowTests {
         #expect(model.workspace.sessions[session.id] == nil)
     }
 
+    /// The open panel stays before, during and after a connection.
+    @Test func aConnectionLeavesTheOpenPanel() async throws {
+        let server = try trusted()
+        model.open(.transfers)
+        defer { model.closePage() }
+        let (run, _) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")], [credentials: .primary])
+        let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        #expect(session.ssh?.isConnected == true && model.page == .transfers && model.workspace.activeSession === session)
+        await model.close(session.id)
+        #expect(model.page == .transfers)
+    }
+
     /// After a connection the form is empty of everything that belongs to that host.
     @Test func theNextServerGetsNothingOfTheLast() async throws {
         let server = try trusted(), form = model.home
@@ -76,6 +88,27 @@ struct AppFlowTests {
         #expect(next.hostID == nil && next.target.tunnels.isEmpty && !next.savesHost)
         #expect(try HostStore.shared.host(saved.id)?.host == "127.0.0.1")
         form.host = ""
+        await model.close(session.id)
+    }
+
+    /// The form stays open while it connects. It is emptied at once, and what is typed meanwhile is for the next connection.
+    @Test func whatIsTypedWhileConnectingStays() async throws {
+        let server = try trusted(), form = model.home
+        (form.host, form.port, form.user, form.keyPath) = ("127.0.0.1", String(server.port), SSHServer.user, server.key("locked"))
+        form.choose(.key)
+        form.passphrase = SSHServer.phrase
+        let before = Set(model.workspace.sessions.keys)
+        _ = await answering([:]) {
+            async let submitted: Void = form.submit()
+            while !form.isConnecting { await Task.yield() }
+            #expect(form.passphrase.isEmpty)
+            form.passphrase = "typed later"
+            await submitted
+        }
+        let session = try #require(model.workspace.sessions.values.first { !before.contains($0.id) })
+        #expect(session.ssh?.isConnected == true && form.passphrase == "typed later")
+        form.clearSecrets()
+        (form.host, form.keyPath) = ("", "")
         await model.close(session.id)
     }
 

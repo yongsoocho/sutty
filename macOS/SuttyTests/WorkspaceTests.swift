@@ -305,3 +305,121 @@ import Testing
         Issue.record("Not in time: \(what)")
     }
 }
+
+/// The panel beside the tabs stays as the user left it, whatever happens to the tabs.
+@MainActor
+@Suite(.serialized, .timeLimit(.minutes(1)))
+struct PanelTests {
+    private func ssh(_ workspace: Workspace) -> TerminalSession {
+        workspace.add(.ssh(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: Endpoint(host: "127.0.0.1", port: 1)!, user: "u", method: .agent)))))
+    }
+
+    @Test func theToolsStayWhenTabsOpenChangeAndClose() {
+        let workspace = Workspace()
+        let first = ssh(workspace)
+        #expect(first.section == nil)
+        first.section = .files
+        let local = workspace.add(.local)
+        #expect(local.section == .files && first.section == nil, "A new tab shows the tools the last one had")
+        let second = ssh(workspace)
+        #expect(second.section == .files)
+        second.section = .tunnels
+        workspace.select(first.id)
+        #expect(first.section == .tunnels && second.section == nil)
+        workspace.close(first.id)
+        #expect(workspace.activeSession?.section == .tunnels)
+
+        workspace.activeSession?.section = nil
+        for tab in workspace.ordered { workspace.select(tab.id); #expect(tab.section == nil, "Closed tools stay closed") }
+        #expect(workspace.add(.local).section == nil)
+    }
+
+    @Test func theToolsOutliveTheLastTab() {
+        let workspace = Workspace()
+        let only = ssh(workspace)
+        only.section = .commands
+        workspace.close(only.id)
+        #expect(workspace.sessions.isEmpty)
+        let next = workspace.add(.local)
+        #expect(next.section == .commands)
+        workspace.close(next.id)
+        workspace.closeSections()
+        #expect(workspace.add(.local).section == nil, "A page took their place")
+    }
+
+    @Test func everyPaneHasItsOwnTools() {
+        let workspace = Workspace()
+        workspace.area = CGSize(width: 1200, height: 800)
+        let left = ssh(workspace), other = ssh(workspace)
+        other.section = .files
+        workspace.split(.right)
+        let pane = workspace.layout.panes[1].id
+        workspace.activate(pane)
+        #expect(other.section == .files)
+        let right = ssh(workspace)
+        #expect(right.section == nil && other.section == .files, "Tools of another pane do not spread")
+        workspace.select(left.id)
+        #expect(left.section == .files && other.section == nil && right.section == nil)
+        workspace.select(right.id)
+        #expect(left.section == .files && right.section == nil)
+        workspace.move(left.id, to: pane)
+        #expect(left.section == .files && other.section == .files && right.section == nil)
+    }
+
+    @Test func newTabsLeaveTheOpenPage() async throws {
+        let model = AppModel.shared
+        for _ in 0..<200 where !model.hasStarted || model.workspace.sessions.isEmpty {
+            DialogCenter.shared.cancelAll()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let window = try #require(NSApp.windows.first { $0.identifier == AppModel.windowID })
+        let width = model.panelWidth
+        defer { model.closePage() }
+        for page in [AppModel.Page.home, .hosts, .transfers, .commands, .assistant, .multi] {
+            model.open(page)
+            let session = try #require(await model.openLocal(.bash))
+            #expect(model.page == page && model.panelWidth == width)
+            for tab in model.workspace.ordered { model.choose(tab.id); #expect(model.page == page) }
+            await model.close(session.id)
+            #expect(model.page == page)
+        }
+
+        // The terminal gets the keyboard, although the form had it.
+        model.closePage()
+        model.open(.home)
+        for _ in 0..<100 where !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(window.firstResponder is NSTextView)
+        let typed = try #require(await model.openLocal(.bash))
+        for _ in 0..<100 where window.firstResponder !== typed.view { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(model.page == .home && window.firstResponder === typed.view)
+        await model.close(typed.id)
+
+        // The settings hide the tabs, so a new tab still leaves them.
+        model.open(.settings)
+        let shown = try #require(await model.openLocal(.bash))
+        #expect(model.page == nil)
+        let closed = try #require(await model.openLocal(.bash))
+        #expect(model.page == nil, "A closed panel stays closed")
+        for tab in [shown, closed] { await model.close(tab.id) }
+    }
+
+    /// An SSH tab opens beside the page too, before and after its connection.
+    @Test func anSSHTabLeavesTheOpenPage() async throws {
+        let model = AppModel.shared
+        model.open(.transfers)
+        defer { model.closePage() }
+        let task = Task {
+            await model.open(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: Endpoint(host: "127.0.0.1", port: 1)!, user: "u", method: .agent))))
+        }
+        let answers = Task {
+            while !Task.isCancelled {
+                if DialogCenter.shared.current != nil { DialogCenter.shared.reply(.close) }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        let session = try #require(await task.value)
+        answers.cancel()
+        #expect(model.page == .transfers && model.workspace.activeSession === session)
+        await model.close(session.id)
+    }
+}
