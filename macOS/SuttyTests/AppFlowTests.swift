@@ -55,6 +55,18 @@ struct AppFlowTests {
         #expect(model.workspace.sessions[session.id] == nil)
     }
 
+    /// The open panel stays before, during and after a connection.
+    @Test func aConnectionLeavesTheOpenPanel() async throws {
+        let server = try trusted()
+        model.open(.transfers)
+        defer { model.closePage() }
+        let (run, _) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")], [credentials: .primary])
+        let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        #expect(session.ssh?.isConnected == true && model.page == .transfers && model.workspace.activeSession === session)
+        await model.close(session.id)
+        #expect(model.page == .transfers)
+    }
+
     @Test func anSFTPAddressOpensFilesOnly() async throws {
         let server = try trusted()
         // An address has no place for a key, so the agent's or a password would be asked for.

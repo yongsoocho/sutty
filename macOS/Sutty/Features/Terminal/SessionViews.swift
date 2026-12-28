@@ -50,7 +50,7 @@ struct SessionContent: View {
     let model: AppModel
 
     var body: some View {
-        if let ssh = session.ssh { SSHSessionView(session: session, ssh: ssh, model: model) } else { LocalSessionView(session: session) }
+        if let ssh = session.ssh { SSHSessionView(session: session, ssh: ssh, model: model) } else { LocalSessionView(session: session, model: model) }
     }
 }
 
@@ -89,34 +89,110 @@ private struct CopyScreenButton: View {
     }
 }
 
+/// A terminal with the open tools beside it, or below it in a narrow pane.
+private struct TerminalWithTools<Terminal: View, Tools: View>: View {
+    let space: CGSize
+    let section: TerminalSession.Section?
+    @ViewBuilder let terminal: Terminal
+    @ViewBuilder let tools: (TerminalSession.Section) -> Tools
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let isStacked = space.width < 960
+        let layout = isStacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let total = isStacked ? space.height : space.width
+        layout {
+            terminal.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let section {
+                tools(section)
+                    .frame(width: isStacked ? nil : min(640, total / 2.4), height: isStacked ? (total - 56) / 2.4 : nil)
+                    .background(palette[.sidePanelBg])
+                    .overlay(alignment: isStacked ? .top : .leading) {
+                        Rectangle().fill(palette[.shellBorder]).frame(width: isStacked ? nil : 1, height: isStacked ? 1 : nil)
+                    }
+            }
+        }
+    }
+}
+
+private struct CloseToolsRow: View {
+    let session: TerminalSession
+    let model: AppModel
+
+    var body: some View {
+        HStack {
+            Spacer()
+            IconButton("xmark", T("보조 패널 닫기", "Close tool panel"), size: 28) { model.show(nil, of: session) }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+}
+
+/// The one line above every terminal: what the tab is, its folder, its state and the button that copies the screen.
+private struct SessionRow<Action: View>: View {
+    @ObservedObject var session: TerminalSession
+    let width: CGFloat
+    let symbol: String
+    let subtitle: String
+    let explanation: String
+    let state: (label: String, tone: Pill.Tone)
+    let status: String
+    var failure: String?
+    var copies = true
+    @ViewBuilder let action: Action
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(palette[.accentTeal])
+            VStack(alignment: .leading, spacing: 1) {
+                EndpointLine(title: session.name, path: session.folder, size: 11.5, weight: .semibold, role: .textPrimary)
+                if session.folder.isEmpty, width >= 360 {
+                    Text(verbatim: subtitle).font(.system(size: 9.5)).foregroundStyle(palette[.textMuted]).lineLimit(1)
+                }
+            }
+            .help(explanation).frame(maxWidth: .infinity, alignment: .leading)
+            action
+            if width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label) }
+            Text(verbatim: status).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[state.tone.role]).lineLimit(1).fixedSize()
+            if copies { CopyScreenButton(session: session) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7).background(palette[.terminalBg])
+        .overlay(alignment: .top) { Line(role: .divider) }.overlay(alignment: .bottom) { Line(role: .divider) }
+    }
+}
+
 // MARK: - This Mac and Telnet
 
 struct LocalSessionView: View {
     @ObservedObject var session: TerminalSession
+    let model: AppModel
     @Environment(\.palette) private var palette
 
     var body: some View {
-        GeometryReader { space in content(space.size.width) }.background(palette[.terminalBg])
+        GeometryReader { space in
+            TerminalWithTools(space: space.size, section: session.section) { content(space.size.width) } tools: { tools($0) }
+        }
+        .background(palette[.terminalBg])
+    }
+
+    /// The tools that were open when the user came from an SSH tab, as far as they work without a server.
+    private func tools(_ section: TerminalSession.Section) -> some View {
+        VStack(spacing: 0) {
+            CloseToolsRow(session: session, model: model)
+            switch section {
+            case .files: LocalBrowserView(files: model.localFiles(for: session), shellFolder: session.localFolder.isEmpty ? nil : session.localFolder)
+            case .commands: CommandPanel(run: { await model.run($0, in: session) }).padding(14)
+            case .tunnels: Note(T("터널은 SSH 탭에서만 사용할 수 있습니다.", "Tunnels are available only in SSH tabs."), size: 12).padding(14)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func content(_ width: CGFloat) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: session.isTelnet ? "network" : "terminal").font(.system(size: 13)).foregroundStyle(palette[.accentTeal])
-                VStack(alignment: .leading, spacing: 1) {
-                    EndpointLine(title: session.name, path: session.folder, size: 11.5, weight: .semibold, role: .textPrimary)
-                    if session.folder.isEmpty, width >= 360 {
-                        Text(verbatim: subtitle).font(.system(size: 9.5)).foregroundStyle(palette[.textMuted]).lineLimit(1).help(explanation)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                let (label, tone) = state
-                if width >= 460 { Pill(label, tone).help(failure ?? label) }
-                Text(verbatim: status).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[tone.role]).lineLimit(1).fixedSize()
-                CopyScreenButton(session: session)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 7)
-            .overlay(alignment: .top) { Line(role: .divider) }.overlay(alignment: .bottom) { Line(role: .divider) }
+            SessionRow(session: session, width: width, symbol: session.isTelnet ? "network" : "terminal", subtitle: subtitle, explanation: explanation,
+                       state: state, status: status, failure: failure) { EmptyView() }
             if let failure { Note(failure, .statusRed, size: 12).padding(12) }
             TerminalHost(view: session.view).padding(.leading, 6).background(Color(nsColor: session.view.nativeBackgroundColor))
         }
@@ -176,138 +252,79 @@ struct SSHSessionView: View {
 
     var body: some View {
         GeometryReader { space in
-            VStack(spacing: 0) {
-                header
-                if ssh.request.mode == .filesOnly { tools(.files, isStacked: false).background(palette[.sidePanelBg]) } else {
-                    let isStacked = space.size.width < 960
-                    let layout = isStacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-                    let total = isStacked ? space.size.height : space.size.width
-                    layout {
-                        terminal(space.size.width).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if let section {
-                            tools(section, isStacked: isStacked)
-                                .frame(width: isStacked ? nil : min(640, total / 2.4), height: isStacked ? (total - 56) / 2.4 : nil)
-                                .background(palette[.sidePanelBg])
-                                .overlay(alignment: isStacked ? .top : .leading) {
-                                    Rectangle().fill(palette[.shellBorder]).frame(width: isStacked ? nil : 1, height: isStacked ? 1 : nil)
-                                }
-                        }
-                    }
+            if ssh.request.mode == .filesOnly {
+                VStack(spacing: 0) {
+                    row(space.size.width)
+                    tools(.files).background(palette[.sidePanelBg])
                 }
+            } else {
+                TerminalWithTools(space: space.size, section: section) {
+                    VStack(spacing: 0) {
+                        row(space.size.width)
+                        TerminalHost(view: session.view).padding(.leading, 6).background(Color(nsColor: session.view.nativeBackgroundColor))
+                    }
+                } tools: { tools($0) }
             }
         }
         .background(palette[.panelBg])
     }
 
-    // MARK: Header
+    // MARK: Row
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(verbatim: session.displayName.trimmed.isEmpty ? ssh.request.title : session.displayName).font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(palette[.textPrimary])
-            Text(verbatim: ssh.request.identity).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[.textMuted]).textSelection(.enabled)
-        }
-        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16).padding(.vertical, 7).background(palette[.appBg]).overlay(alignment: .bottom) { Line() }
-    }
-
-    // MARK: Terminal
-
-    private func terminal(_ width: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            information(isNarrow: width < 560)
-            VStack(spacing: 0) {
-                HStack { Spacer(); status }.padding(.horizontal, 12).padding(.vertical, 4)
-                if ssh.request.mode != .filesOnly { TerminalHost(view: session.view).padding(.leading, 6).background(Color(nsColor: session.view.nativeBackgroundColor)) }
-            }
-            .background(palette[.terminalBg])
-        }
-    }
-
-    private func information(isNarrow: Bool) -> some View {
-        let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
-            EndpointLine(title: "SSH · \(ssh.request.identity)", path: session.title.directory).frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 10) {
-                TimelineView(.periodic(from: .now, by: 1)) { time in
-                    let (label, tone) = connection(time.date)
-                    Pill(label, tone).help(label).monospacedDigit()
-                }
-                if ssh.isConnected, ssh.files != .notConnected {
-                    let (label, role): (String, Palette.Role) = switch ssh.files {
-                    case .ready: (T("SFTP 준비됨", "SFTP ready"), .accentTeal)
-                    case .unavailable: (T("SFTP 사용 불가", "SFTP unavailable"), .statusRed)
-                    default: (T("SFTP 연결 중", "SFTP connecting"), .statusAmber)
-                    }
-                    Text(verbatim: label).font(.system(size: 10.5)).foregroundStyle(palette[role]).lineLimit(1).padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(palette[.pillBg], in: Capsule()).help(ssh.filesError?.text ?? label)
-                }
-                routeButton
-                if model.canReconnect(session) || session.isReconnecting {
-                    Button(session.isReconnecting ? T("재연결 중…", "Reconnecting…") : T("재연결", "Reconnect")) { Task { await model.reconnect(session) } }
-                        .buttonStyle(.sutty(.standard, height: 26)).disabled(session.isReconnecting).help(T("새 SSH 셸로 재연결", "Reconnect to a new SSH shell"))
-                }
+    /// The same line as above a terminal of this Mac. What else can be seen and done is in its context menu.
+    private func row(_ width: CGFloat) -> some View {
+        let state = state
+        return SessionRow(session: session, width: width, symbol: "terminal", subtitle: "SSH · \(ssh.request.identity)", explanation: "SSH · \(ssh.request.identity)",
+                          state: (state.label, state.tone), status: state.status, failure: state.failure, copies: ssh.request.mode != .filesOnly) {
+            if model.canReconnect(session) || session.isReconnecting {
+                Button(session.isReconnecting ? T("재연결 중…", "Reconnecting…") : T("재연결", "Reconnect")) { Task { await model.reconnect(session) } }
+                    .buttonStyle(.sutty(.standard, height: 26)).disabled(session.isReconnecting).help(T("새 SSH 셸로 재연결", "Reconnect to a new SSH shell"))
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 7).background(palette[.terminalBg])
-        .overlay(alignment: .top) { Line(role: .divider) }.overlay(alignment: .bottom) { Line(role: .divider) }
-    }
-
-    private func connection(_ now: Date) -> (String, Pill.Tone) {
-        switch ssh.state {
-        case .connecting: return ("CONNECTING", .amber)
-        case .connected:
-            let seconds = Int(now.timeIntervalSince(ssh.connected ?? now))
-            return ("CONNECTED " + String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60), .green)
-        case .disconnecting: return ("DISCONNECTING", .amber)
-        case .disconnected: return ("DISCONNECTED", .idle)
-        case .failed: return ("FAILED", .red)
-        }
-    }
-
-    private var routeButton: some View {
-        let isBastion = ssh.request.target.route.kind == .jump
-        let title = isBastion ? T("Bastion · 베타", "Bastion · Beta") : ssh.request.target.route.kind.title
-        return Button { showsInformation = true } label: {
-            HStack(spacing: 4) {
-                Text(verbatim: title).font(.system(size: 10.5)).lineLimit(1)
-                Image(systemName: "info.circle").font(.system(size: 10))
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button(T("SSH 연결 정보", "SSH connection information")) { showsInformation = true }
+                .disabled(!ssh.isConnected && ssh.request.target.route.kind != .jump)
+            if ssh.request.mode != .filesOnly {
+                Divider()
+                TranscriptItems(session: session)
             }
-            .foregroundStyle(palette[.accentViolet]).padding(.horizontal, 8).padding(.vertical, 2).background(palette[.pillBg], in: Capsule()).contentShape(Capsule())
         }
-        .buttonStyle(.plain).disabled(!ssh.isConnected && !isBastion)
-        .help(ssh.isConnected ? T("협상된 SSH 알고리즘과 호스트 키 지문을 확인합니다.", "Shows the negotiated SSH algorithms and host-key fingerprint.")
-                  : T("연결 뒤 SSH 협상 정보를 확인할 수 있습니다.", "SSH negotiation details are available after connecting."))
-        .accessibilityLabel(T("SSH 연결 정보", "SSH connection information"))
         .popover(isPresented: $showsInformation, arrowEdge: .bottom) { ConnectionInformation(ssh: ssh).environment(\.palette, palette) }
     }
 
-    private var status: some View {
-        let (label, role, help): (String, Palette.Role, String?) = switch session.state {
-        case .opening: (T("터미널 여는 중", "Opening terminal"), .statusAmber, nil)
-        case .open: ("PTY \(session.size.columns)×\(session.size.rows)", .statusGreen, nil)
-        case .failed(let reason): (T("터미널 오류", "Terminal error"), .statusRed, reason)
-        case .closed: (T("터미널 닫힘", "Terminal closed"), .textMuted, nil)
+    /// The connection first, then the terminal on it.
+    private var state: (label: String, tone: Pill.Tone, status: String, failure: String?) {
+        let transport = ssh.request.mode == .filesOnly ? "SFTP" : "PTY"
+        let starting = ("STARTING", Pill.Tone.amber, T("\(transport) · 시작 중", "\(transport) · starting"), nil as String?)
+        let closed = ("CLOSED", Pill.Tone.idle, T("\(transport) · 닫힘", "\(transport) · closed"), nil as String?)
+        func failed(_ reason: String?) -> (String, Pill.Tone, String, String?) { ("FAILED", .red, T("\(transport) · 오류", "\(transport) · error"), reason) }
+        switch ssh.state {
+        case .connecting: return starting
+        case .failed: return failed(ssh.failure?.localizedDescription)
+        case .disconnecting, .disconnected: return closed
+        case .connected:
+            if ssh.request.mode == .filesOnly {
+                return switch ssh.files {
+                case .ready: ("RUNNING", .green, "SFTP", nil)
+                case .unavailable: failed(ssh.filesError?.text)
+                default: starting
+                }
+            }
+            return switch session.state {
+            case .opening: starting
+            case .open: ("RUNNING", .green, "PTY \(session.size.columns)×\(session.size.rows)", nil)
+            case .failed(let reason): failed(reason)
+            case .closed: closed
+            }
         }
-        return HStack(spacing: 6) {
-            Text(verbatim: label).font(.system(size: 10.5)).foregroundStyle(palette[role]).help(help ?? label)
-            CopyScreenButton(session: session)
-            TranscriptMenu(session: session)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 4).background(palette[.pillBg], in: RoundedRectangle(cornerRadius: 6))
     }
 
     // MARK: Tools
 
-    private func tools(_ section: TerminalSession.Section, isStacked: Bool) -> some View {
+    private func tools(_ section: TerminalSession.Section) -> some View {
         VStack(spacing: 0) {
-            if ssh.request.mode == .integrated {
-                HStack {
-                    Spacer()
-                    IconButton("xmark", T("보조 패널 닫기", "Close tool panel"), size: 28) { model.show(nil, of: session) }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 6)
-            }
+            if ssh.request.mode == .integrated { CloseToolsRow(session: session, model: model) }
             switch section {
             case .files:
                 if let files = session.files { FileBrowserView(files) { path in Task { await model.offerDirectory(path, of: session) } }.padding(12) }
@@ -400,13 +417,12 @@ private struct ConnectionInformation: View {
     }
 }
 
-/// Records what the terminal shows, in memory, until the user saves it.
-private struct TranscriptMenu: View {
+/// Records what the terminal shows, in memory, until the user saves it. These are items of a menu.
+private struct TranscriptItems: View {
     @ObservedObject var session: TerminalSession
-    @Environment(\.palette) private var palette
 
     var body: some View {
-        Menu {
+        Group {
             Button(T("이 탭 기록 시작…", "Start recording this tab…")) { Task { if await confirm(T("이 탭 기록 시작…", "Start recording this tab…")) { session.startTranscript() } } }
                 .disabled(session.isRecording || session.hasTranscript)
             Button(T("기록 중지", "Stop recording")) { session.stopTranscript() }.disabled(!session.isRecording)
@@ -414,10 +430,7 @@ private struct TranscriptMenu: View {
                 .disabled(!session.hasTranscript || session.isRecording)
             Button(T("선택한 텍스트 저장…", "Save selected text…")) { Task { await save(T("선택한 텍스트 저장…", "Save selected text…")) { session.view.getSelection() ?? "" } } }
             Button(T("메모리에서 기록 삭제", "Discard recording from memory")) { session.clearTranscript() }.disabled(!session.hasTranscript && !session.isRecording)
-        } label: {
-            Text(verbatim: session.isRecording ? T("● 기록 중", "● Recording") : session.hasTranscript ? T("기록 중지됨", "Recording stopped") : T("작업 기록", "Transcript"))
         }
-        .menuStyle(.button).buttonStyle(.sutty(.standard, height: 30)).menuIndicator(.hidden).fixedSize()
     }
 
     private func confirm(_ title: String) async -> Bool {

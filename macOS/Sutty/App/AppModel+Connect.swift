@@ -30,18 +30,18 @@ extension AppModel {
             return nil
         }
 
+        makeWayForNewTab()
         let session = workspace.add(.ssh(request))
         guard let ssh = session.ssh else { return nil }
         launch?.adopt(session)
-        showSession()
         let began = Date.now
         do {
             try await session.connect(questions)
             launch?.connected(session)
             await succeeded(session, request)
             // Trust and save dialogs clear the first responder. Only restore it if
-            // the user is still looking at this terminal after the async prompts.
-            if workspace.activeSession === session, page == nil, session.section == nil {
+            // the user is still looking at this terminal after the async prompts, and not typing in a panel.
+            if workspace.activeSession === session, !(session.view.window?.firstResponder is NSTextView) {
                 workspace.focusActive()
             }
             record(ssh.request, .success, nil, since: began)

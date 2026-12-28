@@ -496,6 +496,8 @@ final class ConnectionForm: ObservableObject {
             problem = Problem(input: .host, text: T("설정을 저장하지 못했습니다. 연결은 계속할 수 있습니다.", "Settings could not be saved. You can still connect."))
         }
         isConnecting = true
+        // The form can stay open beside the new tab. The request has its own copy.
+        clearSecrets()
         await AppModel.shared.open(request)
         clearSecrets()
         isConnecting = false
