@@ -30,6 +30,55 @@ import Testing
         }
     }
 
+    /// The mark is before the tab that is there now, also when the dragged one comes from its left.
+    @Test func aDroppedTabGoesToTheMark() {
+        let tabs = (0..<4).map { _ in UUID() }
+        for tab in tabs {
+            for mark in 0...4 {
+                var layout = PaneLayout()
+                tabs.forEach { layout.add($0) }
+                layout.move(tab, to: layout.activePane, at: mark)
+                #expect(layout.tabs == tabs[..<mark].filter { $0 != tab } + [tab] + tabs[mark...].filter { $0 != tab })
+            }
+        }
+    }
+
+    /// The rest of what is typed into a field must not go to a shell because another tab ended.
+    @MainActor @Test func aTabThatEndsLeavesTheKeyboardInAField() async throws {
+        let workspace = Workspace()
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: PaneArea(workspace: workspace, model: .shared))
+        window.makeKeyAndOrderFront(nil)
+        let other = workspace.add(.local), session = workspace.add(.local)
+        try await eventually("the terminal has the keyboard") { window.firstResponder === session.view }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        window.contentView?.addSubview(field)
+        #expect(window.makeFirstResponder(field) && window.firstResponder is NSTextView)
+        workspace.close(other.id)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(window.firstResponder is NSTextView)
+        // Another tab in front of the user is what the user asked for.
+        let new = workspace.add(.local)
+        try await eventually("the new terminal has the keyboard") { window.firstResponder === new.view }
+        await workspace.closeAll()
+        window.close()
+    }
+
+    /// Why a program failed can only be read while its tab is there.
+    @MainActor @Test func aFailedProgramStaysOnTheScreen() async throws {
+        SettingsStore.shared.change { $0.autoCloseDisconnectedTabs = true }
+        let workspace = Workspace()
+        for (line, stays) in [("ls /not-there", true), ("ls /", false)] {
+            let session = workspace.add(.command(try LaunchCommand(line), name: "test"))
+            session.start()
+            try await eventually("\(line) has ended") { session.state == .closed && (stays || workspace.sessions[session.id] == nil) }
+            try await Task.sleep(for: .milliseconds(300))
+            #expect((workspace.sessions[session.id] != nil) == stays)
+        }
+        await workspace.closeAll()
+    }
+
     @Test func movingFoldingAndJoiningKeepEveryTab() {
         var layout = PaneLayout()
         let tabs = (0..<4).map { _ in UUID() }
@@ -140,55 +189,6 @@ import Testing
         try await eventually("the tab closed itself") { workspace.sessions.count == 1 }
         await workspace.closeAll()
         window.close()
-    }
-
-    /// The mark is before the tab that is there now, also when the dragged one comes from its left.
-    @Test func aDroppedTabGoesToTheMark() {
-        let tabs = (0..<4).map { _ in UUID() }
-        for tab in tabs {
-            for mark in 0...4 {
-                var layout = PaneLayout()
-                tabs.forEach { layout.add($0) }
-                layout.move(tab, to: layout.activePane, at: mark)
-                #expect(layout.tabs == tabs[..<mark].filter { $0 != tab } + [tab] + tabs[mark...].filter { $0 != tab })
-            }
-        }
-    }
-
-    /// The rest of what is typed into a field must not go to a shell because another tab ended.
-    @MainActor @Test func aTabThatEndsLeavesTheKeyboardInAField() async throws {
-        let workspace = Workspace()
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: PaneArea(workspace: workspace, model: .shared))
-        window.makeKeyAndOrderFront(nil)
-        let other = workspace.add(.local), session = workspace.add(.local)
-        try await eventually("the terminal has the keyboard") { window.firstResponder === session.view }
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
-        window.contentView?.addSubview(field)
-        #expect(window.makeFirstResponder(field) && window.firstResponder is NSTextView)
-        workspace.close(other.id)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(window.firstResponder is NSTextView)
-        // Another tab in front of the user is what the user asked for.
-        let new = workspace.add(.local)
-        try await eventually("the new terminal has the keyboard") { window.firstResponder === new.view }
-        await workspace.closeAll()
-        window.close()
-    }
-
-    /// Why a program failed can only be read while its tab is there.
-    @MainActor @Test func aFailedProgramStaysOnTheScreen() async throws {
-        SettingsStore.shared.change { $0.autoCloseDisconnectedTabs = true }
-        let workspace = Workspace()
-        for (line, stays) in [("ls /not-there", true), ("ls /", false)] {
-            let session = workspace.add(.command(try LaunchCommand(line), name: "test"))
-            session.start()
-            try await eventually("\(line) has ended") { session.state == .closed && (stays || workspace.sessions[session.id] == nil) }
-            try await Task.sleep(for: .milliseconds(300))
-            #expect((workspace.sessions[session.id] != nil) == stays)
-        }
-        await workspace.closeAll()
     }
 
     @MainActor @Test func noMoreThanSixteenTabs() async {

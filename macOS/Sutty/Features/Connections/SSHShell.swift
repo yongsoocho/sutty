@@ -75,7 +75,7 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
         connection.setProbe(channel)
         send(.opened)
         do { send(.ended(try serve(channel))) } catch {
-            send(.ended(.lost((error as? ConnectionFailure ?? .lost).reason.english)))
+            send(.ended(.lost((error as? ConnectionFailure ?? .lost).reason)))
         }
         connection.free(job, channel)
     }

@@ -237,7 +237,7 @@ final class TerminalSession: ObservableObject, Identifiable {
             state = .failed(failure.localizedDescription)
             answerOpening(false)
         case .ended(.lost(let reason)):
-            state = .failed(reason)
+            state = .failed(reason.text)
             answerOpening(false)
         case .ended(.exited(let code)):
             let wasOpen = state == .open

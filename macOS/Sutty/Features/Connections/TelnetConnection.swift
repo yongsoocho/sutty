@@ -100,7 +100,7 @@ final class TelnetConnection: TerminalBackend, @unchecked Sendable {
             } else if count == 0 {
                 return send(.ended(.exited(nil)))
             } else if errno != EAGAIN, errno != EINTR {
-                return send(.ended(.lost(ConnectionFailure.lost.localizedDescription)))
+                return send(.ended(.lost(ConnectionFailure.lost.reason)))
             }
         }
     }
