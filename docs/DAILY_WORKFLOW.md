@@ -4,7 +4,7 @@
 
 ## 중앙 셸과 보조 패널
 
-앱을 새로 시작하면 중앙에 PowerShell이 열립니다. 상단 `+` 또는 `Ctrl+T`에서 **로컬 PowerShell**이나 **로컬 CMD**를 선택해 셸 탭을 추가합니다. 마지막 탭을 수동으로 닫으면 새 PowerShell 탭을 열어 중앙을 셸 화면으로 유지합니다. 작업 공간 복원을 켜면 로컬 탭별 PowerShell/CMD 선택을 복원하며, 셸 정보가 없는 예전 항목은 PowerShell로 엽니다.
+앱을 새로 시작하면 중앙에 PowerShell이 열립니다. 상단 `+` 또는 `Ctrl+T`에서 **로컬 PowerShell**이나 **로컬 CMD**를 선택해 셸 탭을 추가합니다. 마지막 탭을 닫으면 셸을 새로 열지 않고 Home으로 돌아갑니다. 작업 공간 복원을 켜면 로컬 탭별 PowerShell/CMD 선택을 복원하며, 셸 정보가 없는 예전 항목은 PowerShell로 엽니다.
 
 왼쪽의 Home·Hosts·Transfers·Commands는 터미널을 유지하면서 넓은 창에서는 오른쪽, 창 너비가 논리 픽셀 1100 미만이면 아래에 엽니다. **Settings는 셸을 가리는 전체 페이지**이며 열린 세션은 계속 실행됩니다. SSH 탭의 Files·Commands·Tunnels도 같은 서버의 터미널 옆이나 좁은 화면의 아래에 열립니다. 셸 탭을 바꿔도 선택한 보조 패널은 유지되고 카드·도구 모음·파일 패널은 너비에 맞춰 재배치됩니다. `Alt+8`로 설정을 나와 터미널로 돌아가고 `Alt+9`로 선택한 셸의 Files를 엽니다. PowerShell과 CMD 모두 실제 Windows ConPTY를 사용합니다. 이 배치와 CMD 입력·크기 변경의 수동 GUI 인수 검증은 아직 완료되지 않았습니다.
 
@@ -32,7 +32,7 @@ Transfers나 `Alt+9`의 파일 탐색은 현재 선택한 셸을 따릅니다. S
 
 전송은 기존 충돌 확인·대기열·부분 파일·검증·최종 반영 절차를 거칩니다. 다른 탭으로 이동해도 전송 대상 서버와 경로는 고정됩니다. 보통 전송의 일시정지·재개·재시도는 Transfers에서 처리합니다. 연결되지 않은 서버에는 실행할 수 없는 동작을 활성화하지 않습니다.
 
-셸 사용 후 로그아웃·연결 종료 시 기본적으로 해당 탭만 자동으로 닫습니다. 설정에서 자동 닫기를 끄면 종료된 탭을 유지합니다. 마지막 탭의 자동 종료는 Home으로 돌아가며 셸을 다시 실행하지 않습니다. 최초 연결 실패는 진단하도록 남겨두고, 전송·편집 복구가 필요하면 기존 확인창을 유지합니다. 입력한 logout 문자열이 아닌 실제 PTY·프로세스·연결 상태를 사용합니다.
+셸 사용 후 로그아웃·연결 종료 시 기본적으로 해당 탭만 자동으로 닫습니다. 설정에서 자동 닫기를 끄면 종료된 탭을 유지합니다. 마지막 탭이 닫히면 직접 닫았든 자동으로 닫혔든 Home으로 돌아가며 셸을 다시 실행하지 않습니다. 설정에서 **마지막 세션을 닫으면 Sutty 종료**를 켜면(기본 꺼짐) 마지막 탭이 닫힐 때 Sutty도 종료합니다. 최초 연결 실패는 진단하도록 남겨두고, 전송·편집 복구가 필요하면 기존 확인창을 유지합니다. 입력한 logout 문자열이 아닌 실제 PTY·프로세스·연결 상태를 사용합니다.
 
 A 서버 터미널에서 `ssh B`를 실행해도 Files는 A에 연결된 상태입니다. B 파일을 보려면 새 연결의 목적지를 B로 입력하고 **고급 연결 옵션 → 연결 경로 → SSH Jump**에서 A를 경유 서버로 지정하세요. 그러면 Terminal과 Files가 모두 B에 연결됩니다. A가 TCP forwarding과 B 접근을 허용하고 B가 SFTP를 제공해야 합니다. 목적지 인증은 이 PC에서 사용할 수 있어야 하며 A에만 있는 키는 자동 재사용하지 않습니다. Files 상단에서 실제 SFTP 대상을 확인할 수 있습니다.
 
@@ -101,7 +101,7 @@ Files의 **터미널에서 열기**는 안전하게 인용한 `cd` 명령을 준
 
 After a working shell logs out or disconnects, its tab closes automatically by default. Disable automatic close in Settings to retain the ended tab. Automatic last-tab closure returns to Home without a replacement shell; initial failures remain visible and pending transfers or edits retain close confirmation. This follows actual PTY/process/connection state, never typed logout text.
 
-A fresh start opens PowerShell in the center. Use `+` or `Ctrl+T` to add **Local PowerShell** or **Local CMD** tabs. Manually closing the last tab opens a replacement PowerShell tab. Optional workspace restoration preserves each local tab's shell choice; older entries without a shell value restore PowerShell.
+A fresh start opens PowerShell in the center. Use `+` or `Ctrl+T` to add **Local PowerShell** or **Local CMD** tabs. Closing the last tab returns to Home without starting a shell. Optional workspace restoration preserves each local tab's shell choice; older entries without a shell value restore PowerShell.
 
 Global Home, Hosts, Transfers, and Commands keep the terminal visible, opening on the right in wide windows and below it under 1100 logical pixels. **Settings fills the workspace and covers the shell**, while existing sessions keep running. An SSH tab's Files, Commands, and Tunnels open beside or, in narrow layouts, below its terminal for the same host. Switching shell tabs preserves the selected supporting pane. Cards, toolbars, and file panes adapt to their available width. `Alt+8` leaves Settings and returns to the terminal; `Alt+9` opens the selected shell's Files. Both PowerShell and CMD use Windows ConPTY. Manual GUI acceptance for this layout and CMD input/resize remains unverified.
 
