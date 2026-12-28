@@ -67,7 +67,7 @@ extension AppModel {
 
     func closeIfIdle() {
         guard Launch.mode == .host || Launch.mode == .address, !isQuitting, waitingLaunches == 0, openingLaunches == 0, workspace.sessions.isEmpty else { return }
-        NSApp.terminate(nil)
+        endApp()
     }
 
     /// What the window does first if it was opened for a request.
@@ -82,7 +82,7 @@ extension AppModel {
             let run = LaunchRun(isLocal: true)
             await self.run(request, run)
             guard workspace.sessions.isEmpty, !isQuitting else { return }
-            if case .savedHost = request.action, !hasLaunchedHost { await openLocal() } else { NSApp.terminate(nil) }
+            if case .savedHost = request.action, !hasLaunchedHost { await openLocal() } else { endApp() }
         }
     }
 

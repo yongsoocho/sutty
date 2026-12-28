@@ -1057,7 +1057,7 @@ public sealed partial class FileTreePanel : UserControl
                     var attributes = info.Attributes;
                     localItems.Add(new LocalFileItemViewModel(new LocalFileEntry(info.Name, info.FullName,
                         item is StorageFolder, info is FileInfo file ? file.Length : 0, info.LastWriteTime,
-                        (attributes & System.IO.FileAttributes.ReparsePoint) != 0, (attributes & System.IO.FileAttributes.Hidden) != 0)));
+                        LocalLink.IsLink(info), (attributes & System.IO.FileAttributes.Hidden) != 0)));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
@@ -1708,10 +1708,11 @@ public sealed partial class FileTreePanel : UserControl
             UpdateQueuedTransfer(job, SftpQueueTargetState.Running);
             var durableProgress = new DurableProgressState();
             var progress = CreateQueuedTransferProgress(job, transfer, durableProgress);
+            var options = job.Options with { JobId = job.Id };
             Task<SftpTransferResult> TransferAsync(ISftpService service, CancellationToken cancellation) =>
                 job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
-                    ? service.UploadPathAsync(job.SourcePath, job.DestinationPath, job.Options, progress, cancellation)
-                    : service.DownloadPathAsync(job.SourcePath, job.DestinationPath, job.Options, progress, cancellation);
+                    ? service.UploadPathAsync(job.SourcePath, job.DestinationPath, options, progress, cancellation)
+                    : service.DownloadPathAsync(job.SourcePath, job.DestinationPath, options, progress, cancellation);
             var result = workerAcquired
                 ? await TransferAsync(sftp, token)
                 : await ((SshNetSftpService)sftp).RunIndependentTransferAsync(TransferAsync, token);

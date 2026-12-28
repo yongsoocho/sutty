@@ -6,6 +6,12 @@ using System.Security.Cryptography;
 using System.Runtime.Versioning;
 using System.Text;
 
+if (args is ["--local-program-host"] && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
+{
+    await LocalProgramSelfTests.HostAsync();
+    return;
+}
+
 var screen = new VtScreenBuffer(columns: 20, rows: 5, maxScrollback: 3);
 
 Feed("\x1b[?25labc\rZ");
@@ -173,6 +179,7 @@ TerminalFontCatalogSelfTests.Run();
 ShellTabLifetimeSelfTests.Run();
 LastSessionCloseSelfTests.Run();
 PaneWorkspaceSelfTests.Run();
+WorkspaceRestoreSelfTests.Run();
 await TelnetSelfTests.RunAsync();
 
 var skipNativeShell = args is ["--skip-native-shell"];
@@ -182,6 +189,7 @@ if (!skipNativeShell && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
         await TerminalOutputCopyReplay.CaptureAsync(replayDirectory);
 
     await VerifyDirectExecutableConPtyAsync();
+    await LocalProgramSelfTests.RunAsync();
     foreach (var shellKind in Enum.GetValues<LocalShellKind>())
     {
         await VerifyLocalConPtyAsync(shellKind);
@@ -306,6 +314,40 @@ static async Task VerifyScreenCopyAsync()
             await copy.FinishAsync(old, true, Write) is null && clipboard == expected, "late response: " + next);
         Assert(await copy.FinishAsync(current, true, Write) == ScreenCopyResult.Empty &&
             clipboard == expected, "empty screen leaves clipboard intact");
+    }
+
+    // Another program holds the clipboard while tab A copies a selection. What happens before it
+    // lets go decides: a newer copy anywhere wins, and a closed or hidden tab writes nothing.
+    foreach (var next in new[] { "nothing", "tab B selection", "tab B screen", "copy button", "A closes" })
+    {
+        clipboard = "prior";
+        var held = new TaskCompletionSource();
+        async Task<bool> WriteWhenFree(string text, CancellationToken token)
+        {
+            await held.Task.WaitAsync(token);
+            return await Write(text, token);
+        }
+        TerminalScreenCopy tabA = new(), tabB = new();
+        var a = tabA.CopyAsync("from A", WriteWhenFree);
+        Task<ScreenCopyResult?>? b = null;
+        switch (next)
+        {
+            case "tab B selection": b = tabB.CopyAsync("from B", WriteWhenFree); break;
+            case "tab B screen":
+                var id = tabB.Request();
+                tabB.Start(id);
+                tabB.Append(id, "from B");
+                b = tabB.FinishAsync(id, false, WriteWhenFree);
+                break;
+            case "copy button": TerminalScreenCopy.CancelPending(); await Write("from B", CancellationToken.None); break;
+            case "A closes": tabA.Cancel(); break;
+        }
+        if (next != "nothing") Assert(await a is null && clipboard != "from A", "tab A gives up at once: " + next);
+        held.SetResult();
+        if (b is not null) Assert(await b == ScreenCopyResult.Copied, "tab B copies: " + next);
+        if (next == "nothing") Assert(await a == ScreenCopyResult.Copied, "tab A copies once the clipboard is free");
+        Assert(clipboard == next switch { "nothing" => "from A", "A closes" => "prior", _ => "from B" },
+            $"the newest copy stays in the clipboard: {next}, found {clipboard}");
     }
 }
 

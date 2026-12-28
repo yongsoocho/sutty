@@ -30,7 +30,7 @@ struct PaneArea: View {
                 ForEach(arrangement.boundaries) { boundary in BoundaryHandle(workspace: workspace, boundary: boundary) }
                 if workspace.sessions.isEmpty, workspace.layout.panes.count == 1 {
                     VStack(spacing: 10) {
-                        Text(verbatim: T("로컬 셸을 시작하는 중입니다", "Starting a local shell")).font(.system(size: 14, weight: .semibold)).foregroundStyle(palette[.textPrimary])
+                        Text(verbatim: T("열린 탭이 없습니다", "No open tabs")).font(.system(size: 14, weight: .semibold)).foregroundStyle(palette[.textPrimary])
                         Text(verbatim: T("+ 메뉴에서 로컬 셸을 열 수 있습니다.", "Open a local shell from the + menu.")).font(.system(size: 12)).foregroundStyle(palette[.textMuted])
                     }
                     .frame(width: size.width, height: size.height).allowsHitTesting(false)
@@ -185,11 +185,7 @@ private struct TabStrip: View {
         .overlay(alignment: .bottomLeading) {
             if let mark { Rectangle().fill(palette[.accentTeal]).frame(width: 2, height: 28).offset(x: position(of: mark) - 1, y: -2).allowsHitTesting(false) }
         }
-        .onDrop(of: [.suttyTab], delegate: StripDrop(place: place, mark: $mark) { id, index in
-            // A tab from the left of the mark leaves a gap behind.
-            let old = pane.tabs.firstIndex(of: id)
-            workspace.move(id, to: pane.id, at: old.map { $0 < index } == true ? index - 1 : index)
-        })
+        .onDrop(of: [.suttyTab], delegate: StripDrop(place: place, mark: $mark) { id, index in workspace.move(id, to: pane.id, at: index) })
         .accessibilityElement(children: .contain)
     }
 

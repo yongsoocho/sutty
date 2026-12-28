@@ -30,6 +30,14 @@ if (args.Length == 3 &&
     return;
 }
 
+if (args.Length == 3 && args[0] == "--vault-worker")
+{
+    using var workerVault = new LocalCredentialVault(args[1]);
+    for (var index = 0; index < 5; index++)
+        Console.WriteLine(workerVault.Store(new CredentialSecret($"worker-{args[2]}-{index}", "")));
+    return;
+}
+
 await AiAssistantSelfTests.RunAsync();
 await AssistantTests.RunAsync();
 AssertSshNet2026PublicApi();
@@ -37,6 +45,7 @@ await TunnelAndDirectoryTests.RunAsync();
 AssertNegotiatedConnectionInfoContract();
 AssertReconnectPolicy();
 AssertSshAgentAdapterLoads();
+await ConnectionHelperTests.RunAsync();
 AssertLastUsedRaceIsBestEffort();
 await AssertKeyboardInteractiveCancellationAsync();
 await AssertJumpRouteDiagnosticBoundaryAsync();
@@ -604,6 +613,22 @@ try
         Assert(reloadedVault.Delete(disposableId), "credential delete");
         Assert(!reloadedVault.TryRead(disposableId, out _), "deleted credential stays deleted");
     }
+
+    // Two open windows are two processes that keep a vault object each.
+    using (var windowA = new LocalCredentialVault(vaultDirectory))
+    using (var windowB = new LocalCredentialVault(vaultDirectory))
+    {
+        Assert(windowA.TryRead(credentialId, out _), "window A has read the vault");
+        var savedInB = windowB.Store(new CredentialSecret(CreateTestSecret("window-b"), ""));
+        Assert(windowA.TryRead(savedInB, out _), "window A sees a credential saved in window B");
+        var savedInA = windowA.Store(new CredentialSecret(CreateTestSecret("window-a"), ""));
+        Assert(windowB.TryRead(savedInB, out _) && windowB.TryRead(savedInA, out _),
+            "saving in window A keeps the credential of window B");
+        Assert(windowB.Delete(savedInB) && windowA.Delete(savedInA) && !windowB.TryRead(savedInB, out _),
+            "a deleted credential does not come back from another window");
+    }
+
+    AssertVaultKeepsConcurrentProcesses(vaultDirectory, credentialId);
 
     var vaultDocument = JsonNode.Parse(File.ReadAllText(vaultDocumentPath))!.AsObject();
     var tag = vaultDocument["entries"]!.AsArray()[0]!["tag"]!.GetValue<string>();
@@ -2218,6 +2243,47 @@ static async Task AssertUnexpectedPrimaryTransportFailureAsync()
                observedStates.LastOrDefault() == SessionState.Failed,
             "unexpected primary-transport loss publishes disconnecting before failed");
     }
+}
+
+// Real windows are real processes. Every record of each must be there afterwards.
+static void AssertVaultKeepsConcurrentProcesses(string directory, string existingId)
+{
+    var workers = Enumerable.Range(0, 4).Select(index =>
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!)
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        if (Path.GetFileNameWithoutExtension(start.FileName) == "dotnet")
+            start.ArgumentList.Add(System.Reflection.Assembly.GetExecutingAssembly().Location);
+        foreach (var argument in new[] { "--vault-worker", directory, index.ToString(System.Globalization.CultureInfo.InvariantCulture) })
+            start.ArgumentList.Add(argument);
+        return Process.Start(start)!;
+    }).ToArray();
+    var saved = new List<string>();
+    foreach (var worker in workers)
+    {
+        using (worker)
+        {
+            saved.AddRange(worker.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            var error = worker.StandardError.ReadToEnd();
+            Assert(worker.WaitForExit(30_000) && worker.ExitCode == 0, $"vault worker exits cleanly ({error})");
+        }
+    }
+
+    using var vault = new LocalCredentialVault(directory);
+    Assert(saved.Count == 20 && saved.All(id => vault.TryRead(id, out _)) && vault.TryRead(existingId, out _),
+        "credentials saved by several processes at once are all kept");
+
+    // A vault that stays busy is reported in a bounded time and not changed.
+    var before = File.ReadAllText(Path.Combine(directory, "vault.json"));
+    using (new FileStream(Path.Combine(directory, "vault.json.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+    {
+        var wait = Stopwatch.StartNew();
+        AssertThrows<IOException>(() => vault.Store(new CredentialSecret("busy", "")), "saving into a busy vault fails");
+        Assert(wait.Elapsed < TimeSpan.FromSeconds(4), "a busy vault does not hold up the window for long");
+    }
+    Assert(File.ReadAllText(Path.Combine(directory, "vault.json")) == before && vault.TryRead(existingId, out _),
+        "a busy vault keeps its records and works again");
+    foreach (var id in saved) vault.Delete(id);
 }
 
 static void AssertSshAgentAdapterLoads()

@@ -56,7 +56,10 @@ public sealed partial class LocalTerminalView : UserControl
 
     public LocalTerminalView(LocalShellKind shellKind)
         : this(new WindowsConPtyTerminal(shellKind,
-            loadProfile: SettingsService.Current.LoadLocalShellProfile), null, shellKind)
+            loadProfile: SettingsService.Current.LoadLocalShellProfile)
+        {
+            KeepsStartedPrograms = KeepsLocalPrograms,
+        }, null, shellKind)
     {
     }
 
@@ -70,6 +73,9 @@ public sealed partial class LocalTerminalView : UserControl
             launchPlan)
     {
     }
+
+    // Read when a tab closes, so a changed setting also applies to tabs that are already open.
+    private static bool KeepsLocalPrograms() => SettingsService.Current.KeepLocalProgramsOnTabClose;
 
     public LocalTerminalView(IInteractiveTerminal terminal)
         : this(terminal, null)
@@ -99,6 +105,7 @@ public sealed partial class LocalTerminalView : UserControl
         _launchPlan = launchPlan;
         ShellKind = shellKind;
         InitializeComponent();
+        TerminalSurface.UsesConPty = Terminal is WindowsConPtyTerminal;
         SizeChanged += (_, args) =>
         {
             StatusPill.Visibility = args.NewSize.Width < 460 ? Visibility.Collapsed : Visibility.Visible;
@@ -453,9 +460,10 @@ public sealed partial class LocalTerminalView : UserControl
 
         try
         {
-            await Terminal.OpenTerminalAsync(
-                _requestedTerminalSize,
-                _lifetimeCancellation.Token);
+            var opened = _requestedTerminalSize;
+            await Terminal.OpenTerminalAsync(opened, _lifetimeCancellation.Token);
+            // The page can report its real size while the shell is still opening.
+            if (_requestedTerminalSize != opened) _ = ResizeTerminalToLatestAsync();
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
         {

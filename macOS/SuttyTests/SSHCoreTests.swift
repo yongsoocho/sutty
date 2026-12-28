@@ -177,6 +177,71 @@ struct SSHCoreTests {
         await #expect(throws: ConnectionFailure.self) { try await connection.execute("echo no") }
     }
 
+    /// One command must not block the ones after it for good.
+    @MainActor @Test func theCommandPageGoesOn() async throws {
+        let session = SSHSession(SSHRequest(target: SSHTarget(login: server.login())))
+        try await session.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known-page")))
+        let runner = CommandRunner(session)
+        #expect(await runner.run("cat; echo read").output == "read\n", "A command gets an empty input")
+        #expect(await runner.run("cd /usr && ls").output.contains("bin"))
+        #expect(runner.directory == "~", "A line that goes on is for the shell")
+
+        let endless = Task { await runner.run("sleep 30") }
+        while runner.cells.last?.isRunning != true { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(200))
+        runner.stop()
+        #expect(await endless.value.signal == "CANCELLED")
+        #expect(await runner.run("echo next").output == "next\n")
+        // Going to a folder can be stopped as well, and changes nothing then. What waits behind it runs afterwards.
+        let going = Task { await runner.run("cd /usr") }
+        while runner.cells.last?.isRunning != true { await Task.yield() }
+        runner.stop()
+        let waiting = Task { await runner.run("echo waited") }
+        #expect(await going.value.signal == "CANCELLED" && runner.directory == "~")
+        #expect(await waiting.value.output == "waited\n")
+
+        // The folder it was in is gone.
+        let folder = server.folder.path + "/gone"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+        #expect(await runner.run("cd \(folder)").isSuccess && runner.directory.hasSuffix("/gone"))
+        try FileManager.default.removeItem(atPath: folder)
+        #expect(await runner.run("echo lost").error.contains("gone"), "It says why")
+        #expect(await runner.run("cd /").isSuccess && runner.directory == "/")
+        // Closing the tab ends what runs and starts nothing that waits.
+        let last = Task { await runner.run("sleep 30") }
+        while runner.cells.last?.isRunning != true { try await Task.sleep(for: .milliseconds(10)) }
+        let never = Task { await runner.run("echo never") }
+        try await Task.sleep(for: .milliseconds(100))
+        runner.close()
+        #expect(await last.value.signal == "CANCELLED")
+        #expect(await never.value.signal == "CANCELLED")
+        await session.close()
+    }
+
+    /// Logging out in the terminal used to break off what was being copied beside it.
+    @MainActor @Test func leavingTheShellKeepsTheConnectionForTransfers() async throws {
+        let session = TerminalSession(.ssh(SSHRequest(target: SSHTarget(login: server.login())))), size = 120_000_000
+        let browser = try #require(session.files), source = server.folder.path + "/big", folder = server.folder.path + "/up"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+        #expect(FileManager.default.createFile(atPath: source, contents: Data(count: size)))
+        // Keep the test inside its fixture instead of opening the user’s Downloads folder.
+        await browser.local.open(server.folder.path)
+        try await session.connect(Answers().make())
+        SettingsStore.shared.change { $0.sftpConflictPolicy = "Skip" }
+        var hasEnded = false
+        session.onEnded = { hasEnded = true }
+        let upload = Task { await browser.upload([source], to: folder) }
+        while browser.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
+        session.type("exit\r")
+        while !hasEnded { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.state == .closed && session.ssh?.isConnected == true)
+        await upload.value
+        #expect(browser.rows.first?.state == .completed)
+        #expect(try FileManager.default.attributesOfItem(atPath: folder + "/big")[.size] as? Int == size)
+        await session.close()
+        #expect(session.ssh?.isConnected == false)
+    }
+
     @Test func browsesAndChangesFiles() async throws {
         let connection = try await open()
         let folder = server.folder.appendingPathComponent("files").path

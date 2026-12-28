@@ -20,7 +20,7 @@ internal static class ClipboardHelper
         for (var attempt = 0; attempt < 4; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (CopyText(text, allowEmpty))
+            if (SetText(text))
                 return true;
             if (attempt < 3)
                 await Task.Delay(40 * (attempt + 1), cancellationToken);
@@ -81,7 +81,13 @@ internal static class ClipboardHelper
     {
         if (text is null || (!allowEmpty && text.Length == 0))
             return false;
+        // A terminal copy that still waits for the clipboard is older than this one.
+        TerminalScreenCopy.CancelPending();
+        return SetText(text);
+    }
 
+    private static bool SetText(string text)
+    {
         try
         {
             if (text.Length == 0)
