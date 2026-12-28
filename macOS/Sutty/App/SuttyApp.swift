@@ -83,6 +83,7 @@ private struct AppCommands: Commands {
             Divider()
             Button(T("터미널", "Terminal")) { model.navigate(8) }.keyboardShortcut("8", modifiers: [.command, .option]).disabled(isBlocked)
             Button(T("세션 파일", "Session Files")) { model.navigate(9) }.keyboardShortcut("9", modifiers: [.command, .option]).disabled(isBlocked)
+            Button(T("포트 포워딩", "Port Forwarding")) { model.show(.tunnels) }.disabled(isBlocked || workspace.activeSession?.ssh?.request.mode != .integrated)
         }
         CommandGroup(replacing: .help) {}
     }
