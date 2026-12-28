@@ -31,6 +31,8 @@ public sealed partial class HomeDashboardPanel : UserControl
 
     public void ApplyConnectionDraft(SshConnectionInfo draft) => QuickConnect.ApplyConnectionDraft(draft);
 
+    public void RememberConnected(SshConnectionInfo info) => QuickConnect.RememberConnected(info);
+
     public void ApplyConnectionDefaults(bool applyPort, bool applyKeepAlive) =>
         QuickConnect.ApplyConnectionDefaults(applyPort, applyKeepAlive);
 

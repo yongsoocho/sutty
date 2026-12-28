@@ -35,6 +35,8 @@
              Link="ShellState\TerminalHandoffInput.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\MultiSessionGridGeometry.cs"
              Link="ShellState\MultiSessionGridGeometry.cs" />
+    <Compile Include="..\..\src\sutty.UI\Services\SavedHostBinding.cs"
+             Link="ShellState\SavedHostBinding.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\BroadcastCommandDraft.cs"
              Link="ShellState\BroadcastCommandDraft.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\ConnectionPersistencePolicy.cs"

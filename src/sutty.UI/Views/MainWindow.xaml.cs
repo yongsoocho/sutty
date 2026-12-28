@@ -1231,12 +1231,22 @@ namespace sutty.UI.Views
                 }
             }
 
-            if (loaded.SavedDataReadFailed)
+            // Imported and shared hosts can lack what only this PC or this user knows.
+            static bool NoKey(SshAuthMethod method, string path) =>
+                method == SshAuthMethod.PublicKey && !File.Exists(path);
+            var viaJump = draft.Route.Type == ConnectionRouteType.SshJump;
+            var incomplete = string.IsNullOrWhiteSpace(draft.Username) || NoKey(draft.AuthMethod, draft.PrivateKeyPath) ||
+                (viaJump && (string.IsNullOrWhiteSpace(draft.Route.Username) ||
+                             NoKey(draft.Route.AuthMethod, draft.Route.PrivateKeyPath)));
+            if (loaded.SavedDataReadFailed || incomplete)
             {
                 var warning = new ContentDialog
                 {
                     Title = Helpers.Loc.T("저장 Host 확인 필요", "Saved Host needs attention"),
-                    Content = Helpers.Loc.T(
+                    Content = incomplete ? Helpers.Loc.T(
+                        "이 호스트에는 사용자 이름이나 이 PC의 개인 키 파일 같은 연결 정보가 빠져 있습니다. 연결 편집기에서 채운 뒤 연결하면 저장됩니다.",
+                        "This host lacks something it needs, such as a username or a private-key file on this PC. Fill it in in the connection editor; connecting saves it.")
+                        : Helpers.Loc.T(
                         "재연결에 필요할 수 있는 자격증명이 저장되어 있지 않거나 읽히지 않았습니다. 연결 편집기에서 비밀번호, 키 Passphrase, Proxy 또는 SSH Jump 자격증명을 확인한 뒤 연결하세요.",
                         "A credential that may be required for reconnect is not stored or could not be read. Review the password, key passphrase, and proxy or SSH Jump credentials in the connection editor before connecting."),
                     PrimaryButtonText = Helpers.Loc.T("연결 정보 확인", "Review connection"),
@@ -1257,7 +1267,11 @@ namespace sutty.UI.Views
             // Secrets never live in SQLite, so request only a missing password in place.
             draft.SaveProfile = false;
             if (launchOwned) LaunchExitCode = LaunchExit.Cancelled;
-            if (draft.AuthMethod == SshAuthMethod.Password &&
+            if (viaJump && draft.Route.AuthMethod == SshAuthMethod.Password && string.IsNullOrEmpty(draft.Route.Password))
+            {
+                if (!await ConfirmRouteCredentialsAsync(draft)) return;
+            }
+            else if (draft.AuthMethod == SshAuthMethod.Password &&
                 string.IsNullOrEmpty(draft.Password) &&
                 !await PromptForHistoryPasswordAsync(draft))
             {
@@ -3071,6 +3085,7 @@ namespace sutty.UI.Views
                     {
                         savedProfile = await PersistSavedProfileAsync(info);
                     }
+                    _homeDashboard?.RememberConnected(info);
                     var connectedProfileId = savedProfile?.Id ?? info.SavedHostId;
                     if (!string.IsNullOrWhiteSpace(connectedProfileId))
                         sutty.Command.HostProfileStore.MarkConnected(connectedProfileId);
