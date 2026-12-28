@@ -4006,8 +4006,6 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Primary,
                     XamlRoot = Content.XamlRoot,
                 };
-                using var cancellation = ct.Register(() =>
-                    DispatcherQueue.TryEnqueue(dialog.Hide));
                 if (await ShowConnectionDialogAsync(dialog, ct) != ContentDialogResult.Primary)
                     return null;
                 ct.ThrowIfCancellationRequested();
@@ -4072,7 +4070,6 @@ namespace sutty.UI.Views
                     XamlRoot = Content.XamlRoot,
                 };
 
-                using var cancellation = ct.Register(() => DispatcherQueue.TryEnqueue(dialog.Hide));
                 return (await ShowConnectionDialogAsync(dialog, ct)) switch
                 {
                     ContentDialogResult.Primary => HostKeyDecision.TrustAndSave,
@@ -4175,9 +4172,6 @@ namespace sutty.UI.Views
                 confirm.Checked += (_, _) => UpdateConfirmationState();
                 confirm.Unchecked += (_, _) => UpdateConfirmationState();
                 reason.TextChanged += (_, _) => UpdateConfirmationState();
-                using var cancellation = ct.Register(() =>
-                    DispatcherQueue.TryEnqueue(dialog.Hide));
-
                 if (await ShowConnectionDialogAsync(dialog, ct) != ContentDialogResult.Primary)
                     return HostKeyRotationDecision.Cancelled;
 
