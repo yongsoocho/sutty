@@ -44,7 +44,7 @@ SFTP로 파일을 주고받으면 원본의 수정 시각을 초 단위로 보�
 
 연결을 끊은 뒤에도 작업을 이어가려면 SSH로 Linux 호스트에 접속한 뒤 그 안에서 `tmux new -s work`를 실행하세요. 기본 키 설정에서 `Ctrl+B` 다음 `d`로 분리합니다. 원격 tmux 서버가 계속 실행 중이면 같은 호스트와 계정으로 다시 접속해 `tmux attach -t work`로 돌아갈 수 있습니다.
 
-**Windows 로컬 MSYS2에서는 세션 유지를 보장하지 않습니다.** [#145](https://github.com/yongsoocho/sutty/issues/145)의 tmux 3.8a 검사에서 Sutty 로컬 탭이 tmux 서버까지 시작한 경우, 분리 후 클라이언트가 종료되자 같은 소켓에서 서버를 찾을 수 없었습니다. 당시 Sutty는 탭을 닫을 때 로컬 자식 프로세스를 모두 종료했습니다. 지금은 **로컬 탭을 닫아도 그 탭에서 연 프로그램 계속 실행** 설정(기본 켜짐)을 따르지만, tmux 서버가 유지되는지는 다시 검사하지 않았습니다.
+**Windows 로컬 MSYS2에서는 세션 유지를 보장하지 않습니다.** [#145](https://github.com/yongsoocho/sutty/issues/145)의 tmux 3.8a 검사에서 Sutty 로컬 탭이 tmux 서버까지 시작한 경우, 분리 후 클라이언트가 종료되자 같은 소켓에서 서버를 찾을 수 없었습니다. 당시 Sutty는 탭을 닫을 때 로컬 자식 프로세스를 모두 종료했습니다. 지금도 창이 없는 백그라운드 프로세스는 탭과 함께 종료하므로 tmux 서버는 유지되지 않습니다.
 
 로컬 작업이 필요하면 Sutty 밖의 MSYS2 셸에서 `tmux -L work new-session -d -s work`로 서버를 먼저 시작하세요. Sutty에서도 같은 MSYS2 환경과 계정으로 `tmux -L work attach -t work`를 실행합니다. 재접속할 때도 같은 소켓 이름(`-L work`)을 사용하세요. 외부 서버를 사용한 위 검사에서는 재접속 후 두 분할 영역과 편집 내용이 유지됐습니다.
 
@@ -125,7 +125,7 @@ SFTP transfers preserve the source file's modification time to the second. When 
 
 To resume work after disconnecting, connect to Linux over SSH and run `tmux new -s work` on the remote host. Detach with the default `Ctrl+B`, then `d`. If the remote tmux server is still running, reconnect to the same host and account and run `tmux attach -t work`.
 
-**Local MSYS2 sessions on Windows may not survive detaching.** In the tmux 3.8a test in [#145](https://github.com/yongsoocho/sutty/issues/145), a server started inside a Sutty local tab was unreachable on the same socket after the client detached and exited. At that time Sutty ended every local child process with its tab. It now follows the setting **Keep programs opened from a local tab running after it closes** (on by default), but whether a tmux server survives has not been tested again.
+**Local MSYS2 sessions on Windows may not survive detaching.** In the tmux 3.8a test in [#145](https://github.com/yongsoocho/sutty/issues/145), a server started inside a Sutty local tab was unreachable on the same socket after the client detached and exited. At that time Sutty ended every local child process with its tab. Background processes without a window still end with the tab, so a tmux server does not survive.
 
 For local work, start the server in an MSYS2 shell outside Sutty with `tmux -L work new-session -d -s work`. From the same MSYS2 environment and account in Sutty, run `tmux -L work attach -t work`. Reuse the same socket name (`-L work`) each time. In the external-server test, both panes and the edits survived reattachment.
 

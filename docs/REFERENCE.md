@@ -33,7 +33,7 @@ disconnect closes only that shell tab. When the last tab closes, by hand or by i
 stays open on Home and starts no shell. The default-off setting **Close Sutty when the last session
 is closed** closes Sutty with that tab instead. Programs with a window of their own that were
 started from a local tab, such as an editor, go on running after the tab closes; a setting can end
-them with the tab. The shell and commands running inside the terminal always end. Settings
+them with the tab. The shell, its commands and background programs without a window always end. Settings
 can keep disconnected tabs open, and recovery prompts still protect pending work.
 Home, Hosts, Transfers, and Commands open alongside it: on the right in wide windows and
 below it when the window is narrower than 1100 logical pixels. Settings fills the workspace and
@@ -204,7 +204,7 @@ Sutty는 **개인 사용자와 소규모 팀을 위한 Windows local-first SSH/S
 창을 유지한 채 Home으로 돌아갑니다. 기본 꺼짐인
 **마지막 세션을 닫으면 Sutty 종료** 설정을 켜면 마지막 탭이 닫힐 때 Sutty도 종료합니다.
 로컬 탭에서 연 편집기처럼 자기 창이 있는 프로그램은 탭을 닫아도 계속 실행되며, 설정에서 탭과 함께
-종료하도록 바꿀 수 있습니다. 셸과 터미널 안에서 실행 중인 명령은 항상 끝납니다. 설정에서
+종료하도록 바꿀 수 있습니다. 셸과 그 안의 명령, 창이 없는 백그라운드 프로그램은 항상 끝납니다. 설정에서
 끊긴 탭을 남겨둘 수 있고, 복구가 필요한 작업에는 기존 확인창을 유지합니다.
 Home·Hosts·Transfers·Commands는 넓은 창에서는 오른쪽, 창 너비가 논리 픽셀 1100 미만이면
 터미널 아래에 엽니다. Settings는 작업 영역 전체를 채워 셸을 가리며 기존 세션은 계속 실행됩니다.

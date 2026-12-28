@@ -48,9 +48,11 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
 
     /// <summary>
     /// Asked each time the shell ends: whether programs with a window of their own that were
-    /// started from it go on running. The shell and its console programs always end with it.
+    /// started from it go on running. The shell, its commands and background programs always end
+    /// with it. A tab that runs one program directly, such as an external connection, owns all of
+    /// its processes and never asks.
     /// </summary>
-    public Func<bool> KeepsStartedPrograms { get; init; } = () => true;
+    public Func<bool> KeepsStartedPrograms { get; init; } = () => false;
 
     public TerminalState TerminalState { get; private set; } = TerminalState.Closed;
     public string? LastTerminalError { get; private set; }
@@ -82,7 +84,7 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
                     ? new LocalWorkingDirectoryTracker(directoryNonce, SetWorkingDirectory)
                     : null;
                 host = ConPtyHost.Create(size.Clamp(), _shellKind, _loadProfile, _launchPlan, directoryNonce);
-                host.KeepsStartedPrograms = KeepsStartedPrograms;
+                if (_launchPlan is null) host.KeepsStartedPrograms = KeepsStartedPrograms;
                 host.DataReceived += (_, data) =>
                 {
                     if (ReferenceEquals(Volatile.Read(ref _host), host))
@@ -267,7 +269,7 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
             _job = job;
         }
 
-        public Func<bool> KeepsStartedPrograms { get; set; } = () => true;
+        public Func<bool> KeepsStartedPrograms { get; set; } = () => false;
 
         public event EventHandler<ReadOnlyMemory<byte>>? DataReceived;
         public event EventHandler<Exception?>? Ended;
@@ -507,11 +509,9 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
 
             _process.Exited -= Process_Exited;
             try { _input.Dispose(); } catch { }
-            try
-            {
-                if (KeepsStartedPrograms()) ReleaseStartedPrograms();
-            }
-            catch (Exception error) when (error is Win32Exception or InvalidOperationException or NotSupportedException) { }
+            // Can take a moment, and the caller is usually the UI thread.
+            if (KeepsStartedPrograms())
+                await Task.Run(() => LocalProgramRelease.TryRelease(_job, _process.Id)).ConfigureAwait(false);
             // Ends everything that is still tied to the job.
             try { _job.Dispose(); } catch { }
 
@@ -549,19 +549,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
                 catch (ObjectDisposedException) { }
             }
             _process.Dispose();
-        }
-
-        // Without the limit, closing the job leaves its processes alone. The shell ends here, and
-        // closing the pseudo console ends the console programs that are still attached to it.
-        private void ReleaseStartedPrograms()
-        {
-            var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-            ThrowIfFalse(SetInformationJobObject(
-                _job.DangerousGetHandle(),
-                JobObjectExtendedLimitInformation,
-                ref limits,
-                (uint)Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()));
-            _process.Kill();
         }
 
         private static string GetShellPath(LocalShellKind shellKind)

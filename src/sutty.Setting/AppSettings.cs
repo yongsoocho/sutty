@@ -73,7 +73,7 @@ public sealed class AppSettings
 
     /// <summary>
     /// Programs with a window of their own, started from a local shell tab, go on running when
-    /// the tab closes. Off ends them without asking about unsaved work.
+    /// the tab closes. Off ends them without asking about unsaved work. The rest always ends.
     /// </summary>
     public bool KeepLocalProgramsOnTabClose { get; set; } = true;
 

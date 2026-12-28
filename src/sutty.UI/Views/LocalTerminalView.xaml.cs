@@ -69,10 +69,7 @@ public sealed partial class LocalTerminalView : UserControl
     /// </summary>
     public LocalTerminalView(LocalTerminalLaunchPlan launchPlan)
         : this(
-            new WindowsConPtyTerminal(launchPlan ?? throw new ArgumentNullException(nameof(launchPlan)))
-            {
-                KeepsStartedPrograms = KeepsLocalPrograms,
-            },
+            new WindowsConPtyTerminal(launchPlan ?? throw new ArgumentNullException(nameof(launchPlan))),
             launchPlan)
     {
     }

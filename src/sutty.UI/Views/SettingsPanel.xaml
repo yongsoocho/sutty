@@ -481,7 +481,7 @@
                                     OffContent="{x:Bind h:Loc.T('탭과 함께 종료', 'End with the tab')}"
                                     Toggled="KeepLocalProgramsToggle_Toggled" />
                                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('편집기처럼 자기 창이 있는 프로그램에 적용됩니다. 끄면 저장하지 않은 내용을 묻지 않고 종료합니다. 셸과 터미널 안에서 실행 중인 명령은 항상 탭과 함께 끝납니다. 이미 열린 탭에도 바로 적용됩니다.', 'Applies to programs with a window of their own, such as an editor. When off, they end without asking about unsaved work. The shell and commands running inside the terminal always end with the tab. Also applies to tabs that are already open.')}" />
+                                    Text="{x:Bind h:Loc.T('편집기처럼 자기 창이 있는 프로그램에 적용됩니다. 끄면 저장하지 않은 내용을 묻지 않고 종료합니다. 셸, 터미널 안에서 실행 중인 명령, 창이 없는 백그라운드 프로그램은 항상 탭과 함께 끝납니다. 이미 열린 탭에도 바로 적용됩니다.', 'Applies to programs with a window of their own, such as an editor. When off, they end without asking about unsaved work. The shell, commands running inside the terminal and background programs without a window always end with the tab. Also applies to tabs that are already open.')}" />
                                 <ToggleSwitch
                                     x:Name="StructuredHighlightToggle"
                                     Header="{x:Bind h:Loc.T('JSON / YAML 문법 강조', 'JSON / YAML syntax highlighting')}"
