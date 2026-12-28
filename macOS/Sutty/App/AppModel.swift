@@ -333,7 +333,7 @@ final class AppModel: ObservableObject {
     /// The user closes a tab. A window with no tab gets a new shell.
     func close(_ id: UUID) async {
         guard let session = workspace.sessions[id] else { return }
-        if isLastLaunch(id), workspace.sessions.count == 1 { return NSApp.terminate(nil) }
+        if isLastLaunch(id), workspace.sessions.count == 1 { return endApp() }
         guard await confirmClosing([session], isWindow: false), workspace.sessions[id] != nil else { return }
         workspace.close(id)
         cleanUp(id)
@@ -354,7 +354,7 @@ final class AppModel: ObservableObject {
         let isLaunch = isLastLaunch(id)
         cleanUp(id)
         guard workspace.sessions.isEmpty, !isQuitting else { return }
-        if isLaunch { NSApp.terminate(nil) } else if Launch.mode == .host { closeIfIdle() } else if page == nil { open(.home) }
+        if isLaunch { endApp() } else if Launch.mode == .host { closeIfIdle() } else if page == nil { open(.home) }
     }
 
     /// The window that a request opened closes with the tab of the request.

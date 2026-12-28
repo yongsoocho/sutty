@@ -65,9 +65,17 @@ extension AppModel {
     /// Whether the window was opened for a request. It closes with the last tab and leaves the remembered tabs alone.
     var isLaunchWindow: Bool { Launch.mode != .standard }
 
-    func closeIfIdle() {
-        guard Launch.mode == .host || Launch.mode == .address, !isQuitting, waitingLaunches == 0, openingLaunches == 0, workspace.sessions.isEmpty else { return }
-        NSApp.terminate(nil)
+    private var isIdle: Bool {
+        (Launch.mode == .host || Launch.mode == .address) && !isQuitting && waitingLaunches == 0 && openingLaunches == 0 && workspace.sessions.isEmpty
+    }
+
+    func closeIfIdle() { if isIdle { endApp { self.isIdle } } }
+
+    /// `NSApp.terminate` waits inside the call until `quit` has ended, and nothing else runs on the main actor
+    /// while one of its tasks waits. Called from a task it would wait forever, so the run loop calls it.
+    /// - Parameter condition: Asked again right before, because a request can come in between.
+    func endApp(if condition: @escaping @MainActor () -> Bool = { true }) {
+        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { if condition() { NSApp.terminate(nil) } } }
     }
 
     /// What the window does first if it was opened for a request.
@@ -82,7 +90,7 @@ extension AppModel {
             let run = LaunchRun(isLocal: true)
             await self.run(request, run)
             guard workspace.sessions.isEmpty, !isQuitting else { return }
-            if case .savedHost = request.action, !hasLaunchedHost { await openLocal() } else { NSApp.terminate(nil) }
+            if case .savedHost = request.action, !hasLaunchedHost { await openLocal() } else { endApp() }
         }
     }
 
