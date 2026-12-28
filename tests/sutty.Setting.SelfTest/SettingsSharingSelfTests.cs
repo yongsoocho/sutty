@@ -34,11 +34,11 @@ internal static class SettingsSharingSelfTests
 
         Assert(SettingsService.Save().Succeeded && Read().Theme == "Light", "a repeated save still keeps it");
 
-        current.Theme = "Dracula";
+        current.Theme = "Violet Dusk";
         WriteAsOtherWindow(other => other.TerminalFontSize = 21);
         Assert(SettingsService.Save().Succeeded, "theme save");
         saved = Read();
-        Assert(saved.Theme == "Dracula" && saved.TerminalFontSize == 21,
+        Assert(saved.Theme == "Violet Dusk" && saved.TerminalFontSize == 21,
             "the last change of one value wins and other values stay");
 
         // Two windows give the same free key to different pane actions. The one that saves last keeps it.
@@ -60,11 +60,11 @@ internal static class SettingsSharingSelfTests
 
         File.WriteAllText(path, "{broken");
         current.Language = "en";
-        Assert(SettingsService.Save().Succeeded && Read() is { Language: "en", Theme: "Dracula" },
+        Assert(SettingsService.Save().Succeeded && Read() is { Language: "en", Theme: "Violet Dusk" },
             "a damaged file is replaced by the settings in use");
 
         File.Delete(path);
-        Assert(SettingsService.Save().Succeeded && Read().Theme == "Dracula", "a deleted file is written again");
+        Assert(SettingsService.Save().Succeeded && Read().Theme == "Violet Dusk", "a deleted file is written again");
 
         WriteAsOtherWindow(other => other.Theme = "Light");
         Assert(SettingsService.ResetToDefaults().Succeeded, "reset");

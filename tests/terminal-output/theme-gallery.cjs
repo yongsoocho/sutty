@@ -123,7 +123,7 @@ async function screenshot(page, fileName) {
       await validate(page, ids.length);
       await screenshot(page, `catalog-page-${String(index / 9 + 1).padStart(2, '0')}.png`);
     }
-    const priority = ['DeepField', 'DeepFieldLight', 'RosePine', 'RosePineDawn', 'MinDark', 'MinLight', 'Vesper', 'Nord', 'Monokai', 'MonokaiDimmed', 'AtomOneLight', 'VSCodeQuietLight'];
+    const priority = ['DeepField', 'DeepFieldLight', 'RoseDusk', 'RoseMorning', 'PlainGraphite', 'PlainPaper', 'PeachNoir', 'GlacierBlue', 'OliveNeon', 'RustCharcoal', 'SlateBlueLight', 'SoftLilac'];
     await page.evaluate(ids => {
       for (const theme of document.querySelectorAll('.theme')) theme.hidden = !ids.includes(theme.dataset.theme);
     }, priority);

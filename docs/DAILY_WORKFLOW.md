@@ -10,7 +10,7 @@
 
 `CONPTY 235×79` 같은 표시는 터미널의 문자 열·행 크기입니다. 바로 옆 **현재 화면 텍스트 복사** 아이콘은 활성 터미널에서 지금 보이는 영역을 프롬프트와 입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하고, 스크롤을 올렸다면 보고 있는 위치를 복사합니다. Vim·tmux 같은 전체 화면 프로그램도 같습니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
 
-Settings → Appearance에서 [36개 앱 테마](THEMES.md)를 고를 수 있습니다. VS Code Dark+/Light+·Dracula·Monokai·Nord·Tokyo Night·Catppuccin 등에서도 그라데이션 강조가 유지됩니다. Terminal의 **앱 테마에 맞춤**은 같은 테마의 배경·전경·ANSI 색상을 사용하며 터미널 팔레트를 별도로 고를 수도 있습니다.
+Settings → Appearance에서 [96개 앱 테마](THEMES.md)를 고를 수 있습니다. 어두운 테마 64개와 밝은 테마 32개 모두에서 그라데이션 강조가 유지됩니다. Terminal의 **앱 테마에 맞춤**은 같은 테마의 배경·전경·ANSI 색상을 사용하며 터미널 팔레트를 별도로 고를 수도 있습니다.
 
 Settings → Terminal의 **터미널 글꼴**은 Consolas, Cascadia Mono, Cascadia Code, JetBrains Mono, Fira Code, Source Code Pro, D2Coding, IBM Plex Mono 중 이 PC에 설치된 글꼴만 표시합니다. 이전에 고른 다른 글꼴은 직접 바꾸기 전까지 그대로 유지합니다. Sutty는 글꼴을 내려받거나 설치하지 않습니다.
 
@@ -107,7 +107,7 @@ Global Home, Hosts, Transfers, and Commands keep the terminal visible, opening o
 
 The `CONPTY` / `PTY` dimensions show terminal character columns and rows. The adjacent **Copy visible screen text** icon copies what the active terminal shows right now as plain text, including prompts and typed commands. Scrollback outside the view is left out, and a scrolled-back view copies the rows being read. Full-screen programs such as Vim and tmux work the same way. A blank screen only shows a notice and leaves the clipboard unchanged.
 
-Settings → Appearance offers [36 app themes](THEMES.md), including VS Code Dark+/Light+, Dracula, Monokai, Nord, Tokyo Night, and Catppuccin, while retaining gradient accents. The terminal's **Follow application theme** choice follows the named background, foreground, and ANSI palette; an independent terminal palette is also available.
+Settings → Appearance offers [96 app themes](THEMES.md), 64 dark and 32 light, all retaining gradient accents. The terminal's **Follow application theme** choice follows the named background, foreground, and ANSI palette; an independent terminal palette is also available.
 
 Numeric settings use direct input without spin buttons. Settings → About provides separate **Reset settings** and **Reset SQLite data** actions, each requiring a Yes/No dialog defaulting to No. Settings reset immediately saves and applies defaults. SQLite reset deletes database user data, including saved hosts, history, commands, and launcher favorites/history, while preserving schema and migration metadata. Open sessions and separate settings, trusted keys, vault, and transfer-recovery files remain. Later activity from an open session can create new records.
 

@@ -62,7 +62,10 @@ import Testing
             #expect(surface.nativeBackgroundColor == colors.background.nsColor, "\(theme.id)")
             #expect(surface.nativeForegroundColor == colors.foreground.nsColor, "\(theme.id)")
         }
-        #expect(ThemeCatalog.presets.count == 66)
+        #expect(ThemeCatalog.presets.count == 96)
+        // A name or terminal id saved by an earlier version still finds its palette.
+        #expect(ThemeCatalog.application("Dracula").id == "VioletDusk" && ThemeCatalog.currentName(of: "tokyo night") == "Neon Indigo")
+        #expect(ThemeCatalog.normalizedTerminalID("GitHubDark") == "InkBlue" && ThemeCatalog.normalizedTerminalID("Instagram") == "PlumPink")
     }
 
     @MainActor @Test func programsCannotUseTheClipboard() {

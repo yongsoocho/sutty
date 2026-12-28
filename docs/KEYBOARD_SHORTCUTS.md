@@ -160,7 +160,7 @@ runs nothing.
 `CONPTY` / `PTY` 크기 옆의 클립보드 아이콘은 **현재 화면 텍스트 복사**입니다. 활성 터미널에서
 지금 보이는 영역을 프롬프트와 입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하고,
 스크롤을 올렸다면 보고 있는 위치를 복사합니다. SGR 8로 숨긴 셀은 표시 폭만큼 공백으로 바꿉니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
-`Ctrl+Insert`의 선택 영역 복사와는 별도 동작입니다. 테마는 Settings → Appearance의 [36개 팔레트](THEMES.md)에서 고릅니다.
+`Ctrl+Insert`의 선택 영역 복사와는 별도 동작입니다. 테마는 Settings → Appearance의 [96개 팔레트](THEMES.md)에서 고릅니다.
 
 The clipboard icon beside `CONPTY` / `PTY` dimensions is **Copy visible screen text**. It copies
 what the active terminal shows right now as plain text, including prompts and typed commands. Spaces replace SGR 8 hidden cells at their displayed width.

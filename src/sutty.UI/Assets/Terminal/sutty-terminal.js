@@ -54,7 +54,7 @@
     fontFamily: 'Cascadia Mono, Consolas, monospace',
     fontSize: 13,
     // Several upstream palettes contain colors that vanish on their own background, such as
-    // Solarized Dark bright black. xterm lifts only text below this ratio while painting;
+    // Tidepool Dark bright black. xterm lifts only text below this ratio while painting;
     // the palette, the buffer, and copied output keep the original color.
     // Settings can turn this off, which paints every color exactly as sent.
     minimumContrastRatio: readableContrastRatio,
