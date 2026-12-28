@@ -49,7 +49,8 @@ struct MainView: View {
                 WindowDragArea().frame(height: Self.strip).background(palette[.appBg])
                 VStack(alignment: .leading, spacing: 0) {
                     Button(T("← 셸로 돌아가기", "← Back to shell")) { model.closePage() }.buttonStyle(.sutty(.standard, height: 32))
-                        .keyboardShortcut(.cancelAction).padding(.horizontal, 16).padding(.vertical, 10)
+                        // Escape belongs to a question that is open over the page.
+                        .keyboardShortcut(.cancelAction).disabled(dialogs.current != nil).padding(.horizontal, 16).padding(.vertical, 10)
                     SettingsPage(model: model)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(palette[.panelBg])
@@ -118,7 +119,13 @@ struct MainView: View {
                     case .hosts: HostListView(list: model.hosts)
                     case .transfers: TransfersPage(workspace: workspace, model: model)
                     case .commands:
-                        CommandPanel(run: { await model.run($0) }).padding(12)
+                        VStack(alignment: .leading, spacing: 10) {
+                            if let session = workspace.activeSession, !session.isRemote, !session.isTelnet {
+                                Note(T("기본 명령은 Linux 서버용입니다. 이 Mac에서는 일부가 실행되지 않습니다.", "The built-in commands are for Linux servers. Some do not work on this Mac."))
+                            }
+                            CommandPanel(run: { await model.run($0) })
+                        }
+                        .padding(12)
                     case .assistant: AssistantView(chats: model.chats, workspace: workspace)
                     case .multi: MultiCommandView(multi: model.multi, transfers: .shared)
                     case .settings: EmptyView()

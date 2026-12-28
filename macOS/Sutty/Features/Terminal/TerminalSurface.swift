@@ -216,7 +216,7 @@ final class TerminalSurface: TerminalView {
 
     func clearBlock() { if block != nil { block = nil } }
 
-    private var selectedText: String? {
+    var selectedText: String? {
         let text = block?.text(in: terminal) ?? (selectionActive ? getSelection() : nil)
         return text?.isEmpty == false ? text : nil
     }
@@ -265,6 +265,8 @@ final class TerminalSurface: TerminalView {
 
     override func paste(_ sender: Any) {
         guard canPaste(), !isAsking, let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
+        // The syllable that is still being composed was typed first.
+        commitComposition()
         guard text.utf16.count <= PastePolicy.maximumLength else {
             return Notices.shared.show(T("붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.",
                                          "Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent."), seconds: 4)
@@ -356,6 +358,7 @@ final class Notices: ObservableObject {
 enum TerminalFind {
     /// Opens the find bar of the focused terminal.
     @MainActor static func show() {
+        (NSApp.keyWindow?.firstResponder as? TerminalSurface)?.commitComposition()
         let item = NSMenuItem()
         item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
         NSApp.sendAction(#selector(TerminalView.performFindPanelAction(_:)), to: nil, from: item)

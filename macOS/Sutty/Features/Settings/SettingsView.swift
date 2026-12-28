@@ -260,8 +260,12 @@ private struct TerminalSettings: View {
                            "The center always shows the shell. Open the default shell or bash from the + menu and use command tools in the side panel."))
                     SettingSwitch(T("셸 종료·연결 해제 시 해당 탭 자동 닫기", "Automatically close the tab when its shell exits or disconnects"), \.autoCloseDisconnectedTabs,
                                   on: T("자동 닫기 (기본)", "Close automatically (default)"), off: T("종료된 탭 유지", "Keep ended tabs open"))
-                    Note(T("SSH 로그아웃, 연결 종료, 로컬·외부 프로그램 종료에 적용됩니다. 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다. Sutty 앱은 계속 열려 있습니다.",
-                           "Applies to SSH logout, disconnects, and local or external program exits. Initial connection failures stay open. Transfers or editor copies require confirmation with their recovery location before closing. Sutty stays open."))
+                    Note(T("SSH 로그아웃, 연결 종료, 로컬·외부 프로그램 종료에 적용됩니다. 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있는 탭을 직접 닫을 때는 복구 위치를 안내하고 먼저 확인합니다.",
+                           "Applies to SSH logout, disconnects, and local or external program exits. Initial connection failures stay open. Closing a tab yourself asks first if it has transfers or editor copies, and shows where they are kept."))
+                    SettingSwitch(T("마지막 세션을 닫으면 Sutty 종료", "Close Sutty when the last session is closed"), \.closeApplicationWithLastSession,
+                                  on: T("Sutty 종료", "Close Sutty"), off: T("창 유지 (기본)", "Keep the window open (default)"))
+                    Note(T("켜면 마지막 탭을 직접 닫거나 자동으로 닫힐 때 Sutty도 종료합니다. 다른 탭이나 분할 화면에 세션이 남아 있으면 종료하지 않습니다. 전송이나 편집본이 있으면 종료 전에 확인합니다.",
+                           "When on, Sutty also closes when the last tab is closed by you or closes by itself. It stays open while a session remains in another tab or split pane. Transfers or editor copies require confirmation first."))
                     SettingSwitch(T("JSON / YAML 문법 강조", "JSON / YAML syntax highlighting"), \.enableStructuredTextHighlighting)
                     SettingSwitch(T("위험·경고 키워드 강조", "Critical and warning highlighting"), \.enableSeverityHighlighting)
                     SettingSwitch(T("명령 자동 제안", "Command suggestions"), \.enableCommandSuggestions)
@@ -394,16 +398,28 @@ private struct AboutSettings: View {
     }
 
     private func resetData() async {
-        guard await isSure(T("SQLite 데이터를 초기화할까요?", "Reset SQLite data?"),
-                           T("저장 Host, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·Keychain 자격증명·전송 복구 파일과 열린 세션은 유지됩니다. 계속할까요?",
-                             "Delete all user data in sutty.db, including saved hosts, connection history, command templates, launcher favorites, and launcher history. This cannot be undone. App settings, trusted keys, Keychain credentials, transfer recovery files, and open sessions are kept. Continue?")) else { return }
+        let deletesCredentials = Box(false)
+        let answer = await DialogCenter.shared.ask(T("SQLite 데이터를 초기화할까요?", "Reset SQLite data?"), primary: T("예", "Yes"), close: T("아니오", "No")) {
+            DialogText(T("저장 Host, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·전송 복구 파일과 열린 세션은 유지됩니다. 계속할까요?",
+                         "Delete all user data in sutty.db, including saved hosts, connection history, command templates, launcher favorites, and launcher history. This cannot be undone. App settings, trusted keys, transfer recovery files, and open sessions are kept. Continue?"))
+            BoxCheck(box: deletesCredentials, label: T("이 Mac의 키체인에 저장한 호스트 비밀번호와 키 암호도 삭제", "Also delete the host passwords and key passphrases saved in this Mac's Keychain"))
+        }
+        guard answer == .primary else { return }
+        let isChosen = deletesCredentials.value
         do {
-            try await Task.detached { try Database.shared.reset() }.value
+            let kept = try await Task.detached { () -> Int in
+                // Listed first, and looked up again after the reset: what another window saves meanwhile stays.
+                let credentials = isChosen ? try CredentialVault.hosts.ids() : []
+                try Database.shared.reset()
+                return credentials.count { (try? HostStore.shared.discardCredential($0)) == nil }
+            }.value
             StoreChange.post(StoreChange.hosts)
             StoreChange.post(StoreChange.commands)
             StoreChange.post(StoreChange.launcher)
             model.hosts.reload()
-            result = (T("SQLite 데이터를 초기화했습니다.", "SQLite data reset."), true)
+            result = kept == 0 ? (T("SQLite 데이터를 초기화했습니다.", "SQLite data reset."), true)
+                : (T("SQLite 데이터는 초기화했지만 키체인 자격증명 \(kept)개를 삭제하지 못했습니다. 키체인 접근 앱에서 'Sutty' 항목을 확인하세요.",
+                     "SQLite data was reset, but \(kept) Keychain credential(s) could not be deleted. Check the 'Sutty' items in Keychain Access."), false)
         } catch {
             result = (T("SQLite 초기화를 완료하지 못했습니다. 데이터베이스 접근 상태를 확인한 후 다시 시도하세요.", "Could not complete the SQLite reset. Check database access and try again."), false)
         }
