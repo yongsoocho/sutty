@@ -14,13 +14,23 @@ internal static class SettingsSharingSelfTests
         SettingsService.ResetForTests();
         var current = SettingsService.Load();
 
-        WriteAsOtherWindow(other => { other.Theme = "Light"; other.RecentConnectionTags = ["other"]; });
+        WriteAsOtherWindow(other =>
+        {
+            other.Theme = "Light";
+            other.RecentConnectionTags = ["other"];
+            // Connection and security choices of the other window.
+            other.DefaultSshPort = 2222;
+            other.SftpConflictPolicy = "Skip";
+            other.TelnetPlaintextAcknowledged = true;
+        });
         current.RightPanelOpen = !current.RightPanelOpen;
         var panel = current.RightPanelOpen;
         Assert(SettingsService.Save().Succeeded, "panel state save");
         var saved = Read();
         Assert(saved.Theme == "Light" && saved.RecentConnectionTags is ["other"] && saved.RightPanelOpen == panel,
             "an unrelated save keeps the theme of the other window");
+        Assert(saved is { DefaultSshPort: 2222, SftpConflictPolicy: "Skip", TelnetPlaintextAcknowledged: true },
+            "and its connection and security settings");
 
         Assert(SettingsService.Save().Succeeded && Read().Theme == "Light", "a repeated save still keeps it");
 
