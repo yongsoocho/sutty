@@ -78,6 +78,11 @@ jobs:
                   expected = 'skipped'
               actual = jobs[job]['result']
               print(job, actual if enabled == 'true' else 'not applicable')
+              # GitHub reports 'abandoned' when no hosted macOS runner was ever assigned. Nothing was tested,
+              # so warn and do not block. Real failures and ordinary cancellations still block.
+              if job == 'macos' and enabled == 'true' and actual == 'abandoned':
+                  print('::warning title=macOS not verified::No macOS runner was available. Run macOS CI manually before merging macOS changes.')
+                  continue
               if actual != expected:
                   raise SystemExit(f'{job}: expected {expected}, got {actual}')
           PY
