@@ -147,7 +147,7 @@ final class AppModel: ObservableObject {
         if page == .home { home.moveFocus(to: home.host.isEmpty ? .host : home.focus) }
         if page == .hosts { hosts.reload() }
         if page == .multi { multi.clearSelection() }
-        if coversTerminals { workspace.releaseKeyboard() }
+        if hidesTabs { workspace.releaseKeyboard() }
         panelChanged()
     }
 
