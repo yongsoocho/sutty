@@ -10,6 +10,7 @@ internal static class CheckpointStoreSelfTests
     {
         await KeepsRecordsOfConcurrentProcessesAsync(Path.Combine(scratch, "shared-checkpoints.json"));
         await KeepsRecordsOfLockedFileAsync(Path.Combine(scratch, "locked-checkpoints.json"));
+        RemovesFinishedRecordsLater(Path.Combine(scratch, "busy-checkpoints.json"));
 
         var damaged = Path.Combine(scratch, "damaged-checkpoints.json");
         File.WriteAllText(damaged, "{broken");
@@ -60,6 +61,29 @@ internal static class CheckpointStoreSelfTests
             Enumerable.Range(0, Count).Count(index => store.Load(prefix + index) is not null));
         Assert(kept == 2 * Count, $"all checkpoints of both processes are kept, found {kept}");
         Assert(store.Load("existing") is not null, "an older checkpoint is kept");
+    }
+
+    // A transfer that is over removes its checkpoint without failing when another process has
+    // the document, and the record leaves with the next change.
+    private static void RemovesFinishedRecordsLater(string path)
+    {
+        var store = new SftpTransferCheckpointStore(path);
+        foreach (var id in new[] { "finished", "started-again", "other" }) Save(store, id);
+        using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert(!store.TryDelete("finished") && !store.TryDelete("started-again"),
+                "a busy document is reported without an error");
+        }
+        Assert(store.Load("finished") is not null && store.Load("other") is not null,
+            "a busy document keeps every checkpoint");
+
+        // Another process starts the second transfer again before this one changes the document.
+        Save(new SftpTransferCheckpointStore(path), "started-again");
+        Save(store, "next");
+        Assert(store.Load("finished") is null, "the finished checkpoint leaves with the next change");
+        Assert(store.Load("started-again") is not null && store.Load("other") is not null && store.Load("next") is not null,
+            "a transfer started again and other transfers keep their checkpoints");
+        Assert(store.TryDelete("other") && store.Load("other") is null, "a free document is changed at once");
     }
 
     private static async Task KeepsRecordsOfLockedFileAsync(string path)
