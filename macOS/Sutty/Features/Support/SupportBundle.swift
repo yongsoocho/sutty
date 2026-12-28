@@ -87,30 +87,29 @@ enum SupportBundle {
 enum ZipArchive {
     static func data(_ files: [(name: String, data: Data)]) -> Data {
         var archive = Data(), directory = Data()
-        // Values and their lengths. Long sums of arrays take Xcode 26.6 too long to compile.
-        func fields(_ values: (Int, Int)...) -> [UInt8] {
-            var bytes: [UInt8] = []
+        // Values and their lengths. With + or += Xcode 26.6 takes too long to compile this.
+        func add(_ values: (Int, Int)..., to data: inout Data) {
             for (value, count) in values {
-                for index in 0..<count { bytes.append(UInt8(truncatingIfNeeded: value >> (8 * index))) }
+                for index in 0..<count { data.append(UInt8(truncatingIfNeeded: value >> (8 * index))) }
             }
-            return bytes
         }
         for (name, data) in files {
-            let name = Array(name.utf8), size = data.count
+            let name = Data(name.utf8), size = data.count, sum = Int(checksum(data))
             // Version 2.0, UTF-8 names, stored, 1980-01-01 so that the same report gives the same file.
-            let common = fields((20, 2), (0x800, 2), (0, 2), (0, 2), (0x21, 2), (Int(checksum(data)), 4), (size, 4), (size, 4), (name.count, 2), (0, 2))
-            directory += fields((0x0201_4B50, 4), (20, 2))
-            directory += common
-            directory += fields((0, 2), (0, 2), (0, 2), (0, 4), (archive.count, 4))
-            directory += name
-            archive += fields((0x0403_4B50, 4))
-            archive += common
-            archive += name
-            archive += data
+            var common = Data()
+            add((20, 2), (0x800, 2), (0, 2), (0, 2), (0x21, 2), (sum, 4), (size, 4), (size, 4), (name.count, 2), (0, 2), to: &common)
+            add((0x0201_4B50, 4), (20, 2), to: &directory)
+            directory.append(common)
+            add((0, 2), (0, 2), (0, 2), (0, 4), (archive.count, 4), to: &directory)
+            directory.append(name)
+            add((0x0403_4B50, 4), to: &archive)
+            archive.append(common)
+            archive.append(name)
+            archive.append(data)
         }
         let start = archive.count
-        archive += directory
-        archive += fields((0x0605_4B50, 4), (0, 4), (files.count, 2), (files.count, 2), (directory.count, 4), (start, 4), (0, 2))
+        archive.append(directory)
+        add((0x0605_4B50, 4), (0, 4), (files.count, 2), (files.count, 2), (directory.count, 4), (start, 4), (0, 2), to: &archive)
         return archive
     }
 
