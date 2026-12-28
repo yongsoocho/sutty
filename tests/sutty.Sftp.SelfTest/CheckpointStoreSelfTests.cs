@@ -78,15 +78,19 @@ internal static class CheckpointStoreSelfTests
 
         using (Hold(path))
         {
-            var failed = false;
-            try { Save(store, "refused"); }
-            catch (IOException) { failed = true; }
-            Assert(failed, "a file that stays locked is reported");
+            Assert(Refused(() => Save(store, "refused")) && Refused(() => store.Delete("existing")) &&
+                   Refused(() => store.Load("existing")), "a file that stays locked is reported");
         }
         Assert(store.Load("existing") is not null && store.Load("refused") is null,
             "a file that stays locked is not replaced");
 
         static FileStream Hold(string file) => new(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        static bool Refused(Action change)
+        {
+            try { change(); }
+            catch (IOException) { return true; }
+            return false;
+        }
     }
 
     private static void Save(SftpTransferCheckpointStore store, string id) => store.Save(new SftpTransferCheckpoint

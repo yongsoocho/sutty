@@ -62,11 +62,75 @@ internal static class LoopbackOperatorTests
             await CheckMetadataFailureAsync(session.Sftp, changed, route, ct);
             await CheckFileTimesAsync(session.Sftp, scratch, route, ct);
             await CheckParallelTransfersAsync((SshNetSftpService)session.Sftp, scratch, route, ct);
+            await CheckBusyCheckpointsAsync(session.Sftp, scratch, route, timeout);
             await CheckUnicodeTreeAsync(session.Sftp, scratch, route, timeout);
         }
         finally { await session.DisconnectAsync(); }
         Check(await File.ReadAllTextAsync(workingCopy, ct) == "pending edit", "The working copy must survive disconnect.");
         Console.WriteLine($"Operator checks via {route} passed: authentication, SFTP edit conflict/recovery, tunnel collision/restart/stop.");
+    }
+
+    // Another process keeps the checkpoint document busy from the moment a transfer puts its
+    // file in place or finds a wrong checksum. The transfer must still report what happened to
+    // the file, without sending it again, and the checkpoints of other transfers must stay.
+    private static async Task CheckBusyCheckpointsAsync(
+        ISftpService sftp, string scratch, string route, CancellationTokenSource timeout)
+    {
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        var ct = timeout.Token;
+        var document = Path.Combine(LoopbackTransferTests.Setting("STATE_ROOT"), "checkpoints.json");
+        var store = new SftpTransferCheckpointStore(document);
+        var other = "other-transfer-" + route;
+        store.Save(new SftpTransferCheckpoint
+        {
+            Id = other, SourcePath = "from", DestinationPath = "to", TotalBytes = 2, TransferredBytes = 1,
+        });
+        var local = Path.Combine(scratch, $"busy-{route}.bin");
+        var copy = Path.Combine(scratch, $"busy-copy-{route}.bin");
+        var remote = $"/busy-{route}.bin";
+        await File.WriteAllBytesAsync(local, System.Security.Cryptography.RandomNumberGenerator.GetBytes(64 * 1024), ct);
+
+        async Task<T> WithBusyDocumentAsync<T>(SftpTransferPhase from, Func<IProgress<SftpTransferProgress>, Task<T>> transfer)
+        {
+            FileStream? busy = null;
+            try
+            {
+                return await transfer(new InlineProgress<SftpTransferProgress>(item =>
+                {
+                    if (item.Phase == from)
+                        busy ??= new FileStream(document + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                }));
+            }
+            finally
+            {
+                Check(busy is not null, $"The transfer never reached {from}.");
+                busy?.Dispose();
+            }
+        }
+
+        var upload = await WithBusyDocumentAsync(SftpTransferPhase.Promoting, progress =>
+            sftp.UploadPathAsync(local, remote, SftpTransferOptions.Default, progress, ct));
+        var download = await WithBusyDocumentAsync(SftpTransferPhase.Promoting, progress =>
+            sftp.DownloadPathAsync(remote, copy, SftpTransferOptions.Default, progress, ct));
+        var sent = await File.ReadAllBytesAsync(local, ct);
+        var returned = await File.ReadAllBytesAsync(copy, ct);
+        Check(upload is { FilesTransferred: 1, BytesTransferred: 64 * 1024 } &&
+              download is { FilesTransferred: 1, BytesTransferred: 64 * 1024 } && sent.AsSpan().SequenceEqual(returned),
+            "A file that is in place must be reported as transferred once while the checkpoints are busy.");
+
+        var mismatch = false;
+        try
+        {
+            await WithBusyDocumentAsync(SftpTransferPhase.Verifying, progress => sftp.UploadPathAsync(
+                local, $"/checksum-{route}.txt", SftpTransferOptions.Default with { Resume = false, RetryEnabled = false },
+                progress, ct));
+        }
+        catch (SftpChecksumMismatchException) { mismatch = true; }
+        Check(mismatch, "Busy checkpoints must not replace the checksum error of a transfer.");
+
+        Check(store.Load(other) is not null, "Busy checkpoints must keep the record of another transfer.");
+        store.Delete(other);
+        Console.WriteLine($"Verified results of transfers with busy checkpoints via {route}.");
     }
 
     private static async Task CheckUnicodeTreeAsync(
