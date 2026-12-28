@@ -91,15 +91,22 @@ enum ZipArchive {
         for (name, data) in files {
             let name = Array(name.utf8)
             // Version 2.0, UTF-8 names, stored, 1980-01-01 so that the same report gives the same file.
-            let common = bytes(20, 2) + bytes(0x800, 2) + bytes(0, 2) + bytes(0, 2) + bytes(0x21, 2) + bytes(Int(checksum(data)), 4)
-                + bytes(data.count, 4) + bytes(data.count, 4) + bytes(name.count, 2) + bytes(0, 2)
-            directory += bytes(0x0201_4B50, 4) + bytes(20, 2) + common + bytes(0, 2) + bytes(0, 2) + bytes(0, 2) + bytes(0, 4) + bytes(archive.count, 4) + name
+            var common = bytes(20, 2) + bytes(0x800, 2) + bytes(0, 2) + bytes(0, 2)
+            common += bytes(0x21, 2) + bytes(Int(checksum(data)), 4)
+            common += bytes(data.count, 4) + bytes(data.count, 4)
+            common += bytes(name.count, 2) + bytes(0, 2)
+            directory += bytes(0x0201_4B50, 4) + bytes(20, 2) + common
+            directory += bytes(0, 2) + bytes(0, 2) + bytes(0, 2) + bytes(0, 4)
+            directory += bytes(archive.count, 4) + name
             archive += bytes(0x0403_4B50, 4) + common + name
             archive += data
         }
         let start = archive.count
         archive += directory
-        archive += bytes(0x0605_4B50, 4) + bytes(0, 4) + bytes(files.count, 2) + bytes(files.count, 2) + bytes(directory.count, 4) + bytes(start, 4) + bytes(0, 2)
+        // In one expression this takes Xcode 26.6 too long to compile.
+        archive += bytes(0x0605_4B50, 4) + bytes(0, 4)
+        archive += bytes(files.count, 2) + bytes(files.count, 2)
+        archive += bytes(directory.count, 4) + bytes(start, 4) + bytes(0, 2)
         return archive
     }
 
