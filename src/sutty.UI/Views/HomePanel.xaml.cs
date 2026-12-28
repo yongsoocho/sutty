@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Input;
 using sutty.Core.Models;
 using sutty.Core.Routing;
 using sutty.Setting;
+using sutty.UI.Services;
 using sutty.UI.Helpers;
 using System;
 using System.Collections.Generic;
@@ -22,12 +23,15 @@ public sealed partial class HomePanel : UserControl
 {
     private const int MaxSavedKeyPaths = 12;
     private const int MaxRecentTags = 20;
-    private const int MaxConnectionTags = 8;
+    private const int MaxConnectionTags = 16;
 
     private readonly List<string> _keyPathHistory = [];
     private SshAuthMethod _authMethod = SshAuthMethod.Password;
-    private string? _savedHostId;
-    private string? _credentialId;
+    private SavedHostBinding? _saved;
+    // The password fields hold what the vault had for that host, not what the user typed.
+    private bool _savedSecretsLoaded;
+    // The form edits the first tunnel of a saved host. The others stay as they are.
+    private SshPortForwardingRule[] _otherForwardings = [];
     private bool _connectInFlight;
 
     public event HomeConnectRequestedEventHandler? ConnectRequested;
@@ -131,6 +135,7 @@ public sealed partial class HomePanel : UserControl
             }
             SavedBastionCombo.SelectedIndex = SavedBastionCombo.Items.Count > 0 ? 0 : -1;
             BastionStatusText.Visibility = Visibility.Collapsed;
+            _appliedBastion = BastionIdentity();
         }
         finally { _updatingBastion = false; }
         RefreshBastionPath();
@@ -147,10 +152,13 @@ public sealed partial class HomePanel : UserControl
             ForwardDestinationPortBox.Text = forwarding.DestinationPort.ToString();
         }
 
-        _savedHostId = string.IsNullOrWhiteSpace(draft.SavedHostId) ? null : draft.SavedHostId;
-        _credentialId = string.IsNullOrWhiteSpace(draft.CredentialId) ? null : draft.CredentialId;
-        SaveProfileCheck.IsChecked = draft.SaveProfile || _savedHostId is not null;
-        RememberCredentialCheck.IsChecked = draft.RememberCredential && _credentialId is not null;
+        _otherForwardings = draft.PortForwardings?.Skip(1).ToArray() ?? [];
+
+        _saved = SavedHostBinding.Create(draft.SavedHostId, draft.CredentialId,
+            draft.Host, draft.Port is >= 1 and <= 65535 ? draft.Port : 22, draft.Username);
+        _savedSecretsLoaded = _saved is not null;
+        SaveProfileCheck.IsChecked = draft.SaveProfile || _saved is not null;
+        RememberCredentialCheck.IsChecked = draft.RememberCredential && _saved?.CredentialId is not null;
         GroupBox.Text = draft.GroupName?.Trim() ?? "";
         FavoriteCheck.IsChecked = draft.IsFavorite;
         SelectEnvironment(draft.Environment);
@@ -176,7 +184,7 @@ public sealed partial class HomePanel : UserControl
         }
 
         OrganizationExpander.IsExpanded = draft.SaveProfile ||
-            _savedHostId is not null ||
+            _saved is not null ||
             !string.IsNullOrWhiteSpace(draft.DisplayName) ||
             !string.IsNullOrWhiteSpace(draft.GroupName) ||
             Tags.Count > 0 ||
@@ -186,7 +194,9 @@ public sealed partial class HomePanel : UserControl
 
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_authMethod == SshAuthMethod.Password)
+            if (string.IsNullOrWhiteSpace(UsernameBox.Text))
+                UsernameBox.Focus(FocusState.Programmatic);
+            else if (_authMethod == SshAuthMethod.Password)
                 PasswordBox.Focus(FocusState.Programmatic);
             else if (string.IsNullOrWhiteSpace(KeyPathBox.Text))
                 KeyPathBox.Focus(FocusState.Programmatic);
@@ -268,8 +278,22 @@ public sealed partial class HomePanel : UserControl
             : Loc.T("프록시 비밀번호 (선택)", "Proxy password (optional)");
     }
 
-    /// <summary>Moves keyboard focus to the first Quick Connect field.</summary>
-    public void FocusHost() => HostBox.Focus(FocusState.Programmatic);
+    private Func<bool>? _focusRequest;
+
+    /// <summary>Moves keyboard focus to the first Quick Connect field, now or once it is on screen.</summary>
+    public void FocusHost(Func<bool> stillCurrent)
+    {
+        HostBox.Loaded -= HostBox_Ready;
+        if (!stillCurrent() || HostBox.Focus(FocusState.Programmatic) || HostBox.IsLoaded) return;
+        _focusRequest = stillCurrent;
+        HostBox.Loaded += HostBox_Ready;
+    }
+
+    private void HostBox_Ready(object sender, RoutedEventArgs e)
+    {
+        HostBox.Loaded -= HostBox_Ready;
+        if (_focusRequest?.Invoke() == true) HostBox.Focus(FocusState.Programmatic);
+    }
 
     /// <summary>
     /// Clears every transient authentication value before the cached Home surface is
@@ -281,8 +305,34 @@ public sealed partial class HomePanel : UserControl
         PassphraseBox.Password = "";
         ProxyPasswordBox.Password = "";
         JumpPassphraseBox.Password = "";
+        _savedSecretsLoaded = false;
         ResetBastionSelection(clearSecrets: false);
         EndOneTimeBastion();
+    }
+
+    // The form still holds the name, tags and tunnels of a saved host, and perhaps its password,
+    // but names another server now. Nothing of that may go there unnoticed.
+    private void LeaveSavedHost()
+    {
+        var clearedSecrets = _savedSecretsLoaded;
+        if (clearedSecrets) ClearTransientSecrets();
+        _saved = null;
+        _otherForwardings = [];
+        SelectForwarding(null);
+        DisplayNameBox.Text = "";
+        GroupBox.Text = "";
+        FavoriteCheck.IsChecked = false;
+        SelectEnvironment(null);
+        Tags.Clear();
+        AddTagButton.IsEnabled = true;
+        if (clearedSecrets)
+            ShowFormError(PasswordBox,
+                "저장된 호스트와 다른 서버입니다. 새 호스트로 연결하도록 저장된 비밀번호·이름·그룹·태그·터널을 비웠습니다. 인증 정보를 입력한 뒤 다시 연결하세요.",
+                "This is not the saved host's server. Its password, name, group, tags and tunnels were cleared so that this connects as a new host. Enter the credentials, then connect again.");
+        else
+            ShowFormError(HostBox,
+                "저장된 호스트와 다른 서버입니다. 새 호스트로 연결하도록 저장된 이름·그룹·태그·터널을 비웠습니다. 확인한 뒤 다시 연결하세요.",
+                "This is not the saved host's server. Its name, group, tags and tunnels were cleared so that this connects as a new host. Review the form, then connect again.");
     }
 
     private void ProxyCommandInput_TextChanged(object sender, TextChangedEventArgs e)
@@ -460,7 +510,16 @@ public sealed partial class HomePanel : UserControl
         if (OwnerWindowHandle != IntPtr.Zero)
             InitializeWithWindow.Initialize(picker, OwnerWindowHandle);
 
-        var file = await picker.PickSingleFileAsync();
+        Windows.Storage.StorageFile? file;
+        try { file = await picker.PickSingleFileAsync(); }
+        catch (Exception error)
+        {
+            // Windows refuses this picker, for example, when Sutty runs as administrator.
+            System.Diagnostics.Debug.WriteLine($"Key picker failed: {error.GetType().Name}");
+            ShowFormError(KeyPathBox, "파일 선택 창을 열 수 없습니다. 키 파일 경로를 직접 입력하세요.",
+                "The file picker is unavailable. Enter the key file path.");
+            return;
+        }
         if (file is null) return;
         KeyPathBox.Text = file.Path;
         RememberKeyPath(file.Path);
@@ -650,6 +709,12 @@ public sealed partial class HomePanel : UserControl
             return;
         }
 
+        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim()) == true)
+        {
+            LeaveSavedHost();
+            return;
+        }
+
         if (_authMethod == SshAuthMethod.PublicKey && string.IsNullOrWhiteSpace(KeyPathBox.Text))
         {
             ShowFormError(
@@ -798,6 +863,8 @@ public sealed partial class HomePanel : UserControl
 
         SettingsSaveStatusText.Visibility = Visibility.Collapsed;
 
+        forwardings.AddRange(_otherForwardings);
+
         var info = new SshConnectionInfo
         {
             Host = host,
@@ -814,10 +881,10 @@ public sealed partial class HomePanel : UserControl
             KeepAliveSeconds = double.IsNaN(KeepAliveBox.Value) ? 0 : (int)KeepAliveBox.Value,
             Tags = [.. Tags],
             PortForwardings = forwardings,
-            SavedHostId = _savedHostId,
+            SavedHostId = _saved?.HostId,
             SaveProfile = saveProfile,
             RememberCredential = rememberCredential,
-            CredentialId = _credentialId,
+            CredentialId = _saved?.CredentialId,
             GroupName = saveProfile || _oneTimeBastionBaseline is not null ? GroupBox.Text.Trim() : "",
             Environment = saveProfile || _oneTimeBastionBaseline is not null ? selectedEnvironment : "Unclassified",
             IsFavorite = (saveProfile || _oneTimeBastionBaseline is not null) && FavoriteCheck.IsChecked == true,
@@ -858,9 +925,23 @@ public sealed partial class HomePanel : UserControl
         await InvokeConnectRequestedAsync(info);
     }
 
+    /// <summary>
+    /// Keeps the saved host that this form connected to, so connecting again does not save a second
+    /// one. The same object travels from this form to the session, so a connection that another
+    /// panel started meanwhile is not taken for this one.
+    /// </summary>
+    public void RememberConnected(SshConnectionInfo info)
+    {
+        if (!ReferenceEquals(info, _submitted) || info.IsOneTimeBastion) return;
+        _saved = SavedHostBinding.Create(info.SavedHostId, info.CredentialId, info.Host, info.Port, info.Username);
+    }
+
+    private SshConnectionInfo? _submitted;
+
     private async Task InvokeConnectRequestedAsync(SshConnectionInfo info)
     {
         _connectInFlight = true;
+        _submitted = info;
         UpdateOneTimeBastionControls();
         ConnectButton.IsEnabled = false;
         SavedBastionCombo.IsEnabled = false;
