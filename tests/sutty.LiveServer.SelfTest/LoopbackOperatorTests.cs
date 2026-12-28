@@ -253,8 +253,9 @@ internal static class LoopbackOperatorTests
                 });
                 try
                 {
-                    // The fixture closes only this client's loopback SSH transport.
-                    try { await first.ExecuteCommandAsync("sutty-test-disconnect", ct); }
+                    // The fixture closes only this client's loopback SSH transport, once without a
+                    // word and once with a disconnect message, which SSH.NET does not report.
+                    try { await first.ExecuteCommandAsync(persist ? "sutty-test-goodbye" : "sutty-test-disconnect", ct); }
                     catch (Exception) when (!ct.IsCancellationRequested) { }
                     while (first.State != SessionState.Failed) await Task.Delay(25, ct);
                     var fresh = new SshNetSession(draft, known);

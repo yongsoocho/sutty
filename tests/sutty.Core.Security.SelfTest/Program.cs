@@ -37,6 +37,7 @@ await TunnelAndDirectoryTests.RunAsync();
 AssertNegotiatedConnectionInfoContract();
 AssertReconnectPolicy();
 AssertSshAgentAdapterLoads();
+await ConnectionHelperTests.RunAsync();
 AssertLastUsedRaceIsBestEffort();
 await AssertKeyboardInteractiveCancellationAsync();
 await AssertJumpRouteDiagnosticBoundaryAsync();

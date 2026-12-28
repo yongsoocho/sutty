@@ -105,13 +105,13 @@ namespace SshNet.Agent
             set => _stream.Position = value;
         }
 
-        public SshAgentSocketStream(string socketPath, TimeSpan timeout)
+        public SshAgentSocketStream(string socketPath, TimeSpan timeout, TimeSpan? answerTimeout = null)
         {
-            _timeout = timeout;
+            _timeout = answerTimeout ?? timeout;
 #if NETSTANDARD2_1 || NET
             if (UseUnixSocket(socketPath))
             {
-                var socket = CreateUnixSocket(timeout);
+                var socket = CreateUnixSocket(_timeout);
                 try
                 {
                     // sync Connect has no timeout of its own, so bound it here

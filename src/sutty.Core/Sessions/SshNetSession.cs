@@ -892,6 +892,28 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             _primary = client;
             Volatile.Write(ref _negotiatedInfo, negotiatedInfo);
         }
+        _ = WatchPrimaryTransportAsync(client);
+    }
+
+    // SSH.NET raises no error when the server ends the connection with a disconnect message, for
+    // example after its idle limit. The session would stay "connected" and drop every key.
+    private async Task WatchPrimaryTransportAsync(BaseClient client)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+        while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
+        {
+            lock (_primaryTransportGate)
+            {
+                if (!ReferenceEquals(_primary, client)) return;
+            }
+            try
+            {
+                if (client.IsConnected) continue;
+            }
+            catch (ObjectDisposedException) { return; }
+            ReportPrimaryTransportFailure(client, new SshConnectionException("The server ended the SSH connection."));
+            return;
+        }
     }
 
     private void ClearNegotiatedInfo() => Volatile.Write(ref _negotiatedInfo, null);
@@ -936,9 +958,11 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
     private void PrimarySsh_ErrorOccurred(object? sender, ExceptionEventArgs args)
     {
-        if (sender is not BaseClient client)
-            return;
+        if (sender is BaseClient client) ReportPrimaryTransportFailure(client, args.Exception);
+    }
 
+    private void ReportPrimaryTransportFailure(BaseClient client, Exception error)
+    {
         lock (_primaryTransportGate)
         {
             if (ReferenceEquals(_expectedPrimaryTransportTeardown, client) ||
@@ -954,7 +978,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 ClearNegotiatedInfo();
         }
 
-        _ = HandleUnexpectedPrimaryTransportFailureAsync(client, args.Exception);
+        _ = HandleUnexpectedPrimaryTransportFailureAsync(client, error);
     }
 
     private async Task HandleUnexpectedPrimaryTransportFailureAsync(
@@ -1264,6 +1288,16 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         Action<ConnectionDiagnosticStage>? stageChanged = null)
     {
         var started = Stopwatch.GetTimestamp();
+        var timeout = client.ConnectionInfo.Timeout;
+        // The same limit covers a whole keyboard-interactive login, including the time the user
+        // needs to type a code or to approve a push. Allow for that once the server is trusted.
+        void AllowTimeToAnswer(object? sender, HostKeyEventArgs args)
+        {
+            if (args.CanTrust && client.ConnectionInfo.AuthenticationMethods
+                    .Any(method => method is KeyboardInteractiveAuthenticationMethod))
+                client.ConnectionInfo.Timeout = TimeSpan.FromMinutes(2);
+        }
+        client.HostKeyReceived += AllowTimeToAnswer;
         try
         {
             await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
@@ -1274,10 +1308,15 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             if (ct.IsCancellationRequested)
                 throw new OperationCanceledException("The proxy connection was cancelled.", error, ct);
             // Timers may fire slightly early. Any earlier disposal is a different failure.
-            if (Stopwatch.GetElapsedTime(started) < client.ConnectionInfo.Timeout - TimeSpan.FromSeconds(1))
+            if (Stopwatch.GetElapsedTime(started) < timeout - TimeSpan.FromSeconds(1))
                 throw;
             stageChanged?.Invoke(ConnectionDiagnosticStage.ProxyOrJumpRoute);
             throw new SshOperationTimeoutException("The proxy did not complete the connection in time.", error);
+        }
+        finally
+        {
+            client.HostKeyReceived -= AllowTimeToAnswer;
+            client.ConnectionInfo.Timeout = timeout;
         }
     }
 
