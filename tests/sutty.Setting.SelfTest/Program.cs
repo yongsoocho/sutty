@@ -35,6 +35,7 @@ try
 {
     Assert(new AppSettings().TerminalMode == "Terminal", "fresh terminal default");
     Assert(new AppSettings().AutoCloseDisconnectedTabs, "ended shell tabs close by default");
+    Assert(!new AppSettings().CloseApplicationWithLastSession, "Sutty stays open after its last session by default");
     Assert(!new AppSettings().TelnetPlaintextAcknowledged, "the Telnet plaintext warning is shown by default");
     Assert(new AppSettings().TerminalCursorStyle == "bar", "fresh cursor is a thin vertical bar");
     Assert(new AppSettings { TerminalMode = "Repl" }.TerminalMode == "Repl",
@@ -143,6 +144,7 @@ try
     Assert(loaded.TerminalScreenReaderMode, "terminal accessibility setting load");
     Assert(!loaded.LoadLocalShellProfile, "local shell-profile setting load");
     Assert(loaded.AutoCloseDisconnectedTabs, "legacy settings without the tab-close preference retain the default enabled behavior");
+    Assert(!loaded.CloseApplicationWithLastSession, "settings saved before the last-session option keep Sutty open");
     Assert(loaded.RestoreWorkspaceOnStartup && loaded.ConfirmWorkspaceRestore,
         "workspace restore settings load");
 
@@ -164,6 +166,7 @@ try
     loaded.SftpVerificationMode = "SizeOnly";
     loaded.SftpConflictPolicy = "Rename";
     loaded.AutoCloseDisconnectedTabs = false;
+    loaded.CloseApplicationWithLastSession = true;
     Assert(!loaded.TelnetPlaintextAcknowledged, "settings saved before Telnet still show the plaintext warning");
     loaded.TelnetPlaintextAcknowledged = true;
     var saved = SettingsService.Save(loaded);
@@ -196,6 +199,8 @@ try
         "SFTP conflict policy persistence");
     Assert(json["AutoCloseDisconnectedTabs"]?.GetValue<bool>() == false && !SettingsService.Load().AutoCloseDisconnectedTabs,
         "keeping ended tabs is persisted and loaded as false");
+    Assert(json["CloseApplicationWithLastSession"]?.GetValue<bool>() == true && SettingsService.Load().CloseApplicationWithLastSession,
+        "closing Sutty with its last session is persisted and loaded");
     Assert(json["TelnetPlaintextAcknowledged"]?.GetValue<bool>() == true && SettingsService.Load().TelnetPlaintextAcknowledged,
         "accepting the Telnet plaintext warning is remembered");
 
