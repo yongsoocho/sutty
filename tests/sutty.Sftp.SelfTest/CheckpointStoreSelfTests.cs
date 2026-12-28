@@ -11,6 +11,7 @@ internal static class CheckpointStoreSelfTests
         await KeepsRecordsOfConcurrentProcessesAsync(Path.Combine(scratch, "shared-checkpoints.json"));
         await KeepsRecordsOfLockedFileAsync(Path.Combine(scratch, "locked-checkpoints.json"));
         RemovesFinishedRecordsLater(Path.Combine(scratch, "busy-checkpoints.json"));
+        await KeepsRecordOfTransferStartedAgainAsync(Path.Combine(scratch, "restarted-checkpoints.json"));
 
         var damaged = Path.Combine(scratch, "damaged-checkpoints.json");
         File.WriteAllText(damaged, "{broken");
@@ -68,23 +69,90 @@ internal static class CheckpointStoreSelfTests
     private static void RemovesFinishedRecordsLater(string path)
     {
         var store = new SftpTransferCheckpointStore(path);
+        // Read with another store, as another process would: a read marks a record as the reader's.
+        var reader = new SftpTransferCheckpointStore(path);
         foreach (var id in new[] { "finished", "started-again", "other" }) Save(store, id);
-        using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using (HoldLock(path))
         {
-            Assert(!store.TryDelete("finished") && !store.TryDelete("started-again"),
-                "a busy document is reported without an error");
+            var wait = Stopwatch.StartNew();
+            Assert(!store.TryDelete("started-again", cancelled.Token) && wait.Elapsed < TimeSpan.FromSeconds(2),
+                "a cancelled transfer does not wait for a busy document");
+            Assert(!store.TryDelete("finished"), "a busy document is reported without an error");
         }
-        Assert(store.Load("finished") is not null && store.Load("other") is not null,
+        Assert(reader.Load("finished") is not null && reader.Load("started-again") is not null && reader.Load("other") is not null,
             "a busy document keeps every checkpoint");
 
         // Another process starts the second transfer again before this one changes the document.
         Save(new SftpTransferCheckpointStore(path), "started-again");
         Save(store, "next");
-        Assert(store.Load("finished") is null, "the finished checkpoint leaves with the next change");
-        Assert(store.Load("started-again") is not null && store.Load("other") is not null && store.Load("next") is not null,
+        Assert(reader.Load("finished") is null, "the finished checkpoint leaves with the next change");
+        Assert(reader.Load("started-again") is not null && reader.Load("other") is not null && reader.Load("next") is not null,
             "a transfer started again and other transfers keep their checkpoints");
-        Assert(store.TryDelete("other") && store.Load("other") is null, "a free document is changed at once");
+        Assert(store.TryDelete("other", cancelled.Token) && reader.Load("other") is null,
+            "a free document is changed at once, also after a cancellation");
+        Assert(store.TryDelete("never-saved") && reader.Load("next") is not null, "a transfer without a checkpoint removes nothing");
     }
+
+    // The same transfer starts again in another process, which saves its own checkpoint under
+    // the same id. The transfer that is over here must leave that record alone, whenever it is saved.
+    private static async Task KeepsRecordOfTransferStartedAgainAsync(string path)
+    {
+        var store = new SftpTransferCheckpointStore(path);
+        var other = new SftpTransferCheckpointStore(path);
+        var reader = new SftpTransferCheckpointStore(path);
+
+        Save(store, "before");
+        Save(other, "before", transferred: 75);
+        Assert(store.TryDelete("before") && reader.Load("before") is { TransferredBytes: 75 },
+            "a record saved by another process before the removal is kept");
+
+        // The other process saves while this one waits for the document. It holds the lock
+        // while it replaces the document, as a save does.
+        Save(store, "waiting");
+        var prepared = Path.Combine(Path.GetDirectoryName(path)!, "prepared-" + Path.GetFileName(path));
+        var writer = new SftpTransferCheckpointStore(prepared);
+        Save(writer, "before", transferred: 75);
+        Save(writer, "waiting", transferred: 75);
+        using var cancel = new CancellationTokenSource();
+        Task<bool> removal;
+        using (HoldLock(path))
+        {
+            removal = Task.Run(() => store.TryDelete("waiting", cancel.Token));
+            await Task.Delay(200);
+            Assert(!removal.IsCompleted, "the removal waits for the busy document");
+            File.Copy(prepared, path, overwrite: true);
+            await Task.Delay(50);
+            cancel.Cancel();
+            Assert(!await removal, "the removal gives up without an error");
+        }
+        Save(store, "next");
+        Assert(reader.Load("waiting") is { TransferredBytes: 75 } && reader.Load("before") is not null && reader.Load("next") is not null,
+            "a record saved by another process during the wait is kept after the next change");
+
+        // A wait for the document ends with the cancellation of a transfer that is still running.
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using (HoldLock(path))
+        {
+            var wait = Stopwatch.StartNew();
+            Assert(Cancelled(() => Save(store, "cancelled", cancellationToken: stop.Token)) &&
+                   Cancelled(() => store.Load("next", stop.Token)) && Cancelled(() => store.Delete("next", stop.Token)) &&
+                   wait.Elapsed < TimeSpan.FromSeconds(2), "a cancelled transfer stops waiting for the document");
+        }
+        Assert(reader.Load("cancelled") is null && reader.Load("next") is not null, "a cancelled change leaves the document as it was");
+
+        static bool Cancelled(Action change)
+        {
+            try { change(); }
+            catch (OperationCanceledException) { return true; }
+            return false;
+        }
+    }
+
+    // What another process does for the time of one change.
+    private static FileStream HoldLock(string path) =>
+        new(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
     private static async Task KeepsRecordsOfLockedFileAsync(string path)
     {
@@ -117,10 +185,11 @@ internal static class CheckpointStoreSelfTests
         }
     }
 
-    private static void Save(SftpTransferCheckpointStore store, string id) => store.Save(new SftpTransferCheckpoint
+    private static void Save(SftpTransferCheckpointStore store, string id, long transferred = 50,
+        CancellationToken cancellationToken = default) => store.Save(new SftpTransferCheckpoint
     {
-        Id = id, SourcePath = "from-" + id, DestinationPath = "to-" + id, TotalBytes = 100, TransferredBytes = 50,
-    });
+        Id = id, SourcePath = "from-" + id, DestinationPath = "to-" + id, TotalBytes = 100, TransferredBytes = transferred,
+    }, cancellationToken);
 
     private static void Assert(bool condition, string description)
     {
