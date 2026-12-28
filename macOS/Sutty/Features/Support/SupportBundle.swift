@@ -87,36 +87,34 @@ enum SupportBundle {
 enum ZipArchive {
     static func data(_ files: [(name: String, data: Data)]) -> Data {
         var archive = Data(), directory = Data()
-        // Values and their lengths. With + or += Xcode 26.6 takes too long to compile this.
-        func add(_ values: (Int, Int)..., to data: inout Data) {
-            for (value, count) in values {
-                for index in 0..<count { data.append(UInt8(truncatingIfNeeded: value >> (8 * index))) }
-            }
-        }
+        func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
         for (name, data) in files {
-            let name = Data(name.utf8), size = data.count, sum = Int(checksum(data))
+            let name = Array(name.utf8)
             // Version 2.0, UTF-8 names, stored, 1980-01-01 so that the same report gives the same file.
-            var common = Data()
-            add((20, 2), (0x800, 2), (0, 2), (0, 2), (0x21, 2), (sum, 4), (size, 4), (size, 4), (name.count, 2), (0, 2), to: &common)
-            add((0x0201_4B50, 4), (20, 2), to: &directory)
-            directory.append(common)
-            add((0, 2), (0, 2), (0, 2), (0, 4), (archive.count, 4), to: &directory)
-            directory.append(name)
-            add((0x0403_4B50, 4), to: &archive)
-            archive.append(common)
-            archive.append(name)
-            archive.append(data)
+            let common = bytes(20, 2) + bytes(0x800, 2) + bytes(0, 2) + bytes(0, 2) + bytes(0x21, 2) + bytes(Int(checksum(data)), 4)
+                + bytes(data.count, 4) + bytes(data.count, 4) + bytes(name.count, 2) + bytes(0, 2)
+            directory += bytes(0x0201_4B50, 4) + bytes(20, 2) + common + bytes(0, 2) + bytes(0, 2) + bytes(0, 2) + bytes(0, 4) + bytes(archive.count, 4) + name
+            archive += bytes(0x0403_4B50, 4) + common + name
+            archive += data
         }
         let start = archive.count
-        archive.append(directory)
-        add((0x0605_4B50, 4), (0, 4), (files.count, 2), (files.count, 2), (directory.count, 4), (start, 4), (0, 2), to: &archive)
+        archive += directory
+        archive += bytes(0x0605_4B50, 4) + bytes(0, 4) + bytes(files.count, 2) + bytes(files.count, 2) + bytes(directory.count, 4) + bytes(start, 4) + bytes(0, 2)
         return archive
     }
 
     /// CRC-32 as ZIP uses it.
     static func checksum(_ data: Data) -> UInt32 {
-        ~data.reduce(~UInt32(0)) { value, byte in
-            (0..<8).reduce(value ^ UInt32(byte)) { value, _ in value & 1 == 1 ? value >> 1 ^ 0xEDB8_8320 : value >> 1 }
+        // Small steps: Xcode 26.6 cannot compile this as one expression.
+        var sum = ~UInt32(0)
+        for byte in data {
+            sum ^= UInt32(byte)
+            for _ in 0..<8 {
+                let isOdd = sum & 1 == 1
+                sum >>= 1
+                if isOdd { sum ^= 0xEDB8_8320 }
+            }
         }
+        return ~sum
     }
 }
