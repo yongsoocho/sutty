@@ -25,7 +25,7 @@ public sealed partial class HomeDashboardPanel : UserControl
         set => QuickConnect.OwnerWindowHandle = value;
     }
 
-    public void FocusQuickConnect() => QuickConnect.FocusHost();
+    public void FocusQuickConnect(Func<bool> stillCurrent) => QuickConnect.FocusHost(stillCurrent);
 
     public void ClearTransientSecrets() => QuickConnect.ClearTransientSecrets();
 
