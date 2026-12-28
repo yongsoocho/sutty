@@ -95,6 +95,17 @@ struct ChatTests {
         #expect(chat.exchanges.isEmpty && chat.key.isEmpty)
     }
 
+    @Test func aQuestionThatIsTooLongIsKept() async {
+        let chat = Chat(number: 1, client: AIClient(load: { _, _, _ in
+            Issue.record("Something was sent")
+            return Data()
+        })) { Data() }
+        (chat.model, chat.question) = ("m", String(repeating: "x", count: AIClient.maximumPrompt + 1))
+        chat.send()
+        await chat.finish()
+        #expect(chat.status.isError && chat.status.text == AIFailure.size.text && chat.question.count == AIClient.maximumPrompt + 1)
+    }
+
     /// A cloud provider without a key sends nothing.
     @Test func nothingIsSentWithoutAKey() async {
         let chat = Chat(number: 1, client: AIClient(load: { _, _, _ in
