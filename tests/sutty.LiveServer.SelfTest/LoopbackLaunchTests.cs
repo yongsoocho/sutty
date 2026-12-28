@@ -16,11 +16,11 @@ internal static class LoopbackLaunchTests
     {
         await ProbeAsync("테스트 키.pem", pin, null);
         await ProbeAsync("ubuntu", pin, null);
+        await TestSilentAgentAsync(root, username, port, pin);
         await ProbeAsync("rsa-v2.ppk", pin, null);
         await ProbeAsync("rsa-v3.ppk", pin, null);
         await ProbeAsync("rejected", pin, ConnectionDiagnosticErrorCodes.AuthenticationFailed);
         await ProbeAsync("ubuntu", "SHA256:" + new string('A', 43), ConnectionDiagnosticErrorCodes.HostKeyRejected);
-        await TestSilentAgentAsync(root, username, port, pin);
 
         async Task ProbeAsync(string identity, string requiredPin, string? expectedError)
         {
