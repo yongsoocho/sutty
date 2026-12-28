@@ -123,7 +123,10 @@ struct TransferEngine: Sendable {
             let target = places[Data(file.path.utf8)] ?? destination
             return try await retrying(channel, options, report) { sftp, report in
                 let source = file.path.isEmpty ? source : source.appendingPathComponent(file.path)
-                return try once(file.path, of: { try Self.localStamp(source.path) }, copied: { try Self.remoteStamp($0, sftp) }) {
+                return try once(file.path, options, of: { try Self.localStamp(source.path) }, copied: { try Self.remoteStamp($0, sftp) }, compared: {
+                    report(TransferProgress(phase: .verifying, total: file.size))
+                    return try Self.sameContent(source, $0, sftp)
+                }) {
                     try uploadFile(source, to: target, options, sftp, report)
                 }
             }
@@ -154,7 +157,10 @@ struct TransferEngine: Sendable {
             let target = places[Data(file.path.utf8)] ?? destination
             return try await retrying(channel, options, report) { sftp, report in
                 let source = file.path.isEmpty ? source : RemotePath.join(source, file.path)
-                return try once(file.path, of: { try Self.remoteStamp(source, sftp) }, copied: { try Self.localStamp($0) }) {
+                return try once(file.path, options, of: { try Self.remoteStamp(source, sftp) }, copied: { try Self.localStamp($0) }, compared: {
+                    report(TransferProgress(phase: .verifying, total: file.size))
+                    return try Self.sameContent(URL(fileURLWithPath: $0), source, sftp)
+                }) {
                     try downloadFile(source, to: target, options, sftp, report)
                 }
             }
@@ -186,12 +192,17 @@ struct TransferEngine: Sendable {
     }
 
     /// Copies a file unless this job has done so already and neither the file nor its copy has changed since.
-    private func once(_ path: String, of source: () throws -> FinishedFiles.Stamp?, copied: (String) throws -> FinishedFiles.Stamp?,
+    /// - Parameter compared: The hash of both, or nil if they differ. Size and time alone can stay while the content changes.
+    private func once(_ path: String, _ options: TransferOptions, of source: () throws -> FinishedFiles.Stamp?,
+                      copied: (String) throws -> FinishedFiles.Stamp?, compared: (String) throws -> String?,
                       _ copy: () throws -> TransferResult) throws -> TransferResult {
         // Read before the copy: what is added to a log meanwhile is not in it.
         guard let finished, let before = try source() else { return try copy() }
         if let file = finished.file(path), file.source == before, try copied(file.destination) == file.copy {
-            return TransferResult(files: 1, bytes: before.size, resumed: before.size, sha256: file.sha256, destination: file.destination)
+            let hash = try options.verifies ? compared(file.destination) : file.sha256
+            if hash != nil || !options.verifies {
+                return TransferResult(files: 1, bytes: before.size, resumed: before.size, sha256: hash, destination: file.destination)
+            }
         }
         let result = try copy()
         // One that was left out has not been copied. A lost connection here must not copy the file a second time.

@@ -410,6 +410,29 @@ struct TransferTests {
         #expect(try await run(.skip).files == 0 && skipped.files.isEmpty, "What was left out has not been copied")
     }
 
+    /// Both files can keep their size and time and have other content.
+    @Test(arguments: [TransferDirection.upload, .download], [true, false])
+    func goingOnComparesWhatWasCopied(_ direction: TransferDirection, _ verifies: Bool) async throws {
+        var engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path), options = TransferOptions(policy: .rename, verifies: verifies)
+        try files.createDirectory(atPath: from + "/tree", withIntermediateDirectories: true)
+        for name in ["a", "b", "c"] { try write(Data("old \(name)".utf8), from + "/tree/" + name) }
+        func run() async throws -> TransferResult {
+            direction == .upload
+                ? try await engine.upload(from + "/tree", to: to + "/tree", options: options, report: { _ in })
+                : try await engine.download(from + "/tree", to: to + "/tree", options: options, report: { _ in })
+        }
+        engine.finished = FinishedFiles([])
+        _ = try await run()
+        try write(Data("new a".utf8), from + "/tree/a")
+        try write(Data("bad b".utf8), to + "/tree/b")
+        #expect(try await run().resumed == (verifies ? 5 : 15))
+        #expect(try files.contentsOfDirectory(atPath: to + "/tree").sorted() == (verifies ? ["a", "a (1)", "b", "b (1)", "c"] : ["a", "b", "c"]))
+        guard verifies else { return }
+        #expect(try String(contentsOfFile: to + "/tree/a (1)", encoding: .utf8) == "new a")
+        #expect(try String(contentsOfFile: to + "/tree/b (1)", encoding: .utf8) == "old b")
+    }
+
     /// The server refuses every change of a mode.
     @Test func nothingIsWrittenToAFileThatOthersCanRead() async throws {
         let strict = try SSHServer(extra: "ForceCommand internal-sftp -P setstat,fsetstat"), folder = strict.folder.path
