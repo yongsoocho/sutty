@@ -19,8 +19,6 @@ final class Workspace: ObservableObject {
     /// The space the panes share. The window tells it.
     var area = CGSize.zero
 
-    /// The terminal that gets the keyboard once it is in the window.
-    private weak var awaited: TerminalSurface?
     private var closing: [UUID: Task<Void, Never>] = [:]
 
     var activeSession: TerminalSession? { layout.active.selected.flatMap { sessions[$0] } }
@@ -43,7 +41,8 @@ final class Workspace: ObservableObject {
             if let session { self?.select(session.id) }
         }
         session.view.onEnterWindow = { [weak self, weak session] in
-            if let self, let session, awaited === session.view { focusActive() }
+            guard let self, let session, awaited === session.view else { return }
+            DispatchQueue.main.async { self.giveKeyboard(isLate: true) }
         }
         change {
             sessions[session.id] = session
@@ -127,17 +126,31 @@ final class Workspace: ObservableObject {
 
     /// For a page that covers the terminals. What was being composed is finished in the terminal first.
     func releaseKeyboard() {
+        awaited = nil
         guard let view = activeSession?.view else { return }
         view.commitComposition()
         if let window = view.window, window.firstResponder === view { window.makeFirstResponder(nil) }
     }
 
+    /// The terminal that is to get the keyboard. It may not be in the window yet.
+    private weak var awaited: TerminalSurface?
+
     func focusActive() {
-        // The view may be placed in the window only after this change is drawn. macOS 26 sometimes draws it after this call.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, canFocus(), let view = activeSession?.view else { return }
-            awaited = view.window == nil ? view : nil
-            view.window?.makeFirstResponder(view)
+        awaited = activeSession?.view
+        // The view may be placed in the window only after this change is drawn. macOS 26 sometimes draws it later still.
+        DispatchQueue.main.async { [weak self] in self?.giveKeyboard(isLate: false) }
+    }
+
+    /// Only to the terminal it was meant for, and once. One that is not in the window yet gets it when it is.
+    /// - Parameter isLate: Time has passed. A field that has the keyboard by now was chosen since, and keeps it.
+    private func giveKeyboard(isLate: Bool) {
+        guard let view = awaited else { return }
+        guard view === activeSession?.view, canFocus(), !(isLate && view.window?.firstResponder is NSTextView) else {
+            awaited = nil
+            return
         }
+        guard let window = view.window else { return }
+        awaited = nil
+        window.makeFirstResponder(view)
     }
 }
