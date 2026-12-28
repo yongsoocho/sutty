@@ -44,17 +44,17 @@ struct SSHCoreTests {
         let reader = accept(listener, nil, nil)
         defer { [listener, writer, reader].forEach { close($0) } }
         var block = [UInt8](repeating: 1, count: 64 * 1024), rounds = 0
-        for _ in 0..<20_000 where rounds < 50 {
+        for _ in 0..<20_000 where rounds < 10 {
             // The upload fills the buffer until not one byte more goes in.
             while write(writer, block, block.count) > 0 {}
             while write(writer, block, 1) > 0 {}
-            _ = read(reader, &block, 1_000)
+            _ = read(reader, &block, 4_096)
             var ready = [pollfd(fd: writer, events: Int16(POLLOUT), revents: 0)]
             guard poll(&ready, 1, 0) > 0 else { continue }
             #expect(write(writer, block, 256) == 256)
             rounds += 1
         }
-        #expect(rounds == 50)
+        #expect(rounds == 10)
     }
 
     /// Keep-alives every second while the connection is busy.

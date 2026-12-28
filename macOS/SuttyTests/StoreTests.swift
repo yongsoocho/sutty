@@ -152,7 +152,7 @@ struct HostStoreTests {
         let form = ConnectionForm(hosts: store.hosts, vault: vault, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
         form.fill(try host.request(route: .profile, hosts: store.hosts, vault: vault))
         #expect(form.password == secret.password && form.hostID == host.id)
-        form[keyPath: field] = "2200"
+        form[keyPath: field] = field == \ConnectionForm.host ? "other.example" : "2200"
         let request = try form.request()
         #expect(request.hostID == nil && request.credentialID == nil && !request.savesHost && request.tags.isEmpty && request.displayName.isEmpty)
         #expect(request.target.login.method == .password("") && request.target.tunnels.isEmpty)
