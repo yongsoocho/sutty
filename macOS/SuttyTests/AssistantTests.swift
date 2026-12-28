@@ -126,11 +126,16 @@ struct CommandTests {
     }
 
     /// Neither the prompt nor what was typed is part of the result, in the shells of a Mac.
-    @Test(.timeLimit(.minutes(1)), arguments: ["", "bash", "sh", "dash"])
+    @Test(.timeLimit(.minutes(1)), arguments: ["", "bash --norc", "sh", "dash"])
     func aTerminalGivesOnlyTheOutput(_ shell: String) async throws {
-        let session = TerminalSession(shell.isEmpty ? .local : .command(try LaunchCommand(shell), name: shell))
+        let session = TerminalSession(.local)
         session.start()
         while session.view.visibleText.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        if !shell.isEmpty {
+            // What is typed does not contain the new prompt itself.
+            #expect(session.type("exec env PS1='shell-''ready> ' \(shell)\r"))
+            while !session.view.visibleText.contains("shell-ready>") { try await Task.sleep(for: .milliseconds(50)) }
+        }
         #expect(try await MultiCommand.execute("echo result-$((6*7))", on: session).output == "result-42")
         #expect(try await MultiCommand.execute("for name in a b; do\n  echo \"it's $name\" # note\ndone\nprintf end", on: session).output == "it's a\nit's b\nend")
         // It runs in the shell itself, as if typed.
