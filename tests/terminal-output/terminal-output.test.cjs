@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
 const { Terminal } = require('../../src/sutty.UI/Assets/Terminal/xterm-6.0.0.js');
 const OutputCapture = require('../../src/sutty.UI/Assets/Terminal/sutty-output-capture.js');
@@ -249,5 +251,21 @@ test('OSC titles carry a bounded directory separately from the short title', asy
     assert.equal(message.directory, '…' + 'a'.repeat(4094));
   } finally {
     terminal.dispose();
+  }
+});
+
+// #202: Alt+Tab and the taskbar show the window title, which must not follow a session.
+test('the main window title is fixed and no app code changes it', () => {
+  const root = path.join(__dirname, '../../src/sutty.UI');
+  const xaml = fs.readFileSync(path.join(root, 'Views/MainWindow.xaml'), 'utf8');
+  assert.match(xaml.slice(0, xaml.indexOf('>', xaml.indexOf('<Window'))), /\sTitle="sutty"\s/);
+  const sources = fs.readdirSync(root, { recursive: true })
+    .filter(file => file.endsWith('.cs') && !/^(bin|obj)[\\/]/.test(file));
+  assert.ok(sources.length > 50);
+  for (const file of sources) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.doesNotMatch(text, /\bSetWindowText|\b(?:this|\w*[wW]indow)\.Title\s*=[^=]/, file);
+    if (/[\\/]MainWindow[^\\/]*\.cs$/.test(file))
+      assert.doesNotMatch(text, /^\s*Title\s*=.*;\s*$/m, file);
   }
 });
