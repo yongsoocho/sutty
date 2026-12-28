@@ -240,6 +240,7 @@ namespace sutty.UI.Views
         private void SettingsNav_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs args)
         {
             sender.IsPaneOpen = args.DisplayMode == NavigationViewDisplayMode.Expanded;
+            FitSettingsContent();
         }
 
         private void SettingsNav_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
@@ -254,10 +255,15 @@ namespace sutty.UI.Views
                 SettingsNav.IsPaneOpen = false;
         }
 
-        private void SettingsContentGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+        private void SettingsContentGrid_SizeChanged(object sender, SizeChangedEventArgs e) => FitSettingsContent();
+
+        private void FitSettingsContent()
         {
-            var inset = e.NewSize.Width < 480 ? 12 : 20;
-            var padding = new Thickness(inset, 12, inset, 24);
+            if (SettingsContentGrid is null) return;
+            var inset = SettingsContentGrid.ActualWidth < 480 ? 12 : 20;
+            // In a narrow window the menu button lies over the page instead of beside it.
+            var top = SettingsNav.DisplayMode == NavigationViewDisplayMode.Minimal ? 48 : 12;
+            var padding = new Thickness(inset, top, inset, 24);
             if (SettingsContentGrid.Padding != padding)
                 SettingsContentGrid.Padding = padding;
         }

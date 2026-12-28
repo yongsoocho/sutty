@@ -434,7 +434,7 @@ public sealed class TerminalRendererControl : UserControl
         for (var element = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject;
              element is not null; element = VisualTreeHelper.GetParent(element))
         {
-            if (element is HostListPanel or ChatWorkspace) return;
+            if (element is HostListPanel { KeepsKeyboard: true } or ChatWorkspace) return;
         }
         FocusTerminal();
     }

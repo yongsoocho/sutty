@@ -278,11 +278,13 @@
                                     <StackPanel Spacing="8">
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('그룹', 'GROUP')}" />
-                                            <TextBox x:Name="GroupBox" MaxLength="64" Style="{StaticResource FormInput}" />
+                                            <TextBox x:Name="GroupBox" MaxLength="64" Style="{StaticResource FormInput}"
+                                                AutomationProperties.Name="{x:Bind h:Loc.T('그룹', 'Group')}" />
                                         </StackPanel>
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('환경', 'ENVIRONMENT')}" />
-                                            <ComboBox x:Name="EnvironmentCombo" Height="36" SelectedIndex="0">
+                                            <ComboBox x:Name="EnvironmentCombo" Height="36" SelectedIndex="0"
+                                                AutomationProperties.Name="{x:Bind h:Loc.T('환경', 'Environment')}">
                                                 <ComboBoxItem Content="{x:Bind h:Loc.T('미분류', 'Unclassified')}" Tag="Unclassified" />
                                                 <ComboBoxItem Content="{x:Bind h:Loc.T('개발', 'Development')}" Tag="Development" />
                                                 <ComboBoxItem Content="{x:Bind h:Loc.T('스테이징', 'Staging')}" Tag="Staging" />
@@ -362,6 +364,7 @@
                             <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('연결 경로', 'CONNECTION ROUTE')}" />
                             <ComboBox
                                 x:Name="RouteCombo"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('연결 경로', 'Connection route')}"
                                 Height="36"
                                 SelectedIndex="0"
                                 SelectionChanged="RouteCombo_SelectionChanged">
@@ -421,6 +424,7 @@
                                     <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('포트', 'PORT')}" />
                                     <TextBox
                                         x:Name="ProxyPortBox"
+                                        AutomationProperties.Name="{x:Bind h:Loc.T('경유 서버 포트', 'Proxy or jump-host port')}"
                                         TextChanged="BastionIdentity_TextChanged"
                                         BeforeTextChanging="PortBox_BeforeTextChanging"
                                         InputScope="Number"
@@ -490,6 +494,7 @@
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'KEEP-ALIVE (SECONDS)')}" />
                         <NumberBox
                             x:Name="KeepAliveBox"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'Keep-alive (seconds)')}"
                             Height="36"
                             Maximum="3600"
                             Minimum="0"
@@ -498,6 +503,7 @@
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('포트 포워딩', 'PORT FORWARDING')}" />
                         <ComboBox
                             x:Name="ForwardingTypeCombo"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('포트 포워딩', 'Port forwarding')}"
                             Height="36"
                             SelectedIndex="0"
                             SelectionChanged="ForwardingTypeCombo_SelectionChanged">

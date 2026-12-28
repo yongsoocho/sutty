@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using sutty.Core.Models;
@@ -270,6 +271,7 @@ public sealed partial class HomePanel : UserControl
         RouteHostLabel.Text = isJump
             ? Loc.T("점프 호스트", "JUMP HOST")
             : Loc.T("프록시 주소", "PROXY HOST");
+        AutomationProperties.SetName(ProxyHostBox, RouteHostLabel.Text);
         ProxyUsernameBox.Header = isJump
             ? Loc.T("점프 호스트 사용자", "Jump-host user")
             : Loc.T("프록시 사용자 (선택)", "Proxy user (optional)");
