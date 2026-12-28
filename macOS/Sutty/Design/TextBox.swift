@@ -14,7 +14,6 @@ struct TextBox: NSViewRepresentable {
     var focusRequest = 0
     /// Shift and Return start a new line. Option and Return always do.
     var breaksOnShift = true
-    /// In UTF-16 units. Text that would make it longer is not taken.
     var onFocus: () -> Void = {}
     var onBlur: () -> Void = {}
     /// These return true when they used the key.
