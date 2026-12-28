@@ -455,7 +455,7 @@ public static class HostProfileImportService
                 Id = $"imported-jump-{alias}",
                 Type = "SshJump",
                 Host = HostName(jumpHost, jump),
-                Port = jumpPort != 22 ? jumpPort : NormalizePort(ParseInteger(jump.Get("Port").FirstOrDefault(), 22)),
+                Port = jumpPort ?? NormalizePort(ParseInteger(jump.Get("Port").FirstOrDefault(), 22)),
                 Username = jumpUser.Length > 0 ? jumpUser : jump.Get("User").FirstOrDefault() ?? "",
                 AuthMethod = jumpKeyPath.Length > 0 ? "PublicKey" : "Agent",
                 PrivateKeyPath = jumpKeyPath,
@@ -624,7 +624,8 @@ public static class HostProfileImportService
                port is >= 1 and <= 65_535;
     }
 
-    private static (string User, string Host, int Port) ParseJump(string value)
+    // The port is null when none is written. A written one, also 22, comes before the Host block.
+    private static (string User, string Host, int? Port) ParseJump(string value)
     {
         var user = "";
         var at = value.LastIndexOf('@');
@@ -639,14 +640,14 @@ public static class HostProfileImportService
             if (close < 0) throw new ArgumentException("Invalid bracketed jump host.");
             var host = value[1..close];
             var port = close + 1 < value.Length && value[close + 1] == ':'
-                ? ParseInteger(value[(close + 2)..], 22)
-                : 22;
-            return (user, host, NormalizePort(port));
+                ? NormalizePort(ParseInteger(value[(close + 2)..], 22))
+                : (int?)null;
+            return (user, host, port);
         }
         var separator = value.LastIndexOf(':');
         if (separator > 0 && int.TryParse(value[(separator + 1)..], out var parsedPort))
             return (user, value[..separator], NormalizePort(parsedPort));
-        return (user, value, 22);
+        return (user, value, null);
     }
 
     private static IEnumerable<string> ReadLogicalLines(string text)

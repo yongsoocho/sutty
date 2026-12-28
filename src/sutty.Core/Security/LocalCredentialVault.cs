@@ -212,6 +212,8 @@ public sealed class LocalCredentialVault : IDisposable
 
     // Every Sutty window is a process of its own and shares these files. Each operation reads the
     // newest records and keeps the lock until it is done, so no window writes back an old copy.
+    // That takes milliseconds. A vault that stays busy, as for settings.json, fails after two
+    // seconds with an IOException, which callers report, and the file stays as it is.
     private FileStream LoadLatest()
     {
         Directory.CreateDirectory(_directory);
@@ -238,7 +240,7 @@ public sealed class LocalCredentialVault : IDisposable
             {
                 return new FileStream(_vaultPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
             }
-            catch (IOException) when (wait.Elapsed < TimeSpan.FromSeconds(5))
+            catch (IOException) when (wait.Elapsed < TimeSpan.FromSeconds(2))
             {
                 Thread.Sleep(10);
             }

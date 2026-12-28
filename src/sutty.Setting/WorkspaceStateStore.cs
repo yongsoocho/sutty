@@ -52,6 +52,9 @@ public static class WorkspaceStateStore
 
     internal static string? PathOverride { get; set; }
 
+    // The file is there but could not be read, so the tabs of the last run are not known here.
+    private static bool _unread;
+
     public static string WorkspacePath => PathOverride ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "sutty", "workspace.json");
@@ -61,6 +64,7 @@ public static class WorkspaceStateStore
 
     public static WorkspaceSnapshot Load()
     {
+        _unread = false;
         try
         {
             if (!File.Exists(WorkspacePath))
@@ -75,12 +79,13 @@ public static class WorkspaceStateStore
                                       System.Security.SecurityException or JsonException or
                                       NotSupportedException)
         {
+            // A damaged file holds nothing to keep. One that another program holds does.
+            _unread = error is IOException or UnauthorizedAccessException or System.Security.SecurityException;
             return new WorkspaceSnapshot();
         }
     }
 
-    // A backup or virus scanner can hold the file for a moment. Taken for "no tabs", that would
-    // make the next save drop the tabs of the last run.
+    // A backup or virus scanner can hold the file for a moment.
     private static string ReadFile()
     {
         for (var attempt = 0; ; attempt++)
@@ -98,6 +103,9 @@ public static class WorkspaceStateStore
         ArgumentNullException.ThrowIfNull(snapshot);
         lock (SaveGate)
         {
+            if (_unread)
+                return WorkspaceSaveResult.Failure(new IOException(
+                    "The workspace file could not be read at startup and was left unchanged."));
             var normalized = Normalize(snapshot);
             var directory = Path.GetDirectoryName(WorkspacePath)!;
             var temporaryPath = Path.Combine(
@@ -144,6 +152,7 @@ public static class WorkspaceStateStore
             {
                 if (File.Exists(WorkspacePath))
                     File.Delete(WorkspacePath);
+                _unread = false;
                 return WorkspaceSaveResult.Success();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or

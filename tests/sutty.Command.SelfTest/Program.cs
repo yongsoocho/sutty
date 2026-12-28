@@ -466,6 +466,10 @@ try
           HostName 10.0.0.6
           User deploy
           ProxyJump root@bastion:2222
+        Host standard
+          HostName 10.0.0.7
+          User deploy
+          ProxyJump bastion:22
         """).Profiles;
     var jumpByName = openSshJump.Single(item => item.DisplayName == "app").Route;
     Assert(openSshJump.Single(item => item.DisplayName == "bastion").Host == "bastion.example.com",
@@ -476,6 +480,8 @@ try
     Assert(openSshJump.Single(item => item.DisplayName == "other").Route is
                { Host: "bastion.example.com", Port: 2222, Username: "root" },
         "a user and port written in ProxyJump come first");
+    Assert(openSshJump.Single(item => item.DisplayName == "standard").Route is { Port: 22, Username: "gate" },
+        "port 22 written in ProxyJump also comes before the Port of the Host block");
 
     var skipped = new List<string>();
     Assert(HostProfileImportService.ParsePuttySession("Switch", new Dictionary<string, object?>
