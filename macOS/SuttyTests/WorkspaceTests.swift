@@ -38,7 +38,8 @@ import Testing
                 var layout = PaneLayout()
                 tabs.forEach { layout.add($0) }
                 layout.move(tab, to: layout.activePane, at: mark)
-                #expect(layout.tabs == tabs[..<mark].filter { $0 != tab } + [tab] + tabs[mark...].filter { $0 != tab })
+                let before: [UUID] = tabs[..<mark].filter { $0 != tab }, after: [UUID] = tabs[mark...].filter { $0 != tab }
+                #expect(layout.tabs == before + [tab] + after)
             }
         }
     }
