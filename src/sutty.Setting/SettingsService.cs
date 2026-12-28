@@ -13,6 +13,13 @@ public readonly record struct SettingsSaveResult(bool Succeeded, Exception? Erro
 }
 
 /// <summary>
+/// A save was refused because the settings file could not be read at startup. The file is left
+/// as it is, and trying again does not help: changes made in this run are lost at the next start.
+/// </summary>
+public sealed class SettingsFileUnreadException() : IOException(
+    "The settings file could not be read at startup and was left unchanged. Restart Sutty to load it.");
+
+/// <summary>
 /// %LOCALAPPDATA%\sutty\settings.json 에 설정을 저장/로드한다.
 /// Current는 첫 접근 시 파일에서 읽어 캐시한다. 앱 시작 시 Load()를 한 번 호출할 것.
 ///
@@ -45,12 +52,11 @@ public static class SettingsService
     public static AppSettings Load()
     {
         _unread = false;
-        WaitUntilReadable();
         try
         {
-            if (File.Exists(SettingsPath))
+            if (ReadFile() is { } text)
             {
-                using var document = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+                using var document = JsonDocument.Parse(text);
                 var loaded = JsonSerializer.Deserialize(
                     document,
                     SettingsJsonContext.Default.AppSettings);
@@ -76,16 +82,17 @@ public static class SettingsService
     /// then atomically replaces the previous file (or moves it into place on first save).
     /// Expected serialization and file-system failures are returned instead of thrown.
     /// </summary>
-    public static SettingsSaveResult Save(AppSettings settings)
+    public static SettingsSaveResult Save(AppSettings settings) => Save(settings, replaceUnread: false);
+
+    private static SettingsSaveResult Save(AppSettings settings, bool replaceUnread)
     {
         if (settings is null)
             return SettingsSaveResult.Failure(new ArgumentNullException(nameof(settings)));
 
         lock (SaveGate)
         {
-            if (_unread && ReferenceEquals(settings, _current))
-                return SettingsSaveResult.Failure(new IOException(
-                    "The settings file could not be read at startup and was left unchanged. Restart Sutty to load it."));
+            if (_unread && !replaceUnread)
+                return SettingsSaveResult.Failure(new SettingsFileUnreadException());
 
             settings = Normalize(settings);
             var directory = Path.GetDirectoryName(SettingsPath)!;
@@ -130,7 +137,8 @@ public static class SettingsService
     public static SettingsSaveResult Save() => Save(Current);
 
     /// <summary>Atomically restore defaults; a failed write preserves the current settings.</summary>
-    public static SettingsSaveResult ResetToDefaults() => Save(new AppSettings());
+    /// <remarks>The only save that may replace a file that could not be read at startup.</remarks>
+    public static SettingsSaveResult ResetToDefaults() => Save(new AppSettings(), replaceUnread: true);
 
     internal static void ResetForTests() => _current = null;
 
@@ -232,18 +240,26 @@ public static class SettingsService
             .ToList()
         ?? [];
 
-    // Another program, such as a backup or virus scanner, may hold the file for a moment.
-    private static void WaitUntilReadable()
+    // Null when there is no file. Another program, such as a backup or virus scanner, may hold
+    // the file for a moment, so a read that fails is repeated for about 0.8 seconds. The read
+    // itself tells a missing file from an unreadable one: File.Exists is also false for a file
+    // that is there but cannot be reached.
+    private static string? ReadFile()
     {
-        for (var attempt = 0; attempt < 5; attempt++)
+        for (var attempt = 0; ; attempt++)
         {
             try
             {
-                if (File.Exists(SettingsPath)) File.OpenRead(SettingsPath).Dispose();
-                return;
+                return File.ReadAllText(SettingsPath);
             }
-            catch (IOException) { Thread.Sleep(25 << attempt); }
-            catch (UnauthorizedAccessException) { return; }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                Thread.Sleep(25 << attempt);
+            }
         }
     }
 
