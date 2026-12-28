@@ -562,6 +562,39 @@ test('full-screen programs preserve TUI mouse bytes, application cursor, F keys,
   } finally { await f.close(); }
 });
 
+test('syllables committed while the page is busy are sent once, and new input that looks the same is kept', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const cdp = await f.page.context().newCDPSession(f.page);
+    const commit = text => [
+      cdp.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 }),
+      cdp.send('Input.insertText', { text })
+    ];
+    const press = (key, code, windowsVirtualKeyCode, text) => ['keyDown', 'keyUp'].map(type =>
+      cdp.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, text: type === 'keyDown' ? text : undefined }));
+    const a = () => press('a', 'KeyA', 65, 'a');
+    const enter = () => press('Enter', 'Enter', 13, '\r');
+    const paste = text => [f.send({ type: 'paste', text })];
+    const blur = () => [f.page.evaluate(() => document.activeElement.blur())];
+    for (const [name, steps, expected] of [
+      ['one burst', () => [...'안녕하세요'].flatMap(commit), '안녕하세요'],
+      ['the same syllable twice', () => [...commit('가'), ...commit('가')], '가가'],
+      ['a key between two commits', () => [...commit('가'), ...a(), ...commit('가')], '가a가'],
+      ['Enter forces an early read', () => [...commit('가'), ...commit('나'), ...enter()], '가나\r'],
+      ['a paste that ends like the commit', () => [...commit('나'), ...paste('가나')], '나가나'],
+      ['a paste of the committed text', () => [...commit('나'), ...paste('나')], '나나'],
+      ['the focus leaves for another tab', () => [...commit('가'), ...commit('나'), ...blur()], '가나']
+    ]) {
+      await f.send({ type: 'focus' });
+      await f.page.evaluate(() => { window.__suttyTest.messages.length = 0; });
+      await Promise.all(steps());
+      await f.page.waitForTimeout(200);
+      assert.equal(await f.page.evaluate(() => window.__suttyTest.messages
+        .filter(m => m.type === 'input').map(m => m.data).join('')), expected, name);
+    }
+  } finally { await f.close(); }
+});
+
 test('a keydown from an active IME composition does not trigger an app shortcut', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

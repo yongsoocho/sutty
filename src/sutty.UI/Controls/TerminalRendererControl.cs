@@ -175,6 +175,9 @@ public sealed class TerminalRendererControl : UserControl
         }
     }
 
+    /// <summary>The shell runs in a Windows pseudo console, which treats a taller window its own way.</summary>
+    internal bool UsesConPty { get; set; }
+
     private bool _paneNavigation;
     private long _moveId;
     private PaneKeyRoute<TerminalRendererControl>? _moveTarget;
@@ -405,6 +408,7 @@ public sealed class TerminalRendererControl : UserControl
             BackspaceControlH = settings.TerminalBackspaceSendsControlH,
             HomeEndTilde = settings.TerminalHomeEndSendsTilde,
             PaneNavigation = _paneNavigation,
+            WindowsPtyBuild = UsesConPty ? Environment.OSVersion.Version.Build : 0,
             SplitPaneShortcut = settings.SplitPaneShortcut,
             SplitPaneDownShortcut = settings.SplitPaneDownShortcut,
             MergePaneShortcut = settings.MergePaneShortcut,
@@ -419,15 +423,15 @@ public sealed class TerminalRendererControl : UserControl
             Post(_pendingOptions);
     }
 
-    // A shell or WebView can finish opening after Alt+2. Only an explicit
-    // request (for example Ctrl+9) should move focus out of Hosts then.
+    // A shell or WebView can finish opening after Alt+2 or Alt+5. Only an explicit request
+    // (for example Ctrl+9) should move focus out of Hosts or the chat question then.
     internal void FocusOnReady()
     {
         if (IsClosed || !AllowsFocus || XamlRoot is not { } root) return;
         for (var element = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject;
              element is not null; element = VisualTreeHelper.GetParent(element))
         {
-            if (element is HostListPanel) return;
+            if (element is HostListPanel or ChatWorkspace) return;
         }
         FocusTerminal();
     }
@@ -614,8 +618,16 @@ public sealed class TerminalRendererControl : UserControl
         }
     }
 
-    private void Core_ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args) =>
-        Fail($"WebView2 process failed: {args.ProcessFailedKind}");
+    private void Core_ProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
+    {
+        // WebView2 restarts its GPU and helper processes by itself, for example after a display
+        // driver update or sleep, and tells every terminal. The page and its text are still there.
+        if (args.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited or
+            CoreWebView2ProcessFailedKind.RenderProcessExited)
+            Fail($"WebView2 process failed: {args.ProcessFailedKind}");
+        else
+            Debug.WriteLine($"WebView2 recovers from a failed process: {args.ProcessFailedKind}");
+    }
 
     private static void Core_NavigationStarting(
         CoreWebView2 sender,
@@ -714,8 +726,9 @@ public sealed class TerminalRendererControl : UserControl
                     if (IsLoaded && message.Id > 0 &&
                         message.Text is { Length: > 0 and <= 4 * 1024 * 1024 })
                     {
-                        _screenCopy.Cancel();
-                        if (ClipboardHelper.CopyText(message.Text))
+                        if (await _screenCopy.CopyAsync(message.Text,
+                                static (text, token) => ClipboardHelper.CopyTextAsync(text, cancellationToken: token))
+                            == ScreenCopyResult.Copied)
                             Post(new TerminalBridgeMessage { Type = "copied", Id = message.Id });
                     }
                     break;
