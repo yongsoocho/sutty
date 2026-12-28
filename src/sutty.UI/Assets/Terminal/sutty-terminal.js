@@ -116,7 +116,11 @@
   let move = 0;
   let moveKey = null;
   let composition = null;
-  let imeEcho = null;
+  // Committed text that xterm has not read from its textarea yet, oldest first.
+  let imeEcho = '';
+  let imeTimer = 0;
+  let typedKey = null;
+  let pasting = false;
 
   function endMove() {
     if (move) post({ type: 'moveEnd', id: move });
@@ -712,8 +716,10 @@
     if (data && data.length <= maxInputLength) sendKey(data, route.id);
     if (route.blurred) post({ type: 'moveEnd', id: route.id });
     // A busy page can commit several syllables before that timer, which then reads all of them.
-    const echo = imeEcho = { data: (imeEcho ? imeEcho.data : '') + data };
-    setTimeout(() => { if (imeEcho === echo) imeEcho = null; }, 0);
+    // xterm set its timer for this commit first, so nothing is left to read when this one runs.
+    imeEcho += data;
+    clearTimeout(imeTimer);
+    imeTimer = setTimeout(() => { imeEcho = ''; }, 0);
   });
 
   // Direct insertText (e.g. the Windows emoji picker) has no paired onKey.
@@ -725,7 +731,9 @@
 
   textarea.addEventListener('input', () => { moveKey = null; });
   terminal.onKey(function ({ key, domEvent }) {
-    if (move && !composing(domEvent)) moveKey = key;
+    if (composing(domEvent)) return;
+    typedKey = key;
+    if (move) moveKey = key;
   });
   terminal.onData(function (data) {
     if (moveKey !== null) {
@@ -733,16 +741,19 @@
       moveKey = null;
       if (matches && data.length <= maxInputLength) return sendKey(data);
     }
-    if (imeEcho) {
-      const sent = imeEcho.data;
-      if (sent.startsWith(data) || sent.endsWith(data)) {
-        imeEcho = null;
+    // xterm reads committed text in order, in one or more pieces, and an early read can be empty.
+    // Take exactly that much off. A key or a paste is new input, also when it looks the same.
+    const typed = typedKey === data;
+    typedKey = null;
+    if (imeEcho && !typed && !pasting) {
+      if (imeEcho.startsWith(data)) {
+        imeEcho = imeEcho.slice(data.length);
         return;
       }
       // The deferred read can include text inserted right after the commit.
-      if (sent && data.startsWith(sent)) {
-        imeEcho = null;
-        data = data.slice(sent.length);
+      if (data.startsWith(imeEcho)) {
+        data = data.slice(imeEcho.length);
+        imeEcho = '';
       }
     }
     if (typeof data === 'string' && data.length <= maxInputLength) {
@@ -876,7 +887,10 @@
         case 'paste':
           if (typeof message.text !== 'string') break;
           if (message.text.length > maxPasteLength) post({ type: 'pasteTooLarge' });
-          else terminal.paste(message.text);
+          else {
+            pasting = true;
+            try { terminal.paste(message.text); } finally { pasting = false; }
+          }
           break;
         case 'focus':
           terminal.focus();

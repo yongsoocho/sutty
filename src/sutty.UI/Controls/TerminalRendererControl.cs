@@ -59,7 +59,6 @@ public sealed class TerminalRendererControl : UserControl
     private TerminalBridgeMessage? _pendingOptions;
     private readonly TerminalHandoffInput _handoffInput = new();
     private readonly TerminalScreenCopy _screenCopy = new();
-    private CancellationTokenSource? _selectionCopy;
     private readonly TerminalPaste _paste = new();
     private ContentDialog? _pasteDialog;
     private int _closed;
@@ -727,15 +726,10 @@ public sealed class TerminalRendererControl : UserControl
                     if (IsLoaded && message.Id > 0 &&
                         message.Text is { Length: > 0 and <= 4 * 1024 * 1024 })
                     {
-                        _screenCopy.Cancel();
-                        _selectionCopy?.Cancel();
-                        var copy = _selectionCopy = new CancellationTokenSource();
-                        try
-                        {
-                            if (await ClipboardHelper.CopyTextAsync(message.Text, cancellationToken: copy.Token))
-                                Post(new TerminalBridgeMessage { Type = "copied", Id = message.Id });
-                        }
-                        catch (OperationCanceledException) { } // A newer copy took over.
+                        if (await _screenCopy.CopyAsync(message.Text,
+                                static (text, token) => ClipboardHelper.CopyTextAsync(text, cancellationToken: token))
+                            == ScreenCopyResult.Copied)
+                            Post(new TerminalBridgeMessage { Type = "copied", Id = message.Id });
                     }
                     break;
 
@@ -744,7 +738,6 @@ public sealed class TerminalRendererControl : UserControl
                     break;
 
                 case "outputCopyStart":
-                    _selectionCopy?.Cancel();
                     _screenCopy.Start(message.Id);
                     break;
 
