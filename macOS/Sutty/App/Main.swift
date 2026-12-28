@@ -9,6 +9,7 @@ enum Main {
         // it would take the arguments for files to open.
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true, "NSQuitAlwaysKeepsWindows": false,
                                                   "NSTreatUnknownArgumentsAsOpen": "NO"])
+        SettingsStore.shared.useLanguageForMenus()
         // The arguments of a test host are not for Sutty.
         let arguments = AppFolder.isTestHost(ProcessInfo.processInfo.environment) ? [] : LaunchRequest.ownArguments(Array(CommandLine.arguments.dropFirst()))
         if arguments == [LaunchHost.argument] {

@@ -132,7 +132,8 @@ private struct AppearanceSettings: View {
                 Labeled("LANGUAGE / 언어") {
                     Choice(selection: settings.binding(\.language), options: [("ko", "한국어"), ("en", "English")], label: T("언어", "Language"))
                 }
-                Note(T("현재 열린 화면에 즉시 반영됩니다.", "Applies immediately to the currently open UI."), size: 10.5)
+                Note(T("현재 열린 화면에 즉시 반영됩니다. macOS가 제공하는 메뉴와 창은 Sutty를 다시 시작하면 바뀝니다.",
+                       "Applies immediately to the currently open UI. Menus and panels of macOS follow after you restart Sutty."), size: 10.5)
             }
             .card(radius: 8)
             VStack(alignment: .leading, spacing: 6) {
