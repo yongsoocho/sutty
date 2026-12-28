@@ -313,6 +313,8 @@ struct TransferEngine: Sendable {
                 guard attributes.isFile else {
                     throw TransferError(.other, "일반 파일만 교체할 수 있습니다.", "Only regular files can be replaced.")
                 }
+                // The new file could not get the mode of the old one.
+                guard attributes.mode != nil else { throw Self.unknownMode(destination) }
                 existing = attributes
             case .rename:
                 destination = try Self.freeName(destination) { try sftp.attributesIfPresent($0, followingLinks: false) != nil }
@@ -338,9 +340,8 @@ struct TransferEngine: Sendable {
             try sftp.withFile(partial, offset > 0 ? .append : .create, mode: existing == nil ? mode : 0o600) { remote in
                 // As with `sftp put`, a new file has the mode of its source, less what the server takes away. That shows
                 // only now, while it is empty.
-                if existing == nil, record.mode == nil {
-                    let given = try sftp.attributes(partial).permissions & 0o777 & UInt32(mode)
-                    if given != 0 { record.mode = given }
+                if existing == nil, record.mode == nil, let given = try sftp.attributes(partial).mode, given & UInt32(mode) != 0 {
+                    record.mode = given & UInt32(mode)
                 }
                 do { try Self.makePrivate(partial, sftp) } catch {
                     // It is still empty, and a server that refuses once will do so again.
@@ -388,12 +389,19 @@ struct TransferEngine: Sendable {
 
     /// Nobody else may read a file while it arrives. Without that nothing is written to it.
     private static func makePrivate(_ partial: String, _ sftp: SFTPSession) throws {
-        // A server may refuse this and still show a file that only its owner can read, or no modes at all.
+        // A server may refuse this and still show a file that only its owner can read.
         do { try sftp.setPermissions(0o600, of: partial) } catch let error as SFTPError where error.code != .lost {}
-        guard try sftp.attributes(partial).permissions & 0o077 == 0 else {
+        guard let mode = try sftp.attributes(partial).mode else { throw unknownMode(partial) }
+        guard mode & 0o077 == 0 else {
             throw TransferError(.other, "서버가 임시 파일을 비공개로 만들지 못해 업로드를 중단했습니다: \(partial)",
                                 "The server could not make the temporary file private, so nothing was uploaded: \(partial)")
         }
+    }
+
+    /// A file whose mode the server does not tell may be open to all.
+    private static func unknownMode(_ path: String) -> TransferError {
+        TransferError(.other, "서버가 파일 권한을 알려 주지 않아 업로드를 중단했습니다: \(path)",
+                      "The server does not tell the permissions of the file, so nothing was uploaded: \(path)")
     }
 
     /// Gives the finished file its owner, mode, time and name.
@@ -403,13 +411,13 @@ struct TransferEngine: Sendable {
             if staged.user != existing.user || staged.group != existing.group, let user = existing.user, let group = existing.group {
                 try? sftp.setOwner(user, group, of: partial)
             }
-            try sftp.setPermissions(existing.permissions & 0o7777, of: partial)
-        } else if let mode, staged.permissions & 0o777 != mode { try sftp.setPermissions(mode, of: partial) }
+            if let mode = existing.mode { try sftp.setPermissions(mode, of: partial) }
+        } else if let mode, staged.mode != mode { try sftp.setPermissions(mode, of: partial) }
         // Servers in front of a cloud store refuse this. The file is complete all the same.
         try? sftp.setModified(modified, of: partial)
         guard let existing else { return try sftp.rename(partial, to: destination) }
         let actual = try sftp.attributes(partial)
-        guard actual.user == existing.user, actual.group == existing.group, actual.permissions & 0o7777 == existing.permissions & 0o7777 else {
+        guard actual.user == existing.user, actual.group == existing.group, actual.mode == existing.mode else {
             throw TransferError(.other, "서버에서 권한을 확인할 수 없습니다.", "The server did not retain the requested file permissions.")
         }
         // Most servers can exchange the names in one step.
@@ -434,8 +442,8 @@ struct TransferEngine: Sendable {
         var destination = requested
         try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         var replaces = false
-        // What a new file gets, or what the file has that will be replaced. Some servers send no mode.
-        var mode = (attributes.permissions & 0o777 == 0 ? 0o666 : mode_t(attributes.permissions & 0o777) | 0o600) & ~Self.mask
+        // What a new file gets, or what the file has that will be replaced.
+        var mode = Self.localMode(attributes.mode, own: 0o600, usual: 0o666) & ~Self.mask
         if let existing = try? files.attributesOfItem(atPath: destination.path) {
             guard existing[.type] as? FileAttributeType != .typeDirectory else {
                 throw TransferError(.conflict, "같은 이름의 폴더가 있습니다: \(destination.path)", "A folder already exists: \(destination.path)")
@@ -601,7 +609,7 @@ struct TransferEngine: Sendable {
             Dictionary(entries.map { entry in
                 let item = entry.item.attributes
                 // The time of a folder changes with what is in it, which is compared anyway.
-                return (entry.path, item.isDirectory ? ["folder"] : [String(item.permissions & UInt32(S_IFMT)), String(item.size), "\(item.modified?.timeIntervalSince1970 ?? 0)"])
+                return (entry.path, item.isDirectory ? ["folder"] : [String((item.permissions ?? 0) & UInt32(S_IFMT)), String(item.size), "\(item.modified?.timeIntervalSince1970 ?? 0)"])
             }) { first, _ in first }
         }
         guard try facts(tree(folder, sftp)) == facts(approved) else { return false }
@@ -644,10 +652,13 @@ struct TransferEngine: Sendable {
         return digest == theirs.finalize() ? digest.map { String(format: "%02X", $0) }.joined() : nil
     }
 
+    /// What a new file or folder of this Mac gets for a mode on the server: the same, but its owner can always use it.
+    /// - Parameter usual: For a server that does not tell the mode. The mode 0000 is one, and stays closed to others.
+    static func localMode(_ mode: UInt32?, own: mode_t, usual: mode_t) -> mode_t { mode.map { mode_t($0 & 0o777) | own } ?? usual }
+
     /// A new folder of this Mac, for the same people as on the server.
     private static func makeFolder(_ folder: URL, _ attributes: RemoteAttributes) throws {
-        let mode = attributes.permissions & 0o777
-        if LocalFiles.isFolder(folder.path) || mkdir(newPath(folder), mode == 0 ? 0o777 : mode_t(mode) | 0o700) == 0 { return }
+        if LocalFiles.isFolder(folder.path) || mkdir(newPath(folder), localMode(attributes.mode, own: 0o700, usual: 0o777)) == 0 { return }
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
 

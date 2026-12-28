@@ -47,12 +47,15 @@ struct SFTPError: LocalizedError, Equatable, Sendable {
 /// What the server says about a file.
 struct RemoteAttributes: Equatable, Sendable {
     var size: UInt64 = 0
-    var permissions: UInt32 = 0
+    /// The kind of file and its mode. Nil if the server does not tell them, which is not the mode 0000.
+    var permissions: UInt32?
     var modified: Date?
     var user: UInt32?
     var group: UInt32?
 
-    private var type: UInt32 { permissions & UInt32(S_IFMT) }
+    /// Who may use the file.
+    var mode: UInt32? { permissions.map { $0 & 0o7777 } }
+    private var type: UInt32 { (permissions ?? 0) & UInt32(S_IFMT) }
     var isDirectory: Bool { type == UInt32(S_IFDIR) }
     var isLink: Bool { type == UInt32(S_IFLNK) }
     var isFile: Bool { type == UInt32(S_IFREG) || type == 0 }

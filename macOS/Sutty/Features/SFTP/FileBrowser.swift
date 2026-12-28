@@ -643,8 +643,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
     /// The mode the item has, so that accepting it changes nothing. A link has a mode of its own that says nothing
     /// about its target, and some servers send none: then it is the usual one, as on Windows.
     static func currentMode(_ item: RemoteItem) -> String {
-        guard !item.isLink, item.attributes.permissions != 0 else { return item.isFolder ? "0755" : "0644" }
-        return String(format: "%04o", item.attributes.permissions & 0o7777)
+        guard !item.isLink, let mode = item.attributes.mode else { return item.isFolder ? "0755" : "0644" }
+        return String(format: "%04o", mode)
     }
 
     static func mode(_ text: String) -> UInt32? {

@@ -457,6 +457,42 @@ struct TransferTests {
         await connection.close()
     }
 
+    /// A server that does not tell the mode of a file may show it to all, whether it takes a new mode or refuses it.
+    @Test(arguments: ["", " -P setstat,fsetstat"])
+    func nothingIsWrittenToAFileOfUnknownMode(_ options: String) async throws {
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/sftp-without-modes.py").path
+        let log = local.path + "/log"
+        let silent = try SSHServer(extra: "ForceCommand /usr/bin/python3 '\(script)' '\(log)'\(options)"), folder = silent.folder.path
+        let connection = try await connect(SSHTarget(login: silent.login()), Answers().make())
+        connection.watch { _ in }
+        let engine = TransferEngine(connection: connection, scope: UUID().uuidString)
+        try write(Data("changed".utf8), local.path + "/a")
+        try write(Data("old".utf8), folder + "/there")
+        try files.setAttributes([.posixPermissions: 0o640], ofItemAtPath: folder + "/there")
+        for name in ["new", "there"] {
+            let failure = await #expect(throws: TransferError.self) {
+                try await engine.upload(local.path + "/a", to: folder + "/" + name, options: TransferOptions(policy: .overwrite, retries: 0), report: { _ in })
+            }
+            #expect(failure?.reason.english.hasPrefix("The server does not tell the permissions") == true)
+        }
+        #expect(try String(contentsOfFile: log, encoding: .utf8).isEmpty, "No byte was sent")
+        #expect(!files.fileExists(atPath: folder + "/new"))
+        #expect(try String(contentsOfFile: folder + "/there", encoding: .utf8) == "old")
+        #expect(try files.attributesOfItem(atPath: folder + "/there")[.posixPermissions] as? Int == 0o640)
+        #expect(try leftovers(folder).isEmpty)
+        // Downloads do not need it.
+        #expect(try await engine.download(folder + "/there", to: local.path + "/back", options: TransferOptions(), report: { _ in }).files == 1)
+        await connection.close()
+    }
+
+    /// The mode 0000 keeps others out. A mode that the server does not tell says nothing.
+    @Test func noModeIsNotTheModeZero() {
+        #expect(TransferEngine.localMode(0o100000, own: 0o600, usual: 0o666) == 0o600)
+        #expect(TransferEngine.localMode(0o100640, own: 0o600, usual: 0o666) == 0o640)
+        #expect(TransferEngine.localMode(nil, own: 0o600, usual: 0o666) == 0o666)
+        #expect(TransferEngine.localMode(0, own: 0o700, usual: 0o777) == 0o700)
+    }
+
     @Test(arguments: [TransferDirection.upload, .download])
     func aFileIsPrivateWhileItArrives(_ direction: TransferDirection) async throws {
         let engine = try await engine(), (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
