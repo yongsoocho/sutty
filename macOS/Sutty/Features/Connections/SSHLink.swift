@@ -339,6 +339,13 @@ struct PrivateKey {
         return PrivateKey(data: data, passphrase: passphrase)
     }
 
+    /// Whether a passphrase has to be asked for. A file that cannot be read says so when it is used.
+    static func isEncrypted(file: String) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: (file as NSString).expandingTildeInPath) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 1024 * 1024)).map(isEncrypted) ?? false
+    }
+
     static func isEncrypted(_ data: Data) -> Bool {
         let text = String(decoding: data, as: UTF8.self)
         if PuttyKey.isPuttyKey(data) { return !text.contains("Encryption: none") }

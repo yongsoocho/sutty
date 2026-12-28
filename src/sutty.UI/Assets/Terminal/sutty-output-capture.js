@@ -43,8 +43,11 @@
       const record = this.recording;
       if (!record || this.terminal.buffer.active.type !== 'normal') return;
       const buffer = this.terminal.buffer.normal;
-      const first = record.marker.line;
-      if (record.marker.isDisposed || first > endLine) return;
+      // Clearing the screen disposes the marker with its row. Go on from the current row then.
+      const lost = record.marker.isDisposed;
+      if (lost) record.column = 0;
+      const first = lost ? endLine : record.marker.line;
+      if (first < 0 || first > endLine) return;
       for (let row = first; row <= endLine; row++) {
         const line = buffer.getLine(row);
         if (!line) break;

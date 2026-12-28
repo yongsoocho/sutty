@@ -29,6 +29,8 @@ struct AppSettings: Codable, Equatable {
     /// Only the plaintext warning sets this. No launch argument can.
     var telnetPlaintextAcknowledged = false
     var autoCloseDisconnectedTabs = true
+    /// Quit when the last tab closes, by hand or by itself.
+    var closeApplicationWithLastSession = false
 
     var enableStructuredTextHighlighting = true
     var enableSeverityHighlighting = true

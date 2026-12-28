@@ -619,7 +619,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
     func changePermissions(_ item: RemoteItem) async {
         let mine = version
         let mode = Box(Self.currentMode(item)), isRecursive = Box(false)
-        let answer = await DialogCenter.shared.ask(T("원격 권한 변경", "Change remote permissions"), primary: T("적용", "Apply"),
+        let answer = await DialogCenter.shared.ask(T("원격 권한 변경", "Change remote permissions"), primary: T("적용", "Apply"), standard: .primary,
                                                    isPrimaryEnabled: { Self.mode(mode.value) != nil }) {
             DialogText(T("\(item.path)의 권한을 변경합니다. 서버 권한 정책에 따라 실패할 수 있습니다.",
                          "Change permissions for \(item.path). Server permissions can reject this operation."))

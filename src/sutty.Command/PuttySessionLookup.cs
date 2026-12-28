@@ -55,7 +55,7 @@ public static class PuttySessionLookup
     }
 
     // PuTTY escapes bytes as %HH, including literal percent signs. Decode once.
-    private static string? DecodeName(string key)
+    internal static string? DecodeName(string key)
     {
         if (!key.Contains('%')) return key;
         var bytes = new byte[key.Length];

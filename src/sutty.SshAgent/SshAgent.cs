@@ -29,6 +29,16 @@ namespace SshNet.Agent
         public bool IncludeLegacySshRsa { get; set; }
 
         /// <summary>
+        /// How long the agent may take to sign. It can ask the user first, for example with
+        /// Windows Hello, a security key touch or ssh-add -c, so this is not the short limit
+        /// that detects a missing agent.
+        /// </summary>
+        public TimeSpan SignTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
+        /// <summary>Asked for each signature: ends that wait early, for example when the tab closes.</summary>
+        public Func<CancellationToken>? SignCancellation { get; set; }
+
+        /// <summary>
         /// Uses the agent from the SSH_AUTH_SOCK environment variable, or the
         /// default OpenSSH agent pipe on Windows when the variable is not set.
         /// </summary>
@@ -156,7 +166,9 @@ namespace SshNet.Agent
 
         internal virtual object? Send(IAgentMessage message)
         {
-            using var socketStream = new SshAgentSocketStream(_socketPath, _timeout);
+            using var socketStream = message is RequestSign
+                ? new SshAgentSocketStream(_socketPath, _timeout, SignTimeout, SignCancellation?.Invoke() ?? default)
+                : new SshAgentSocketStream(_socketPath, _timeout);
             using var writer = new AgentWriter(socketStream);
             message.To(writer);
 

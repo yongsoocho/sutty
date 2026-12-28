@@ -18,7 +18,7 @@
 |---|---|
 | 왼쪽 레일, 탭 줄, 정보 줄, 가운데 터미널, 오른쪽 패널(좁은 창에서는 아래) | Drawn |
 | 홈, 호스트, 전송, 명령, AI, Multi Command, 설정 화면 | Drawn |
-| 세션의 터미널·파일·명령·터널 | Drawn |
+| 세션의 터미널·파일·명령·터널 | Drawn. macOS Specific: 세션 오른쪽 위의 전환 버튼과 "Files에서 경로 열기…"는 없다(#259). ⌥⌘8, ⌥⌘9, 명령 화면과 이동 메뉴의 포트 포워딩으로 연다 |
 | 앱·터미널 테마 66종, 앱 테마에 맞추기, 대비 보정 | Implemented. 256색과 TrueColor는 보정하지 않는다 |
 | 한국어·영어를 앱 안에서 전환 | Drawn. Windows와 같은 문구다 |
 | 확인창 | Drawn. 창 안에서 테마에 맞춰 표시한다. 입력칸과 체크박스가 모두 나오는지는 자동 테스트가 통과했다 |
@@ -48,6 +48,8 @@
 | 출력이 너무 많으면 버리고 안내 | macOS Specific. 버리지 않고 읽는 속도를 늦춘다 |
 | 화면 낭독 모드 | Not Tested |
 | 셸이 끝나면 탭 자동 닫기, 끄기 | Implemented |
+| 마지막 탭을 닫으면 새 셸 없이 Home, 설정을 켜면 Sutty 종료 | Implemented. 종료 여부 판단과 설정 저장은 자동 테스트가 통과했다. 직접 닫는 조작은 Not Tested |
+| 확인창에 답한 뒤 터미널로 입력 복귀 | Implemented. 자동 테스트가 통과했다 |
 | 닫을 때 프로세스 트리 종료(Job Object) | macOS Specific. 셸과 작업에 종료를 알리고 1초 뒤 강제로 끝낸다. tmux 서버와 nohup 프로세스는 남는다 |
 
 ## 키보드
@@ -95,7 +97,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | 로컬·원격 두 패널, 정렬, 숨김 항목, 즐겨찾는 폴더, 폴더 비교 | 원격 작업은 Implemented, 화면은 Drawn. 손으로 하는 조작은 Not Tested |
 | 업로드·다운로드, 폴더 전송, 링크 제외 | Implemented. 직접 고른 링크도 전송하지 않는다. 내려받아 교체한 파일은 원래 권한을 유지하고, 새로 만든 파일과 폴더는 양방향 모두 원본의 권한에서 받는 쪽의 umask를 뺀 권한을 갖는다. 전송 중에는 소유자만 읽을 수 있다 |
 | 충돌 확인, 임시 이름으로 올린 뒤 교체, SHA-256·시각·권한 보존 | Implemented |
-| 전송 큐, 일시 정지, 재시도, 이어받기, 재시작 뒤 복구 | Implemented |
+| 전송 큐, 일시 정지, 재시도, 이어받기, 재시작 뒤 복구 | Implemented. 이어받기 기록은 다른 Sutty 프로세스의 것을 지우지 않는다 |
 | 새 폴더, 이름 바꾸기, 삭제, 권한 변경 | Implemented. macOS Specific: 권한 창은 고정값 대신 그 항목의 현재 권한으로 시작한다 |
 | 끌어서 놓기, Finder에서 놓기 | Not Tested. Windows처럼 원격 파일을 Finder로 끌 수는 없다 |
 | Multi SFTP 1→N, N→1 | Not Tested. 설정의 동시 전송 수를 단일 전송과 함께 지킨다. 같은 파일을 쓰는 전송이 끝나기를 기다리는 것은 자동 테스트가 통과했다 |
@@ -110,7 +112,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
 | 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |
 | Multi Command 3×3, 대상 확인, PROD 경고, 결과 | 명령 전달과 결과 읽기, 카드의 선택과 결과 표시는 Implemented, 나머지 화면은 Drawn. 이 화면이 열린 동안 터미널은 키보드 입력을 받지 않는다 |
-| 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn |
+| 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn. 다른 Sutty 프로세스가 저장한 값은 유지하고, 시작할 때 읽지 못한 설정 파일은 초기화하기 전까지 덮어쓰지 않는다 |
 | 지원 ZIP(호스트·계정 이름 제외) | Implemented. `macOSBuild` 항목이 추가된다 |
 
 데이터는 `~/Library/Application Support/sutty`에 있습니다. `SUTTY_DATA`로 다른 폴더를 지정하면 별도의 앱처럼 동작합니다.
