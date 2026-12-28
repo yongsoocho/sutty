@@ -745,6 +745,10 @@ namespace sutty.UI.Views
         {
             var (ko, en) = error switch
             {
+                // Trying again cannot work in this run, and the next start reads the old file.
+                SettingsFileUnreadException =>
+                    ("저장 안 됨 — 시작할 때 설정 파일을 읽지 못했습니다. 지금 바꾼 내용은 Sutty를 다시 시작하면 사라집니다.",
+                        "Not saved — the settings file could not be read at startup. Changes made now are lost when Sutty restarts."),
                 UnauthorizedAccessException or System.Security.SecurityException =>
                     ("저장 실패 — 파일 접근 권한을 확인하세요.",
                         "Save failed — check file permissions."),

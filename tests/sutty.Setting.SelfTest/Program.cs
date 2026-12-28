@@ -26,6 +26,12 @@ if (args.Length > 0 && args[0] == "--export-theme-palettes")
     return;
 }
 
+if (args.Length == 3 && args[0] == "--settings-writer")
+{
+    SettingsSharingSelfTests.RunWriter(args[1], args[2]);
+    return;
+}
+
 var scratch = Path.Combine(Path.GetTempPath(), $"sutty-setting-self-test-{Guid.NewGuid():N}");
 Directory.CreateDirectory(scratch);
 SettingsService.PathOverride = Path.Combine(scratch, "settings.json");
@@ -296,11 +302,13 @@ try
     ThemeCatalogSelfTests.Run();
     SettingsAppearanceSelfTests.Run();
     SettingsResetSelfTests.Run(scratch);
+    await SettingsSharingSelfTests.RunAsync();
     ShellStateSelfTests.Run();
     PaneShortcutSelfTests.Run();
     MultiSessionSelectionSelfTests.Run();
     CommandItemSelfTests.Run();
     await LocalFileBrowserSelfTests.RunAsync(scratch);
+    await SettingsUnreadableSelfTests.RunAsync();
 
     File.WriteAllText(SettingsService.SettingsPath, "{broken");
     SettingsService.ResetForTests();
