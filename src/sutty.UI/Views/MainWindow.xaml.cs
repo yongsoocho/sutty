@@ -2460,6 +2460,27 @@ namespace sutty.UI.Views
                 }
                 return;
             }
+
+            // Ctrl+N, Ctrl+W and Ctrl+R are shell keys, so these three also need Shift.
+            if (controlDown && !altDown && IsKeyDown(Windows.System.VirtualKey.Shift) &&
+                !IsKeyDown(Windows.System.VirtualKey.LeftWindows) &&
+                !IsKeyDown(Windows.System.VirtualKey.RightWindows) &&
+                !TerminalRendererHasFocus())
+            {
+                TerminalAppShortcutAction? action = e.Key switch
+                {
+                    Windows.System.VirtualKey.N => TerminalAppShortcutAction.NewSshConnection,
+                    Windows.System.VirtualKey.W => TerminalAppShortcutAction.CloseTab,
+                    Windows.System.VirtualKey.R => TerminalAppShortcutAction.Reconnect,
+                    _ => null,
+                };
+                if (action is { } tabAction)
+                {
+                    e.Handled = true;
+                    if (!e.KeyStatus.WasKeyDown)
+                        HandleTerminalAppShortcut(new TerminalAppShortcutRequest(tabAction));
+                }
+            }
         }
 
         private void NavigationKeyboardAccelerator_Invoked(
@@ -2566,7 +2587,7 @@ namespace sutty.UI.Views
                         !_tabDrag.IsActive && revision == _navigation.Revision ? ActiveTerminal() : null);
                 return;
             }
-            HandleTerminalAppShortcut(request);
+            if (request.AppliesTo(sender, SelectedTab?.DataContext)) HandleTerminalAppShortcut(request);
         }
 
         private void HandleTerminalAppShortcut(TerminalAppShortcutRequest request)
@@ -2606,7 +2627,25 @@ namespace sutty.UI.Views
                 case TerminalAppShortcutAction.MergePane:
                     MergeNewestPane();
                     break;
+                case TerminalAppShortcutAction.NewSshConnection:
+                    OpenNewSshConnection();
+                    break;
+                case TerminalAppShortcutAction.CloseTab:
+                    CloseSelectedTabWithShortcut();
+                    break;
+                case TerminalAppShortcutAction.Reconnect:
+                    // Settings or Multi Command covers the tab: leave a hidden session alone.
+                    if (_shellState.IsSessionContentVisible) ActiveSessionView?.RequestReconnect();
+                    break;
             }
+        }
+
+        // Closes the tab the user is looking at, with the same prompts as its close button.
+        private async void CloseSelectedTabWithShortcut()
+        {
+            if (!_shellState.IsSessionContentVisible || _tabDrag.IsActive || SelectedTab is not { } tab)
+                return;
+            await CloseShellTabAsync(tab, automatic: false);
         }
 
         /// <summary>
@@ -2678,7 +2717,9 @@ namespace sutty.UI.Views
 
         private void ShowNewTabMenu() => NewTabMenu.ShowAt(ActivePaneView.Tabs);
 
-        private void NewSshConnection_Click(object sender, RoutedEventArgs e)
+        private void NewSshConnection_Click(object sender, RoutedEventArgs e) => OpenNewSshConnection();
+
+        private void OpenNewSshConnection()
         {
             SelectNavigationItem("Home");
             DispatcherQueue.TryEnqueue(() => _homeDashboard?.FocusQuickConnect());
