@@ -25,6 +25,8 @@ struct TransferJob: Codable, Identifiable, Equatable, Sendable {
         var resumed: Int64 = 0
         var error: String?
         var updated = Date()
+        /// The files that were copied before a job stopped which keeps both of two files.
+        var finished: [FinishedFiles.File]?
     }
 
     var id = UUID().uuidString
@@ -45,6 +47,9 @@ struct TransferJob: Codable, Identifiable, Equatable, Sendable {
         for state in [State.running, .paused, .failed, .interrupted] where states.contains(state) { return state }
         return !states.isEmpty && states.allSatisfy { $0 == .cancelled } ? .cancelled : .pending
     }
+
+    /// Only what is over for every server. Anything else could still go on, so it has to be cancelled first.
+    var isRemovable: Bool { targets.allSatisfy { $0.state.isOver || $0.state == .failed } }
 
     var wasSkipped: Bool { state == .completed && targets.allSatisfy { $0.files == 0 && $0.skipped > 0 } }
     var total: Int64 { targets.reduce(0) { $0 + max(0, $1.total) } }
@@ -109,7 +114,7 @@ final class TransferQueue: @unchecked Sendable {
     }
 
     func update(_ id: String, _ target: String, _ state: TransferJob.State, bytes: Int64 = 0, total: Int64 = 0, phase: TransferPhase? = nil,
-                error: String? = nil, result: TransferResult? = nil) {
+                error: String? = nil, result: TransferResult? = nil, finished: [FinishedFiles.File]? = nil) {
         _ = try? change { jobs in
             guard let job = jobs.firstIndex(where: { $0.id == id }), let index = jobs[job].targets.firstIndex(where: { $0.id == target }) else { return }
             var item = jobs[job].targets[index]
@@ -120,6 +125,7 @@ final class TransferQueue: @unchecked Sendable {
             item.total = max(item.total, total)
             item.phase = state == .completed ? .completed : state == .running ? phase ?? .preparing : item.phase
             item.error = error.map { String($0.prefix(2_048)) }
+            item.finished = state.isOver ? nil : finished ?? item.finished
             if let result { (item.files, item.skipped, item.resumed) = (result.files, result.skipped, result.resumed) }
             item.updated = .now
             jobs[job].targets[index] = item
@@ -127,14 +133,28 @@ final class TransferQueue: @unchecked Sendable {
         }
     }
 
-    func removeCompleted(_ id: String? = nil) throws -> Int {
+    func removeCompleted() throws -> Int {
         var removed = 0
         try change { jobs in
             let before = jobs.count
-            jobs.removeAll { $0.state == .completed && (id == nil || $0.id == id) }
+            jobs.removeAll { $0.state == .completed }
             removed = before - jobs.count
         }
         return removed
+    }
+
+    /// Forgets a transfer that is over or failed. One that failed may never work, and its server may be gone.
+    func remove(_ id: String) throws -> Bool {
+        // Another Sutty may have taken it up again since the file was read.
+        lock.withLock { loaded = nil }
+        var isRemoved = false
+        try change { jobs in
+            guard let index = jobs.firstIndex(where: { $0.id == id }), jobs[index].isRemovable,
+                  !jobs[index].targets.contains(where: { claims.contains(Self.key(id, $0.id)) }) else { return }
+            jobs.remove(at: index)
+            isRemoved = true
+        }
+        return isRemoved
     }
 
     /// Makes sure that only one worker has a target.
@@ -339,8 +359,11 @@ final class TransferCenter: ObservableObject {
         workers.lazy.filter { $0.target == target.id }.compactMap { $0.worker() }.first { $0.can(action, job, target) }
     }
 
+    /// What waits and nobody works on can be cancelled without its server, which may be gone for good.
+    private func isWaiting(_ job: TransferJob, _ target: TransferJob.Target) -> Bool { target.state != .running && !queue.isClaimed(job.id, target.id) }
+
     func can(_ action: Action, _ job: TransferJob) -> Bool {
-        !busy.contains(job.id) && targets(job, for: action).contains { worker(action, job, $0) != nil }
+        !busy.contains(job.id) && targets(job, for: action).contains { worker(action, job, $0) != nil || action == .cancel && isWaiting(job, $0) }
     }
 
     func reason(_ action: Action, _ job: TransferJob) -> String {
@@ -376,7 +399,12 @@ final class TransferCenter: ObservableObject {
         var attempted = 0, accepted = 0
         var reason: String?
         for target in targets {
-            guard let worker = worker(action, job, target) else { continue }
+            guard let worker = worker(action, job, target) else {
+                guard action == .cancel, isWaiting(job, target) else { continue }
+                attempted += 1
+                if queue.cancelUnclaimed(job.id, target.id) { accepted += 1 }
+                continue
+            }
             attempted += 1
             if let refused = await worker.run(action, job, target) { reason = reason ?? refused } else { accepted += 1 }
         }
@@ -393,8 +421,13 @@ final class TransferCenter: ObservableObject {
         }
     }
 
-    func removeCompleted(_ id: String? = nil) throws -> Int {
+    func removeCompleted() throws -> Int {
         defer { refresh() }
-        return try queue.removeCompleted(id)
+        return try queue.removeCompleted()
+    }
+
+    func remove(_ id: String) throws -> Bool {
+        defer { refresh() }
+        return try queue.remove(id)
     }
 }

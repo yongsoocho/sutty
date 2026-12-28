@@ -156,8 +156,8 @@ private struct JobCard: View {
                        T("\(job.name) 실패 대상 재시도를 요청하는 중…", "Requesting failed-target retry for \(job.name)…"))
                 action(.cancel, T("취소", "Cancel"), T("\(job.name) 전송 취소", "Cancel transfer \(job.name)"),
                        T("\(job.name) 취소를 요청하는 중…", "Requesting cancellation for \(job.name)…"))
-                if job.state == .completed {
-                    Button(T("기록 제거", "Remove"), action: remove).accessibilityLabel(T("\(job.name) 완료 기록 제거", "Remove completed transfer \(job.name)"))
+                if job.isRemovable {
+                    Button(T("기록 제거", "Remove"), action: remove).accessibilityLabel(T("\(job.name) 전송 기록 제거", "Remove the record of transfer \(job.name)"))
                 }
             }
             .buttonStyle(.sutty(.standard, height: 28))
@@ -244,10 +244,10 @@ private struct JobCard: View {
 
     private func remove() {
         do {
-            say(try center.removeCompleted(job.id) > 0 ? T("완료된 전송 기록을 제거했습니다.", "Completed transfer removed.")
+            say(try center.remove(job.id) ? T("전송 기록을 제거했습니다.", "Transfer record removed.")
                 : T("전송 상태가 변경되어 제거하지 않았습니다.", "The transfer changed state and was not removed."))
         } catch {
-            say(T("완료 기록을 제거하지 못했습니다: \(error.localizedDescription)", "Could not remove the completed transfer: \(error.localizedDescription)"))
+            say(T("전송 기록을 제거하지 못했습니다: \(error.localizedDescription)", "Could not remove the transfer record: \(error.localizedDescription)"))
         }
     }
 }

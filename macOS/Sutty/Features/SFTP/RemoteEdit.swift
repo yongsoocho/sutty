@@ -273,7 +273,7 @@ extension FileBrowser {
                 edit.status += T(" · 원격 버전 확인 불가: 다음 반영 전 확인 필요", " · Remote version unavailable: review before the next upload")
             }
             edit.writeNote()
-            await self.refresh()
+            if !self.isLoading { await self.refresh() }
         }
     }
 
