@@ -39,6 +39,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Test platform routing and the required check
+        run: python3 .github/scripts/ci_test.py
       - id: route
         run: python3 .github/scripts/ci_scope.py ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
       - name: Check documentation policy without a Windows build
@@ -61,31 +63,14 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Require every applicable job
         env:
           RESULTS: ${{ toJSON(needs) }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          python3 - <<'PY'
-          import json, os
-          jobs = json.loads(os.environ['RESULTS'])
-          if jobs['scope']['result'] != 'success':
-              raise SystemExit('Platform detection failed')
-          for job, platform in [('governance', 'windows'), ('x64', 'windows'), ('x64-release', 'windows'), ('macos', 'macos')]:
-              enabled = jobs['scope']['outputs'][platform]
-              expected = {'true': 'success', 'false': 'skipped'}[enabled]
-              if job in ('governance', 'x64-release') and os.environ['MANUAL'] != 'true':
-                  expected = 'skipped'
-              actual = jobs[job]['result']
-              print(job, actual if enabled == 'true' else 'not applicable')
-              # GitHub reports 'abandoned' when no hosted macOS runner was ever assigned. Nothing was tested,
-              # so warn and do not block. Real failures and ordinary cancellations still block.
-              if job == 'macos' and enabled == 'true' and actual == 'abandoned':
-                  print('::warning title=macOS not verified::No macOS runner was available. Run macOS CI manually before merging macOS changes.')
-                  continue
-              if actual != expected:
-                  raise SystemExit(f'{job}: expected {expected}, got {actual}')
-          PY
+        run: python3 .github/scripts/ci_required.py
 
   sftp-unix:
     if: github.event_name == 'workflow_dispatch'
