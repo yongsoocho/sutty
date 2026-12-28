@@ -23,12 +23,12 @@ public sealed partial class MainWindow
 
     private async Task ShowPersonalRouteErrorAsync(Exception error)
     {
-        await new ContentDialog
+        await ShowConnectionDialogAsync(new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = Loc.T("접속 경로를 확인하세요", "Review the connection route"),
             Content = Loc.T("호스트 메뉴에서 허용된 경로와 경유 서버를 다시 선택하세요.", "Select an available route and gateway in the host menu.") + "\n" + error.Message,
             CloseButtonText = Loc.T("닫기", "Close"),
-        }.ShowThemedAsync();
+        });
     }
 
     private async Task ChoosePersonalRouteAsync(HostInfoModel host)
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         }
         try
         {
-            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return false;
+            if (await ShowConnectionDialogAsync(dialog) != ContentDialogResult.Primary) return false;
             foreach (var field in fields) field.Apply(field.Box.Password);
             return true;
         }

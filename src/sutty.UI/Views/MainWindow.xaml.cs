@@ -125,6 +125,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
+                _windowLifetime.Cancel();
                 CancelPanelFocus();
                 _endTabDrag?.Invoke();
                 CompleteLaunchRuns();
@@ -426,7 +427,7 @@ namespace sutty.UI.Views
                     IsPrimaryButtonEnabled = false,
                 };
                 login.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(login.Text);
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
+                if (await ShowConnectionDialogAsync(dialog) != ContentDialogResult.Primary) return;
                 draft.Username = login.Text.Trim();
             }
             try
@@ -633,7 +634,7 @@ namespace sutty.UI.Views
                 CloseButtonText = "OK",
                 DefaultButton = ContentDialogButton.Close,
             };
-            await dialog.ShowThemedAsync();
+            await ShowConnectionDialogAsync(dialog);
         }
 
         // ── 오른쪽 패널 폭: 스플리터 드래그 → 디바운스 저장 ──
@@ -1122,14 +1123,14 @@ namespace sutty.UI.Views
             catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or
                                           UnauthorizedAccessException or ArgumentException or FormatException)
             {
-                await new ContentDialog
+                await ShowConnectionDialogAsync(new ContentDialog
                 {
                     XamlRoot = Content.XamlRoot,
                     Title = Helpers.Loc.T("저장 호스트 확인 필요", "Saved host needs attention"),
                     Content = Helpers.Loc.T("저장된 연결 종류를 읽지 못했습니다. 저장소를 확인한 뒤 다시 시도하세요.",
                         "The saved connection type could not be read. Check storage and try again."),
                     CloseButtonText = "OK",
-                }.ShowThemedAsync();
+                });
                 return;
             }
             if (host.IsExternalCommand || saved?.IsExternalCommand == true)
@@ -1155,13 +1156,13 @@ namespace sutty.UI.Views
                 catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException or InvalidOperationException or
                                               Microsoft.Data.Sqlite.SqliteException or UnauthorizedAccessException)
                 {
-                    await new ContentDialog
+                    await ShowConnectionDialogAsync(new ContentDialog
                     {
                         XamlRoot = Content.XamlRoot,
                         Title = Helpers.Loc.T("외부 연결 명령 확인", "Review external connection command"),
                         Content = Helpers.Loc.T("저장한 명령을 실행할 수 없습니다. 프로그램 설치와 PATH, 명령 내용을 확인하세요.\n", "The saved command could not launch. Check the installed program, PATH, and command.\n") + error.Message,
                         CloseButtonText = "OK",
-                    }.ShowThemedAsync();
+                    });
                 }
                 return;
             }
@@ -1234,7 +1235,7 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Primary,
                     XamlRoot = Content.XamlRoot,
                 };
-                if (await warning.ShowThemedAsync() != ContentDialogResult.Primary)
+                if (await ShowConnectionDialogAsync(warning) != ContentDialogResult.Primary)
                     return;
 
                 SelectNavigationItem("Home");
@@ -1288,7 +1289,7 @@ namespace sutty.UI.Views
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = Content.XamlRoot,
             };
-            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+            if (await ShowConnectionDialogAsync(dialog) != ContentDialogResult.Primary)
                 return;
 
             // Preserve the fail-closed choice in the editor. The user must either choose
@@ -1332,7 +1333,7 @@ namespace sutty.UI.Views
                 dialog.IsPrimaryButtonEnabled = passwordBox.Password.Length > 0;
             dialog.Opened += (_, _) => passwordBox.Focus(FocusState.Programmatic);
 
-            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+            if (await ShowConnectionDialogAsync(dialog) != ContentDialogResult.Primary)
                 return false;
 
             draft.Password = passwordBox.Password;
@@ -2793,7 +2794,7 @@ namespace sutty.UI.Views
                     CloseButtonText = "OK",
                     XamlRoot = Content.XamlRoot,
                 };
-                await limitDialog.ShowThemedAsync();
+                await ShowConnectionDialogAsync(limitDialog);
                 return false;
             }
 
@@ -2945,7 +2946,7 @@ namespace sutty.UI.Views
                     CloseButtonText = "OK",
                     XamlRoot = Content.XamlRoot,
                 };
-                await limitDialog.ShowThemedAsync();
+                await ShowConnectionDialogAsync(limitDialog);
                 info.ClearTransientSecrets();
                 return;
             }
@@ -2989,6 +2990,7 @@ namespace sutty.UI.Views
 
             var timer = Stopwatch.StartNew();
             var outcome = ConnectionAttemptOutcome.Failed;
+            using var attempt = new ConnectAttempt(this, session);
             string? errorCode = ConnectionDiagnosticErrorCodes.UnexpectedFailure;
             try
             {
@@ -3012,7 +3014,7 @@ namespace sutty.UI.Views
                     }
                     finally { if (launchRun != null) launchRun.Connect = null; }
                 }
-                else await session.ConnectAsync();
+                else await session.ConnectAsync(attempt.Token);
 
                 if (launchResult == InteractiveLaunchResult.TerminalFailed)
                 {
@@ -3031,12 +3033,12 @@ namespace sutty.UI.Views
                     // Persist only after the connection proves usable. This keeps failed
                     // one-off attempts out of Saved Hosts while secrets are still available
                     // for an explicitly requested encrypted-vault save.
-                    if (info.RequiredHostKey == null && ConnectionPersistencePolicy.ShouldOfferSave(
+                    if (_panes.Contains(tab) && info.RequiredHostKey == null && ConnectionPersistencePolicy.ShouldOfferSave(
                             outcome,
                             info.SaveProfile,
                             info.SavedHostId, launchOwned))
                     {
-                        await OfferSaveAfterSuccessAsync(info);
+                        await OfferSaveAfterSuccessAsync(info, attempt.Token);
                         (tab.DataContext as SessionView)?.RefreshTabIdentity?.Invoke();
                     }
                     if (ConnectionPersistencePolicy.ShouldPersistProfile(
@@ -3116,7 +3118,7 @@ namespace sutty.UI.Views
                 await CloseShellTabAsync(tab, automatic: false);
             }
             else if (outcome == ConnectionAttemptOutcome.Failed)
-                await ShowConnectionFailureAsync(session);
+                await ShowConnectionFailureAsync(session, attempt.Token, () => _panes.Contains(tab));
         }
 
         private TabViewItem MountSessionTab(ISshSession session, InteractiveLaunch? startup, bool launchOwned = false)
@@ -3230,7 +3232,8 @@ namespace sutty.UI.Views
                         CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
                         DefaultButton = ContentDialogButton.Close,
                     };
-                    if (await confirm.ShowThemedAsync() != ContentDialogResult.Primary || !CanReconnect(sourceView)) return;
+                    if (await ShowConnectionDialogAsync(confirm, stillWanted: () => CanReconnect(sourceView)) != ContentDialogResult.Primary ||
+                        !CanReconnect(sourceView)) return;
                     try
                     {
                         if (sutty.Command.HostProfileStore.GetById(source.Info.SavedHostId) is
@@ -3274,7 +3277,8 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Primary,
                     XamlRoot = Content.XamlRoot,
                 };
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || !CanReconnect(sourceView))
+                if (await ShowConnectionDialogAsync(dialog, stillWanted: () => CanReconnect(sourceView)) != ContentDialogResult.Primary ||
+                    !CanReconnect(sourceView))
                     return;
 
                 SelectNavigationItem("Home");
@@ -3384,7 +3388,7 @@ namespace sutty.UI.Views
                 XamlRoot = Content.XamlRoot,
             };
 
-            var result = await dialog.ShowThemedAsync();
+            var result = await ShowConnectionDialogAsync(dialog);
             if (result == ContentDialogResult.Primary)
                 OpenTroubleshooting();
             else if (result == ContentDialogResult.Secondary)
@@ -3397,7 +3401,8 @@ namespace sutty.UI.Views
             }
         }
 
-        private async Task ShowConnectionFailureAsync(ISshSession session)
+        private async Task ShowConnectionFailureAsync(
+            ISshSession session, CancellationToken ct, Func<bool> stillWanted)
         {
             var logEntry = ConnectionLogStore.Snapshot()
                 .LastOrDefault(entry => entry.SessionId == session.Id &&
@@ -3440,7 +3445,8 @@ namespace sutty.UI.Views
 
             var dialog = new ContentDialog
             {
-                Title = Helpers.Loc.T("Connection Doctor", "Connection Doctor"),
+                // Reports of several failed hosts follow one another.
+                Title = $"Connection Doctor · {session.Info.Title}",
                 Content = new ScrollViewer
                 {
                     MaxHeight = 580,
@@ -3454,7 +3460,7 @@ namespace sutty.UI.Views
                 XamlRoot = Content.XamlRoot,
             };
 
-            var result = await dialog.ShowThemedAsync();
+            var result = await ShowConnectionDialogAsync(dialog, ct, stillWanted);
             if (result == ContentDialogResult.Primary)
                 OpenTroubleshooting();
             else if (result == ContentDialogResult.Secondary)
@@ -3779,7 +3785,7 @@ namespace sutty.UI.Views
                     CloseButtonText = "OK",
                     XamlRoot = Content.XamlRoot,
                 };
-                await warning.ShowThemedAsync();
+                await ShowConnectionDialogAsync(warning);
                 return null;
             }
         }
@@ -3808,7 +3814,7 @@ namespace sutty.UI.Views
                         CloseButtonText = "OK",
                         XamlRoot = Content.XamlRoot,
                     };
-                    await invalidDialog.ShowThemedAsync();
+                    await ShowConnectionDialogAsync(invalidDialog);
                     return false;
                 }
 
@@ -3842,7 +3848,7 @@ namespace sutty.UI.Views
                     DefaultButton = ContentDialogButton.Close,
                     XamlRoot = Content.XamlRoot,
                 };
-                if (await commandDialog.ShowThemedAsync() != ContentDialogResult.Primary)
+                if (await ShowConnectionDialogAsync(commandDialog) != ContentDialogResult.Primary)
                     return false;
             }
 
@@ -3878,7 +3884,7 @@ namespace sutty.UI.Views
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = Content.XamlRoot,
             };
-            return await forwardingDialog.ShowThemedAsync() == ContentDialogResult.Primary;
+            return await ShowConnectionDialogAsync(forwardingDialog) == ContentDialogResult.Primary;
         }
 
         private static sutty.Command.HostRouteProfile PersistRoute(SshConnectionInfo info) => new()
@@ -4001,7 +4007,7 @@ namespace sutty.UI.Views
                 };
                 using var cancellation = ct.Register(() =>
                     DispatcherQueue.TryEnqueue(dialog.Hide));
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+                if (await ShowConnectionDialogAsync(dialog, ct) != ContentDialogResult.Primary)
                     return null;
                 ct.ThrowIfCancellationRequested();
                 return readers.Select(read => read()).ToArray();
@@ -4066,7 +4072,7 @@ namespace sutty.UI.Views
                 };
 
                 using var cancellation = ct.Register(() => DispatcherQueue.TryEnqueue(dialog.Hide));
-                return (await dialog.ShowThemedAsync()) switch
+                return (await ShowConnectionDialogAsync(dialog, ct)) switch
                 {
                     ContentDialogResult.Primary => HostKeyDecision.TrustAndSave,
                     ContentDialogResult.Secondary => HostKeyDecision.TrustOnce,
@@ -4171,7 +4177,7 @@ namespace sutty.UI.Views
                 using var cancellation = ct.Register(() =>
                     DispatcherQueue.TryEnqueue(dialog.Hide));
 
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+                if (await ShowConnectionDialogAsync(dialog, ct) != ContentDialogResult.Primary)
                     return HostKeyRotationDecision.Cancelled;
 
                 ct.ThrowIfCancellationRequested();
@@ -4225,7 +4231,7 @@ namespace sutty.UI.Views
             };
         }
 
-        private async Task OfferSaveAfterSuccessAsync(SshConnectionInfo info)
+        private async Task OfferSaveAfterSuccessAsync(SshConnectionInfo info, CancellationToken ct)
         {
             if (info.IsOneTimeBastion || info.SaveProfile || !string.IsNullOrWhiteSpace(info.SavedHostId))
                 return;
@@ -4267,7 +4273,7 @@ namespace sutty.UI.Views
                 CloseButtonText = Helpers.Loc.T("지금은 안 함", "Not now"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+            if (await ShowConnectionDialogAsync(dialog, ct) != ContentDialogResult.Primary)
                 return;
 
             info.DisplayName = string.IsNullOrWhiteSpace(nameBox.Text)
