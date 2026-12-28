@@ -40,8 +40,11 @@ public sealed partial class HostCard : UserControl
 
     private static void OnHostChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
-        if (sender is HostCard card)
-            card.UpdateVisuals();
+        if (sender is not HostCard card) return;
+        // The list reuses cards. Without this, a card keeps the name and address of the host it
+        // showed first while its click and delete already act on the new one.
+        card.Bindings.Update();
+        card.UpdateVisuals();
     }
 
     private void Card_Tapped(object sender, TappedRoutedEventArgs e)
@@ -92,6 +95,8 @@ public sealed partial class HostCard : UserControl
     {
         if (PrimaryActionIcon is null || PrimaryActionButton is null || Host is null) return;
 
+        // A reused card, or one from before a theme change, does not keep the color of a pointer that is gone.
+        CardRoot.Background = Helpers.ThemeResources.Brush(this, "CardBg");
         var hasSavedProfile = !string.IsNullOrWhiteSpace(Host.ProfileId);
         PrimaryActionIcon.Glyph = Host.IsPinned ? "\uE735" : "\uE734";
         PrimaryActionIcon.Foreground = Helpers.ThemeResources.Brush(

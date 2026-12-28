@@ -168,6 +168,11 @@ import Testing
             surface.setMarkedText("한", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
             #expect(try press(characters, code, flags, named: name) == "한" + sent && !surface.hasMarkedText())
         }
+        // SwiftTerm takes a syllable that has ended for one that goes on.
+        let none = NSRange(location: NSNotFound, length: 0)
+        surface.setMarkedText("한", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+        surface.insertText("한", replacementRange: none)
+        #expect(try press(key(NSLeftArrowFunctionKey), 123, [.function, .numericPad, .shift]) == "\u{1B}[1;2D", "Shift+Left after Hangul")
         surface.feed(text: "\u{1B}[?1h")
         #expect(try press(key(NSUpArrowFunctionKey), 126, arrow) == "\u{1B}OA", "Up in application mode")
         #expect(try press(key(NSHomeFunctionKey), 115, function) == "\u{1B}OH", "Home in application mode")
@@ -185,6 +190,12 @@ import Testing
         surface.insertText("한", replacementRange: none)
         #expect(!surface.hasMarkedText())
         #expect(String(decoding: recorder.data, as: UTF8.self) == "한")
+        // What is pasted comes after the syllable that is still being composed.
+        recorder.data = []
+        surface.setMarkedText("글", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+        Clipboard.copy("pasted")
+        surface.paste(surface)
+        #expect(String(decoding: recorder.data, as: UTF8.self) == "글pasted")
     }
 }
 

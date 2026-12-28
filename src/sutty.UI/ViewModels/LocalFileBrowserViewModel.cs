@@ -200,6 +200,8 @@ public sealed class LocalFileItemViewModel
         Entry = entry ?? throw new ArgumentNullException(nameof(entry));
 
     public LocalFileEntry Entry { get; }
+    /// <summary>What a screen reader says for the row.</summary>
+    public override string ToString() => Name;
     public string Name => Entry.Name;
     public string FullPath => Entry.FullPath;
     public bool IsDirectory => Entry.IsDirectory;

@@ -45,14 +45,57 @@ struct AppFlowTests {
 
     @Test func anSSHTabGivesItsResultWhenItCloses() async throws {
         let server = try trusted()
-        let (run, titles) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")], [credentials: .primary])
-        #expect(titles == [credentials, T("호스트 저장", "Save host")])
+        let (run, titles) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")], [:])
+        #expect(titles == [T("호스트 저장", "Save host")], "A key without a passphrase needs no question")
         let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
         #expect(run.exit == .success && session.state == .open && session.ssh?.isConnected == true)
         async let result = run.result
         await model.close(session.id)
         #expect(await result == .success)
         #expect(model.workspace.sessions[session.id] == nil)
+    }
+
+    /// After a connection the form is empty of everything that belongs to that host.
+    @Test func theNextServerGetsNothingOfTheLast() async throws {
+        let server = try trusted(), form = model.home
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username) = ("First", "127.0.0.1", server.port, SSHServer.user)
+        (host.authMethod, host.privateKeyPath) = (.key, server.key("locked"))
+        host.tunnels = [HostTunnel(.dynamic, bindPort: try SSHServer.freePort()), HostTunnel(.dynamic, bindPort: try SSHServer.freePort())]
+        let saved = try HostStore.shared.save(host)
+        defer { _ = try? HostStore.shared.delete(saved.id) }
+        model.edit(try saved.request(route: .profile, hosts: .shared, vault: .hosts))
+        form.passphrase = SSHServer.phrase
+        let before = Set(model.workspace.sessions.keys)
+        _ = await answering([:]) { await form.submit() }
+        let session = try #require(model.workspace.sessions.values.first { !before.contains($0.id) })
+        #expect(session.ssh?.isConnected == true && session.ssh?.request.hostID == saved.id)
+        #expect(form.hostID == nil && form.credentialID == nil && form.passphrase.isEmpty && form.password.isEmpty)
+        form.host = "other.example"
+        let next = try form.request()
+        #expect(next.hostID == nil && next.target.tunnels.isEmpty && !next.savesHost)
+        #expect(try HostStore.shared.host(saved.id)?.host == "127.0.0.1")
+        form.host = ""
+        await model.close(session.id)
+    }
+
+    /// Every try used to leave another dead tab, until there was no room for a new one.
+    @Test func aFailedReconnectLeavesOneTab() async throws {
+        let server = try trusted()
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username) = ("Down", "127.0.0.1", server.port, SSHServer.user)
+        (host.authMethod, host.privateKeyPath) = (.key, server.key("ed25519"))
+        let saved = try HostStore.shared.save(host)
+        defer { _ = try? HostStore.shared.delete(saved.id) }
+        let (run, _) = await launch(["--host", saved.id])
+        let old = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        server.stop()
+        _ = try? await old.ssh?.connection?.execute("kill -9 $PPID")
+        while !model.canReconnect(old) { try await Task.sleep(for: .milliseconds(20)) }
+        let before = Set(model.workspace.sessions.keys)
+        _ = await answering([T("새 SSH 셸 열기", "Open a new SSH shell"): .primary]) { await model.reconnect(old) }
+        #expect(Set(model.workspace.sessions.keys) == before && model.workspace.activeSession === old)
+        await model.close(old.id)
     }
 
     @Test func anSFTPAddressOpensFilesOnly() async throws {
@@ -93,6 +136,27 @@ struct AppFlowTests {
         #expect(await result == .success)
     }
 
+    /// The question that closing a tab by hand asks. What is broken off can go on over the next connection.
+    @Test func leavingAShellAsksAboutTransfers() async throws {
+        SettingsStore.shared.change { ($0.autoCloseDisconnectedTabs, $0.sftpConflictPolicy) = (true, "Skip") }
+        let server = try trusted(), source = server.folder.path + "/big", folder = server.folder.path + "/up"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+        #expect(FileManager.default.createFile(atPath: source, contents: Data(count: 200_000_000)))
+        var opened: TerminalSession?
+        _ = await answering([:]) { opened = await model.open(SSHRequest(target: SSHTarget(login: server.login()))) }
+        let session = try #require(opened), browser = try #require(session.files)
+        let question = T("서버 연결 종료", "Close server connection")
+        let upload = Task { await browser.upload([source], to: folder) }
+        while browser.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
+        let titles = await answering([question: .primary]) {
+            session.type("exit\r")
+            for _ in 0..<500 where model.workspace.sessions[session.id] != nil { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+        #expect(titles == [question] && model.workspace.sessions[session.id] == nil)
+        await upload.value
+        #expect(try browser.queue.job(browser.rows[0].job.id)?.state == .interrupted)
+    }
+
     /// A visit that needed a route is never repeated without one.
     @Test func aVisitWithARouteOpensTheForm() async throws {
         let server = try trusted(), before = model.workspace.sessions.count
@@ -113,9 +177,9 @@ struct AppFlowTests {
         try command.write(toFile: file, atomically: true, encoding: .utf8)
         let review = T("원격 명령 확인", "Review remote command")
         let arguments = ["\(SSHServer.user)@127.0.0.1", "\(server.port)", "-i", server.key("ed25519"), "-m", file]
-        let (run, titles) = await launch(arguments, [review: .primary, credentials: .primary])
+        let (run, titles) = await launch(arguments, [review: .primary])
         #expect(run.exit == exit && run.sessionID == nil)
-        #expect(titles == [review, credentials, exit == .success ? T("실행 완료", "Command completed") : T("실행 실패", "Command failed")])
+        #expect(titles == [review, exit == .success ? T("실행 완료", "Command completed") : T("실행 실패", "Command failed")])
         let (declined, _) = await launch(arguments)
         #expect(declined.exit == .cancelled)
         let (missing, _) = await launch(Array(arguments.dropLast()) + [file + ".none"])

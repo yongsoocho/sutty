@@ -172,6 +172,8 @@ try
     loaded.SftpRetryCount = 3;
     loaded.SftpVerificationMode = "SizeOnly";
     loaded.SftpConflictPolicy = "Rename";
+    Assert(loaded is { VllmServer: "", VllmModel: "" }, "settings saved before vLLM name no server");
+    (loaded.VllmServer, loaded.VllmModel) = ("http://gpu.lan:8000", "Qwen/Qwen3-8B");
     loaded.AutoCloseDisconnectedTabs = false;
     Assert(loaded.KeepLocalProgramsOnTabClose, "settings saved before the option keep local programs running");
     loaded.KeepLocalProgramsOnTabClose = false;
@@ -206,6 +208,8 @@ try
         "SFTP verification mode persistence");
     Assert(json["SftpConflictPolicy"]?.GetValue<string>() == "Rename",
         "SFTP conflict policy persistence");
+    Assert(SettingsService.Load() is { VllmServer: "http://gpu.lan:8000", VllmModel: "Qwen/Qwen3-8B" },
+        "the vLLM server and its model are persisted and loaded");
     Assert(json["KeepLocalProgramsOnTabClose"]?.GetValue<bool>() == false && !SettingsService.Load().KeepLocalProgramsOnTabClose,
         "ending local programs with their tab is persisted and loaded");
     Assert(json["AutoCloseDisconnectedTabs"]?.GetValue<bool>() == false && !SettingsService.Load().AutoCloseDisconnectedTabs,
@@ -260,6 +264,15 @@ try
     workspace.Tabs.Insert(0, new WorkspaceTabState { Kind = "UnknownTabKind" });
     Assert(WorkspaceStateStore.Save(workspace).Succeeded, "unknown workspace kind save");
     workspace = WorkspaceStateStore.Load();
+    using (var held = new FileStream(WorkspaceStateStore.WorkspacePath, FileMode.Open, FileAccess.Read, FileShare.None))
+    {
+        var reading = Task.Run(WorkspaceStateStore.Load);
+        await Task.Delay(100);
+        held.Dispose();
+        Assert((await reading).Tabs.Count == WorkspaceStateStore.Load().Tabs.Count && WorkspaceStateStore.Load().Tabs.Count > 0,
+            "a workspace file held for a moment by another program keeps its tabs");
+    }
+    WorkspaceUnreadableSelfTests.Run();
     Assert(workspace.Tabs.All(tab => tab.Kind != "UnknownTabKind"),
         "unknown workspace kind rejection");
     Assert(workspace.Tabs.All(tab => tab.LocalShell ==
@@ -314,6 +327,7 @@ try
     await DialogTurnSelfTests.RunAsync();
     MultiSessionSelectionSelfTests.Run();
     CommandItemSelfTests.Run();
+    SavedHostBindingSelfTests.Run();
     await LocalFileBrowserSelfTests.RunAsync(scratch);
     await SettingsUnreadableSelfTests.RunAsync();
 

@@ -91,6 +91,13 @@ internal static class LocalProgramSelfTests
         var refused = false;
         try { using var other = Process.GetProcessById(stubborn.Id); other.Kill(); }
         catch (System.ComponentModel.Win32Exception) { refused = true; }
+        if (!refused && Environment.IsPrivilegedProcess)
+        {
+            // An elevated process has the debug privilege and can end any program, so none refuses.
+            Console.WriteLine("Skipped: this process is elevated and Windows lets it end every program.");
+            await terminal.CloseTerminalAsync().WaitAsync(TimeSpan.FromSeconds(15));
+            return;
+        }
         Assert(refused && !stubborn.HasExited, "Windows refuses to end this program");
 
         await terminal.CloseTerminalAsync().WaitAsync(TimeSpan.FromSeconds(15));

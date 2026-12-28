@@ -119,7 +119,9 @@ final class HostList: ObservableObject {
     // MARK: Changes
 
     private func attempt(_ body: () throws -> Void) async {
-        do { try body() } catch {
+        do { try body() } catch let error as InvalidValue {
+            await DialogCenter.shared.tell(T("저장하지 않았습니다", "Not saved"), T("입력한 값을 확인하세요.", "Check the values.") + "\n" + error.localizedDescription)
+        } catch {
             await DialogCenter.shared.tell(T("호스트 저장소 오류", "Host storage error"),
                 T("호스트 또는 접속 기록 변경을 완료하지 못했습니다. 저장소 접근 권한과 디스크 상태를 확인하세요.",
                   "The host or connection history change could not be completed. Check storage permissions and disk health."))
@@ -155,15 +157,17 @@ final class HostList: ObservableObject {
             switch item {
             case .visit(let entry, _): try history.delete(entry.id)
             case .saved(let host):
+                // Another window may have saved a new password since the list was read.
+                let credential = try hosts.host(host.id)?.credentialID
                 _ = try hosts.delete(host.id)
-                if let id = host.credentialID { try? CredentialVault.hosts.delete(id) }
+                try? hosts.discardCredential(credential)
             }
         }
     }
 
     func organize(_ host: HostProfile) async {
         let name = Box(host.displayName), group = Box(host.groupName), tags = Box(host.tags.joined(separator: "\n")), environment = Box(host.environment)
-        let answer = await DialogCenter.shared.ask(T("이름·그룹·태그 편집", "Edit name, group and tags"), primary: T("저장", "Save")) {
+        let answer = await DialogCenter.shared.ask(T("이름·그룹·태그 편집", "Edit name, group and tags"), primary: T("저장", "Save"), standard: .primary) {
             VStack(alignment: .leading, spacing: 12) {
                 BoxField(box: name, label: T("이름", "Name"))
                 BoxField(box: group, label: T("그룹", "Group"), focuses: false)
@@ -183,7 +187,7 @@ final class HostList: ObservableObject {
 
     func duplicate(_ host: HostProfile, alias: String) async {
         let name = Box("\(alias.prefix(120)) (copy)")
-        let answer = await DialogCenter.shared.ask(T("호스트 복제", "Duplicate host"), primary: T("복제", "Duplicate")) {
+        let answer = await DialogCenter.shared.ask(T("호스트 복제", "Duplicate host"), primary: T("복제", "Duplicate"), standard: .primary) {
             VStack(alignment: .leading, spacing: 12) {
                 BoxField(box: name, label: T("새 호스트 이름", "New host name"))
                 Note(T("연결 설정과 로컬 키 경로를 복제합니다. 저장된 비밀번호 연결은 복제하지 않습니다.",
@@ -195,7 +199,7 @@ final class HostList: ObservableObject {
 
     func setAlias(_ host: HostProfile) async {
         let alias = Box(host.authenticationAlias ?? "")
-        let answer = await DialogCenter.shared.ask(T("호스트 인증 별칭", "Host authentication alias"), primary: T("저장", "Save")) {
+        let answer = await DialogCenter.shared.ask(T("호스트 인증 별칭", "Host authentication alias"), primary: T("저장", "Save"), standard: .primary) {
             VStack(alignment: .leading, spacing: 12) {
                 BoxField(box: alias, label: T("인증 별칭 (예: team-dev)", "Authentication alias (e.g. team-dev)"))
                 Note(T("공유할 논리적 이름입니다. 팀원은 가져온 호스트를 열어 이 이름에 맞는 자신의 키·계정을 설정합니다. 별칭은 비밀번호나 다른 PC의 자격증명 ID가 아닙니다.",
