@@ -299,6 +299,101 @@ struct SettingsTests {
         #expect(!blocked.save())
     }
 
+    /// Two Sutty processes share the file. Each one writes what it changed and keeps what the other saved.
+    @Test func keepsWhatAnotherSuttySaved() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { for path in [file.path, file.path + ".lock"] { try? FileManager.default.removeItem(atPath: path) } }
+        let first = SettingsStore(file: file), second = SettingsStore(file: file)
+        first.change { $0.terminalFontSize = 20 }
+        #expect(first.save())
+        second.change { $0.defaultSshPort = 2222 }
+        #expect(second.save())
+        #expect(second.current.terminalFontSize == 20, "It shows what the file now holds")
+        let saved = SettingsStore(file: file).current
+        #expect(saved.terminalFontSize == 20 && saved.defaultSshPort == 2222)
+
+        // Both changed the same value: the later save stays.
+        first.change { $0.defaultSshPort = 2200 }
+        #expect(first.save() && SettingsStore(file: file).current.defaultSshPort == 2200)
+        // A save without a change of its own, as at quit, brings nothing back.
+        #expect(second.save() && SettingsStore(file: file).current.defaultSshPort == 2200)
+        #expect(second.current.defaultSshPort == 2200 && second.current.terminalFontSize == 20)
+    }
+
+    /// Another process that holds the lock and is stuck must not stop the window or the quitting of this one.
+    @Test func doesNotWaitForALockThatStays() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { for path in [file.path, file.path + ".lock"] { try? FileManager.default.removeItem(atPath: path) } }
+        let store = SettingsStore(file: file)
+        store.change { $0.defaultSshPort = 2222 }
+        #expect(store.save())
+        let original = try Data(contentsOf: file)
+
+        let holder = try LockHolder(file)
+        store.change { $0.terminalFontSize = 20 }
+        let began = ContinuousClock.now
+        #expect(!store.save() && store.status == .failed(isDenied: false))
+        #expect(ContinuousClock.now - began < .seconds(1))
+        #expect(try Data(contentsOf: file) == original)
+        #expect(store.current.terminalFontSize == 20, "The change is kept until it can be saved")
+
+        // The other one saves and lets go. The change here then follows without anyone asking.
+        try Data(#"{"DefaultSshPort":2200}"#.utf8).write(to: file, options: .atomic)
+        holder.release()
+        for _ in 0..<100 where store.status != .saved { try await Task.sleep(for: .milliseconds(50)) }
+        let saved = SettingsStore(file: file).current
+        #expect(saved.terminalFontSize == 20 && saved.defaultSshPort == 2200)
+    }
+
+    /// A settings file that cannot be read may be sound, so the defaults never replace it.
+    @Test func leavesAFileItCouldNotRead() throws {
+        // The superuser reads every file.
+        guard getuid() != 0 else { return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { for path in [file.path, file.path + ".lock"] { try? FileManager.default.removeItem(atPath: path) } }
+        let text = #"{"DefaultSshPort":2222}"#
+        try Data(text.utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        let store = SettingsStore(file: file)
+        #expect(store.isUnread && store.current == AppSettings().normalized)
+        #expect(store.status == .failed(isDenied: true), "The settings page says so at once")
+        store.change { $0.terminalFontSize = 20 }
+        #expect(!store.save() && store.status == .failed(isDenied: true))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try String(contentsOf: file, encoding: .utf8) == text)
+
+        // Once it can be read, the next save takes it in and adds only what was changed here.
+        #expect(store.save() && !store.isUnread && store.status == .saved)
+        #expect(store.current.defaultSshPort == 2222 && store.current.terminalFontSize == 20)
+        let saved = SettingsStore(file: file).current
+        #expect(saved.defaultSshPort == 2222 && saved.terminalFontSize == 20)
+
+        // Resetting is the user's own decision to replace a file that still cannot be read.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        let other = SettingsStore(file: file)
+        #expect(other.isUnread && other.reset() && !other.isUnread)
+        #expect(SettingsStore(file: file).current == AppSettings().normalized)
+        // A file that is not there is not one that could not be read.
+        try FileManager.default.removeItem(at: file)
+        let fresh = SettingsStore(file: file)
+        #expect(!fresh.isUnread && fresh.save())
+    }
+
+    /// The window stays when its last tab closes, unless the user chose otherwise and no tab is on its way.
+    @Test func quittingWithTheLastTabIsAChoice() throws {
+        #expect(!AppSettings().closeApplicationWithLastSession)
+        #expect(AppSettings.read(Data("{}".utf8))?.closeApplicationWithLastSession == false, "A file from before the setting")
+        var settings = AppSettings()
+        settings.closeApplicationWithLastSession = true
+        let data = try AppSettings.encoder.encode(settings)
+        let saved = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect(saved?["CloseApplicationWithLastSession"] as? Bool == true, "The name Sutty for Windows writes")
+        #expect(AppSettings.read(data)?.closeApplicationWithLastSession == true)
+        #expect(AppModel.quitsWithLastTab(isEnabled: true, incoming: 0))
+        #expect(!AppModel.quitsWithLastTab(isEnabled: false, incoming: 0))
+        #expect(!AppModel.quitsWithLastTab(isEnabled: true, incoming: 1))
+    }
+
     @Test func paneShortcuts() {
         #expect(PaneShortcut("Cmd+Shift+D")?.description == "Cmd+Shift+D" && PaneShortcut.display("Cmd+Option+J") == "⌥⌘J")
         for text in ["D", "Ctrl+D", "Cmd+C", "Cmd+Q", "Cmd+", "Cmd+Cmd+D", "Cmd+DD", "Cmd+1", ""] { #expect(PaneShortcut(text) == nil, "\(text)") }
@@ -337,5 +432,27 @@ struct SupportTests {
         let text = try SSHServer.run("/usr/bin/unzip", ["-p", file.path])
         #expect(text.contains("NET.REFUSED") && text.contains("sutty-support-bundle") && text.contains("macOSBuild"))
         #expect(!text.contains("secret") && !text.contains(NSUserName()) && !text.contains(ProcessInfo.processInfo.hostName))
+    }
+}
+
+/// Another process that holds the lock of a file until it is told to let go.
+final class LockHolder {
+    private let process = Process()
+
+    init(_ file: URL) throws {
+        let ready = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = ["-e", "use Fcntl ':flock'; $| = 1; open(F, '>>', $ARGV[0]) or die; flock(F, LOCK_EX) or die; print 'x'; sleep 60", file.path + ".lock"]
+        process.standardOutput = ready
+        try process.run()
+        guard try ready.fileHandleForReading.read(upToCount: 1)?.count == 1 else { throw CocoaError(.fileLocking) }
+    }
+
+    deinit { release() }
+
+    func release() {
+        guard process.isRunning else { return }
+        process.terminate()
+        process.waitUntilExit()
     }
 }
