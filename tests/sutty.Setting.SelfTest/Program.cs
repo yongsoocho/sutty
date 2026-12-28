@@ -263,14 +263,7 @@ try
         Assert((await reading).Tabs.Count == WorkspaceStateStore.Load().Tabs.Count && WorkspaceStateStore.Load().Tabs.Count > 0,
             "a workspace file held for a moment by another program keeps its tabs");
     }
-    var tabsBefore = File.ReadAllText(WorkspaceStateStore.WorkspacePath);
-    using (new FileStream(WorkspaceStateStore.WorkspacePath, FileMode.Open, FileAccess.Read, FileShare.None))
-        Assert(WorkspaceStateStore.Load().Tabs.Count == 0, "a workspace file that stays busy opens no tabs");
-    Assert(!WorkspaceStateStore.Save(new WorkspaceSnapshot()).Succeeded &&
-           File.ReadAllText(WorkspaceStateStore.WorkspacePath) == tabsBefore,
-        "a run that could not read the workspace leaves it for the next one");
-    Assert(WorkspaceStateStore.Load().Tabs.Count > 0 && WorkspaceStateStore.Save(workspace).Succeeded,
-        "the next run restores the tabs and saves again");
+    WorkspaceUnreadableSelfTests.Run();
     Assert(workspace.Tabs.All(tab => tab.Kind != "UnknownTabKind"),
         "unknown workspace kind rejection");
     Assert(workspace.Tabs.All(tab => tab.LocalShell ==

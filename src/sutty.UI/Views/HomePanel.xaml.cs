@@ -311,13 +311,14 @@ public sealed partial class HomePanel : UserControl
         SelectEnvironment(null);
         Tags.Clear();
         AddTagButton.IsEnabled = true;
-        ShowFormError(clearedSecrets ? PasswordBox : HostBox,
-            clearedSecrets
-                ? "저장된 호스트와 다른 서버입니다. 새 호스트로 연결하도록 저장된 비밀번호·이름·그룹·태그·터널을 비웠습니다. 인증 정보를 입력한 뒤 다시 연결하세요."
-                : "저장된 호스트와 다른 서버입니다. 새 호스트로 연결하도록 저장된 이름·그룹·태그·터널을 비웠습니다. 확인한 뒤 다시 연결하세요.",
-            clearedSecrets
-                ? "This is not the saved host's server. Its password, name, group, tags and tunnels were cleared so that this connects as a new host. Enter the credentials, then connect again."
-                : "This is not the saved host's server. Its name, group, tags and tunnels were cleared so that this connects as a new host. Review the form, then connect again.");
+        if (clearedSecrets)
+            ShowFormError(PasswordBox,
+                "저장된 호스트와 다른 서버입니다. 새 호스트로 연결하도록 저장된 비밀번호·이름·그룹·태그·터널을 비웠습니다. 인증 정보를 입력한 뒤 다시 연결하세요.",
+                "This is not the saved host's server. Its password, name, group, tags and tunnels were cleared so that this connects as a new host. Enter the credentials, then connect again.");
+        else
+            ShowFormError(HostBox,
+                "저장된 호스트와 다른 서버입니다. 새 호스트로 연결하도록 저장된 이름·그룹·태그·터널을 비웠습니다. 확인한 뒤 다시 연결하세요.",
+                "This is not the saved host's server. Its name, group, tags and tunnels were cleared so that this connects as a new host. Review the form, then connect again.");
     }
 
     private void ProxyCommandInput_TextChanged(object sender, TextChangedEventArgs e)
