@@ -96,8 +96,9 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 |---|---|
 | 로컬·원격 두 패널, 정렬, 숨김 항목, 즐겨찾는 폴더, 폴더 비교 | 원격 작업은 Implemented, 화면은 Drawn. 손으로 하는 조작은 Not Tested |
 | 업로드·다운로드, 폴더 전송, 링크 제외 | Implemented. 직접 고른 링크도 전송하지 않는다. 내려받아 교체한 파일은 원래 권한을 유지한다 |
+| 이어받기 기록을 다른 Sutty 프로세스와 함께 쓰기 | Implemented. 한 건만 바꾸고 다른 프로세스의 기록은 지우지 않는다. 자동 테스트가 통과했다 |
 | 충돌 확인, 임시 이름으로 올린 뒤 교체, SHA-256·시각·권한 보존 | Implemented |
-| 전송 큐, 일시 정지, 재시도, 이어받기, 재시작 뒤 복구 | Implemented. 이어받기 기록은 다른 Sutty 프로세스의 것을 지우지 않는다 |
+| 전송 큐, 일시 정지, 재시도, 이어받기, 재시작 뒤 복구 | Implemented |
 | 새 폴더, 이름 바꾸기, 삭제, 권한 변경 | Implemented |
 | 끌어서 놓기, Finder에서 놓기 | Not Tested. Windows처럼 원격 파일을 Finder로 끌 수는 없다 |
 | Multi SFTP 1→N, N→1 | Not Tested. 설정의 동시 전송 수를 단일 전송과 함께 지킨다. 같은 파일을 쓰는 전송이 끝나기를 기다리는 것은 자동 테스트가 통과했다 |
@@ -112,8 +113,9 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
 | 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |
 | Multi Command 3×3, 대상 확인, PROD 경고, 결과 | 명령 전달과 결과 읽기는 Implemented, 화면은 Drawn |
-| 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn. 다른 Sutty 프로세스가 저장한 값은 유지하고, 시작할 때 읽지 못한 설정 파일은 초기화하기 전까지 덮어쓰지 않는다 |
+| 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn |
 | 지원 ZIP(호스트·계정 이름 제외) | Implemented. `macOSBuild` 항목이 추가된다 |
+| 설정 파일을 다른 Sutty 프로세스와 함께 쓰기, 읽지 못한 파일 보존 | Implemented. 바꾼 값만 저장하고, 시작할 때 읽지 못한 파일은 초기화하기 전까지 덮어쓰지 않는다. 자동 테스트가 통과했다 |
 
 데이터는 `~/Library/Application Support/sutty`에 있습니다. `SUTTY_DATA`로 다른 폴더를 지정하면 별도의 앱처럼 동작합니다.
 
