@@ -1,6 +1,7 @@
 using sutty.UI.Helpers;
 using sutty.Core.Plugins;
 using sutty.Core.Terminal;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Runtime.Versioning;
 using System.Text;
@@ -181,6 +182,7 @@ if (!skipNativeShell && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
         await TerminalOutputCopyReplay.CaptureAsync(replayDirectory);
 
     await VerifyDirectExecutableConPtyAsync();
+    foreach (var keep in new[] { true, false }) await VerifyStartedProgramsAsync(keep);
     foreach (var shellKind in Enum.GetValues<LocalShellKind>())
     {
         await VerifyLocalConPtyAsync(shellKind);
@@ -703,6 +705,62 @@ static async Task VerifyLocalConPtyAsync(LocalShellKind shellKind)
 
     Assert(terminal.TerminalState == TerminalState.Closed, "local ConPTY closes");
     Console.WriteLine($"Local {shellKind} ConPTY normal close passed.");
+}
+
+// Programs with a window of their own follow the setting. The shell and what runs inside the
+// terminal always end with the tab.
+[SupportedOSPlatform("windows10.0.17763")]
+static async Task VerifyStartedProgramsAsync(bool keep)
+{
+    Console.WriteLine($"Verifying programs started from a local tab (keep: {keep})...");
+    // wscript.exe is a window program, not a console one. This script only waits.
+    var script = Path.Combine(Path.GetTempPath(), $"sutty-wait-{Guid.NewGuid():N}.vbs");
+    await File.WriteAllTextAsync(script, "WScript.Sleep 90000");
+    // The answer changes after the shell has opened, as when the user changes the setting.
+    var answer = !keep;
+    var terminal = new WindowsConPtyTerminal(LocalShellKind.CommandPrompt) { KeepsStartedPrograms = () => answer };
+    var before = Ids("cmd", "wscript", "PING");
+    Process? window = null, shell = null, command = null;
+    try
+    {
+        await terminal.OpenTerminalAsync(new TerminalSize(80, 24));
+        shell = await StartedAsync("cmd");
+        await terminal.SendTerminalInputAsync(Encoding.UTF8.GetBytes(
+            $"start \"\" wscript.exe //B \"{script}\"\rstart /b ping -n 90 127.0.0.1 >nul\r"));
+        window = await StartedAsync("wscript");
+        command = await StartedAsync("PING");
+        answer = keep;
+        await terminal.CloseTerminalAsync().WaitAsync(TimeSpan.FromSeconds(15));
+
+        Assert(shell.WaitForExit(10_000), "the shell ends with its tab");
+        Assert(command.WaitForExit(10_000), "a command inside the terminal ends with its tab");
+        Assert(window.WaitForExit(keep ? 2_000 : 10_000) != keep,
+            keep ? "a window program goes on running" : "a window program ends when the setting says so");
+    }
+    finally
+    {
+        await terminal.CloseTerminalAsync();
+        foreach (var process in new[] { window, command, shell })
+        {
+            try { process?.Kill(); } catch (InvalidOperationException) { }
+            process?.Dispose();
+        }
+        File.Delete(script);
+    }
+
+    static HashSet<int> Ids(params string[] names) => names.SelectMany(Process.GetProcessesByName)
+        .Select(process => { using (process) return process.Id; }).ToHashSet();
+
+    async Task<Process> StartedAsync(string name)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            if (Process.GetProcessesByName(name).FirstOrDefault(process => !before.Contains(process.Id)) is { } started)
+                return started;
+            await Task.Delay(100);
+        }
+        throw new InvalidOperationException($"Self-test failed: {name} did not start.");
+    }
 }
 
 [SupportedOSPlatform("windows10.0.17763")]

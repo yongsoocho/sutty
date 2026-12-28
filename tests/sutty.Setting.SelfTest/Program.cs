@@ -41,6 +41,7 @@ try
 {
     Assert(new AppSettings().TerminalMode == "Terminal", "fresh terminal default");
     Assert(new AppSettings().AutoCloseDisconnectedTabs, "ended shell tabs close by default");
+    Assert(new AppSettings().KeepLocalProgramsOnTabClose, "programs opened from a local tab go on running by default");
     Assert(!new AppSettings().CloseApplicationWithLastSession, "Sutty stays open after its last session by default");
     Assert(!new AppSettings().TelnetPlaintextAcknowledged, "the Telnet plaintext warning is shown by default");
     Assert(new AppSettings().TerminalCursorStyle == "bar", "fresh cursor is a thin vertical bar");
@@ -172,6 +173,8 @@ try
     loaded.SftpVerificationMode = "SizeOnly";
     loaded.SftpConflictPolicy = "Rename";
     loaded.AutoCloseDisconnectedTabs = false;
+    Assert(loaded.KeepLocalProgramsOnTabClose, "settings saved before the option keep local programs running");
+    loaded.KeepLocalProgramsOnTabClose = false;
     loaded.CloseApplicationWithLastSession = true;
     Assert(!loaded.TelnetPlaintextAcknowledged, "settings saved before Telnet still show the plaintext warning");
     loaded.TelnetPlaintextAcknowledged = true;
@@ -203,6 +206,8 @@ try
         "SFTP verification mode persistence");
     Assert(json["SftpConflictPolicy"]?.GetValue<string>() == "Rename",
         "SFTP conflict policy persistence");
+    Assert(json["KeepLocalProgramsOnTabClose"]?.GetValue<bool>() == false && !SettingsService.Load().KeepLocalProgramsOnTabClose,
+        "ending local programs with their tab is persisted and loaded");
     Assert(json["AutoCloseDisconnectedTabs"]?.GetValue<bool>() == false && !SettingsService.Load().AutoCloseDisconnectedTabs,
         "keeping ended tabs is persisted and loaded as false");
     Assert(json["CloseApplicationWithLastSession"]?.GetValue<bool>() == true && SettingsService.Load().CloseApplicationWithLastSession,

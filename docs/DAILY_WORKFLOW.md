@@ -32,7 +32,7 @@ Transfers나 `Alt+9`의 파일 탐색은 현재 선택한 셸을 따릅니다. S
 
 전송은 기존 충돌 확인·대기열·부분 파일·검증·최종 반영 절차를 거칩니다. 다른 탭으로 이동해도 전송 대상 서버와 경로는 고정됩니다. 보통 전송의 일시정지·재개·재시도는 Transfers에서 처리합니다. 연결되지 않은 서버에는 실행할 수 없는 동작을 활성화하지 않습니다.
 
-셸 사용 후 로그아웃·연결 종료 시 기본적으로 해당 탭만 자동으로 닫습니다. 설정에서 자동 닫기를 끄면 종료된 탭을 유지합니다. 마지막 탭이 닫히면 직접 닫았든 자동으로 닫혔든 Home으로 돌아가며 셸을 다시 실행하지 않습니다. 설정에서 **마지막 세션을 닫으면 Sutty 종료**를 켜면(기본 꺼짐) 마지막 탭이 닫힐 때 Sutty도 종료합니다. 최초 연결 실패는 진단하도록 남겨두고, 전송·편집 복구가 필요하면 기존 확인창을 유지합니다. 입력한 logout 문자열이 아닌 실제 PTY·프로세스·연결 상태를 사용합니다.
+셸 사용 후 로그아웃·연결 종료 시 기본적으로 해당 탭만 자동으로 닫습니다. 설정에서 자동 닫기를 끄면 종료된 탭을 유지합니다. 마지막 탭이 닫히면 직접 닫았든 자동으로 닫혔든 Home으로 돌아가며 셸을 다시 실행하지 않습니다. 설정에서 **마지막 세션을 닫으면 Sutty 종료**를 켜면(기본 꺼짐) 마지막 탭이 닫힐 때 Sutty도 종료합니다. 로컬 탭에서 연 편집기 등 자기 창이 있는 프로그램은 탭이나 Sutty를 닫아도 계속 실행됩니다. 설정에서 탭과 함께 종료하도록 바꿀 수 있습니다. 최초 연결 실패는 진단하도록 남겨두고, 전송·편집 복구가 필요하면 기존 확인창을 유지합니다. 입력한 logout 문자열이 아닌 실제 PTY·프로세스·연결 상태를 사용합니다.
 
 A 서버 터미널에서 `ssh B`를 실행해도 Files는 A에 연결된 상태입니다. B 파일을 보려면 새 연결의 목적지를 B로 입력하고 **고급 연결 옵션 → 연결 경로 → SSH Jump**에서 A를 경유 서버로 지정하세요. 그러면 Terminal과 Files가 모두 B에 연결됩니다. A가 TCP forwarding과 B 접근을 허용하고 B가 SFTP를 제공해야 합니다. 목적지 인증은 이 PC에서 사용할 수 있어야 하며 A에만 있는 키는 자동 재사용하지 않습니다. Files 상단에서 실제 SFTP 대상을 확인할 수 있습니다.
 
@@ -44,7 +44,7 @@ SFTP로 파일을 주고받으면 원본의 수정 시각을 초 단위로 보�
 
 연결을 끊은 뒤에도 작업을 이어가려면 SSH로 Linux 호스트에 접속한 뒤 그 안에서 `tmux new -s work`를 실행하세요. 기본 키 설정에서 `Ctrl+B` 다음 `d`로 분리합니다. 원격 tmux 서버가 계속 실행 중이면 같은 호스트와 계정으로 다시 접속해 `tmux attach -t work`로 돌아갈 수 있습니다.
 
-**Windows 로컬 MSYS2에서는 세션 유지를 보장하지 않습니다.** [#145](https://github.com/yongsoocho/sutty/issues/145)의 tmux 3.8a 검사에서 Sutty 로컬 탭이 tmux 서버까지 시작한 경우, 분리 후 클라이언트가 종료되자 같은 소켓에서 서버를 찾을 수 없었습니다. Sutty는 로컬 자식 프로세스를 정리하기 위해 Windows Job Object를 사용하지만 이 정책이 직접 원인인지는 확인되지 않았습니다.
+**Windows 로컬 MSYS2에서는 세션 유지를 보장하지 않습니다.** [#145](https://github.com/yongsoocho/sutty/issues/145)의 tmux 3.8a 검사에서 Sutty 로컬 탭이 tmux 서버까지 시작한 경우, 분리 후 클라이언트가 종료되자 같은 소켓에서 서버를 찾을 수 없었습니다. 당시 Sutty는 탭을 닫을 때 로컬 자식 프로세스를 모두 종료했습니다. 지금은 **로컬 탭을 닫아도 그 탭에서 연 프로그램 계속 실행** 설정(기본 켜짐)을 따르지만, tmux 서버가 유지되는지는 다시 검사하지 않았습니다.
 
 로컬 작업이 필요하면 Sutty 밖의 MSYS2 셸에서 `tmux -L work new-session -d -s work`로 서버를 먼저 시작하세요. Sutty에서도 같은 MSYS2 환경과 계정으로 `tmux -L work attach -t work`를 실행합니다. 재접속할 때도 같은 소켓 이름(`-L work`)을 사용하세요. 외부 서버를 사용한 위 검사에서는 재접속 후 두 분할 영역과 편집 내용이 유지됐습니다.
 
@@ -125,7 +125,7 @@ SFTP transfers preserve the source file's modification time to the second. When 
 
 To resume work after disconnecting, connect to Linux over SSH and run `tmux new -s work` on the remote host. Detach with the default `Ctrl+B`, then `d`. If the remote tmux server is still running, reconnect to the same host and account and run `tmux attach -t work`.
 
-**Local MSYS2 sessions on Windows may not survive detaching.** In the tmux 3.8a test in [#145](https://github.com/yongsoocho/sutty/issues/145), a server started inside a Sutty local tab was unreachable on the same socket after the client detached and exited. Sutty uses a Windows Job Object to clean up local child processes. Its role in this result is unconfirmed.
+**Local MSYS2 sessions on Windows may not survive detaching.** In the tmux 3.8a test in [#145](https://github.com/yongsoocho/sutty/issues/145), a server started inside a Sutty local tab was unreachable on the same socket after the client detached and exited. At that time Sutty ended every local child process with its tab. It now follows the setting **Keep programs opened from a local tab running after it closes** (on by default), but whether a tmux server survives has not been tested again.
 
 For local work, start the server in an MSYS2 shell outside Sutty with `tmux -L work new-session -d -s work`. From the same MSYS2 environment and account in Sutty, run `tmux -L work attach -t work`. Reuse the same socket name (`-L work`) each time. In the external-server test, both panes and the edits survived reattachment.
 
