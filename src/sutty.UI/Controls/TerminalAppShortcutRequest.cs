@@ -16,6 +16,9 @@ public enum TerminalAppShortcutAction
     FocusRight,
     FocusUp,
     FocusDown,
+    NewSshConnection,
+    CloseTab,
+    Reconnect,
 }
 
 /// <summary>

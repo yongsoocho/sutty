@@ -559,6 +559,10 @@ static void VerifyPackagedRenderer()
            bridge.Contains("action = 'selectTab'", StringComparison.Ordinal) &&
            bridge.Contains("action = 'newTab'", StringComparison.Ordinal) &&
            bridge.Contains("action = 'settings'", StringComparison.Ordinal) &&
+           bridge.Contains("action = 'newSsh'", StringComparison.Ordinal) &&
+           bridge.Contains("action = 'closeTab'", StringComparison.Ordinal) &&
+           bridge.Contains("action = 'reconnect'", StringComparison.Ordinal) &&
+           bridge.Contains("!fullScreenProgram && event.ctrlKey && event.shiftKey && !event.altKey", StringComparison.Ordinal) &&
            bridge.Contains("event.preventDefault()", StringComparison.Ordinal) &&
            bridge.Contains("document.addEventListener('keydown', handleAppShortcut, true)", StringComparison.Ordinal) &&
            bridge.Contains("const navigationMatch = /^Digit([1-9])$/", StringComparison.Ordinal) &&
