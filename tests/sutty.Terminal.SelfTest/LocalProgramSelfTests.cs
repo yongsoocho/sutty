@@ -7,17 +7,17 @@ using sutty.Core.Terminal;
 [SupportedOSPlatform("windows10.0.17763")]
 internal static class LocalProgramSelfTests
 {
-    // A window program with a helper of its own. The form belongs to a console program, as with many tools.
-    private const string FormWithHelper =
-        "Add-Type -AssemblyName System.Windows.Forms; Start-Process sort.exe -WindowStyle Hidden; " +
-        "[void](New-Object System.Windows.Forms.Form).ShowDialog()";
+    // A console program that shows a window. It is still tied to its console.
+    private const string ConsoleForm =
+        "Add-Type -AssemblyName System.Windows.Forms; [void](New-Object System.Windows.Forms.Form).ShowDialog()";
 
     // Command line, program that appears, and whether it goes on running with the option.
     private static readonly (string Command, string Program, bool Kept)[] Programs =
     [
         ("start winver.exe", "winver", true),
-        ($"start /b powershell.exe -NoProfile -Command \"{FormWithHelper}\"", "powershell", true),
-        ("", "sort", true), // Started by the form.
+        ("start mshta.exe \"{page}\"", "mshta", true),
+        ("", "sort", true), // A hidden helper that the page above starts.
+        ($"start /b powershell.exe -NoProfile -Command \"{ConsoleForm}\"", "powershell", false),
         ("start /b ping.exe -n 90 127.0.0.1 >nul", "PING", false), // Inside the terminal.
         ("start /min timeout.exe /t 90", "timeout", false), // In a console window of its own.
         ("start /b wscript.exe //B \"{script}\"", "wscript", false), // In the background, without any window.
@@ -45,10 +45,15 @@ internal static class LocalProgramSelfTests
         var running = new List<(Process Process, string Name, bool Kept)>();
         foreach (var (command, program, kept) in Programs)
         {
-            if (command.Length > 0) await SendAsync(terminal, command.Replace("{script}", started.Script));
+            if (command.Length > 0)
+                await SendAsync(terminal, command.Replace("{script}", started.Script).Replace("{page}", started.Page));
             running.Add((await started.WaitForAsync(program), program, kept));
         }
-        await UntilAsync(() => running[0].Process.MainWindowHandle != 0 && running[1].Process.MainWindowHandle != 0, "the windows open");
+        await UntilAsync(() => running.Where(item => item.Name is "winver" or "mshta" or "powershell").All(item =>
+        {
+            item.Process.Refresh();
+            return item.Process.MainWindowHandle != 0;
+        }), "the windows open");
 
         answer = keep;
         var closing = Stopwatch.StartNew();
@@ -158,7 +163,14 @@ internal static class LocalProgramSelfTests
 
         public string Script { get; } = Path.Combine(Path.GetTempPath(), $"sutty-wait-{Guid.NewGuid():N}.vbs");
 
-        public Started() => File.WriteAllText(Script, "WScript.Sleep 90000");
+        public string Page { get; } = Path.Combine(Path.GetTempPath(), $"sutty-page-{Guid.NewGuid():N}.hta");
+
+        public Started()
+        {
+            File.WriteAllText(Script, "WScript.Sleep 90000");
+            File.WriteAllText(Page,
+                "<html><body>sutty<script language=\"VBScript\">CreateObject(\"WScript.Shell\").Run \"sort.exe\", 0, False</script></body></html>");
+        }
 
         public async Task<Process> WaitForAsync(string name)
         {
@@ -179,6 +191,7 @@ internal static class LocalProgramSelfTests
                 process.Dispose();
             }
             File.Delete(Script);
+            File.Delete(Page);
             return ValueTask.CompletedTask;
         }
     }

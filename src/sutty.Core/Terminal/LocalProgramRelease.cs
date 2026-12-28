@@ -56,44 +56,40 @@ internal static class LocalProgramRelease
         }
     }
 
-    // Programs that show a window, with the helper processes they started themselves.
+    // Window programs that show a window, with the helper processes they started themselves. A
+    // console program can show one too, but it depends on its console and ends with that.
     private static HashSet<int> KeptPrograms(SafeFileHandle job, int shellId, bool wait)
     {
         var members = Members(job);
         members.Remove(shellId);
-        var shown = WindowOwners(members);
-        if (wait && WaitForStartingWindows(members.Where(id => !shown.Contains(id)))) shown = WindowOwners(members);
-        if (shown.Count == 0) return shown;
+        // "editor file.txt" and then "exit" can come before the editor has drawn its window.
+        var waited = Stopwatch.StartNew();
+        var kept = WindowOwners(members.Where(id =>
+            IsWindowProgram(id, wait ? StartingWindow - waited.Elapsed : TimeSpan.Zero)).ToHashSet());
+        if (kept.Count == 0) return kept;
 
         var children = Parents().Where(entry => members.Contains(entry.Key)).ToLookup(entry => entry.Value, entry => entry.Key);
-        var open = new Queue<int>(shown);
+        var open = new Queue<int>(kept);
         while (open.TryDequeue(out var id))
             foreach (var child in children[id])
-                if (shown.Add(child)) open.Enqueue(child);
-        return shown;
+                if (kept.Add(child)) open.Enqueue(child);
+        return kept;
     }
 
-    // "editor file.txt" and then "exit" can come before the editor has drawn its window. Windows
-    // knows which processes have an interface at all, so consoles are not waited for.
-    private static bool WaitForStartingWindows(IEnumerable<int> ids)
+    // Windows refuses to wait for the input of a console program. For a window program it waits
+    // until the program is ready, which it is at once when it has been open for a while.
+    private static bool IsWindowProgram(int id, TimeSpan wait)
     {
-        var waited = Stopwatch.StartNew();
-        var any = false;
-        foreach (var id in ids)
+        try
         {
-            try
-            {
-                using var process = Process.GetProcessById(id);
-                var left = StartingWindow - waited.Elapsed;
-                process.WaitForInputIdle(Math.Max(0, (int)left.TotalMilliseconds));
-                any = true;
-            }
-            catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
-            {
-                // It ended, has no interface, or belongs to someone else.
-            }
+            using var process = Process.GetProcessById(id);
+            process.WaitForInputIdle(Math.Max(0, (int)wait.TotalMilliseconds));
+            return true;
         }
-        return any;
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return false; // Also when it ended or belongs to someone else.
+        }
     }
 
     private static HashSet<int> WindowOwners(HashSet<int> members)
