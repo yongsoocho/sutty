@@ -55,6 +55,49 @@ struct AppFlowTests {
         #expect(model.workspace.sessions[session.id] == nil)
     }
 
+    /// After a connection the form is empty of everything that belongs to that host.
+    @Test func theNextServerGetsNothingOfTheLast() async throws {
+        let server = try trusted(), form = model.home
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username) = ("First", "127.0.0.1", server.port, SSHServer.user)
+        (host.authMethod, host.privateKeyPath) = (.key, server.key("locked"))
+        host.tunnels = [HostTunnel(.dynamic, bindPort: try SSHServer.freePort()), HostTunnel(.dynamic, bindPort: try SSHServer.freePort())]
+        let saved = try HostStore.shared.save(host)
+        defer { _ = try? HostStore.shared.delete(saved.id) }
+        model.edit(try saved.request(route: .profile, hosts: .shared, vault: .hosts))
+        form.passphrase = SSHServer.phrase
+        let before = Set(model.workspace.sessions.keys)
+        _ = await answering([:]) { await form.submit() }
+        let session = try #require(model.workspace.sessions.values.first { !before.contains($0.id) })
+        #expect(session.ssh?.isConnected == true && session.ssh?.request.hostID == saved.id)
+        #expect(form.hostID == nil && form.credentialID == nil && form.passphrase.isEmpty && form.password.isEmpty)
+        form.host = "other.example"
+        let next = try form.request()
+        #expect(next.hostID == nil && next.target.tunnels.isEmpty && !next.savesHost)
+        #expect(try HostStore.shared.host(saved.id)?.host == "127.0.0.1")
+        form.host = ""
+        await model.close(session.id)
+    }
+
+    /// Every try used to leave another dead tab, until there was no room for a new one.
+    @Test func aFailedReconnectLeavesOneTab() async throws {
+        let server = try trusted()
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username) = ("Down", "127.0.0.1", server.port, SSHServer.user)
+        (host.authMethod, host.privateKeyPath) = (.key, server.key("ed25519"))
+        let saved = try HostStore.shared.save(host)
+        defer { _ = try? HostStore.shared.delete(saved.id) }
+        let (run, _) = await launch(["--host", saved.id])
+        let old = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        server.stop()
+        _ = try? await old.ssh?.connection?.execute("kill -9 $PPID")
+        while !model.canReconnect(old) { try await Task.sleep(for: .milliseconds(20)) }
+        let before = Set(model.workspace.sessions.keys)
+        _ = await answering([T("새 SSH 셸 열기", "Open a new SSH shell"): .primary]) { await model.reconnect(old) }
+        #expect(Set(model.workspace.sessions.keys) == before && model.workspace.activeSession === old)
+        await model.close(old.id)
+    }
+
     @Test func anSFTPAddressOpensFilesOnly() async throws {
         let server = try trusted()
         // An address has no place for a key, so the agent's or a password would be asked for.
@@ -91,25 +134,6 @@ struct AppFlowTests {
         #expect(new != old.id && model.workspace.sessions[old.id] == nil && model.workspace.sessions[new]?.ssh?.isConnected == true)
         await model.close(new)
         #expect(await result == .success)
-    }
-
-    /// Every try used to leave another dead tab, until there was no room for a new one.
-    @Test func aFailedReconnectLeavesOneTab() async throws {
-        let server = try trusted()
-        var host = HostProfile()
-        (host.displayName, host.host, host.port, host.username) = ("Down", "127.0.0.1", server.port, SSHServer.user)
-        (host.authMethod, host.privateKeyPath) = (.key, server.key("ed25519"))
-        let saved = try HostStore.shared.save(host)
-        defer { _ = try? HostStore.shared.delete(saved.id) }
-        let (run, _) = await launch(["--host", saved.id])
-        let old = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
-        server.stop()
-        _ = try? await old.ssh?.connection?.execute("kill -9 $PPID")
-        while !model.canReconnect(old) { try await Task.sleep(for: .milliseconds(20)) }
-        let before = Set(model.workspace.sessions.keys)
-        _ = await answering([T("새 SSH 셸 열기", "Open a new SSH shell"): .primary]) { await model.reconnect(old) }
-        #expect(Set(model.workspace.sessions.keys) == before && model.workspace.activeSession === old)
-        await model.close(old.id)
     }
 
     /// A visit that needed a route is never repeated without one.

@@ -158,7 +158,7 @@ final class HostList: ObservableObject {
             case .visit(let entry, _): try history.delete(entry.id)
             case .saved(let host):
                 _ = try hosts.delete(host.id)
-                if let id = host.credentialID { try? CredentialVault.hosts.delete(id) }
+                try? hosts.discardCredential(host.credentialID)
             }
         }
     }

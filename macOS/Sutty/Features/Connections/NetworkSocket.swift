@@ -8,9 +8,10 @@ final class Wake: @unchecked Sendable {
     private let lock = NSLock()
     private var finished = false
 
-    init() {
+    /// Without a pipe, because this process may open no more files, there is nothing to wait for: see `patience`.
+    init(open: (UnsafeMutablePointer<Int32>) -> Int32 = { pipe($0) }) {
         var ends: [Int32] = [-1, -1]
-        pipe(&ends)
+        if open(&ends) != 0 { ends = [-1, -1] }
         reader = ends[0]
         writer = ends[1]
         for end in ends {
@@ -20,6 +21,9 @@ final class Wake: @unchecked Sendable {
     }
 
     deinit { finish() }
+
+    /// How long to wait at most. Whoever cannot be woken looks again by itself.
+    func patience(_ deadline: Date) -> Date { reader < 0 ? min(deadline, Date(timeIntervalSinceNow: 0.2)) : deadline }
 
     // Only the connection thread retires the pipe after its last poll. A late
     // resize or close must never write to a recycled descriptor.
@@ -79,7 +83,7 @@ enum NetworkSocket {
             while failure == EINPROGRESS {
                 var waiting = [pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0),
                                pollfd(fd: wake.reader, events: Int16(POLLIN), revents: 0)]
-                poll(&waiting, 2, milliseconds(until: limit))
+                poll(&waiting, 2, milliseconds(until: wake.patience(limit)))
                 wake.drain()
                 if isCancelled() {
                     close(descriptor)

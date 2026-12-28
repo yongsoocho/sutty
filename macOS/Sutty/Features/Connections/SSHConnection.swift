@@ -5,9 +5,11 @@ import Foundation
 /// One thing that uses a connection: a shell, a file transfer, a command. It runs on its own thread
 /// and waits by itself, so it can also be stopped by itself.
 final class SSHJob: @unchecked Sendable {
-    let wake = Wake()
+    let wake: Wake
     private let lock = NSLock()
     private var cancelled = false
+
+    init(wake: Wake = Wake()) { self.wake = wake }
 
     var isCancelled: Bool { lock.withLock { cancelled } }
 
@@ -199,7 +201,7 @@ final class SSHConnection: @unchecked Sendable {
     func pause(_ job: SSHJob, until deadline: Date, watchesServer: Bool = true, also others: [pollfd] = []) -> [pollfd] {
         var waiting = [pollfd(fd: job.wake.reader, events: Int16(POLLIN), revents: 0),
                        pollfd(fd: watchesServer ? link.socket : -1, events: Int16(POLLIN), revents: 0)] + others
-        poll(&waiting, nfds_t(waiting.count), NetworkSocket.milliseconds(until: deadline))
+        poll(&waiting, nfds_t(waiting.count), NetworkSocket.milliseconds(until: job.wake.patience(deadline)))
         if waiting[0].revents != 0 { job.wake.drain() }
         return Array(waiting.dropFirst(2))
     }
@@ -230,6 +232,7 @@ final class SSHConnection: @unchecked Sendable {
                     var seconds: Int32 = 0
                     let result = try call(job) { session -> Int32 in
                         // libssh2 cannot go on with a keep-alive that was sent only in part, and nothing could be sent after it.
+                        // The system calls a socket ready only with room for at least 2 KB (SO_SNDLOWAT), far more than one takes.
                         var ready = [pollfd(fd: link.socket, events: Int16(POLLOUT), revents: 0)]
                         return poll(&ready, 1, 0) > 0 ? libssh2_keepalive_send(session, &seconds) : 0
                     }

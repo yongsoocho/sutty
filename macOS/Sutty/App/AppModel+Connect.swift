@@ -179,7 +179,7 @@ extension AppModel {
                 }
             }
             let saved = try HostStore.shared.save(draft, id: request.hostID)
-            if let id = old?.credentialID, id != saved.credentialID { try? vault.delete(id) }
+            if old?.credentialID != saved.credentialID { try? HostStore.shared.discardCredential(old?.credentialID, in: vault) }
             hosts.reload()
             return saved
         } catch {

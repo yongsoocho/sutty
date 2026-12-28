@@ -8,11 +8,13 @@ final class SSHServer: @unchecked Sendable {
     let port: Int
     private let process: Process
     static var user: String { NSUserName() }
+    /// Opens the key "locked", which exists only while a test runs.
+    static let phrase = "synthetic"
 
     init(extra: String = "", offersSFTP: Bool = true) throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sutty-sshd-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        for (name, type, passphrase) in [("ed25519", "ed25519", ""), ("rsa", "rsa", ""), ("ecdsa", "ecdsa", ""), ("locked", "ed25519", "synthetic"),
+        for (name, type, passphrase) in [("ed25519", "ed25519", ""), ("rsa", "rsa", ""), ("ecdsa", "ecdsa", ""), ("locked", "ed25519", Self.phrase),
                                          ("stranger", "ed25519", ""), ("host", "ed25519", "")] {
             try Self.run("/usr/bin/ssh-keygen", ["-q", "-t", type, "-N", passphrase, "-C", "", "-f", folder.appendingPathComponent(name).path])
         }

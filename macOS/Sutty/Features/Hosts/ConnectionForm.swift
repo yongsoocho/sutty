@@ -18,9 +18,9 @@ final class ConnectionForm: ObservableObject {
     static let maximumKeyPaths = 12
     static let maximumRecentTags = 20
 
-    @Published var host = "" { didSet { edited(host != oldValue) } }
-    @Published var user = "" { didSet { edited(user != oldValue) } }
-    @Published var port = "22" { didSet { digits(\.port, oldValue) } }
+    @Published var host = "" { didSet { edited(host != oldValue); serverEdited() } }
+    @Published var user = "" { didSet { edited(user != oldValue); serverEdited() } }
+    @Published var port = "22" { didSet { digits(\.port, oldValue); serverEdited() } }
     @Published private(set) var method = AuthMethod.password
     @Published var password = "" { didSet { edited(password != oldValue) } }
     @Published var keyPath = "" { didSet { edited(keyPath != oldValue) } }
@@ -71,8 +71,8 @@ final class ConnectionForm: ObservableObject {
 
     private(set) var hostID: String?
     private(set) var credentialID: String?
-    /// The server of the saved host. With another one in its place the form no longer describes that host.
-    private var savedServer = ""
+    /// The server of the saved host that fills the form.
+    private var savedServer: (host: String, port: String, user: String)?
 
     /// What the route was before the one-time bastion was chosen.
     private struct Baseline {
@@ -103,6 +103,20 @@ final class ConnectionForm: ObservableObject {
     }
 
     private func edited(_ isChanged: Bool) { if isChanged, problem != nil { problem = nil } }
+
+    /// Another address, port or user is another server. Nothing of the saved host may reach that one: not its place
+    /// in the list, not its sign-in and not its tunnels. A user that was missing is only filled in.
+    private func serverEdited() {
+        guard let saved = savedServer, host.trimmed != saved.host || port != saved.port || !saved.user.isEmpty && user.trimmed != saved.user else { return }
+        clearSecrets()
+        forgetHost()
+    }
+
+    private func forgetHost() {
+        (savedServer, hostID, credentialID, savesHost, isOrganizing) = (nil, nil, nil, false, false)
+        (displayName, group, environment, isFavorite, tags) = ("", "", .unclassified, false, [])
+        (tunnel, otherTunnels) = (nil, [])
+    }
 
     private func digits(_ path: ReferenceWritableKeyPath<ConnectionForm, String>, _ old: String) {
         let text = self[keyPath: path]
@@ -337,6 +351,7 @@ final class ConnectionForm: ObservableObject {
     /// Fills the form with a connection the user wants to look at first.
     func fill(_ draft: SSHRequest) {
         endOneTimeBastion()
+        savedServer = nil
         let login = draft.target.login
         (host, port, user, displayName) = (login.endpoint.host, String(login.endpoint.port), login.user, draft.displayName.trimmed)
         (password, passphrase, keyPath) = ("", "", "")
@@ -372,7 +387,8 @@ final class ConnectionForm: ObservableObject {
             (bindHost, bindPort) = (rule.bindHost, String(rule.bindPort))
             (destinationHost, destinationPort) = (rule.destinationHost, rule.destinationPort > 0 ? String(rule.destinationPort) : "")
         }
-        (hostID, credentialID, savedServer) = (draft.hostID, draft.credentialID, host)
+        (hostID, credentialID) = (draft.hostID, draft.credentialID)
+        if hostID != nil { savedServer = (host.trimmed, port, user.trimmed) }
         savesHost = draft.savesHost || hostID != nil
         remembersSecrets = draft.remembersSecrets && credentialID != nil
         (group, isFavorite, environment) = (draft.group.trimmed, draft.isFavorite, draft.environment)
@@ -389,11 +405,6 @@ final class ConnectionForm: ObservableObject {
     func clearSecrets() {
         (password, passphrase, routePassword, jumpPassphrase, bastion, bastionNote) = ("", "", "", "", nil, nil)
         endOneTimeBastion()
-    }
-
-    private func forgetHost() {
-        (hostID, credentialID, savesHost, isOrganizing) = (nil, nil, false, false)
-        (displayName, group, environment, isFavorite, tags) = ("", "", .unclassified, false, [])
     }
 
     // MARK: Submitting
@@ -432,7 +443,7 @@ final class ConnectionForm: ObservableObject {
         request.isOneTimeBastion = isOneTimeBastion
         request.savesHost = savesHost && !isOneTimeBastion
         request.remembersSecrets = request.savesHost && remembersSecrets
-        if host.trimmed == savedServer { (request.hostID, request.credentialID) = (hostID, credentialID) }
+        (request.hostID, request.credentialID) = (hostID, credentialID)
         if request.savesHost || isOneTimeBastion {
             (request.group, request.environment, request.isFavorite) = (group.trimmed, environment, isFavorite)
         }
@@ -503,10 +514,13 @@ final class ConnectionForm: ObservableObject {
             problem = Problem(input: .host, text: T("설정을 저장하지 못했습니다. 연결은 계속할 수 있습니다.", "Settings could not be saved. You can still connect."))
         }
         isConnecting = true
-        let server = host
+        let server = (host, port, user)
         let session = await AppModel.shared.open(request)
         isConnecting = false
-        // The next server typed here is another one. It must not take the place of this host in the list.
-        if session?.ssh?.isConnected == true, host == server { forgetHost() }
+        // Another server that was typed in the meantime keeps its own values.
+        guard (host, port, user) == server else { return }
+        clearSecrets()
+        // The next one typed here is not this host, and must not take its place in the list.
+        if session?.ssh?.isConnected == true { forgetHost() }
     }
 }

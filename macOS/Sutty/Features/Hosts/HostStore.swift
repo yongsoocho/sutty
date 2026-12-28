@@ -142,6 +142,12 @@ struct HostStore {
         return true
     }
 
+    /// Deletes a saved sign-in, unless a host still uses it. If that cannot be told, it stays.
+    func discardCredential(_ id: String?, in vault: CredentialVault = .hosts) throws {
+        guard let id, try database.query("SELECT COUNT(*) FROM host_profiles WHERE credential_id = ?", [.text(id)], { $0.integer(0) }) == [0] else { return }
+        try vault.delete(id)
+    }
+
     func setFavorite(_ isFavorite: Bool, for id: String) throws {
         try database.run("UPDATE host_profiles SET is_favorite = ?, updated_at_utc = ? WHERE id = ?",
                          [.integer(isFavorite ? 1 : 0), .text(Database.text(.now)), .text(id)])

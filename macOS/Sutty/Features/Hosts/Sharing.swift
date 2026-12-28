@@ -235,7 +235,7 @@ struct Sharing {
                     if Self.isCompatible(current, draft), !hasNewKey { (draft.credentialID, draft.privateKeyPath) = (current.credentialID, current.privateKeyPath) }
                     if Self.hasSameRoute(current, draft), draft.route.privateKeyPath.isEmpty { draft.route.privateKeyPath = current.route.privateKeyPath }
                     try hosts.save(draft, id: current.id)
-                    if let id = current.credentialID, id != draft.credentialID { try? CredentialVault.hosts.delete(id) }
+                    if current.credentialID != draft.credentialID { try? hosts.discardCredential(current.credentialID) }
                 case .copy:
                     draft.displayName = Self.copyName(draft.displayName.isEmpty ? draft.host : draft.displayName)
                     try hosts.save(draft)

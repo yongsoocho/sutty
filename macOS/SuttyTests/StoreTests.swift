@@ -130,16 +130,61 @@ struct HostStoreTests {
         form.password = host.displayName
         let saved = try store.hosts.save(form.request().profile, id: host.id)
         #expect(saved.tunnels == host.tunnels && saved.tags == host.tags && saved.route == host.route)
-        // Another server in the form is not this host any more, and must not replace it.
-        #expect(try form.request().hostID == host.id)
-        form.host = "other.example"
-        #expect(try form.request().hostID == nil)
-        form.host = host.host
         #expect(try form.request().hostID == host.id)
         form.route = .http
         form.removeOtherTunnels()
         let changed = try form.request().profile
         #expect(changed.tunnels.count == 1 && changed.route.proxyDns, "Another route starts with its own defaults")
+    }
+
+    /// The form shows a saved host. What is typed over its address, port or user is another server.
+    @MainActor @Test(arguments: [\ConnectionForm.host, \.port, \.user])
+    func anotherServerGetsNothingOfTheSavedHost(_ field: ReferenceWritableKeyPath<ConnectionForm, String>) throws {
+        let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        var secret = CredentialSecret()
+        secret.password = UUID().uuidString
+        let credential = try vault.store(secret)
+        defer { try? vault.delete(credential) }
+        let host = try store.hosts.save(Store.host("Web") {
+            ($0.credentialID, $0.tags) = (credential, ["prod"])
+            $0.tunnels = [HostTunnel(.local, bindPort: 8080, destinationHost: "db", destinationPort: 5432), HostTunnel(.dynamic, bindPort: 1081)]
+        })
+        let form = ConnectionForm(hosts: store.hosts, vault: vault, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
+        form.fill(try host.request(route: .profile, hosts: store.hosts, vault: vault))
+        #expect(form.password == secret.password && form.hostID == host.id)
+        form[keyPath: field] = "2200"
+        let request = try form.request()
+        #expect(request.hostID == nil && request.credentialID == nil && !request.savesHost && request.tags.isEmpty && request.displayName.isEmpty)
+        #expect(request.target.login.method == .password("") && request.target.tunnels.isEmpty)
+        #expect(try store.hosts.host(host.id)?.host == host.host)
+    }
+
+    /// An imported host can lack its user. Filling that in is no other server.
+    @MainActor @Test func aMissingUserIsAddedToTheHost() throws {
+        let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        let host = try store.hosts.save(Store.host("Web") { $0.username = "" })
+        let form = ConnectionForm(hosts: store.hosts, vault: vault, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
+        form.fill(try host.request(route: .profile, hosts: store.hosts, vault: vault))
+        for text in ["d", "de", "demo"] { form.user = text }
+        #expect(try form.request().hostID == host.id)
+    }
+
+    /// A sign-in goes only with the last host that uses it.
+    @Test func aSharedCredentialStaysWithItsHosts() throws {
+        let store = try Store(), vault = CredentialVault(service: "io.github.yongsoocho.sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        var secret = CredentialSecret()
+        secret.password = UUID().uuidString
+        let used = try vault.store(secret), unused = try vault.store(secret)
+        let hosts = try ["One", "Two"].map { name in try store.hosts.save(Store.host(name) { $0.credentialID = used }) }
+        for id in try vault.ids() { try store.hosts.discardCredential(id, in: vault) }
+        #expect(try vault.ids() == [used] && vault.read(unused) == nil)
+        try store.hosts.delete(hosts[0].id)
+        try store.hosts.discardCredential(used, in: vault)
+        #expect(try vault.read(used) == secret)
+        try store.hosts.delete(hosts[1].id)
+        try store.hosts.discardCredential(used, in: vault)
+        #expect(try vault.ids().isEmpty)
     }
 
     @MainActor @Test func aHostSavedLaterCanBeReconnected() throws {

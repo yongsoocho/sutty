@@ -147,7 +147,7 @@ final class Chat: ObservableObject, Identifiable {
             do {
                 let isConfirmed = try await confirmCloud(T("모델 목록만 조회합니다. 질문, 대화와 첨부는 보내지 않습니다.",
                                                            "Model discovery only. No questions, history or files are sent."))
-                let found = try await client.models(provider, key: key.trimmed, isConfirmed: isConfirmed)
+                let found = try await client.models(provider, key: key, isConfirmed: isConfirmed)
                 try Task.checkCancellation()
                 guard !found.isEmpty else { throw AIFailure.invalidResponse }
                 setModels(found, preferred: model)
@@ -276,7 +276,6 @@ final class Chat: ObservableObject, Identifiable {
             status = Status(text: AIFailure.invalidInput.text, isError: true)
             return
         }
-        guard question.utf16.count <= AIClient.maximumPrompt else { return status = Status(text: AIFailure.size.text, isError: true) }
         let draft = question
         let asked = !draft.trimmed.isEmpty ? draft : files.allSatisfy { $0.name == "terminal.png" }
             ? T("이 터미널 화면의 오류 원인과 안전한 해결 방법을 설명해 주세요.", "Explain the error in this terminal screenshot and suggest safe steps to resolve it.")
@@ -288,7 +287,7 @@ final class Chat: ObservableObject, Identifiable {
         run { [self] in
             do {
                 // Pressing send is the consent: the address of a cloud provider stands above the conversation.
-                let reply = try await client.ask(provider, model: id, question: asked, key: key.trimmed, isConfirmed: provider.isCloud,
+                let reply = try await client.ask(provider, model: id, question: asked, key: key, isConfirmed: provider.isCloud,
                                                  effort: effort, history: history, files: files)
                 try Task.checkCancellation()
                 guard !isClosed else { return }

@@ -153,7 +153,7 @@ private struct ChatView: View {
                     ScrollView(.horizontal) { HStack(spacing: 6) { ForEach(chat.files) { chip($0) } }.padding(.bottom, 5) }.disabled(chat.isBusy)
                 }
                 TextBox(text: $chat.question, label: T("질문", "Question"), fontSize: 13.5, maximumHeight: 132, isEnabled: !chat.isBusy,
-                        focusRequest: chat.focusRequest, breaksOnShift: false,
+                        focusRequest: chat.focusRequest, breaksOnShift: false, maximumLength: AIClient.maximumPrompt,
                         onFocus: { isTyping = true }, onBlur: { isTyping = false }, onReturn: { _ in chat.send(); return true })
                     .overlay(alignment: .topLeading) {
                         if chat.question.isEmpty {
