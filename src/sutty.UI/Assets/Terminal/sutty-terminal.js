@@ -548,6 +548,12 @@
     return true;
   }
 
+  // Settings and Multi Command cover the terminal, but take a moment to appear. Keys typed until
+  // then must not reach the hidden shell. The host focuses the terminal again when they close.
+  function releaseInput(event) {
+    if (terminalElement.contains(event.target)) terminal.blur();
+  }
+
   function handleAppShortcut(event) {
     if (composing(event)) {
       return false;
@@ -572,6 +578,7 @@
         // between this shortcut and WinUI taking focus for the Hosts search box.
         if (navigationMatch[1] === '2' && terminalElement.contains(event.target)) terminal.blur();
         post({ type: 'appShortcut', action: 'navigate', number: Number(navigationMatch[1]) });
+        if (navigationMatch[1] === '6' || navigationMatch[1] === '7') releaseInput(event);
         return true;
       }
     }
@@ -594,7 +601,10 @@
       if (action) {
         event.preventDefault();
         event.stopPropagation();
-        if (!event.repeat) post({ type: 'appShortcut', action: action, number: number });
+        if (!event.repeat) {
+          post({ type: 'appShortcut', action: action, number: number });
+          if (action === 'settings') releaseInput(event);
+        }
         return true;
       }
     }

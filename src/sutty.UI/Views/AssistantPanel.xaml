@@ -126,8 +126,10 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-        <ScrollViewer x:Name="Composer" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-            <StackPanel Spacing="6" MaxWidth="760">
+        <!-- The width limit belongs to the viewer. On its content, an empty question is measured narrower
+             than it is arranged, which pushes Send out of the panel. -->
+        <ScrollViewer x:Name="Composer" Grid.Row="2" MaxWidth="760" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+            <StackPanel Spacing="6">
                 <Grid ColumnSpacing="6" Margin="4,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
