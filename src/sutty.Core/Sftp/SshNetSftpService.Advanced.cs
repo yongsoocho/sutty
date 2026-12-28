@@ -91,6 +91,7 @@ public sealed partial class SshNetSftpService
             if (File.Exists(localPath))
             {
                 var info = new FileInfo(localPath);
+                using var fileRecord = OpenJobRecord(normalizedOptions, SftpTransferDirection.Upload, info.FullName, destination);
                 var file = await UploadFileWithRetryAsync(
                     info.FullName,
                     destination,
@@ -101,8 +102,9 @@ public sealed partial class SshNetSftpService
                     totalBytes: info.Length,
                     filesCompleted: 0,
                     totalFiles: 1,
-                    inFolder: false,
+                    KeepBoth.For(normalizedOptions, fileRecord, info.Name),
                     ct).ConfigureAwait(false);
+                fileRecord.Complete();
                 ReportCompleted(
                     progress,
                     SftpTransferDirection.Upload,
@@ -126,6 +128,7 @@ public sealed partial class SshNetSftpService
                 throw new FileNotFoundException($"Local path does not exist: {localPath}", localPath);
 
             var root = new DirectoryInfo(localPath);
+            using var record = OpenJobRecord(normalizedOptions, SftpTransferDirection.Upload, root.FullName, destination);
             progress?.Report(new SftpTransferProgress(
                 SftpTransferDirection.Upload,
                 SftpTransferPhase.Enumerating,
@@ -187,7 +190,7 @@ public sealed partial class SshNetSftpService
                     totalBytes,
                     filesCompleted,
                     tree.Files.Count,
-                    inFolder: true,
+                    KeepBoth.For(normalizedOptions, record, localFile.RelativePath),
                     ct).ConfigureAwait(false);
                 transferredBytes += localFile.Info.Length;
                 copiedBytes += result.Bytes;
@@ -197,6 +200,7 @@ public sealed partial class SshNetSftpService
                 singleChecksum = tree.Files.Count == 1 ? result.Sha256 : null;
             }
 
+            record.Complete();
             ReportCompleted(
                 progress,
                 SftpTransferDirection.Upload,
@@ -250,8 +254,10 @@ public sealed partial class SshNetSftpService
                 () => Client.GetAttributes(source),
                 ct).ConfigureAwait(false);
 
+            using var record = OpenJobRecord(normalizedOptions, SftpTransferDirection.Download, source, destination);
             if (!attributes.IsDirectory)
             {
+                var name = Path.GetFileName(destination);
                 var file = await DownloadFileWithRetryAsync(
                     source,
                     destination,
@@ -262,8 +268,10 @@ public sealed partial class SshNetSftpService
                     totalBytes: attributes.Size,
                     filesCompleted: 0,
                     totalFiles: 1,
-                    inFolder: false,
+                    KeepBoth.For(normalizedOptions, record, name, () =>
+                        new LocalDownloadNames(Path.GetDirectoryName(destination)!, [name], record)),
                     ct).ConfigureAwait(false);
+                record.Complete();
                 ReportCompleted(
                     progress,
                     SftpTransferDirection.Download,
@@ -310,31 +318,23 @@ public sealed partial class SshNetSftpService
             var filesSkipped = 0;
 
             Directory.CreateDirectory(destination);
+            var names = new LocalDownloadNames(
+                destination, directories.Concat(files).Select(item => item.RelativePath), record);
             foreach (var directory in directories)
             {
                 ct.ThrowIfCancellationRequested();
-                Directory.CreateDirectory(CombineLocalRelative(destination, directory.RelativePath));
+                Directory.CreateDirectory(names.AddFolder(directory.RelativePath));
             }
 
             string? singleChecksum = null;
-            // Windows treats Makefile and makefile as one name, so the second would replace the first.
-            // It gets a numbered name that no other entry of this folder has. Nobody agreed to replace
-            // a local file of that name, so there it always keeps both.
-            var folders = directories.Select(item => CombineLocalRelative(destination, item.RelativePath))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var names = files.Select(item => CombineLocalRelative(destination, item.RelativePath))
-                .Concat(folders).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var used = new HashSet<string>(folders, StringComparer.OrdinalIgnoreCase);
             foreach (var remoteFile in files)
             {
                 ct.ThrowIfCancellationRequested();
-                var localFile = CombineLocalRelative(destination, remoteFile.RelativePath);
-                var fileOptions = normalizedOptions;
-                if (!used.Add(localFile))
-                {
-                    localFile = NumberedPaths(localFile).First(names.Add);
-                    fileOptions = normalizedOptions with { ConflictPolicy = SftpConflictPolicy.Rename };
-                }
+                var (localFile, taken) = names.AddFile(remoteFile.RelativePath);
+                // Nobody agreed to replace what has the numbered name, so there it always keeps both.
+                var fileOptions = taken
+                    ? normalizedOptions with { ConflictPolicy = SftpConflictPolicy.Rename }
+                    : normalizedOptions;
                 var result = await DownloadFileWithRetryAsync(
                     remoteFile.Entry.FullPath,
                     localFile,
@@ -345,7 +345,7 @@ public sealed partial class SshNetSftpService
                     totalBytes,
                     filesCompleted,
                     files.Count,
-                    inFolder: true,
+                    KeepBoth.For(fileOptions, record, remoteFile.RelativePath, () => names, taken),
                     ct).ConfigureAwait(false);
                 transferredBytes += remoteFile.Entry.Size;
                 copiedBytes += result.Bytes;
@@ -355,6 +355,7 @@ public sealed partial class SshNetSftpService
                 singleChecksum = files.Count == 1 ? result.Sha256 : null;
             }
 
+            record.Complete();
             ReportCompleted(
                 progress,
                 SftpTransferDirection.Download,
@@ -389,7 +390,7 @@ public sealed partial class SshNetSftpService
         long totalBytes,
         int filesCompleted,
         int totalFiles,
-        bool inFolder,
+        KeepBoth? keepBoth,
         CancellationToken ct) => await RunWithRetryAsync(
         SftpTransferDirection.Upload,
         relativePath,
@@ -404,7 +405,7 @@ public sealed partial class SshNetSftpService
             localPath,
             remotePath,
             options,
-            inFolder,
+            keepBoth,
             attempt,
             reportFileBytes,
             reportPhase,
@@ -421,7 +422,7 @@ public sealed partial class SshNetSftpService
         long totalBytes,
         int filesCompleted,
         int totalFiles,
-        bool inFolder,
+        KeepBoth? keepBoth,
         CancellationToken ct) => await RunWithRetryAsync(
         SftpTransferDirection.Download,
         relativePath,
@@ -436,7 +437,7 @@ public sealed partial class SshNetSftpService
             remotePath,
             localPath,
             options,
-            inFolder,
+            keepBoth,
             attempt,
             reportFileBytes,
             reportPhase,
@@ -448,7 +449,7 @@ public sealed partial class SshNetSftpService
         string localPath,
         string remotePath,
         SftpTransferOptions options,
-        bool inFolder,
+        KeepBoth? keepBoth,
         int attempt,
         Action<long> reportBytes,
         Action<SftpTransferPhase> reportPhase,
@@ -459,14 +460,30 @@ public sealed partial class SshNetSftpService
             throw new FileNotFoundException($"Local file does not exist: {localPath}", localPath);
         EnsureRemoteDirectory(client, RemotePath.GetDirectory(remotePath));
 
-        var id = SftpTransferCheckpointStore.CreateId(
-            _checkpointScope,
-            SftpTransferDirection.Upload,
-            source.FullName,
-            remotePath);
-        var partialPath = remotePath + $".sutty-{id[..12]}.part";
-        var checkpoint = _checkpointStore.Load(id, ct);
         var sourceTicks = source.LastWriteTimeUtc.Ticks;
+        if (keepBoth is not null)
+        {
+            var choice = keepBoth.Choose(remotePath, source.Length, sourceTicks, client.Exists,
+                next: own => NumberedPaths(own).Skip(1).FirstOrDefault(candidate => !client.Exists(candidate))
+                    ?? throw new IOException($"Could not find an available remote name for: {own}"),
+                isUnchanged: candidate => IsSentFile(client, candidate, source, compareContent: false, ct),
+                isSame: candidate => options.VerifyChecksum && IsSentFile(client, candidate, source, compareContent: true, ct));
+            if (choice.GivenUp is { } givenUp)
+            {
+                var (oldId, oldPartial) = StagedNames(SftpTransferDirection.Upload, source.FullName, givenUp);
+                DeleteRemoteIfExists(client, oldPartial);
+                _checkpointStore.Delete(oldId, ct);
+            }
+            if (choice.Finished)
+            {
+                reportBytes(source.Length);
+                return new FileTransferResult(source.Length, source.Length, null);
+            }
+            remotePath = choice.Path;
+        }
+
+        var (id, partialPath) = StagedNames(SftpTransferDirection.Upload, source.FullName, remotePath);
+        var checkpoint = _checkpointStore.Load(id, ct);
         var offset = 0L;
 
         var replaceExistingDestination = false;
@@ -502,26 +519,8 @@ public sealed partial class SshNetSftpService
                     reportBytes(source.Length);
                     return new FileTransferResult(0, 0, null, Skipped: true);
                 case SftpConflictPolicy.Rename:
-                    // The old deterministic partial belongs to the colliding destination,
-                    // not to the newly generated name. Never resume it under a new file.
-                    DeleteRemoteIfExists(client, partialPath);
-                    _checkpointStore.Delete(id, ct);
-                    remotePath = CreateAvailableRemotePath(client, remotePath,
-                        candidate => inFolder && options.VerifyChecksum && IsSentFile(client, candidate, source, ct),
-                        out var alreadySent);
-                    if (alreadySent)
-                    {
-                        reportBytes(source.Length);
-                        return new FileTransferResult(source.Length, source.Length, null);
-                    }
-                    id = SftpTransferCheckpointStore.CreateId(
-                        _checkpointScope,
-                        SftpTransferDirection.Upload,
-                        source.FullName,
-                        remotePath);
-                    partialPath = remotePath + $".sutty-{id[..12]}.part";
-                    checkpoint = _checkpointStore.Load(id, ct);
-                    break;
+                    // Somebody took the chosen name just now. The next attempt chooses another one.
+                    throw new IOException($"Remote file already exists: {remotePath}");
                 case SftpConflictPolicy.NewerOnly:
                     if (SftpFileMetadata.WholeSecondUtc(source.LastWriteTimeUtc) <= destinationAttributes.LastWriteTimeUtc)
                     {
@@ -605,6 +604,7 @@ public sealed partial class SshNetSftpService
             ct.ThrowIfCancellationRequested();
             reportPhase(SftpTransferPhase.Promoting);
             PromoteRemoteFile(client, partialPath, remotePath, replaceExistingDestination, source.LastWriteTimeUtc, ct);
+            keepBoth?.Record.Finish(keepBoth.Source, remotePath, source.Length, sourceTicks);
             _checkpointStore.TryDelete(checkpoint, ct);
             return new FileTransferResult(source.Length, offset, checksum);
         }
@@ -632,7 +632,7 @@ public sealed partial class SshNetSftpService
         string remotePath,
         string localPath,
         SftpTransferOptions options,
-        bool inFolder,
+        KeepBoth? keepBoth,
         int attempt,
         Action<long> reportBytes,
         Action<SftpTransferPhase> reportPhase,
@@ -645,6 +645,28 @@ public sealed partial class SshNetSftpService
             throw new IOException($"Symbolic-link downloads are not followed: {remotePath}");
 
         var destination = Path.GetFullPath(localPath);
+        var sourceTicks = attributes.LastWriteTimeUtc.Ticks;
+        if (keepBoth is not null)
+        {
+            var choice = keepBoth.Choose(destination, attributes.Size, sourceTicks,
+                path => File.Exists(path) || Directory.Exists(path),
+                next: own => keepBoth.Names!.Next(keepBoth.Source, own),
+                isUnchanged: candidate => IsReceivedFile(client, remotePath, attributes, candidate, compareContent: false, ct),
+                isSame: candidate => options.VerifyChecksum &&
+                    IsReceivedFile(client, remotePath, attributes, candidate, compareContent: true, ct));
+            if (choice.GivenUp is { } givenUp)
+            {
+                var (oldId, oldPartial) = StagedNames(SftpTransferDirection.Download, remotePath, givenUp);
+                TryDeleteLocal(oldPartial);
+                _checkpointStore.Delete(oldId, ct);
+            }
+            if (choice.Finished)
+            {
+                reportBytes(attributes.Size);
+                return new FileTransferResult(attributes.Size, attributes.Size, null);
+            }
+            destination = choice.Path;
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         var replaceExistingDestination = false;
         if (File.Exists(destination) && options.VerifyChecksum &&
@@ -676,16 +698,8 @@ public sealed partial class SshNetSftpService
                     reportBytes(attributes.Size);
                     return new FileTransferResult(0, 0, null, Skipped: true);
                 case SftpConflictPolicy.Rename:
-                    destination = CreateAvailableLocalPath(destination,
-                        candidate => inFolder && options.VerifyChecksum &&
-                            IsReceivedFile(client, remotePath, attributes, candidate, ct),
-                        out var alreadyReceived);
-                    if (alreadyReceived)
-                    {
-                        reportBytes(attributes.Size);
-                        return new FileTransferResult(attributes.Size, attributes.Size, null);
-                    }
-                    break;
+                    // Somebody took the chosen name just now. The next attempt chooses another one.
+                    throw new IOException($"Local file already exists: {destination}");
                 case SftpConflictPolicy.NewerOnly:
                     if (SftpFileMetadata.WholeSecondUtc(File.GetLastWriteTimeUtc(destination)) >= attributes.LastWriteTimeUtc)
                     {
@@ -699,13 +713,7 @@ public sealed partial class SshNetSftpService
             }
         }
 
-        var id = SftpTransferCheckpointStore.CreateId(
-            _checkpointScope,
-            SftpTransferDirection.Download,
-            remotePath,
-            destination);
-        var partialPath = destination + $".sutty-{id[..12]}.part";
-        var sourceTicks = attributes.LastWriteTimeUtc.Ticks;
+        var (id, partialPath) = StagedNames(SftpTransferDirection.Download, remotePath, destination);
         var checkpoint = _checkpointStore.Load(id, ct);
         var offset = 0L;
         if (options.Resume && checkpoint is not null &&
@@ -779,6 +787,7 @@ public sealed partial class SshNetSftpService
             SftpFileMetadata.SetLocalWriteTime(partialPath, attributes.LastWriteTimeUtc);
             ct.ThrowIfCancellationRequested();
             File.Move(partialPath, destination, replaceExistingDestination);
+            keepBoth?.Record.Finish(keepBoth.Source, destination, attributes.Size, sourceTicks);
             _checkpointStore.TryDelete(checkpoint, ct);
             return new FileTransferResult(attributes.Size, offset, checksum);
         }
@@ -1139,7 +1148,7 @@ public sealed partial class SshNetSftpService
         return result;
     }
 
-    private static string CombineLocalRelative(string localRoot, string relativePath)
+    internal static string CombineLocalRelative(string localRoot, string relativePath)
     {
         var root = Path.GetFullPath(localRoot);
         var result = root;
@@ -1160,53 +1169,101 @@ public sealed partial class SshNetSftpService
         return candidate;
     }
 
-    // A folder job starts again from its first file after a pause or a retry. Under "keep both"
-    // a file it already transferred, also under a numbered name, must not be sent once more. Only
-    // the content proves that. Without verification nothing is assumed and the file is sent again.
-    private static bool IsSentFile(SftpClient client, string path, FileInfo source, CancellationToken ct)
+    private SftpTransferJobRecord OpenJobRecord(
+        SftpTransferOptions options, SftpTransferDirection direction, string sourcePath, string destinationPath) =>
+        SftpTransferJobRecord.Open(
+            _checkpointStore.JobRecordDirectory, options.JobId, _checkpointScope, direction, sourcePath, destinationPath);
+
+    private (string Id, string PartialPath) StagedNames(
+        SftpTransferDirection direction, string sourcePath, string destinationPath)
+    {
+        var id = SftpTransferCheckpointStore.CreateId(_checkpointScope, direction, sourcePath, destinationPath);
+        return (id, destinationPath + $".sutty-{id[..12]}.part");
+    }
+
+    /// <summary>
+    /// "Keep both" for one file. The job sends it once under a free name of its own and finds that
+    /// copy again after a pause, a retry or a restart. What any other job or the user has put
+    /// there is left alone and never counts as this file, also when it has the same content.
+    /// </summary>
+    private sealed record KeepBoth(SftpTransferJobRecord Record, string Source, LocalDownloadNames? Names)
+    {
+        /// <summary>Null when the options do not keep both.</summary>
+        public static KeepBoth? For(
+            SftpTransferOptions options,
+            SftpTransferJobRecord record,
+            string source,
+            Func<LocalDownloadNames>? names = null,
+            bool taken = false)
+        {
+            if (options.EffectiveConflictPolicy != SftpConflictPolicy.Rename) return null;
+            return new KeepBoth(record, source, names?.Invoke()) { Taken = taken };
+        }
+
+        // Another file of the same download has the own name of this one.
+        private bool Taken { get; init; }
+
+        /// <summary>
+        /// The path to transfer to, or to the copy that is finished. GivenUp is a name this job
+        /// had chosen before somebody else took it, with a partial file that is no use any more.
+        /// </summary>
+        public (string Path, bool Finished, string? GivenUp) Choose(
+            string own,
+            long size,
+            long writeTicks,
+            Func<string, bool> exists,
+            Func<string, string> next,
+            Func<string, bool> isUnchanged,
+            Func<string, bool> isSame)
+        {
+            var chosen = Record.Chosen(Source);
+            // The record is a file on this PC. It names a file next to the own one or nothing.
+            if (chosen is not null && !NumberedPaths(own).Contains(chosen, StringComparer.OrdinalIgnoreCase)) chosen = null;
+            var path = chosen ?? (Taken ? next(own) : own);
+            if (exists(path))
+            {
+                if (chosen is not null)
+                {
+                    if (Record.IsFinished(Source, path, size, writeTicks))
+                    {
+                        if (isUnchanged(path)) return (path, true, null);
+                    }
+                    // The app can end between the last step of a file and the note about it.
+                    else if (isSame(path))
+                    {
+                        Record.Finish(Source, path, size, writeTicks);
+                        return (path, true, null);
+                    }
+                }
+                path = next(own);
+            }
+            Record.Choose(Source, path);
+            return (path, false, chosen is not null && chosen != path ? chosen : null);
+        }
+    }
+
+    // The time is compared to the second, which is what SFTP keeps.
+    private static bool IsSentFile(SftpClient client, string path, FileInfo source, bool compareContent, CancellationToken ct)
     {
         var sent = client.GetAttributes(path);
         return sent.IsRegularFile && sent.Size == source.Length &&
                sent.LastWriteTimeUtc == SftpFileMetadata.WholeSecondUtc(source.LastWriteTimeUtc) &&
-               CryptographicOperations.FixedTimeEquals(
-                   ComputeLocalSha256(source.FullName, source.Length, ct), ComputeRemoteSha256(client, path, source.Length, ct));
+               (!compareContent || CryptographicOperations.FixedTimeEquals(
+                   ComputeLocalSha256(source.FullName, source.Length, ct), ComputeRemoteSha256(client, path, source.Length, ct)));
     }
 
     private static bool IsReceivedFile(
-        SftpClient client, string remotePath, SftpFileAttributes source, string path, CancellationToken ct)
+        SftpClient client, string remotePath, SftpFileAttributes source, string path, bool compareContent, CancellationToken ct)
     {
         var received = new FileInfo(path);
         return received.Exists && received.Length == source.Size &&
                SftpFileMetadata.WholeSecondUtc(received.LastWriteTimeUtc) == source.LastWriteTimeUtc &&
-               CryptographicOperations.FixedTimeEquals(
-                   ComputeRemoteSha256(client, remotePath, source.Size, ct), ComputeLocalSha256(path, source.Size, ct));
-    }
-
-    private static string CreateAvailableRemotePath(
-        SftpClient client, string path, Func<string, bool> isDone, out bool done)
-    {
-        foreach (var candidate in NumberedPaths(path))
-        {
-            done = false;
-            if (!client.Exists(candidate)) return candidate;
-            if (done = isDone(candidate)) return candidate;
-        }
-        throw new IOException($"Could not find an available remote name for: {path}");
-    }
-
-    private static string CreateAvailableLocalPath(string path, Func<string, bool> isDone, out bool done)
-    {
-        foreach (var candidate in NumberedPaths(path))
-        {
-            done = false;
-            if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
-            if (done = isDone(candidate)) return candidate;
-        }
-        throw new IOException($"Could not find an available local name for: {path}");
+               (!compareContent || CryptographicOperations.FixedTimeEquals(
+                   ComputeRemoteSha256(client, remotePath, source.Size, ct), ComputeLocalSha256(path, source.Size, ct)));
     }
 
     /// <summary>The path itself, then "name (1).ext", "name (2).ext" and so on.</summary>
-    private static IEnumerable<string> NumberedPaths(string path)
+    internal static IEnumerable<string> NumberedPaths(string path)
     {
         yield return path;
         var extension = Path.GetExtension(path);

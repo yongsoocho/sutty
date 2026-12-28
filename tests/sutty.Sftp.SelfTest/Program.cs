@@ -293,6 +293,7 @@ try
     checkpointStore.Delete(checkpointId);
     Assert(checkpointStore.Load(checkpointId) is null, "completed checkpoint is removed");
     await CheckpointStoreSelfTests.RunAsync(scratch);
+    TransferJobRecordSelfTests.Run(scratch);
 
     var goodTarget = new RecordingSftpService();
     var retryTarget = new RecordingSftpService(failFirstUpload: true);

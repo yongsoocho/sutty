@@ -95,6 +95,20 @@ internal static class LoopbackTransferTests
     private static KnownHostsStore? _knownHosts;
     private static SftpTransferCheckpointStore? _checkpoints;
 
+    internal static async Task RunFolderJobsAsync(string server, string remote, string local)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var session = CreateSession(viaJump: false);
+        try
+        {
+            await session.ConnectAsync(timeout.Token);
+            Require(session.SftpState == SftpConnectionState.Ready, $"SFTP connection failed ({session.LastError}, {session.LastSftpError}).");
+            await FolderJobTests.RunAsync(session.Sftp, server, remote, local,
+                Path.Combine(Setting("STATE_ROOT"), "checkpoints-jobs"), timeout.Token);
+        }
+        finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
+    }
+
     internal static SshNetSession CreateSession(bool viaJump, string username = "target",
         SshAuthMethod authentication = SshAuthMethod.Password, IKnownHostsStore? store = null, bool persistTrust = false,
         string? requiredHostKey = null)

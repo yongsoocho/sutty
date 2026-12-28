@@ -31,9 +31,6 @@ internal static class OpenSshSftpTests
                          ("deleting and renaming links", CheckLinksAsync),
                          ("file and folder deletion stay apart", CheckDeleteContractsAsync),
                          ("permissions", CheckPermissionsAsync),
-                         ("names that differ only in case", CheckNamesDifferingInCaseAsync),
-                         ("keep both, restarted", CheckKeepBothTwiceAsync),
-                         ("keep both, same size and time but other content", CheckKeepBothOtherContentAsync),
                          ("files that grow", CheckGrowingFileAsync),
                          ("search past a private folder", CheckSearchAsync),
                      })
@@ -41,6 +38,9 @@ internal static class OpenSshSftpTests
                 await check(session.Sftp, folder, timeout.Token);
                 Console.WriteLine($"OpenSSH SFTP passed: {problem}.");
             }
+            var server = Directory.CreateDirectory(Path.Combine(folder, "jobs")).FullName;
+            await FolderJobTests.RunAsync(session.Sftp, server, server, Path.Combine(root, "jobs-local"),
+                Path.Combine(root, "checkpoints-jobs"), timeout.Token);
         }
         finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
     }
@@ -138,113 +138,6 @@ internal static class OpenSshSftpTests
               (int)File.GetUnixFileMode(file) == Convert.ToInt32("0700", 8), "a recursive change reaches the files");
     }
 
-    // Windows has one file for Makefile and makefile. The second must not replace the first.
-    private static async Task CheckNamesDifferingInCaseAsync(ISftpService sftp, string folder, CancellationToken ct)
-    {
-        var source = Directory.CreateDirectory(Path.Combine(folder, "case-source")).FullName;
-        await File.WriteAllTextAsync(Path.Combine(source, "Makefile"), "upper", ct);
-        await File.WriteAllTextAsync(Path.Combine(source, "makefile"), "lower", ct);
-        var target = Path.Combine(folder, "case-target");
-        // The second run is what a resumed job does. It must find both files again.
-        for (var run = 0; run < 2; run++)
-        {
-            var result = await sftp.DownloadPathAsync(source, target,
-                SftpTransferOptions.Default with { ConflictPolicy = SftpConflictPolicy.Overwrite }, ct: ct);
-            Check(result.FilesTransferred == 2 && Contents(target) is ["Makefile=upper", "makefile (1)=lower"],
-                $"both files are kept, found {string.Join(", ", Contents(target))}");
-        }
-
-        // "makefile (1)" exists on the server, and another one was on this PC before.
-        await File.WriteAllTextAsync(Path.Combine(source, "makefile (1)"), "real one", ct);
-        var other = Directory.CreateDirectory(Path.Combine(folder, "case-other")).FullName;
-        await File.WriteAllTextAsync(Path.Combine(other, "makefile (2)"), "mine", ct);
-        for (var run = 0; run < 2; run++)
-        {
-            await sftp.DownloadPathAsync(source, other,
-                SftpTransferOptions.Default with { ConflictPolicy = SftpConflictPolicy.Overwrite }, ct: ct);
-            Check(Contents(other) is ["Makefile=upper", "makefile (1)=real one", "makefile (2) (1)=lower", "makefile (2)=mine"],
-                $"no other file gives way to a numbered name, found {string.Join(", ", Contents(other))}");
-        }
-
-        // Windows also has one folder for Dir and dir, and one name for a folder and a file.
-        var tree = Directory.CreateDirectory(Path.Combine(folder, "case-tree")).FullName;
-        foreach (var (name, text) in new[] { ("Dir/a", "1"), ("dir/b", "2"), ("Dir/same", "3"), ("dir/same", "4"), ("DIR", "5") })
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(tree, name))!);
-            await File.WriteAllTextAsync(Path.Combine(tree, name), text, ct);
-        }
-        var copy = Path.Combine(folder, "case-tree-copy");
-        await sftp.DownloadPathAsync(tree, copy,
-            SftpTransferOptions.Default with { ConflictPolicy = SftpConflictPolicy.Overwrite }, ct: ct);
-        var names = Directory.GetFiles(copy, "*", SearchOption.AllDirectories);
-        Check(names.Select(File.ReadAllText).Order().SequenceEqual(["1", "2", "3", "4", "5"]) &&
-              names.Concat(Directory.GetDirectories(copy)).Distinct(StringComparer.OrdinalIgnoreCase).Count() == names.Length + 1,
-            $"files of folders that differ in case all have a name of their own, found {string.Join(", ", names)}");
-    }
-
-    // A paused or failed folder job starts again from its first file.
-    private static async Task CheckKeepBothTwiceAsync(ISftpService sftp, string folder, CancellationToken ct)
-    {
-        var source = Directory.CreateDirectory(Path.Combine(folder, "both-source")).FullName;
-        await File.WriteAllTextAsync(Path.Combine(source, "a.txt"), "new", ct);
-        await File.WriteAllTextAsync(Path.Combine(source, "b.txt"), "b", ct);
-        foreach (var upload in new[] { true, false })
-        {
-            var target = Directory.CreateDirectory(Path.Combine(folder, upload ? "both-sent" : "both-received")).FullName;
-            await File.WriteAllTextAsync(Path.Combine(target, "a.txt"), "old", ct);
-            for (var run = 0; run < 2; run++)
-            {
-                var options = SftpTransferOptions.Default with { ConflictPolicy = SftpConflictPolicy.Rename };
-                if (upload) await sftp.UploadPathAsync(source, target, options, ct: ct);
-                else await sftp.DownloadPathAsync(source, target, options, ct: ct);
-                Check(Contents(target) is ["a (1).txt=new", "a.txt=old", "b.txt=b"],
-                    $"run {run} keeps one copy of each file, found {string.Join(", ", Contents(target))}");
-            }
-        }
-
-        // Asking for a second copy of one file is not a restarted job.
-        var single = Path.Combine(source, "b.txt");
-        await sftp.UploadPathAsync(single, Path.Combine(folder, "both-sent", "b.txt"),
-            SftpTransferOptions.Default with { ConflictPolicy = SftpConflictPolicy.Rename }, ct: ct);
-        Check(File.Exists(Path.Combine(folder, "both-sent", "b (1).txt")), "one file is still copied under a new name");
-    }
-
-    // Size and time to the second can agree by chance. Only the content shows that a file was sent.
-    private static async Task CheckKeepBothOtherContentAsync(ISftpService sftp, string folder, CancellationToken ct)
-    {
-        var time = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc);
-        async Task<string> FolderAsync(string name, string text)
-        {
-            var path = Directory.CreateDirectory(Path.Combine(folder, name)).FullName;
-            await File.WriteAllTextAsync(Path.Combine(path, "a.txt"), text, ct);
-            File.SetLastWriteTimeUtc(Path.Combine(path, "a.txt"), time);
-            return path;
-        }
-
-        foreach (var verify in new[] { true, false })
-        foreach (var upload in new[] { true, false })
-        {
-            var id = $"{verify}-{upload}";
-            var source = await FolderAsync("content-source-" + id, "AAAA");
-            var options = SftpTransferOptions.Default with { ConflictPolicy = SftpConflictPolicy.Rename, VerifyChecksum = verify };
-            Task RunAsync(string target) => upload
-                ? sftp.UploadPathAsync(source, target, options, ct: ct) : sftp.DownloadPathAsync(source, target, options, ct: ct);
-
-            var target = await FolderAsync("content-target-" + id, "BBBB");
-            await RunAsync(target);
-            Check(Contents(target) is ["a (1).txt=AAAA", "a.txt=BBBB"], $"another file is never taken for this one ({id})");
-            await RunAsync(target);
-            Check(verify ? Contents(target).Length == 2 : Contents(target) is ["a (1).txt=AAAA", "a (2).txt=AAAA", "a.txt=BBBB"],
-                $"a restart sends again only what it cannot prove, found {string.Join(", ", Contents(target))} ({id})");
-
-            // A new job onto the very same content: one copy with verification, two without.
-            var same = await FolderAsync("content-same-" + id, "AAAA");
-            await RunAsync(same);
-            Check(Contents(same).Length == (verify ? 1 : 2) && Contents(same).All(item => item.EndsWith("=AAAA")),
-                $"the same content is kept once only when it was compared ({id})");
-        }
-    }
-
     private static async Task CheckGrowingFileAsync(ISftpService sftp, string folder, CancellationToken ct)
     {
         var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(3 * 1024 * 1024);
@@ -291,9 +184,6 @@ internal static class OpenSshSftpTests
     {
         public void Report(SftpTransferProgress value) => report(value);
     }
-
-    private static string[] Contents(string folder) => Directory.GetFiles(folder)
-        .Select(path => Path.GetFileName(path) + "=" + File.ReadAllText(path)).Order(StringComparer.Ordinal).ToArray();
 
     private static void Check(bool condition, string message)
     {

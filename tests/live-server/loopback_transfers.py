@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 import secrets
 import stat
+import subprocess
 from tempfile import TemporaryDirectory
 
 import asyncssh
@@ -165,7 +166,21 @@ async def run_case(direction, local, remote_root, size, settings, forwards):
             raise AssertionError("Upload changed executable permissions")
 
 
-async def main(root, pages_only=False):
+async def run_folder_jobs(root, remote_root, env):
+    # The local side keeps the rules of this system: on Windows, Dir and dir are one folder there.
+    server = remote_root / "folder-jobs"
+    server.mkdir()
+    if os.name == "nt":
+        subprocess.run(["fsutil", "file", "setCaseSensitiveInfo", str(server), "enable"], check=True, stdout=subprocess.DEVNULL)
+    process = await asyncio.create_subprocess_exec(
+        "dotnet", "run", "--project", str(PROJECT), "--configuration", "Debug", "--no-build",
+        "--no-restore", "--", "--loopback-folders", str(server), "/" + server.name, str(root / "folder-jobs"), env=env,
+    )
+    if await process.wait() != 0:
+        raise RuntimeError("Folder job acceptance failed")
+
+
+async def main(root, pages_only=False, folders_only=False):
     remote_root = root / "target-files"
     remote_root.mkdir()
     browse = remote_root / "browse-check"
@@ -208,6 +223,9 @@ async def main(root, pages_only=False):
             }
             operator_env = settings | {"CLIENT_KEY_FILE": client_key_file, "TARGET_CODE": code, "ECHO_PORT": echo_port}
             env = os.environ | {"SUTTY_LOOPBACK_" + key: str(value) for key, value in operator_env.items()}
+            await run_folder_jobs(root, remote_root, env)
+            if folders_only:
+                return
             pages = await asyncio.create_subprocess_exec(
                 "dotnet", "run", "--project", str(PROJECT), "--configuration", "Debug", "--no-build",
                 "--no-restore", "--", "--loopback-pages", str(root), env=env,
@@ -240,6 +258,7 @@ async def main(root, pages_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pages-only", action="store_true", help="Run only the 16-session command and file checks")
+    parser.add_argument("--folders-only", action="store_true", help="Run only the interrupted and repeated folder jobs")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="sutty-transfer-") as temporary:
-        asyncio.run(main(Path(temporary), args.pages_only))
+        asyncio.run(main(Path(temporary), args.pages_only, args.folders_only))

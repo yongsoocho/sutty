@@ -33,6 +33,9 @@ public sealed class SftpTransferCheckpointStore
         _lockPath = _path + ".lock";
     }
 
+    /// <summary>Where <see cref="SftpTransferJobRecord"/> keeps its files, next to this document.</summary>
+    internal string JobRecordDirectory => Path.ChangeExtension(_path, null) + "-jobs";
+
     public SftpTransferCheckpoint? Load(string id, CancellationToken cancellationToken = default)
     {
         lock (_gate)
