@@ -66,7 +66,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | Ctrl+Alt+방향키 영역 이동 | ⌥⌘방향키 |
 | Alt+Enter AI 줄바꿈 | ⌥Return |
 | Page Up/Down을 셸에 전송 | macOS 관례대로 화면을 스크롤한다. Vim, less 같은 전체 화면 프로그램에는 전송한다 |
-| 없음 | ⌘W 탭 닫기, ⌘N 새 SSH 연결, ⌘R 재연결 |
+| Ctrl+Shift+W 탭 닫기, Ctrl+Shift+N 새 SSH 연결, Ctrl+Shift+R 재연결 | ⌘W, ⌘N, ⌘R |
 
 ## 연결
 
