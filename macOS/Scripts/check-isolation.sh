@@ -11,7 +11,7 @@ report() { # name, offending lines
   if [ -z "$2" ]; then echo "PASS: $1"; else echo "FAIL: $1"; printf '%s\n' "$2"; failed=1; fi
 }
 own=(':(top,glob)macOS/**' ':(top,glob).github/workflows/macos-*.yml')
-others=(':(top)' ':(top,exclude).github/workflows/ci.yml' ':(top,exclude).github/scripts/ci_scope.py' ':(top,exclude,glob)macOS/**' ':(top,exclude,glob).github/workflows/macos-*.yml')
+others=(':(top)' ':(top,exclude).github/workflows/ci.yml' ':(top,exclude,glob).github/scripts/ci_*.py' ':(top,exclude,glob)macOS/**' ':(top,exclude,glob).github/workflows/macos-*.yml')
 
 report "no Windows build, workflow or source file refers to the macOS app" \
   "$(git grep -nE '(^|[^A-Za-z])macOS[/\\]|macos-(ci|release)|Sutty\.xcodeproj' -- "${others[@]}" ':(top,exclude,glob)**/*.md' || true)"
