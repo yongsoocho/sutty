@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 enum AppInfo {
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.1"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.2"
     static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
     static let system: String = {
         let system = ProcessInfo.processInfo.operatingSystemVersion
