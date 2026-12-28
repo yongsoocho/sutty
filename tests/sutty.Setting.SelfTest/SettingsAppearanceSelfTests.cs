@@ -49,6 +49,16 @@ internal static class SettingsAppearanceSelfTests
                Attribute(content, "MaxWidth") == "1040",
             "full-width scroll content centers the bounded settings form without a second alignment offset");
 
+        var unnamed = document.Descendants()
+            .Where(element => element.Name == Ui + "ComboBox" || element.Name == Ui + "NumberBox" ||
+                              element.Name == Ui + "TextBox" || element.Name == Ui + "PasswordBox")
+            .Where(element => !new[] { "AutomationProperties.Name", "AutomationProperties.LabeledBy", "Header" }
+                .Any(name => element.Attribute(name) is { Value.Length: > 0 }))
+            .Select(element => (string?)element.Attribute(Xaml + "Name") ?? element.Name.LocalName)
+            .ToArray();
+        Assert(unnamed.Length == 0,
+            "every settings input has an accessible name, missing on " + string.Join(", ", unnamed));
+
         var selector = FindNamed(document, "ThemeRadios");
         Assert(selector.Name == Ui + "ComboBox" && Attribute(selector, "MinWidth") == "0" &&
                Attribute(selector, "HorizontalAlignment") == "Stretch" &&
