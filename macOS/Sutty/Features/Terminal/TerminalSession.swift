@@ -237,9 +237,9 @@ final class TerminalSession: ObservableObject, Identifiable {
             state = .failed(failure.localizedDescription)
             answerOpening(false)
         case .ended(.lost(let reason)):
-            state = .failed(reason)
+            state = .failed(reason.text)
             answerOpening(false)
-        case .ended(.exited):
+        case .ended(.exited(let code)):
             let wasOpen = state == .open
             state = .closed
             title = TerminalTitle()
@@ -249,10 +249,19 @@ final class TerminalSession: ObservableObject, Identifiable {
                 // The shell was what the user wanted from the server.
                 await backend?.close()
                 backend = nil
-                await ssh?.close()
+                // Files go on without the shell. Breaking them off is up to the user.
+                if !hasOpenFiles { await ssh?.close() }
+                // What a program of the user says about its failure stays on the screen. `ssh` ends with 255 when it could not connect.
+                if case .command(let command, _) = kind, let code, code == 255 || code != 0 && command.kind != .ssh { return }
                 onEnded()
             }
         }
+    }
+
+    /// Whether transfers or edited files need the connection. Closing the tab then asks first.
+    var hasOpenFiles: Bool {
+        guard let files, ssh?.isConnected == true else { return false }
+        return files.hasActiveTransfers || !files.edits.isEmpty || MultiTransfers.shared.isTarget(id)
     }
 
     private func answerOpening(_ isOpen: Bool) {

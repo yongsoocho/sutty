@@ -41,7 +41,7 @@ final class MultiCommand: ObservableObject {
     }
 
     static func isProduction(_ session: TerminalSession) -> Bool {
-        session.ssh?.request.tags.contains { tag in
+        session.ssh?.request.environment == .production || session.ssh?.request.tags.contains { tag in
             let tag = tag.trimmed.lowercased()
             return tag == "prod" || tag == "production" || tag.hasPrefix("prod-") || tag.hasPrefix("prod_")
         } == true
@@ -178,7 +178,7 @@ final class MultiCommand: ObservableObject {
     }
 
     /// On a server on a channel of its own. In another terminal by typing, with marks around the output.
-    private static func execute(_ command: String, on session: TerminalSession) async throws -> CommandResult {
+    static func execute(_ command: String, on session: TerminalSession) async throws -> CommandResult {
         if let ssh = session.ssh {
             guard let connection = ssh.connection, ssh.isConnected else { throw InvalidValue(T("연결되어 있지 않습니다.", "Not connected.")) }
             return try await connection.execute(command)
@@ -233,8 +233,8 @@ final class MultiCommand: ObservableObject {
                              "SSH exec targets run independently in the server's default directory without sharing terminal cd, environment, or sudo state. Waits up to 60 seconds; cancellation or stopping the wait does not guarantee termination."))
                 MonoBlock(command)
                 if typed > 0 {
-                    Note(T("고급: 터미널 입력은 현재 전경 프로그램에 명령·Enter와 앞뒤 echo 출력 표시자를 보냅니다. vim·top·인증 입력 대기 중이면 그 프로그램에 입력될 수 있습니다. 실제 원격 서버와 셸 프롬프트를 직접 확인하세요. 종료 코드는 확인할 수 없고 취소·시간 초과 시 Ctrl+C를 보낼 수 있으며, 작업 종료는 보장하지 않습니다.",
-                           "Advanced: terminal input sends the command, Enter, and surrounding echo output markers to the foreground program. In vim, top, or an authentication prompt, that program may receive the input. Verify the actual remote server and shell prompt yourself. Exit codes are unavailable. Cancellation or timeout may send Ctrl+C and does not guarantee termination."),
+                    Note(T("고급: 터미널 입력은 현재 전경 프로그램에 명령·Enter와 앞뒤 echo 출력 표시자를 보냅니다. vim·top·인증 입력 대기 중이면 그 프로그램에 입력될 수 있습니다. 실제 원격 서버와 셸 프롬프트를 직접 확인하세요. 결과는 sh·bash·zsh 문법을 쓰는 셸에서만 읽을 수 있고, 다른 셸이나 프로그램에서는 60초 뒤 결과 없이 끝날 수 있습니다. 종료 코드는 확인할 수 없고 취소·시간 초과 시 Ctrl+C를 보낼 수 있으며, 작업 종료는 보장하지 않습니다.",
+                           "Advanced: terminal input sends the command, Enter, and surrounding echo output markers to the foreground program. In vim, top, or an authentication prompt, that program may receive the input. Verify the actual remote server and shell prompt yourself. The output can be read only from shells with the syntax of sh, bash or zsh; with others the wait can end without it after 60 seconds. Exit codes are unavailable. Cancellation or timeout may send Ctrl+C and does not guarantee termination."),
                          .statusAmber, size: 13)
                     BoxCheck(box: consent, label: T("선택한 터미널 \(typed)개의 셸 프롬프트와 대상을 확인했으며 이번 입력 전송을 승인합니다.",
                                                      "I checked the shell prompt and target of all \(typed) selected terminals and approve this input transmission."))

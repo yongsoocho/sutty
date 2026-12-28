@@ -45,19 +45,26 @@ struct HostImport {
         for pattern in names where isPattern(pattern) {
             result.warnings.append("Wildcard Host was applied as a default but not imported as a profile: \(pattern)")
         }
-        for name in names where !isPattern(name) {
+        func options(for name: String) -> Options {
             var options = global
             for block in blocks where matches(name, block.patterns) { options.add(block.options) }
-            result.hosts.append(openSSHHost(name, options, folder, &result.warnings))
+            return options
+        }
+        for name in names where !isPattern(name) {
+            result.hosts.append(openSSHHost(name, options(for:), folder, &result.warnings))
         }
         return result
     }
 
-    private static func openSSHHost(_ name: String, _ options: Options, _ folder: URL?, _ warnings: inout [String]) -> HostProfile {
+    private static func openSSHHost(_ name: String, _ find: (String) -> Options, _ folder: URL?, _ warnings: inout [String]) -> HostProfile {
+        /// `ssh` takes the name itself and the user of this Mac for what is not written.
+        func server(_ name: String, _ options: Options) -> String { (options.first("hostname") ?? name).replacingOccurrences(of: "%h", with: name) }
+        func user(_ options: Options) -> String { options.first("user") ?? NSUserName() }
+        let options = find(name)
         var host = HostProfile()
         host.displayName = name
-        host.host = options.first("hostname") ?? name
-        host.username = options.first("user") ?? ""
+        host.host = server(name, options)
+        host.username = user(options)
         host.port = port(options.first("port"), 22)
         host.groupName = "OpenSSH import"
         host.tags = ["imported"]
@@ -66,8 +73,12 @@ struct HostImport {
             let hops = jump.split(separator: ",").map { String($0).trimmed }
             host.route = HostRoute(.jump)
             host.route.authMethod = AuthMethod.agent.rawValue
-            if let (user, server, port) = jumpAddress(hops.first ?? "") {
-                (host.route.username, host.route.host, host.route.port) = (user, server, port)
+            if let hop = jumpAddress(hops.first ?? "") {
+                // The bastion can be a Host of the same file.
+                let own = find(hop.host), key = path(own.first("identityfile") ?? "", in: folder)
+                (host.route.username, host.route.host) = (hop.user.isEmpty ? user(own) : hop.user, server(hop.host, own))
+                host.route.port = hop.port == 22 ? port(own.first("port"), 22) : hop.port
+                if !key.isEmpty { (host.route.authMethod, host.route.privateKeyPath) = (AuthMethod.key.rawValue, key) }
             }
             if hops.count > 1 {
                 host.route.state = .unsupported
@@ -231,7 +242,8 @@ struct HostImport {
             for element in elements(container) {
                 if name(element) == "folder" {
                     // The folder's name is either in <Name> or its first text.
-                    let title = value(element, "name")
+                    let name = value(element, "name")
+                    let title = name.isEmpty ? element.children?.first { $0.kind == .text }?.stringValue?.trimmed ?? "" : name
                     read(element, group: title.isEmpty ? group : "\(group) / \(title)")
                 } else if name(element) == "server" {
                     let address = value(element, "host"), title = value(element, "name"), service = value(element, "protocol")

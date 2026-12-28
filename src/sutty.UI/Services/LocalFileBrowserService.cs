@@ -167,7 +167,7 @@ public sealed class LocalFileBrowserService : ILocalFileBrowserService
                         isDirectory,
                         size,
                         item.LastWriteTime,
-                        (item.Attributes & FileAttributes.ReparsePoint) != 0,
+                        sutty.Core.Sftp.LocalLink.IsLink(item),
                         (item.Attributes & FileAttributes.Hidden) != 0 || item.Name.StartsWith('.')));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)

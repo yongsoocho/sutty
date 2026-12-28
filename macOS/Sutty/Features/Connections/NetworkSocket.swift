@@ -8,9 +8,10 @@ final class Wake: @unchecked Sendable {
     private let lock = NSLock()
     private var finished = false
 
-    init() {
+    /// Without a pipe, because this process may open no more files, there is nothing to wait for: see `patience`.
+    init(open: (UnsafeMutablePointer<Int32>) -> Int32 = { pipe($0) }) {
         var ends: [Int32] = [-1, -1]
-        pipe(&ends)
+        if open(&ends) != 0 { ends = [-1, -1] }
         reader = ends[0]
         writer = ends[1]
         for end in ends {
@@ -20,6 +21,9 @@ final class Wake: @unchecked Sendable {
     }
 
     deinit { finish() }
+
+    /// How long to wait at most. Whoever cannot be woken looks again by itself.
+    func patience(_ deadline: Date) -> Date { reader < 0 ? min(deadline, Date(timeIntervalSinceNow: 0.2)) : deadline }
 
     // Only the connection thread retires the pipe after its last poll. A late
     // resize or close must never write to a recycled descriptor.
@@ -61,25 +65,34 @@ enum NetworkSocket {
         defer { freeaddrinfo(first) }
 
         var reason = ConnectionFailure.unreachable(endpoint.description)
-        for address in sequence(first: first, next: { $0.pointee.ai_next }) {
+        let addresses = Array(sequence(first: first, next: { $0.pointee.ai_next }))
+        for (index, address) in addresses.enumerated() {
             if isCancelled() { throw ConnectionFailure.cancelled }
+            // An address that never answers, such as a filtered IPv6 one, leaves time for the others.
+            let limit = Date(timeIntervalSinceNow: max(0, deadline.timeIntervalSinceNow) / Double(addresses.count - index))
             let descriptor = socket(address.pointee.ai_family, SOCK_STREAM, 0)
             guard descriptor >= 0 else { continue }
             configure(descriptor)
             var on: Int32 = 1
             setsockopt(descriptor, IPPROTO_TCP, TCP_NODELAY, &on, socklen_t(MemoryLayout<Int32>.size))
+            // As long as `ssh` waits with three keep-alives of 30 seconds. macOS alone goes on for many minutes.
+            var patience: Int32 = 90
+            setsockopt(descriptor, IPPROTO_TCP, TCP_RXT_CONNDROPTIME, &patience, socklen_t(MemoryLayout<Int32>.size))
             var failure: Int32 = 0
             if Darwin.connect(descriptor, address.pointee.ai_addr, address.pointee.ai_addrlen) != 0 { failure = errno }
             while failure == EINPROGRESS {
                 var waiting = [pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0),
                                pollfd(fd: wake.reader, events: Int16(POLLIN), revents: 0)]
-                poll(&waiting, 2, milliseconds(until: deadline))
+                poll(&waiting, 2, milliseconds(until: wake.patience(limit)))
                 wake.drain()
-                if isCancelled() || deadline <= Date() {
+                if isCancelled() {
                     close(descriptor)
-                    throw isCancelled() ? ConnectionFailure.cancelled : ConnectionFailure.timedOut
+                    throw ConnectionFailure.cancelled
                 }
-                guard waiting[0].revents != 0 else { continue }
+                guard waiting[0].revents != 0 else {
+                    if limit <= Date() { failure = ETIMEDOUT }
+                    continue
+                }
                 var length = socklen_t(MemoryLayout<Int32>.size)
                 getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &failure, &length)
             }

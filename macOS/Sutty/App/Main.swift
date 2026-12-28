@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 enum Main {
     static func main() {
+        raiseFileLimit()
         // Sutty remembers its tabs itself. The system would bring back "no window" after a crash, and
         // it would take the arguments for files to open.
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true, "NSQuitAlwaysKeepsWindows": false,
@@ -27,5 +28,14 @@ enum Main {
         }
         if request.action != .standard { Launch.mode = .request(request) }
         SuttyApp.main()
+    }
+
+    /// An app may open 256 files unless it asks for more, and each client of a tunnel takes up to five.
+    /// More than the system allows is refused; then the limit stays as it was.
+    nonisolated static func raiseFileLimit(to wanted: rlim_t = 10_240) {
+        var files = rlimit()
+        guard getrlimit(RLIMIT_NOFILE, &files) == 0, files.rlim_cur < wanted else { return }
+        files.rlim_cur = min(files.rlim_max, wanted)
+        _ = setrlimit(RLIMIT_NOFILE, &files)
     }
 }

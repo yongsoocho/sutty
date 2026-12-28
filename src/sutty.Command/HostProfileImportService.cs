@@ -95,7 +95,7 @@ public static class HostProfileImportService
             warnings.Add($"Wildcard Host was applied as a default but not imported as a profile: {wildcard}");
         }
 
-        foreach (var alias in concreteAliases)
+        OptionSet Effective(string alias)
         {
             var effective = new OptionSet();
             effective.AddRange(global);
@@ -104,10 +104,14 @@ public static class HostProfileImportService
                 if (MatchesHostBlock(alias, block.Aliases))
                     effective.AddRange(block.Options);
             }
+            return effective;
+        }
 
+        foreach (var alias in concreteAliases)
+        {
             try
             {
-                profiles.Add(BuildOpenSshProfile(alias, effective, baseDirectory, warnings));
+                profiles.Add(BuildOpenSshProfile(alias, Effective, baseDirectory, warnings));
             }
             catch (ArgumentException error)
             {
@@ -148,7 +152,7 @@ public static class HostProfileImportService
                 StringComparer.OrdinalIgnoreCase);
             try
             {
-                var profile = ParsePuttySession(Uri.UnescapeDataString(encodedName), values, warnings);
+                var profile = ParsePuttySession(PuttySessionLookup.DecodeName(encodedName) ?? encodedName, values, warnings);
                 if (profile is not null)
                     profiles.Add(profile);
             }
@@ -168,6 +172,8 @@ public static class HostProfileImportService
         ArgumentNullException.ThrowIfNull(values);
         var host = StringValue(values, "HostName").Trim();
         if (host.Length == 0)
+            return null;
+        if (!IsSshSession(displayName, StringValue(values, "Protocol"), warnings))
             return null;
         var keyPath = StringValue(values, "PublicKeyFile").Trim();
         var proxyMethod = IntValue(values, "ProxyMethod", 0);
@@ -201,6 +207,15 @@ public static class HostProfileImportService
             Route = route,
             Tunnels = ParsePuttyForwardings(values, warnings),
         };
+    }
+
+    // A Telnet or serial session would become an SSH host that can never connect.
+    private static bool IsSshSession(string displayName, string protocol, ICollection<string>? warnings)
+    {
+        protocol = protocol.Trim();
+        if (protocol.Length == 0 || protocol.ToUpperInvariant() is "SSH" or "SSH1" or "SSH2") return true;
+        warnings?.Add($"{displayName}: non-SSH protocol '{protocol}' was skipped.");
+        return false;
     }
 
     public static HostProfileImportBatch ImportSecureCrtDirectory(string directory)
@@ -252,6 +267,8 @@ public static class HostProfileImportService
 
         var host = FirstValue(values, "Hostname", "Host Name").Trim();
         if (host.Length == 0)
+            return null;
+        if (!IsSshSession(displayName, FirstValue(values, "Protocol Name"), warnings))
             return null;
         var keyPath = FirstValue(values, "Identity Filename V2", "Identity Filename").Trim();
         var portRaw = FirstValue(values, "[SSH2] Port", "Port");
@@ -412,11 +429,14 @@ public static class HostProfileImportService
 
     private static HostProfileDraft BuildOpenSshProfile(
         string alias,
-        OptionSet options,
+        Func<string, OptionSet> effective,
         string? baseDirectory,
         ICollection<string> warnings)
     {
-        var host = options.Get("HostName").FirstOrDefault() ?? alias;
+        static string HostName(string alias, OptionSet options) =>
+            (options.Get("HostName").FirstOrDefault() ?? alias).Replace("%h", alias, StringComparison.Ordinal);
+        var options = effective(alias);
+        var host = HostName(alias, options);
         var keyPath = options.Get("IdentityFile").FirstOrDefault() ?? "";
         keyPath = ExpandPath(keyPath, baseDirectory);
         var proxyJump = options.Get("ProxyJump").FirstOrDefault();
@@ -427,14 +447,18 @@ public static class HostProfileImportService
         {
             var firstHop = proxyJump.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[0];
             var (jumpUser, jumpHost, jumpPort) = ParseJump(firstHop);
+            // The jump host is usually the name of another Host block, with its own address and user.
+            var jump = effective(jumpHost);
+            var jumpKeyPath = ExpandPath(jump.Get("IdentityFile").FirstOrDefault() ?? "", baseDirectory);
             route = new HostRouteProfile
             {
                 Id = $"imported-jump-{alias}",
                 Type = "SshJump",
-                Host = jumpHost,
-                Port = jumpPort,
-                Username = jumpUser,
-                AuthMethod = "Agent",
+                Host = HostName(jumpHost, jump),
+                Port = jumpPort ?? NormalizePort(ParseInteger(jump.Get("Port").FirstOrDefault(), 22)),
+                Username = jumpUser.Length > 0 ? jumpUser : jump.Get("User").FirstOrDefault() ?? "",
+                AuthMethod = jumpKeyPath.Length > 0 ? "PublicKey" : "Agent",
+                PrivateKeyPath = jumpKeyPath,
                 ProxyDns = true,
             };
             if (proxyJump.Contains(','))
@@ -600,7 +624,8 @@ public static class HostProfileImportService
                port is >= 1 and <= 65_535;
     }
 
-    private static (string User, string Host, int Port) ParseJump(string value)
+    // The port is null when none is written. A written one, also 22, comes before the Host block.
+    private static (string User, string Host, int? Port) ParseJump(string value)
     {
         var user = "";
         var at = value.LastIndexOf('@');
@@ -615,14 +640,14 @@ public static class HostProfileImportService
             if (close < 0) throw new ArgumentException("Invalid bracketed jump host.");
             var host = value[1..close];
             var port = close + 1 < value.Length && value[close + 1] == ':'
-                ? ParseInteger(value[(close + 2)..], 22)
-                : 22;
-            return (user, host, NormalizePort(port));
+                ? NormalizePort(ParseInteger(value[(close + 2)..], 22))
+                : (int?)null;
+            return (user, host, port);
         }
         var separator = value.LastIndexOf(':');
         if (separator > 0 && int.TryParse(value[(separator + 1)..], out var parsedPort))
             return (user, value[..separator], NormalizePort(parsedPort));
-        return (user, value, 22);
+        return (user, value, null);
     }
 
     private static IEnumerable<string> ReadLogicalLines(string text)

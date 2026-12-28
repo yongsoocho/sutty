@@ -119,7 +119,13 @@ struct MainView: View {
                     case .hosts: HostListView(list: model.hosts)
                     case .transfers: TransfersPage(workspace: workspace, model: model)
                     case .commands:
-                        CommandPanel(run: { await model.run($0) }).padding(12)
+                        VStack(alignment: .leading, spacing: 10) {
+                            if let session = workspace.activeSession, !session.isRemote, !session.isTelnet {
+                                Note(T("기본 명령은 Linux 서버용입니다. 이 Mac에서는 일부가 실행되지 않습니다.", "The built-in commands are for Linux servers. Some do not work on this Mac."))
+                            }
+                            CommandPanel(run: { await model.run($0) })
+                        }
+                        .padding(12)
                     case .assistant: AssistantView(chats: model.chats, workspace: workspace)
                     case .multi: MultiCommandView(multi: model.multi, transfers: .shared)
                     case .settings: EmptyView()

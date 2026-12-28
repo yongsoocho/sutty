@@ -67,7 +67,7 @@ internal static class AssistantTests
             Check((reply.HistoryTurn("question") == null) == (expected != null));
         }
         reason = "content_filter";
-        foreach (var provider in new[] { AiProvider.Ollama, AiProvider.LmStudio })
+        foreach (var provider in new[] { AiProvider.Ollama, AiProvider.LmStudio, AiProvider.Vllm })
         {
             reason = "stop"; // Local servers may name any model.
             Check((await Send("gpt-5.4-pro", provider)).Limit == null);
@@ -120,6 +120,7 @@ internal static class AssistantTests
         await OpenAiCompletionAsync();
         await StopReasonsAsync();
         await CatalogAndFilesAsync();
+        await VllmAsync();
         const string question = "이 오류는?\n\"line\"";
         var key = Guid.NewGuid().ToString("N");
         foreach (var (provider, url) in new[]
@@ -203,7 +204,7 @@ internal static class AssistantTests
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         Check(delayed.Calls == 2);
         // A failed local request is reported as it is. It is never sent to a cloud provider instead.
-        foreach (var provider in new[] { AiProvider.Ollama, AiProvider.LmStudio })
+        foreach (var provider in new[] { AiProvider.Ollama, AiProvider.LmStudio, AiProvider.Vllm })
         {
             var refused = new Handler((request, _) =>
             {
@@ -222,6 +223,114 @@ internal static class AssistantTests
             Check(refused.Calls == 2);
         }
         Console.WriteLine("Assistant provider, consent, limits, errors and cancellation checks passed.");
+    }
+
+    private static async Task VllmAsync()
+    {
+        const AiProvider vllm = AiProvider.Vllm;
+        foreach (var (typed, expected) in new (string?, string?)[]
+        {
+            ("http://127.0.0.1:8000", "http://127.0.0.1:8000"), (" http://gpu.lan:8000/ ", "http://gpu.lan:8000"),
+            ("http://gpu.lan:8000/v1", "http://gpu.lan:8000"), ("http://gpu.lan:8000/v1//", "http://gpu.lan:8000"),
+            ("https://gpu.lan/team/vllm/v1/", "https://gpu.lan/team/vllm"), ("https://gpu.lan/team/v1beta", "https://gpu.lan/team/v1beta"),
+            ("localhost:8000", "http://localhost:8000"), ("http://[::1]:8000/v1", "http://[::1]:8000"),
+            ("", null), (null, null), ("http://", null), ("ftp://gpu.lan", null), ("file:///c:/v1", null),
+            ("http://name:pass@gpu.lan", null), ("http://gpu.lan/?key=1", null), ("http://gpu.lan/#v1", null),
+        })
+            Check(AiAssistantClient.NormalizeServer(typed) == expected);
+
+        // The real client, against a server on this PC: it asks that server only, with a key only when there is one.
+        var key = Guid.NewGuid().ToString("N");
+        using var other = new HttpListener();
+        using var server = new HttpListener();
+        var ports = new[] { FreePort(), FreePort() };
+        other.Prefixes.Add($"http://localhost:{ports[0]}/");
+        server.Prefixes.Add($"http://localhost:{ports[1]}/");
+        other.Start();
+        server.Start();
+        var strayed = other.GetContextAsync();
+        var address = $"http://localhost:{ports[1]}/gpu/v1/";
+        async Task<(string Path, string? Auth, string Body)> Answer(int status, string body)
+        {
+            var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            using var reader = new StreamReader(context.Request.InputStream);
+            var seen = (context.Request.RawUrl!, context.Request.Headers["Authorization"], await reader.ReadToEndAsync());
+            context.Response.StatusCode = status;
+            if (status is 302 or 307) context.Response.RedirectLocation = $"http://localhost:{ports[0]}/v1/models";
+            await context.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(body));
+            context.Response.Close();
+            return seen;
+        }
+        foreach (var secret in new[] { "", key })
+        {
+            var expected = secret.Length == 0 ? null : "Bearer " + key;
+            var served = Answer(200, """{"data":[{"id":"Qwen/Qwen3-8B"},{"id":"bge-embed"}]}""");
+            var models = await AiAssistantClient.ListModelsAsync(vllm, secret, false, default, address);
+            Check(models.Single().Id == "Qwen/Qwen3-8B" && await served is ("/gpu/v1/models", var auth, "") && auth == expected);
+
+            AiTurn[] history = [new("before", "previous")];
+            served = Answer(200, """{"choices":[{"finish_reason":"stop","message":{"content":"KEY ok"}}],"usage":{"prompt_tokens":3,"completion_tokens":2}}"""
+                .Replace("KEY", secret.Length == 0 ? "no" : key));
+            var reply = await AiAssistantClient.AskAsync(vllm, "typed/model", "now", secret, false, default, AiEffort.Default, history, null, address);
+            var (path, sent, body) = await served;
+            Check(reply == new AiReply(secret.Length == 0 ? "no ok" : "[redacted] ok", 3, 2));
+            Check(path == "/gpu/v1/chat/completions" && sent == expected && !body.Contains(key));
+            using var json = JsonDocument.Parse(body);
+            Check(json.RootElement.GetProperty("model").GetString() == "typed/model" && !json.RootElement.TryGetProperty("reasoning_effort", out _));
+            Check(json.RootElement.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("content").GetString())
+                .SequenceEqual(["before", "previous", "now"]));
+        }
+        Task Ask(string? to = null, CancellationToken token = default) =>
+            AiAssistantClient.AskAsync(vllm, "unit", "now", key, false, token, AiEffort.Default, [], null, to ?? address);
+        foreach (var (status, failure) in new[]
+                 { (401, AssistantFailure.Unauthorized), (404, AssistantFailure.Server), (302, AssistantFailure.Server), (307, AssistantFailure.Server) })
+        {
+            var refused = Answer(status, "");
+            await Expect(failure, () => Ask());
+            await refused;
+            refused = Answer(status, "");
+            await Expect(failure, () => AiAssistantClient.ListModelsAsync(vllm, key, false, default, address));
+            await refused;
+        }
+        // Not even a redirect, or a server that is gone, takes the request and its key anywhere else.
+        await Expect(AssistantFailure.Offline, () => Ask($"http://localhost:{FreePort()}"));
+        await Expect(AssistantFailure.InvalidInput, () => Ask("not an address"));
+        Check(!strayed.IsCompleted);
+
+        using var slow = new HttpClient(new Handler(async (_, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            throw new Exception("Delay completed");
+        }));
+        await Expect(AssistantFailure.Timeout, () => AiAssistantClient.SendAsync(slow, TimeSpan.FromMilliseconds(50), vllm, "unit", "now", "", false, default));
+        using var stop = new CancellationTokenSource();
+        var pending = AiAssistantClient.SendAsync(slow, TimeSpan.FromSeconds(5), vllm, "unit", "now", "", false, stop.Token);
+        stop.Cancel();
+        try { await pending; throw new Exception("Cancellation ignored"); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+
+        // Local-only keeps the address on this PC as well.
+        var original = Environment.GetEnvironmentVariable("SUTTY_AI_LOCAL_ONLY");
+        try
+        {
+            Environment.SetEnvironmentVariable("SUTTY_AI_LOCAL_ONLY", "1");
+            await Expect(AssistantFailure.Consent, () => Ask("http://192.0.2.1:8000"));
+            await Expect(AssistantFailure.Consent, () => AiAssistantClient.ListModelsAsync(vllm, key, false, default, "http://192.0.2.1:8000"));
+            var served = Answer(200, """{"choices":[{"message":{"content":"ok"}}]}""");
+            await Ask();
+            await served;
+        }
+        finally { Environment.SetEnvironmentVariable("SUTTY_AI_LOCAL_ONLY", original); }
+        other.Stop();
+        try { await strayed; } catch (Exception error) when (error is HttpListenerException or ObjectDisposedException) { }
+        Console.WriteLine("vLLM address, optional key, redirect, failure and local-only checks passed.");
+    }
+
+    private static int FreePort()
+    {
+        using var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        return ((IPEndPoint)probe.LocalEndpoint).Port;
     }
 
     private static async Task ChatAsync()
@@ -308,7 +417,7 @@ internal static class AssistantTests
             var cloud = AiAssistantClient.IsCloud(provider);
             var handler = new Handler((request, _) =>
             {
-                Check(request.Headers.ToString().Contains(key) == cloud && !request.RequestUri!.ToString().Contains(key));
+                Check(request.Headers.ToString().Contains(key) == (cloud || provider == AiProvider.Vllm) && !request.RequestUri!.ToString().Contains(key));
                 string json = provider switch
                 {
                     AiProvider.Gemini => """{"models":[{"name":"models/gemini-4-neon","supportedGenerationMethods":["generateContent"]},{"name":"models/unused","supportedGenerationMethods":[]}]}""",
@@ -316,6 +425,7 @@ internal static class AssistantTests
                     AiProvider.LmStudio => """{"models":[{"type":"llm","key":"unit","capabilities":{"reasoning":{"allowed_options":["off","on"]}}}]}""",
                     AiProvider.Ollama when request.Method == HttpMethod.Post => """{"thinking":{"values":[false,true]}}""",
                     AiProvider.Ollama => """{"data":[{"id":"local:latest"}]}""",
+                    AiProvider.Vllm => """{"object":"list","data":[{"id":"Qwen/Qwen3-8B","object":"model","max_model_len":4096}]}""",
                     _ => """{"data":[{"id":"gpt-6.3-astra"},{"id":"gpt-image-1"}]}"""
                 };
                 return Task.FromResult(new HttpResponseMessage { Content = new StringContent(json) });
@@ -338,7 +448,9 @@ internal static class AssistantTests
                 Check(handler.Calls == 0);
             }
             var model = (await AiAssistantClient.ListModelsAsync(client, provider, key, cloud, default)).Single();
-            Check(model.Efforts.Contains(cloud ? AiEffort.High : AiEffort.On));
+            // vLLM does not say whether a model can reason, so nothing is offered for it.
+            Check(provider == AiProvider.Vllm ? model.Efforts.Single() == AiEffort.Default
+                : model.Efforts.Contains(cloud ? AiEffort.High : AiEffort.On));
             using var request = AiAssistantClient.CreateRequest(provider, model.Id, "question", key, cloud,
                 attachments: cloud ? [log, jpeg, pdf] : [log, jpeg]);
             using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());

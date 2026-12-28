@@ -119,6 +119,9 @@ public sealed partial class TransfersDashboardPanel : UserControl
 
     private void Dashboard_Unloaded(object sender, RoutedEventArgs e)
     {
+        // Switching tabs takes this page out and puts it back at once. WinUI can report the
+        // removal after that, when the page is on screen again.
+        if (IsLoaded) return;
         _mounted = false;
         DetachBrowser();
     }
