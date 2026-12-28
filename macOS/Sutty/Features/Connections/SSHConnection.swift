@@ -134,7 +134,7 @@ final class SSHConnection: @unchecked Sendable {
             state.withLock { jobs.values.filter { $0 !== job } }.forEach { $0.wake.signal() }
         }
         if [LIBSSH2_ERROR_SOCKET_DISCONNECT, LIBSSH2_ERROR_SOCKET_RECV, LIBSSH2_ERROR_SOCKET_SEND, LIBSSH2_ERROR_SOCKET_TIMEOUT]
-            .contains(where: { Number($0) == result }) {
+            .contains(where: { Number($0) == result }), link.hasEnded || result != Number(LIBSSH2_ERROR_SOCKET_RECV) {
             lose(.lost)
             throw ConnectionFailure.lost
         }

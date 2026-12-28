@@ -47,12 +47,15 @@ struct SFTPError: LocalizedError, Equatable, Sendable {
 /// What the server says about a file.
 struct RemoteAttributes: Equatable, Sendable {
     var size: UInt64 = 0
-    var permissions: UInt32 = 0
+    /// The kind of file and its mode. Nil if the server does not tell them, which is not the mode 0000.
+    var permissions: UInt32?
     var modified: Date?
     var user: UInt32?
     var group: UInt32?
 
-    private var type: UInt32 { permissions & UInt32(S_IFMT) }
+    /// Who may use the file.
+    var mode: UInt32? { permissions.map { $0 & 0o7777 } }
+    private var type: UInt32 { (permissions ?? 0) & UInt32(S_IFMT) }
     var isDirectory: Bool { type == UInt32(S_IFDIR) }
     var isLink: Bool { type == UInt32(S_IFLNK) }
     var isFile: Bool { type == UInt32(S_IFREG) || type == 0 }
@@ -221,10 +224,11 @@ final class SFTPSession: @unchecked Sendable {
             job.cancel()
             throw ConnectionFailure.timedOut
         }
-        guard result >= 0 else {
-            throw result == Number(LIBSSH2_ERROR_SFTP_PROTOCOL) ? SFTPError(status: status, path: path) : SFTPError(.lost, path)
-        }
-        return result
+        if result >= 0 { return result }
+        if result == Number(LIBSSH2_ERROR_SFTP_PROTOCOL) { throw SFTPError(status: status, path: path) }
+        // The channel has ended, for example because the server's SFTP program did.
+        job.cancel()
+        throw SFTPError(.lost, path)
     }
 
     private func handle(_ path: String, flags: Int32, mode: Int, type: Int32) throws -> OpaquePointer {
@@ -365,7 +369,8 @@ final class SFTPSession: @unchecked Sendable {
     fileprivate func fileCall<Number: BinaryInteger>(_ path: String, _ step: () -> Number) throws -> Number { try call(path, step) }
 
     private func closeHandle(_ handle: OpaquePointer) {
-        _ = try? connection.finish(SSHJob(), by: Date(timeIntervalSinceNow: 5)) { _ in libssh2_sftp_close_handle(handle) }
+        // Only a job of the connection is woken when another one reads the answer.
+        _ = try? connection.finish(job.isCancelled ? SSHJob() : job, by: Date(timeIntervalSinceNow: 5)) { _ in libssh2_sftp_close_handle(handle) }
     }
 }
 

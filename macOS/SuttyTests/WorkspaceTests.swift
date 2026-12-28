@@ -200,6 +200,52 @@ import Testing
         window.close()
     }
 
+    /// What happens after a terminal was to get the keyboard and before it does.
+    enum Meanwhile: CaseIterable { case nothing, field, page, question, otherTab }
+
+    /// macOS 26 sometimes places a new terminal only after the call that gives it the keyboard.
+    @MainActor @Test(arguments: Meanwhile.allCases)
+    func aTerminalPlacedLateGetsTheKeyboardUnlessTheUserMovedOn(_ meanwhile: Meanwhile) async throws {
+        let workspace = Workspace()
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 24))
+        content.addSubview(field)
+        let first = workspace.add(.local), second = workspace.add(.local), pause = Duration.milliseconds(200)
+        // The call has run by then, and found no window.
+        try await Task.sleep(for: pause)
+        content.addSubview(first.view)
+        switch meanwhile {
+        case .field: window.makeFirstResponder(field)
+        case .page: workspace.releaseKeyboard()
+        case .question: workspace.canFocus = { false }
+        case .nothing, .otherTab: break
+        }
+        content.addSubview(second.view)
+        // The terminal is in the window, but does not have the keyboard yet.
+        if meanwhile == .otherTab { workspace.select(first.id) }
+        switch meanwhile {
+        case .nothing: try await eventually("the terminal has the keyboard") { window.firstResponder === second.view }
+        case .otherTab: try await eventually("the other tab has the keyboard") { window.firstResponder === first.view }
+        case .field, .page, .question:
+            try await Task.sleep(for: pause)
+            #expect(!(window.firstResponder is TerminalSurface))
+            #expect((window.firstResponder is NSTextView) == (meanwhile == .field), "The field keeps the keyboard")
+        }
+
+        // Nothing is left of it that takes the keyboard another time.
+        workspace.canFocus = { true }
+        window.makeFirstResponder(nil)
+        for view in [first.view, second.view] {
+            view.removeFromSuperview()
+            content.addSubview(view)
+        }
+        try await Task.sleep(for: pause)
+        #expect(!(window.firstResponder is TerminalSurface))
+        await workspace.closeAll()
+        window.close()
+    }
+
     /// A question takes the keyboard from the terminal. After the last answer the terminal has it again without a click.
     @MainActor @Test func theTerminalTypesAgainAfterAQuestion() async throws {
         let workspace = Workspace()

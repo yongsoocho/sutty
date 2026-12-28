@@ -12,11 +12,11 @@ struct ScreenTests {
 
     private static let size = NSSize(width: 900, height: 760)
 
-    private func show(_ view: some View) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled], backing: .buffered, defer: false)
+    private func show(_ view: some View, size: NSSize = Self.size) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let palette = Palette.of(ThemeCatalog.application("Dark"))
-        window.contentView = NSHostingView(rootView: view.environment(\.palette, palette).frame(width: Self.size.width, height: Self.size.height))
+        window.contentView = NSHostingView(rootView: view.environment(\.palette, palette).frame(width: size.width, height: size.height))
         window.contentView?.layoutSubtreeIfNeeded()
         return window
     }
@@ -122,6 +122,31 @@ struct ScreenTests {
         #expect(try FileManager.default.attributesOfItem(atPath: root + "/private.txt")[.posixPermissions] as? Int == 0o600)
         browser.close()
         await ssh.close()
+    }
+
+    // MARK: Files
+
+    /// The panel gets less than half of a small window. The files of this Mac then had no height at all.
+    @Test(arguments: [NSSize(width: 850, height: 280), NSSize(width: 670, height: 180), NSSize(width: 420, height: 780)])
+    func thePageOfTransfersAlwaysShowsFiles(_ size: NSSize) async throws {
+        let window = show(TransfersPage(workspace: Workspace(), model: .shared), size: size)
+        defer { window.close() }
+        try await eventually("the list has room for a few files") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return all(NSTableView.self, in: window).first?.enclosingScrollView.map { $0.frame.height >= 120 } ?? false
+        }
+    }
+
+    /// In a narrow panel only one side fits. It is the server's, whose list used to be below the edge.
+    @Test func aNarrowPanelShowsTheServerFirst() async throws {
+        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: Endpoint(host: "example.com", port: 22)!, user: "me", method: .password(""))))), title: { "" })
+        let window = show(FileBrowserView(browser) { _ in }, size: NSSize(width: 480, height: 560))
+        defer { window.close() }
+        try await eventually("the server's list is in sight") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let table = all(NSTableView.self, in: window).first { $0.accessibilityLabel() == T("원격 파일 목록", "Remote file list") }
+            return (table?.enclosingScrollView?.visibleRect.height ?? 0) >= 100
+        }
     }
 
     // MARK: Multi Command

@@ -118,6 +118,13 @@ final class TerminalSurface: TerminalView {
 
     /// The user clicked into this terminal.
     var onFocus: () -> Void = {}
+    /// The terminal is in a window now, and can take the keyboard.
+    var onEnterWindow: () -> Void = {}
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onEnterWindow() }
+    }
 
     /// Sends the text an input method is still composing, before the keyboard goes elsewhere.
     /// Otherwise the last Korean syllable would be lost or typed into the next terminal.

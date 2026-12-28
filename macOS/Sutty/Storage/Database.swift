@@ -224,5 +224,7 @@ enum StoreChange {
 
 extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Hangul as whole syllables. `URL` and Finder give the letters of each one, which other systems take for another name.
+    var composed: String { precomposedStringWithCanonicalMapping }
     var hasControlCharacters: Bool { unicodeScalars.contains { $0.properties.generalCategory == .control } }
 }

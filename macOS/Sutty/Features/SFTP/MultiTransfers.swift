@@ -174,7 +174,7 @@ final class MultiTransfers: ObservableObject {
 
     /// Where the file or folder ends up. `folder` is the server's own one below the chosen folder of this Mac.
     static func destination(_ job: TransferJob, folder: String) -> String {
-        guard job.direction == .download else { return RemotePath.join(job.destination, (job.source as NSString).lastPathComponent) }
+        guard job.direction == .download else { return RemotePath.join(job.destination, (job.source as NSString).lastPathComponent.composed) }
         let name = RemotePath.name(job.source)
         return URL(fileURLWithPath: job.destination).appendingPathComponent(folder)
             .appendingPathComponent(name.isEmpty || name == "/" ? "root" : safe(name)).path
@@ -182,6 +182,7 @@ final class MultiTransfers: ObservableObject {
 
     private func copy(_ job: TransferJob, _ server: Server, _ row: TransferRow) async {
         let queue = queue, meter = Meter(), target = server.identity
+        let finished = job.options.policy == .rename ? FinishedFiles(row.job.targets[0].finished ?? []) : nil
         do {
             // The same gate as in Files, with the real destination, so that no other transfer uses the same partial file.
             var one = job
@@ -191,7 +192,7 @@ final class MultiTransfers: ObservableObject {
             try Task.checkCancellation()
             row.start()
             queue.update(job.id, target, .running)
-            let engine = TransferEngine(connection: server.connection, scope: target)
+            let engine = TransferEngine(connection: server.connection, scope: target, finished: finished)
             let report: TransferEngine.Report = { progress in
                 let (shows, saves) = meter.accept(progress)
                 if shows { Task { @MainActor in row.report(progress) } }
@@ -209,10 +210,10 @@ final class MultiTransfers: ObservableObject {
         } catch {
             if Task.isCancelled {
                 row.stop(.cancelled)
-                queue.update(job.id, target, .interrupted)
+                queue.update(job.id, target, .interrupted, finished: finished?.files)
             } else {
                 row.stop(.failed, error: error.localizedDescription)
-                queue.update(job.id, target, .failed, error: error.localizedDescription)
+                queue.update(job.id, target, .failed, error: error.localizedDescription, finished: finished?.files)
             }
         }
     }

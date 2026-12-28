@@ -4,13 +4,12 @@ import SwiftUI
 struct FileBrowserView: View {
     @ObservedObject var browser: FileBrowser
     @ObservedObject var ssh: SSHSession
-    var remoteFirst = false
     /// Opens a terminal in a folder of the server.
     let openTerminal: (String) -> Void
     @Environment(\.palette) private var palette
 
-    init(_ browser: FileBrowser, remoteFirst: Bool = false, openTerminal: @escaping (String) -> Void) {
-        (self.browser, ssh, self.remoteFirst, self.openTerminal) = (browser, browser.ssh, remoteFirst, openTerminal)
+    init(_ browser: FileBrowser, openTerminal: @escaping (String) -> Void) {
+        (self.browser, ssh, self.openTerminal) = (browser, browser.ssh, openTerminal)
     }
 
     var body: some View {
@@ -44,10 +43,11 @@ struct FileBrowserView: View {
                 remote
             }
         } else {
+            // The server first: its files are why the panel is open, and not both sides fit in a small window.
             VStack(spacing: 10) {
-                if remoteFirst { remote } else { local }
+                remote
                 HStack(spacing: 8) { TransferButtons(browser: browser, local: browser.local) }
-                if remoteFirst { local } else { remote }
+                local
             }
         }
     }
