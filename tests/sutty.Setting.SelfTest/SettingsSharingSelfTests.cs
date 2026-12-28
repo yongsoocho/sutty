@@ -31,10 +31,22 @@ internal static class SettingsSharingSelfTests
         Assert(saved.Theme == "Dracula" && saved.TerminalFontSize == 21,
             "the last change of one value wins and other values stay");
 
-        current.SplitPaneShortcut = "Alt+KeyK";
-        WriteAsOtherWindow(other => other.MergePaneShortcut = "Alt+KeyK");
-        Assert(SettingsService.Save().Succeeded && Read() is { SplitPaneShortcut: "Alt+KeyK", MergePaneShortcut: "" },
-            "a key chosen for two pane actions in two windows is saved for one of them");
+        // Two windows give the same free key to different pane actions. The one that saves last keeps it.
+        foreach (var (first, last, key) in new[] { ("Merge", "Split", "Alt+KeyK"), ("Split", "Merge", "Alt+KeyJ") })
+        {
+            WriteAsOtherWindow(other => SetShortcut(other, first, key));
+            SetShortcut(current, last, key);
+            Assert(SettingsService.Save().Succeeded, $"{last} shortcut save");
+            saved = Read();
+            Assert(Shortcut(saved, last) == key && Shortcut(saved, first) == "",
+                $"a key saved for {first} and then for {last} is kept for {last} only");
+            SettingsService.ResetForTests();
+            current = SettingsService.Load();
+            Assert(Shortcut(current, last) == key && Shortcut(current, first) == "" &&
+                   JsonSerializer.Serialize(current, SettingsJsonContext.Default.AppSettings) ==
+                   JsonSerializer.Serialize(saved, SettingsJsonContext.Default.AppSettings),
+                $"the next start reads what the {last} save wrote");
+        }
 
         File.WriteAllText(path, "{broken");
         current.Language = "en";
@@ -69,6 +81,15 @@ internal static class SettingsSharingSelfTests
             change(other);
             File.WriteAllText(path, JsonSerializer.Serialize(other, SettingsJsonContext.Default.AppSettings));
         }
+    }
+
+    private static string Shortcut(AppSettings settings, string action) =>
+        action == "Split" ? settings.SplitPaneShortcut : settings.MergePaneShortcut;
+
+    private static void SetShortcut(AppSettings settings, string action, string key)
+    {
+        if (action == "Split") settings.SplitPaneShortcut = key;
+        else settings.MergePaneShortcut = key;
     }
 
     public static void RunWriter(string path, string value)

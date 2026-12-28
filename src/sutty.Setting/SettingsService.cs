@@ -158,7 +158,7 @@ public static class SettingsService
     /// <summary>Takes from disk every value this process has not changed since it last read or saved.</summary>
     private static JsonObject KeepOtherChanges(JsonObject values)
     {
-        if (_unchanged is null) return values;
+        if (_unchanged is not { } unchanged) return values;
         JsonObject saved;
         try
         {
@@ -176,11 +176,26 @@ public static class SettingsService
             return values; // A damaged file holds nothing to keep.
         }
 
+        bool Changed(string name) => !JsonNode.DeepEquals(values[name], unchanged[name]);
         var merged = new JsonObject();
         foreach (var (name, value) in values)
-            merged[name] = (JsonNode.DeepEquals(value, _unchanged[name]) ? saved[name] : value)?.DeepClone();
-        // Values that were valid in each window can clash once they are combined, such as one key
-        // for two pane shortcuts. The file gets what the next start would make of them.
+            merged[name] = (Changed(name) ? value : saved[name])?.DeepClone();
+
+        // Each window alone can give a free key to a different pane action. The key set here stays,
+        // as the later save does for one value, and the action of the other window loses it. This
+        // window then shows what the file holds and what the next start reads.
+        string[] shortcuts =
+        [
+            nameof(AppSettings.SplitPaneShortcut), nameof(AppSettings.MergePaneShortcut),
+            nameof(AppSettings.SplitPaneDownShortcut),
+        ];
+        foreach (var kept in shortcuts.Where(name => !Changed(name)))
+        {
+            if (shortcuts.Any(name => Changed(name) && values[name]?.GetValue<string>() is { Length: > 0 } key &&
+                                      key == merged[kept]?.GetValue<string>()))
+                merged[kept] = "";
+        }
+        // Whatever else the combined values break is put right as the next start would do it.
         return ToValues(Normalize(merged.Deserialize(SettingsJsonContext.Default.AppSettings)!));
     }
 
