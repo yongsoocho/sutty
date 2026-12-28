@@ -1,4 +1,5 @@
 using Renci.SshNet;
+using Renci.SshNet.Sftp;
 using sutty.Core.Models;
 
 namespace sutty.Core.Sftp;
@@ -216,11 +217,7 @@ public sealed partial class SshNetSftpService : ISftpService
                 throw new IOException("The remote root cannot be moved.");
             if (source == destination)
                 throw new IOException("The source and destination paths are the same.");
-            if (!client.Exists(source))
-                throw new FileNotFoundException($"Remote path does not exist: {source}", source);
-            if (client.Exists(destination))
-                throw new IOException($"Remote path already exists: {destination}");
-
+            var entry = FindEntry(client, source);
             var destinationParent = RemotePath.GetDirectory(destination);
             if (!client.Exists(destinationParent) ||
                 !client.GetAttributes(destinationParent).IsDirectory)
@@ -228,14 +225,29 @@ public sealed partial class SshNetSftpService : ISftpService
                 throw new DirectoryNotFoundException(
                     $"Remote destination directory does not exist: {destinationParent}");
             }
-            if (IsDirectoryNotLink(client, source) &&
+            // Exists follows links, so it misses a link whose target is gone.
+            var destinationName = RemotePath.GetName(destination);
+            if (client.ListDirectory(destinationParent).Any(item => item.Name == destinationName))
+                throw new IOException($"Remote path already exists: {destination}");
+            if (entry.IsDirectory && !entry.IsSymbolicLink &&
                 destination.StartsWith(source + "/", StringComparison.Ordinal))
             {
                 throw new IOException("A remote directory cannot be moved inside itself.");
             }
 
-            client.RenameFile(source, destination);
+            entry.MoveTo(destination);
         }, ct);
+
+    /// <summary>
+    /// SSH.NET resolves links in a path before it deletes or renames, so DeleteFile and RenameFile
+    /// on a link change the file it points to. An entry read from its folder keeps its own path.
+    /// </summary>
+    private static ISftpFile FindEntry(SftpClient client, string path)
+    {
+        var name = RemotePath.GetName(path);
+        return client.ListDirectory(RemotePath.GetDirectory(path)).FirstOrDefault(item => item.Name == name)
+            ?? throw new FileNotFoundException($"Remote path does not exist: {path}", path);
+    }
 
     private static string NormalizeRemoteMovePath(string path)
     {
@@ -247,10 +259,24 @@ public sealed partial class SshNetSftpService : ISftpService
     }
 
     public Task DeleteFileAsync(string path, CancellationToken ct = default)
-        => SerializedAsync(() => { ct.ThrowIfCancellationRequested(); Client.DeleteFile(path); }, ct);
+        => SerializedAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var entry = FindEntry(Client, RemotePath.Normalize(path));
+            if (entry.IsDirectory && !entry.IsSymbolicLink)
+                throw new IOException($"Remote path is a directory: {path}");
+            entry.Delete();
+        }, ct);
 
     public Task DeleteDirectoryAsync(string path, CancellationToken ct = default)
-        => SerializedAsync(() => { ct.ThrowIfCancellationRequested(); Client.DeleteDirectory(path); }, ct);
+        => SerializedAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var entry = FindEntry(Client, RemotePath.Normalize(path));
+            if (!entry.IsDirectory || entry.IsSymbolicLink)
+                throw new IOException($"Remote path is not a directory: {path}");
+            entry.Delete();
+        }, ct);
 
     public Task CreateDirectoryAsync(string path, CancellationToken ct = default)
         => SerializedAsync(() =>

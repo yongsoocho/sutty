@@ -71,6 +71,12 @@ public sealed class AppSettings
     /// <summary>Close Sutty when its last session tab closes. Off keeps the window open.</summary>
     public bool CloseApplicationWithLastSession { get; set; }
 
+    /// <summary>
+    /// Programs with a window of their own, started from a local shell tab, go on running when
+    /// the tab closes. Off ends them without asking about unsaved work. The rest always ends.
+    /// </summary>
+    public bool KeepLocalProgramsOnTabClose { get; set; } = true;
+
     /// <summary>Color JSON/YAML keys, strings, numbers, literals, and comments in REPL cells.</summary>
     public bool EnableStructuredTextHighlighting { get; set; } = true;
 
@@ -107,6 +113,11 @@ public sealed class AppSettings
     public string ExternalEditorExecutable { get; set; } = "";
     /// <summary>User-authored command-line template; {file} is a quoted local working-copy path.</summary>
     public string ExternalEditorArguments { get; set; } = "{file}";
+
+    /// <summary>Address of the user's vLLM server for AI Chat. Empty means the default local one. Never holds a key.</summary>
+    public string VllmServer { get; set; } = "";
+    /// <summary>Model last used with that server.</summary>
+    public string VllmModel { get; set; } = "";
 
     /// <summary>Home 화면에서 마지막으로 선택한 SSH 인증 방식.</summary>
     public string LastAuthMethod { get; set; } = "Password";

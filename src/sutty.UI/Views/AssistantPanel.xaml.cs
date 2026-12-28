@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using sutty.Core.Plugins;
+using sutty.Setting;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,7 +23,10 @@ public sealed partial class AssistantPanel : UserControl
     private CancellationTokenSource? _active;
     private bool _composing;
     private bool _closed;
-    private AiProvider Selected => (AiProvider)Provider.SelectedIndex;
+    private readonly AiProvider[] _providers;
+    private AiProvider Selected => _providers[Math.Max(0, Provider.SelectedIndex)];
+    // The vLLM server that this chat, its history and its key belong to.
+    private string _server = AiAssistantClient.DefaultVllmServer;
 
     internal AssistantPanel(Func<CancellationToken, Task<byte[]>> capture, AssistantPanel? previous = null)
     {
@@ -39,14 +43,19 @@ public sealed partial class AssistantPanel : UserControl
         Question.MaxLength = AiAssistantClient.MaxPromptChars;
         Question.TextCompositionStarted += (_, _) => _composing = true;
         Question.TextCompositionEnded += (_, _) => _composing = false;
-        var providers = new[]
+        var providers = new (AiProvider Id, string Name)[]
         {
-            T("로컬 · Ollama", "Local · Ollama"), T("로컬 · LM Studio", "Local · LM Studio"),
-            T("클라우드 · OpenAI GPT", "Cloud · OpenAI GPT"),
-            T("클라우드 · Anthropic Claude", "Cloud · Anthropic Claude"),
-            T("클라우드 · Google Gemini", "Cloud · Google Gemini")
+            (AiProvider.Ollama, T("로컬 · Ollama", "Local · Ollama")),
+            (AiProvider.LmStudio, T("로컬 · LM Studio", "Local · LM Studio")),
+            (AiProvider.Vllm, T("로컬 · vLLM", "Local · vLLM")),
+            (AiProvider.OpenAi, T("클라우드 · OpenAI GPT", "Cloud · OpenAI GPT")),
+            (AiProvider.Claude, T("클라우드 · Anthropic Claude", "Cloud · Anthropic Claude")),
+            (AiProvider.Gemini, T("클라우드 · Google Gemini", "Cloud · Google Gemini"))
         };
-        Provider.ItemsSource = AiAssistantClient.LocalOnly ? providers[..2] : providers;
+        if (AiAssistantClient.LocalOnly) providers = [.. providers.Where(p => !AiAssistantClient.IsCloud(p.Id))];
+        _providers = [.. providers.Select(p => p.Id)];
+        _server = previous?._server ?? AiAssistantClient.NormalizeServer(SettingsService.Current.VllmServer) ?? _server;
+        Provider.ItemsSource = providers.Select(p => p.Name).ToArray();
         Provider.SelectionChanged += (_, _) => ChangeProvider();
         Model.SelectionChanged += (_, _) =>
         {
@@ -54,7 +63,7 @@ public sealed partial class AssistantPanel : UserControl
         };
         Model.RegisterPropertyChangedCallback(ComboBox.TextProperty, (_, _) => UpdateLevels());
         Effort.SelectionChanged += (_, _) => UpdateLabels();
-        Provider.SelectedIndex = previous?.Provider.SelectedIndex ?? (int)AiProvider.Ollama;
+        Provider.SelectedIndex = previous?.Provider.SelectedIndex ?? 0;
         if (previous != null)
         {
             SetModels(previous._models, previous.Model.Text);
@@ -111,7 +120,13 @@ public sealed partial class AssistantPanel : UserControl
         Question.Text = draft;
         Key.Password = "";
         bool cloud = AiAssistantClient.IsCloud(Selected);
-        Key.Visibility = KeyWarning.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
+        bool vllm = Selected == AiProvider.Vllm;
+        KeyWarning.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
+        Key.Visibility = cloud || vllm ? Visibility.Visible : Visibility.Collapsed;
+        Key.Header = vllm ? T("API 키 (서버가 요구할 때만) · 메모리에만 유지", "API key (only if your server requires one) · in memory only")
+                          : T("API 키 · 메모리에만 유지", "API key · in memory only");
+        Server.Visibility = ServerHint.Visibility = vllm ? Visibility.Visible : Visibility.Collapsed;
+        Server.Text = _server;
         KeyWarning.IsExpanded = false;
         EffortHint.Visibility = cloud ? Visibility.Collapsed : Visibility.Visible;
         Refresh.Content = cloud ? T("API 키로 모델 목록 가져오기", "Fetch models with API key")
@@ -125,10 +140,48 @@ public sealed partial class AssistantPanel : UserControl
             ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
                 "Ask about your terminal\nAPI charges may apply.")
             : T("터미널에 대해 질문하세요", "Ask about your terminal");
-        Notice.Text = cloud
-            ? Provider.SelectedItem?.ToString() ?? ""
-            : Provider.SelectedItem + (Selected == AiProvider.Ollama ? " · 127.0.0.1:11434" : " · 127.0.0.1:1234");
-        SetModels(AiModel.Presets(Selected).Select(id => new AiModel(id, AiModel.Levels(Selected, id))).ToArray(), "");
+        Notice.Text = Provider.SelectedItem + Selected switch
+        {
+            AiProvider.Ollama => " · 127.0.0.1:11434",
+            AiProvider.LmStudio => " · 127.0.0.1:1234",
+            AiProvider.Vllm => " · " + new Uri(_server).Authority,
+            _ => ""
+        };
+        var known = vllm && SettingsService.Current.VllmModel is { Length: > 0 } last ? [last] : AiModel.Presets(Selected);
+        SetModels(known.Select(id => new AiModel(id, AiModel.Levels(Selected, id))).ToArray(), "");
+    }
+
+    private void Server_LostFocus(object sender, RoutedEventArgs e) => ApplyServer();
+
+    /// <summary>Takes over the typed address. Another server gets neither the key nor the chat of this one.</summary>
+    private bool ApplyServer()
+    {
+        if (_closed || Selected != AiProvider.Vllm) return true;
+        if (AiAssistantClient.NormalizeServer(Server.Text) is not { } server)
+        {
+            ShowCatalogStatus(T("서버 주소를 확인하세요. 예: http://127.0.0.1:8000", "Check the server address, for example http://127.0.0.1:8000"), true);
+            return false;
+        }
+        if (server != _server)
+        {
+            var model = Model.Text;
+            _server = server;
+            ChangeProvider();
+            Model.Text = model;
+        }
+        Server.Text = server;
+        return true;
+    }
+
+    // The address and the model come back after a restart. The key does not.
+    private void RememberVllm()
+    {
+        if (Selected != AiProvider.Vllm) return;
+        var (settings, model) = (SettingsService.Current, Model.Text.Trim());
+        if (settings.VllmServer == _server && settings.VllmModel == model) return;
+        (settings.VllmServer, settings.VllmModel) = (_server, model);
+        if (!SettingsService.Save().Succeeded)
+            ShowStatus(T("vLLM 서버 설정을 저장하지 못했습니다.", "The vLLM server settings could not be saved."), true);
     }
 
     private void SetModels(AiModel[] models, string preferred)
@@ -198,7 +251,7 @@ public sealed partial class AssistantPanel : UserControl
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        if (_closed || _active != null) return;
+        if (_closed || _active != null || !ApplyServer()) return;
         if (AiAssistantClient.IsCloud(Selected) && string.IsNullOrWhiteSpace(Key.Password))
         {
             ShowCatalogStatus(T("API 키를 입력하세요.", "Enter an API key."), true);
@@ -213,7 +266,7 @@ public sealed partial class AssistantPanel : UserControl
             bool confirmed = await ConfirmCloudAsync(provider,
                 T("모델 목록만 조회합니다. 질문, 대화와 첨부는 보내지 않습니다.",
                   "Model discovery only. No questions, history or files are sent."), pending.Token);
-            var results = await AiAssistantClient.ListModelsAsync(provider, Key.Password, confirmed, pending.Token);
+            var results = await AiAssistantClient.ListModelsAsync(provider, Key.Password, confirmed, pending.Token, _server);
             pending.Token.ThrowIfCancellationRequested();
             if (results.Length == 0) throw new InvalidDataException();
             SetModels(results, Model.Text);
@@ -225,6 +278,7 @@ public sealed partial class AssistantPanel : UserControl
             {
                 OperationCanceledException => T("조회가 중단됐습니다.", "Lookup stopped."),
                 AssistantException { Failure: AssistantFailure.Unauthorized } => T("API 키와 권한을 확인하세요.", "Check key and permissions."),
+                AssistantException { Failure: AssistantFailure.Consent } => LocalOnlyText,
                 _ => T("목록을 가져오지 못했습니다. 서버를 확인하거나 ID를 입력하세요.", "Check your server or type a model ID.")
             }, error is not OperationCanceledException);
         }
@@ -265,8 +319,17 @@ public sealed partial class AssistantPanel : UserControl
     internal void ToggleSettings()
     {
         if (_closed || _active != null || Review.Visibility == Visibility.Visible) return;
-        ShowOptions(Options.Visibility != Visibility.Visible);
+        bool open = Options.Visibility != Visibility.Visible;
+        if (!open)
+        {
+            if (!ApplyServer()) return;
+            RememberVllm();
+        }
+        ShowOptions(open);
     }
+
+    private static string LocalOnlyText => T("이 PC의 서버만 사용할 수 있습니다(SUTTY_AI_LOCAL_ONLY).",
+        "Only servers on this computer can be used (SUTTY_AI_LOCAL_ONLY).");
 
     private void ShowOptions(bool open)
     {
@@ -339,7 +402,7 @@ public sealed partial class AssistantPanel : UserControl
         bool ready = operation == null;
         SettingsDone.IsEnabled = ready;
         Refresh.IsEnabled = ModelPicker.IsEnabled = Provider.IsEnabled = Model.IsEnabled =
-            Effort.IsEnabled = Key.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
+            Effort.IsEnabled = Server.IsEnabled = Key.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
         SetCaptureAvailable(_captureAvailable);
         Question.IsReadOnly = !ready;
         Send.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
@@ -621,13 +684,14 @@ public sealed partial class AssistantPanel : UserControl
             pendingTurn = new StackPanel { Spacing = 10 };
             ShowPending(pendingTurn, question);
             var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password,
-                cloudConfirmed: cloud, pending.Token, effort, history, files);
+                cloudConfirmed: cloud, pending.Token, effort, history, files, _server);
             pending.Token.ThrowIfCancellationRequested();
             CompleteTurn(pendingTurn, question, model, reply);
             pendingTurn = null;
             ClearAttachments();
             ShowStatus(T($"다음 요청에 최근 대화 {_history.Count}개 포함 · 첨부 제외",
                          $"Next request includes {_history.Count} recent turns · text only"));
+            RememberVllm();
         }
         catch (OperationCanceledException)
         {
@@ -642,6 +706,7 @@ public sealed partial class AssistantPanel : UserControl
                 AssistantFailure.ContentFilter => T("콘텐츠 필터로 인해 응답이 제한되었습니다.",
                     "The response was restricted by the content filter."),
                 AssistantFailure.InvalidInput => T("질문, 모델 ID와 API 키를 확인하세요.", "Check the question, model ID and API key."),
+                AssistantFailure.Consent => LocalOnlyText,
                 AssistantFailure.Unauthorized => T("API 인증 또는 접근 권한을 확인하세요.", "Check API credentials and permissions."),
                 AssistantFailure.RateLimit => T("요청 한도에 도달했습니다.", "Request limit reached."),
                 AssistantFailure.Timeout => T("90초 안에 응답하지 않았습니다.", "Request timed out after 90 seconds."),

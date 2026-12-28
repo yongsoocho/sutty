@@ -38,6 +38,12 @@ if (args is ["--loopback-operator", var route, var scratch] && route is "direct"
     return 0;
 }
 
+if (args is ["--loopback-folders", var folderServer, var folderRemote, var folderLocal])
+{
+    await LoopbackTransferTests.RunFolderJobsAsync(folderServer, folderRemote, folderLocal);
+    return 0;
+}
+
 if (args.Length > 0 && args[0] == "--loopback-transfer")
 {
     await LoopbackTransferTests.RunAsync(args[1..]);

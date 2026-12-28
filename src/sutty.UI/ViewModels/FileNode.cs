@@ -14,6 +14,8 @@ namespace sutty.UI.ViewModels;
 public sealed partial class FileNode : ObservableObject
 {
     public RemoteFileEntry Entry { get; }
+    /// <summary>What a screen reader says for the row.</summary>
+    public override string ToString() => Entry.Name;
     public FileNode? Parent { get; set; }
     public int SessionVersion { get; set; }
     public BrowserItemCollection<FileNode> Children { get; } = [];

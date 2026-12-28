@@ -10,6 +10,9 @@ internal enum ScreenCopyResult { Copied, Empty, Failed }
 // One UI-thread request per renderer, from the first bridge chunk through clipboard retries.
 internal sealed class TerminalScreenCopy
 {
+    // The clipboard is one for all tabs: only the newest copy of the window may still write to it.
+    private static TerminalScreenCopy? _latest;
+
     private long _id;
     private bool _requested;
     private StringBuilder? _text;
@@ -24,9 +27,18 @@ internal sealed class TerminalScreenCopy
         _writing = null;
     }
 
+    /// <summary>Drops the retries of an older copy, in any tab, because something newer is copied.</summary>
+    public static void CancelPending()
+    {
+        _latest?.Cancel();
+        _latest = null;
+    }
+
     public long Request()
     {
+        CancelPending();
         Cancel();
+        _latest = this;
         _requested = true;
         return _id;
     }
@@ -49,7 +61,23 @@ internal sealed class TerminalScreenCopy
         var text = unavailable ? null : _text?.ToString();
         _text = null;
         if (string.IsNullOrWhiteSpace(text)) return ScreenCopyResult.Empty;
+        return await WriteAsync(id, text, write);
+    }
 
+    /// <summary>
+    /// Copies text that is already here, a selection. Null when Cancel or a newer copy in any tab
+    /// ended it, so a late retry never replaces what the user copied since.
+    /// </summary>
+    public Task<ScreenCopyResult?> CopyAsync(string text, Func<string, CancellationToken, Task<bool>> write)
+    {
+        var id = Request();
+        _requested = false;
+        return WriteAsync(id, text, write);
+    }
+
+    private async Task<ScreenCopyResult?> WriteAsync(
+        long id, string text, Func<string, CancellationToken, Task<bool>> write)
+    {
         using var cancellation = new CancellationTokenSource();
         _writing = cancellation;
         try

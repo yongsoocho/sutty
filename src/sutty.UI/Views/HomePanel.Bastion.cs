@@ -194,6 +194,7 @@ public sealed partial class HomePanel
             JumpKeyPathBox.Text = route.PrivateKeyPath;
             ProxyPasswordBox.Password = route.Password;
             JumpPassphraseBox.Password = route.Passphrase;
+            _appliedBastion = BastionIdentity();
         }
         finally { _updatingBastion = false; }
         RefreshJumpAuthenticationUi();
@@ -201,9 +202,21 @@ public sealed partial class HomePanel
         RefreshBastionPath();
     }
 
+    // WinUI raises TextChanged later than the assignment, when _updatingBastion is off again.
+    // Only text that differs from what was filled in is an edit by the user.
+    private string? _appliedBastion;
+
+    private string BastionIdentity() =>
+        string.Join('\n', ProxyHostBox.Text, ProxyPortBox.Text, ProxyUsernameBox.Text, JumpKeyPathBox.Text);
+
     private void BastionIdentity_TextChanged(object sender, TextChangedEventArgs e)
     {
-        ResetBastionSelection(clearSecrets: true);
+        if (ProxyHostBox is null || ProxyPortBox is null || ProxyUsernameBox is null || JumpKeyPathBox is null) return;
+        if (_appliedBastion is null || _appliedBastion != BastionIdentity())
+        {
+            _appliedBastion = null;
+            ResetBastionSelection(clearSecrets: true);
+        }
         RefreshBastionPath();
     }
 
