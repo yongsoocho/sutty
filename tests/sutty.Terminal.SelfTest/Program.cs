@@ -6,6 +6,12 @@ using System.Security.Cryptography;
 using System.Runtime.Versioning;
 using System.Text;
 
+if (args is ["--local-program-host"] && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
+{
+    await LocalProgramSelfTests.HostAsync();
+    return;
+}
+
 var screen = new VtScreenBuffer(columns: 20, rows: 5, maxScrollback: 3);
 
 Feed("\x1b[?25labc\rZ");
@@ -183,6 +189,7 @@ if (!skipNativeShell && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
         await TerminalOutputCopyReplay.CaptureAsync(replayDirectory);
 
     await VerifyDirectExecutableConPtyAsync();
+    await LocalProgramSelfTests.RunAsync();
     foreach (var shellKind in Enum.GetValues<LocalShellKind>())
     {
         await VerifyLocalConPtyAsync(shellKind);
