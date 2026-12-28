@@ -574,9 +574,9 @@
         if (event.repeat) {
           return true;
         }
-        // The host handles Alt+2 asynchronously. Do not type into the old shell
-        // between this shortcut and WinUI taking focus for the Hosts search box.
-        if (navigationMatch[1] === '2' && terminalElement.contains(event.target)) terminal.blur();
+        // The host handles Alt+2 and Alt+5 asynchronously. Do not type into the old shell between
+        // this shortcut and WinUI taking focus for the Hosts search box or the chat question.
+        if ((navigationMatch[1] === '2' || navigationMatch[1] === '5') && terminalElement.contains(event.target)) terminal.blur();
         post({ type: 'appShortcut', action: 'navigate', number: Number(navigationMatch[1]) });
         if (navigationMatch[1] === '6' || navigationMatch[1] === '7') releaseInput(event);
         return true;
