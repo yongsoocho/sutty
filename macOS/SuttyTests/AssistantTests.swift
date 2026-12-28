@@ -126,9 +126,9 @@ struct CommandTests {
     }
 
     /// Neither the prompt nor what was typed is part of the result, in the shells of a Mac.
-    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
-    func aTerminalGivesOnlyTheOutput(inBash: Bool) async throws {
-        let session = TerminalSession(inBash ? .bash : .local)
+    @Test(.timeLimit(.minutes(1)), arguments: ["", "bash", "sh", "dash"])
+    func aTerminalGivesOnlyTheOutput(_ shell: String) async throws {
+        let session = TerminalSession(shell.isEmpty ? .local : .command(try LaunchCommand(shell), name: shell))
         session.start()
         while session.view.visibleText.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         #expect(try await MultiCommand.execute("echo result-$((6*7))", on: session).output == "result-42")
@@ -136,6 +136,10 @@ struct CommandTests {
         // It runs in the shell itself, as if typed.
         _ = try await MultiCommand.execute("cd /usr/lib", on: session)
         #expect(try await MultiCommand.execute("pwd", on: session).output == "/usr/lib")
+        // More than is kept, in many pieces.
+        let long = try await MultiCommand.execute("head -c 400000 /dev/zero | tr '\\0' x", on: session).output
+        #expect(long.hasPrefix("xxx") && long.hasSuffix("[output truncated by Sutty]") && long.count < 300_000)
+        await #expect(throws: InvalidValue.self, "The terminal ended before the command did") { try await MultiCommand.execute("exit", on: session) }
         await session.close()
     }
 

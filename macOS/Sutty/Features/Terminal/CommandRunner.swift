@@ -36,9 +36,12 @@ final class CommandRunner: ObservableObject {
 
     init(_ session: SSHSession) { self.session = session }
 
-    func close() { isClosed = true }
+    func close() {
+        isClosed = true
+        stop()
+    }
 
-    /// Stops the command that runs now, such as `tail -f`. The next one then begins.
+    /// Stops what runs now, such as `tail -f` or a `cd` into a folder that does not answer. The next command then begins.
     func stop() { running?.cancel() }
 
     func note(_ text: String) { append(CommandCell(output: text)) }
@@ -88,21 +91,10 @@ final class CommandRunner: ObservableObject {
         let cell = CommandCell(command: command, number: number, isRunning: true)
         append(cell)
         let started = Date()
-        var result: CommandResult
-        let text = command.trimmed
-        // Only a folder by itself is remembered. What goes on after it, as in `cd /tmp && ls`, is for the shell.
-        if text == "cd" || text.hasPrefix("cd "), text.rangeOfCharacter(from: CharacterSet(charactersIn: "\n;&|")) == nil {
-            let resolved = await resolve(text == "cd" ? "~" : String(text.dropFirst(3)).trimmed)
-            result = resolved.result
-            if let path = resolved.path { result.output = path } else if result.error.trimmed.isEmpty {
-                result.error = T("디렉터리를 변경할 수 없습니다.", "Could not change directory.")
-            }
-        } else {
-            let work = Task { await execute("cd \(Self.argument(directory)) || exit 1; \(command)", on: connection) }
-            running = work
-            result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-            running = nil
-        }
+        let work = Task { await perform(command, on: connection) }
+        running = work
+        var result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        running = nil
         result.seconds = Date().timeIntervalSince(started)
         if let index = cells.firstIndex(where: { $0.id == cell.id }) {
             var output = result.combined
@@ -112,6 +104,20 @@ final class CommandRunner: ObservableObject {
             cells[index].status = result.status
             cells[index].isRunning = false
             cells[index].time = "\(cell.started.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))) · \(Self.duration(result.seconds))"
+        }
+        return result
+    }
+
+    private func perform(_ command: String, on connection: SSHConnection) async -> CommandResult {
+        let text = command.trimmed
+        // Only a folder by itself is remembered. What goes on after it, as in `cd /tmp && ls`, is for the shell.
+        guard text == "cd" || text.hasPrefix("cd "), text.rangeOfCharacter(from: CharacterSet(charactersIn: "\n;&|")) == nil else {
+            return await execute("cd \(Self.argument(directory)) || exit 1; \(command)", on: connection)
+        }
+        let resolved = await resolve(text == "cd" ? "~" : String(text.dropFirst(3)).trimmed)
+        var result = resolved.result
+        if let path = resolved.path { result.output = path } else if result.error.trimmed.isEmpty {
+            result.error = T("디렉터리를 변경할 수 없습니다.", "Could not change directory.")
         }
         return result
     }

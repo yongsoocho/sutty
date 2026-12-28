@@ -120,6 +120,13 @@ struct SSHCoreTests {
         runner.stop()
         #expect(await endless.value.signal == "CANCELLED")
         #expect(await runner.run("echo next").output == "next\n")
+        // Going to a folder can be stopped as well, and changes nothing then. What waits behind it runs afterwards.
+        let going = Task { await runner.run("cd /usr") }
+        while runner.cells.last?.isRunning != true { await Task.yield() }
+        runner.stop()
+        let waiting = Task { await runner.run("echo waited") }
+        #expect(await going.value.signal == "CANCELLED" && runner.directory == "~")
+        #expect(await waiting.value.output == "waited\n")
 
         // The folder it was in is gone.
         let folder = server.folder.path + "/gone"
@@ -128,11 +135,19 @@ struct SSHCoreTests {
         try FileManager.default.removeItem(atPath: folder)
         #expect(await runner.run("echo lost").error.contains("gone"), "It says why")
         #expect(await runner.run("cd /").isSuccess && runner.directory == "/")
+        // Closing the tab ends what runs and starts nothing that waits.
+        let last = Task { await runner.run("sleep 30") }
+        while runner.cells.last?.isRunning != true { try await Task.sleep(for: .milliseconds(10)) }
+        let never = Task { await runner.run("echo never") }
+        try await Task.sleep(for: .milliseconds(100))
+        runner.close()
+        #expect(await last.value.signal == "CANCELLED")
+        #expect(await never.value.signal == "CANCELLED")
         await session.close()
     }
 
     /// Logging out in the terminal used to break off what was being copied beside it.
-    @MainActor @Test func leavingTheShellWaitsForTransfers() async throws {
+    @MainActor @Test func leavingTheShellKeepsTheConnectionForTransfers() async throws {
         let session = TerminalSession(.ssh(SSHRequest(target: SSHTarget(login: server.login())))), size = 120_000_000
         let browser = try #require(session.files), source = server.folder.path + "/big", folder = server.folder.path + "/up"
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
@@ -146,12 +161,13 @@ struct SSHCoreTests {
         let upload = Task { await browser.upload([source], to: folder) }
         while browser.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
         session.type("exit\r")
+        while !hasEnded { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.state == .closed && session.ssh?.isConnected == true)
         await upload.value
         #expect(browser.rows.first?.state == .completed)
         #expect(try FileManager.default.attributesOfItem(atPath: folder + "/big")[.size] as? Int == size)
-        while !hasEnded { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(session.ssh?.isConnected == false)
         await session.close()
+        #expect(session.ssh?.isConnected == false)
     }
 
     @Test func browsesAndChangesFiles() async throws {

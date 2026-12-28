@@ -50,14 +50,22 @@ import Testing
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: PaneArea(workspace: workspace, model: .shared))
         window.makeKeyAndOrderFront(nil)
-        let other = workspace.add(.local), session = workspace.add(.local)
-        try await eventually("the terminal has the keyboard") { window.firstResponder === session.view }
+        SettingsStore.shared.change { $0.autoCloseDisconnectedTabs = true }
+        let tabs = (0..<3).map { _ in workspace.add(.local) }
+        for tab in tabs { tab.start() }
+        try await eventually("the terminal has the keyboard") { window.firstResponder === tabs[2].view && !tabs[2].view.visibleText.isEmpty }
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
         window.contentView?.addSubview(field)
         #expect(window.makeFirstResponder(field) && window.firstResponder is NSTextView)
-        workspace.close(other.id)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(window.firstResponder is NSTextView)
+        // First one behind, then the very tab in front, whose place another terminal takes.
+        for (tab, text) in [(tabs[0], "one"), (tabs[2], "two")] {
+            tab.type("exit\r")
+            try await eventually("the tab has closed") { workspace.sessions[tab.id] == nil }
+            try await Task.sleep(for: .milliseconds(300))
+            (window.firstResponder as? NSTextInputClient)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        #expect(field.currentEditor()?.string == "onetwo")
+        #expect(workspace.activeSession === tabs[1] && !tabs[1].view.visibleText.contains("two"))
         // Another tab in front of the user is what the user asked for.
         let new = workspace.add(.local)
         try await eventually("the new terminal has the keyboard") { window.firstResponder === new.view }

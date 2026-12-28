@@ -100,6 +100,8 @@ final class AppModel: ObservableObject {
         }
         workspace.onChange = { [weak self] in self?.workspaceChanged() }
         workspace.onAutoClose = { [weak self] in self?.closedByItself($0) }
+        // As if the user closed the tab: it asks first, and what is broken off can go on later.
+        workspace.onEndedInUse = { [weak self] id in Task { await self?.close(id) } }
         // The new value is not in place yet when this is called.
         settingsWatch = settings.$current.scan((settings.current, settings.current)) { ($0.1, $1) }.dropFirst()
             .receive(on: DispatchQueue.main).sink { [weak self] in self?.settingsChanged(from: $0.0, to: $0.1) }
