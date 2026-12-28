@@ -17,6 +17,10 @@ public sealed class SftpTransferCheckpointStore
     private readonly object _gate = new();
     private readonly string _path;
     private readonly string _lockPath;
+    // Checkpoints of finished transfers that could not be removed while the document was busy,
+    // with the time of that attempt. The next change of the document removes them, unless the
+    // same transfer was saved again after that time, here or by another process.
+    private readonly Dictionary<string, DateTimeOffset> _finished = [];
 
     public static SftpTransferCheckpointStore Default { get; } = new();
 
@@ -46,9 +50,11 @@ public sealed class SftpTransferCheckpointStore
         {
             using var documentLock = AcquireDocumentLock();
             var document = ReadDocument();
+            RemoveFinished(document);
             document.Items.RemoveAll(item => item.Id == checkpoint.Id);
             document.Items.Add(checkpoint with { UpdatedAtUtc = DateTimeOffset.UtcNow });
             WriteDocument(document);
+            _finished.Clear();
         }
     }
 
@@ -59,11 +65,36 @@ public sealed class SftpTransferCheckpointStore
             if (!File.Exists(_path)) return;
             using var documentLock = AcquireDocumentLock();
             var document = ReadDocument();
-            if (document.Items.RemoveAll(item => item.Id == id) == 0)
-                return;
-            WriteDocument(document);
+            if (document.Items.RemoveAll(item => item.Id == id) + RemoveFinished(document) > 0)
+                WriteDocument(document);
+            _finished.Clear();
         }
     }
+
+    /// <summary>
+    /// Removes the checkpoint of a transfer that is over. A busy document must not change what
+    /// that transfer reports, so a failure is remembered instead of thrown and the record leaves
+    /// with the next change. Until then it is harmless: a transfer resumes only while its partial
+    /// file exists.
+    /// </summary>
+    public bool TryDelete(string id)
+    {
+        try
+        {
+            Delete(id);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            lock (_gate) _finished[id] = DateTimeOffset.UtcNow;
+            return false;
+        }
+    }
+
+    private int RemoveFinished(SftpTransferCheckpointDocument document) => _finished.Count == 0
+        ? 0
+        : document.Items.RemoveAll(item =>
+            _finished.TryGetValue(item.Id, out var failedAt) && item.UpdatedAtUtc <= failedAt);
 
     public static string CreateId(
         string scope,
