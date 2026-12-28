@@ -56,7 +56,10 @@ public sealed partial class LocalTerminalView : UserControl
 
     public LocalTerminalView(LocalShellKind shellKind)
         : this(new WindowsConPtyTerminal(shellKind,
-            loadProfile: SettingsService.Current.LoadLocalShellProfile), null, shellKind)
+            loadProfile: SettingsService.Current.LoadLocalShellProfile)
+        {
+            KeepsStartedPrograms = KeepsLocalPrograms,
+        }, null, shellKind)
     {
     }
 
@@ -70,6 +73,9 @@ public sealed partial class LocalTerminalView : UserControl
             launchPlan)
     {
     }
+
+    // Read when a tab closes, so a changed setting also applies to tabs that are already open.
+    private static bool KeepsLocalPrograms() => SettingsService.Current.KeepLocalProgramsOnTabClose;
 
     public LocalTerminalView(IInteractiveTerminal terminal)
         : this(terminal, null)

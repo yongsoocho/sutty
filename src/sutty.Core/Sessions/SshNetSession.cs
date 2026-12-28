@@ -910,10 +910,19 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             _expectedPrimaryTransportTeardown = null;
             _primary = client;
             Volatile.Write(ref _negotiatedInfo, negotiatedInfo);
-            _transportWatch?.Cancel();
+            EndTransportWatch();
             _transportWatch = new CancellationTokenSource();
             _ = WatchPrimaryTransportAsync(client, _transportWatch.Token);
         }
+    }
+
+    // Under _primaryTransportGate. The watch only waits on the token, which stays cancelled
+    // after its source is disposed.
+    private void EndTransportWatch()
+    {
+        _transportWatch?.Cancel();
+        _transportWatch?.Dispose();
+        _transportWatch = null;
     }
 
     // SSH.NET raises no error when the server ends the connection with a disconnect message, for
@@ -959,8 +968,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
             _primary = null;
             ClearNegotiatedInfo();
-            _transportWatch?.Cancel();
-            _transportWatch = null;
+            EndTransportWatch();
             return client;
         }
     }
