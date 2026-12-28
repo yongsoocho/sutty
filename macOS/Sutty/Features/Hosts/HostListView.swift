@@ -182,7 +182,7 @@ final class HostList: ObservableObject {
                 throw InvalidValue("The host changed in the meantime.")
             }
         }
-        AppModel.shared.renamed(host.id)
+        AppModel.shared.organized(host.id)
     }
 
     func duplicate(_ host: HostProfile, alias: String) async {

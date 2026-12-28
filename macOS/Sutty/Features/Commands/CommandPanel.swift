@@ -4,6 +4,8 @@ import SwiftUI
 struct CommandPanel: View {
     /// Says below the title that commands go to the checked sessions.
     var isBroadcast = false
+    /// The tab that the commands go to, unless they go to the checked sessions.
+    var target: TerminalSession?
     /// Returns true when the command was accepted.
     let run: (SavedCommand, String) async -> Bool
 
@@ -19,11 +21,12 @@ struct CommandPanel: View {
 
     init(isBroadcast: Bool = false, review: @escaping (SavedCommand, String) async -> Bool) { (self.isBroadcast, run) = (isBroadcast, review) }
 
-    /// Runs right away. The command counts as used.
-    init(run: @escaping (String) async -> Void) {
-        self.run = { command, text in
+    /// Runs right away in this tab, and in no other that takes its place meanwhile. The command counts as used.
+    init(target: TerminalSession?, model: AppModel) {
+        self.target = target
+        run = { command, text in
             try? CommandLibrary.shared.countUse(command.id)
-            Task { await run(text) }
+            Task { await model.run(text, in: target) }
             return true
         }
     }
@@ -38,6 +41,7 @@ struct CommandPanel: View {
             VStack(alignment: .leading, spacing: 5) {
                 Title(T("명령 모음집", "Command library"), size: 15)
                 if isBroadcast { Note(T("저장 명령도 체크한 세션에만 전송합니다.", "Saved commands also run only on checked sessions.")) }
+                if let target { Note(T("실행 대상: ", "Runs on: ") + destination(target), MultiCommand.isProduction(target) ? .statusRed : .textMuted) }
             }
             Field(T("명령어 검색...", "Search commands..."), text: $query)
             Expander(T("+ 새 명령", "+ New command"), isOpen: $isAdding) {
@@ -59,8 +63,14 @@ struct CommandPanel: View {
             }
         }
         .onAppear(perform: load)
+        // A tab can end while a value is typed. What was meant for its server must not run on the next one.
+        .onChange(of: target?.id) { open = nil }
         .onChange(of: settings.current.language) { load() }
         .onReceive(NotificationCenter.default.publisher(for: StoreChange.commands)) { _ in load() }
+    }
+
+    private func destination(_ session: TerminalSession) -> String {
+        (MultiCommand.isProduction(session) ? "PROD · " : "") + (session.name == session.endpoint ? session.name : "\(session.name) · \(session.endpoint)")
     }
 
     private func load() { commands = (try? CommandLibrary.shared.all(korean: settings.current.language != "en")) ?? [] }
@@ -110,7 +120,8 @@ struct CommandPanel: View {
             }
             if command.id == CommandLibrary.createVolume {
                 guard await DialogCenter.shared.ask(T("논리 볼륨 생성 확인", "Confirm logical volume creation"),
-                                                    T("실행하면 디스크 공간을 할당합니다. 대상과 크기를 확인하세요.", "This allocates disk space. Verify the target and size.") + "\n\n" + text,
+                                                    T("실행하면 디스크 공간을 할당합니다. 대상과 크기를 확인하세요.", "This allocates disk space. Verify the target and size.") + "\n\n"
+                                                        + (target.map { destination($0) + "\n" } ?? "") + text,
                                                     primary: T("계속", "Continue")) == .primary else { return }
             }
             if await run(command, text) { open = nil }

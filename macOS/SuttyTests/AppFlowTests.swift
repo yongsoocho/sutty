@@ -55,6 +55,51 @@ struct AppFlowTests {
         #expect(model.workspace.sessions[session.id] == nil)
     }
 
+    /// Asking again used to save the same server twice, and its tab did not know that the server is a production one.
+    @Test func aSavedServerIsNotOfferedAgain() async throws {
+        let server = try trusted(), arguments = ["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")]
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username) = ("Front", "127.0.0.1", server.port, SSHServer.user)
+        (host.authMethod, host.privateKeyPath, host.environment) = (.key, server.key("ed25519"), .production)
+        let saved = try HostStore.shared.save(host)
+        defer { _ = try? HostStore.shared.delete(saved.id) }
+        let (run, titles) = await launch(arguments)
+        let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        #expect(titles.isEmpty && session.displayName == "Front" && session.ssh?.request.hostID == saved.id)
+        #expect(MultiCommand.isProduction(session))
+        #expect(try HostStore.shared.all().filter { $0.identity == saved.identity }.count == 1)
+
+        // Filed differently while it is open.
+        #expect(try HostStore.shared.organize(#require(try HostStore.shared.host(saved.id)), name: "Back", group: "", tags: [], environment: .staging))
+        model.organized(saved.id)
+        #expect(session.displayName == "Back" && !MultiCommand.isProduction(session))
+        await model.close(session.id)
+
+        // Another way in is not the saved host, but the server is not offered again either.
+        let other = await launch(Array(arguments.dropLast()) + [server.key("rsa")])
+        let second = try #require(other.0.sessionID.flatMap { model.workspace.sessions[$0] })
+        #expect(other.1.isEmpty && second.ssh?.isConnected == true && second.ssh?.request.hostID == nil)
+        await model.close(second.id)
+    }
+
+    /// A command that was filled in for one tab must not run in the tab that takes its place.
+    @Test func aCommandStaysWithItsTab() async throws {
+        let first = try #require(await model.openLocal(.bash)), second = try #require(await model.openLocal(.bash))
+        for _ in 0..<200 where first.state != .open || second.state != .open { try await Task.sleep(for: .milliseconds(20)) }
+        let command = SavedCommand(id: -1, name: "x", text: "echo wrong-$((6*7))")
+        let panel = CommandPanel(target: first, model: model)
+        await model.close(first.id)
+        for _ in 0..<200 where first.state != .closed { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.workspace.activeSession === second)
+        let titles = await answering([:]) {
+            _ = await panel.run(command, command.text)
+            try? await Task.sleep(for: .seconds(1))
+        }
+        #expect(titles == [T("명령 실행 실패", "Command failed")])
+        #expect(!second.view.visibleText.contains("wrong-42"))
+        await model.close(second.id)
+    }
+
     /// The open panel stays before, during and after a connection.
     @Test func aConnectionLeavesTheOpenPanel() async throws {
         let server = try trusted()

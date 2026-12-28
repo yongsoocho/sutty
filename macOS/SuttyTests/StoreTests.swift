@@ -338,6 +338,17 @@ struct SharingTests {
         #expect(try sharing.preview(json: Data(json.utf8)).commands.map(\.kind) == [.duplicate])
     }
 
+    /// An OpenSSH file says nothing about the environment, so an update must not take the production mark away.
+    @Test func anUpdateFromAnotherProgramKeepsHowAHostIsFiled() throws {
+        let store = try Store(), sharing = Sharing(hosts: store.hosts, commands: CommandLibrary(database: store.database))
+        let host = try store.hosts.save(Store.host("Web") { $0.environment = .production; $0.tags = ["edge"]; $0.groupName = "Seoul" })
+        var preview = try sharing.preview(HostImport(hosts: [Store.host("Web") { $0.authMethod = .agent; $0.tags = ["imported"]; $0.groupName = "OpenSSH import" }]))
+        preview.hosts[0].choice = .update
+        #expect(sharing.apply(preview) == .init(updated: 1))
+        let updated = try #require(try store.hosts.host(host.id))
+        #expect(updated.authMethod == .agent && updated.environment == .production && updated.tags == ["edge"] && updated.groupName == "Seoul")
+    }
+
     /// The key path stays at home, so the form has to ask for the one of this Mac.
     @MainActor @Test func aSharedHostAsksForTheKeyOfThisMac() throws {
         let source = try Store(), target = try Store()
