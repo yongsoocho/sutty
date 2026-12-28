@@ -211,6 +211,49 @@ struct TransferTests {
         sftp.close()
     }
 
+    /// Two Sutty processes keep their resume records in one file. Saving one must not drop those of the other.
+    @Test func keepsTheResumeRecordsOfAnotherSutty() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { for path in [file.path, file.path + ".lock"] { try? FileManager.default.removeItem(atPath: path) } }
+        let first = PartialFiles(file), second = PartialFiles(file)
+        let record = PartialFiles.Record(partial: "/tmp/a.part", size: 10, modified: Date(timeIntervalSince1970: 1_700_000_000))
+        // The second one has looked at the file before the first writes to it.
+        #expect(second.record("none") == nil)
+        first.remember("first", record)
+        second.remember("second", record)
+        #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("second") == record)
+        second.forget("second")
+        #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("second") == nil)
+        #expect(second.record("first") == record, "A record of the other one is found, as after a restart")
+
+        // Another process that never lets go of the lock does not hold up a transfer or its cancellation.
+        let holder = try LockHolder(file)
+        let began = ContinuousClock.now
+        first.remember("blocked", record)
+        first.forget("blocked")
+        #expect(ContinuousClock.now - began < .seconds(2))
+        #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("blocked") == nil)
+        holder.release()
+        first.remember("free", record)
+        #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("free") == record)
+
+        // A damaged file is set aside, not overwritten.
+        try Data("{ damaged".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(atPath: file.path + ".damaged") }
+        first.remember("first", record)
+        #expect(try String(contentsOfFile: file.path + ".damaged", encoding: .utf8) == "{ damaged")
+        #expect(PartialFiles(file).record("first") == record)
+
+        // A file that cannot be read keeps its records. The superuser reads every file.
+        guard getuid() != 0 else { return }
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        first.remember("later", record)
+        first.forget("first")
+        #expect(first.record("later") == record && first.record("first") == nil, "This process goes on with what it knows")
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(PartialFiles(file).record("first") == record)
+    }
+
     /// The size of a folder is only known once it has been read.
     @MainActor @Test func theTimeLeftNeedsASizeAndProgress() async throws {
         let row = TransferRow(TransferJob(direction: .upload, source: "/a", destination: "/b", options: TransferOptions(), targets: [.init(id: "one", source: "/a", destination: "/b")]))

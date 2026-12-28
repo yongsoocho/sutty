@@ -130,9 +130,38 @@ struct HostStore {
     }
 
     func setAlias(_ alias: String, for id: String) throws {
-        guard var profile = try host(id) else { throw InvalidValue("The saved host no longer exists.") }
-        profile.authenticationAlias = alias
-        try save(profile, id: id)
+        try database.transaction {
+            guard var profile = try host(id) else { throw InvalidValue("The saved host no longer exists.") }
+            profile.authenticationAlias = alias
+            try save(profile, id: id)
+        }
+    }
+
+    /// Saves a host together with its sign-in. Both happen in one transaction, as in `discardCredential`, so no other
+    /// window can take the sign-in for an unused one before the host refers to it.
+    /// - Parameter secret: Nil forgets what is stored. An empty one, for which nothing was typed, keeps it.
+    func save(_ draft: HostProfile, id: String?, secret: CredentialSecret?, in vault: CredentialVault = .hosts) throws -> HostProfile {
+        var created: String?
+        do {
+            let (old, saved) = try database.transaction {
+                var draft = draft
+                let old = try id.flatMap { try host($0) }
+                draft.authenticationAlias = old?.authenticationAlias
+                draft.credentialID = nil
+                if let secret {
+                    if secret.isEmpty { draft.credentialID = old?.credentialID } else {
+                        created = try vault.store(secret)
+                        draft.credentialID = created
+                    }
+                }
+                return (old, try save(draft, id: id))
+            }
+            if old?.credentialID != saved.credentialID { try? discardCredential(old?.credentialID, in: vault) }
+            return saved
+        } catch {
+            if let created { try? vault.delete(created) }
+            throw error
+        }
     }
 
     @discardableResult
@@ -140,6 +169,16 @@ struct HostStore {
         guard try database.run("DELETE FROM host_profiles WHERE id = ?", [.text(id)]) > 0 else { return false }
         StoreChange.post(StoreChange.hosts)
         return true
+    }
+
+    /// Deletes a saved sign-in, unless a host still uses it. If that cannot be told, it stays.
+    /// Until it is gone no other window can save a host that uses it.
+    func discardCredential(_ id: String?, in vault: CredentialVault = .hosts) throws {
+        guard let id else { return }
+        try database.transaction {
+            guard try database.query("SELECT COUNT(*) FROM host_profiles WHERE credential_id = ?", [.text(id)], { $0.integer(0) }) == [0] else { return }
+            try vault.delete(id)
+        }
     }
 
     func setFavorite(_ isFavorite: Bool, for id: String) throws {

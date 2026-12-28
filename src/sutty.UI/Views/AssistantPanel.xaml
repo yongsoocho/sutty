@@ -234,8 +234,11 @@
                         <ComboBox x:Name="Provider" HorizontalAlignment="Stretch" Header="{x:Bind h:Loc.T('공급자', 'Provider')}" />
                         <TextBlock Style="{StaticResource Hint}"
                                    Text="{x:Bind h:Loc.T('공급자를 바꾸면 이 대화의 기록과 키가 지워집니다. 다른 대화를 유지하려면 새 대화를 여세요.', 'Changing provider clears this chat and key. Open a new chat to keep this one.')}" />
-                        <PasswordBox x:Name="Key" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden"
-                                     Header="{x:Bind h:Loc.T('API 키 · 메모리에만 유지', 'API key · in memory only')}" />
+                        <TextBox x:Name="Server" Visibility="Collapsed" MaxLength="2048" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+                                 Header="{x:Bind h:Loc.T('서버 주소', 'Server address')}" LostFocus="Server_LostFocus" />
+                        <TextBlock x:Name="ServerHint" Visibility="Collapsed" Style="{StaticResource Hint}"
+                                   Text="{x:Bind h:Loc.T('직접 운영하는 vLLM 서버의 주소입니다. 서버를 바꾸면 이 대화의 기록과 키가 지워집니다. http 주소로 보내는 질문과 키는 암호화되지 않습니다.', 'The address of your own vLLM server. Changing it clears this chat and key. Messages and keys sent to an http address are not encrypted.')}" />
+                        <PasswordBox x:Name="Key" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden" />
                         <Expander x:Name="KeyWarning" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                   Header="{x:Bind h:Loc.T('API 키 보관과 책임 안내', 'API key storage and liability')}">
                             <TextBlock Style="{StaticResource Hint}"

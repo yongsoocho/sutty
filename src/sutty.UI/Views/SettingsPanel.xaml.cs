@@ -519,7 +519,8 @@ namespace sutty.UI.Views
                 if (file is null || string.IsNullOrWhiteSpace(file.Path)) return;
                 await ImportProfilesAsync(HostProfileImportService.ImportOpenSshFile(file.Path));
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+                                              System.Runtime.InteropServices.COMException)
             {
                 ShowImportStatus(
                     $"OpenSSH 가져오기 실패: {error.Message}",
@@ -560,7 +561,8 @@ namespace sutty.UI.Views
                 if (folder is null || string.IsNullOrWhiteSpace(folder.Path)) return;
                 await ImportProfilesAsync(HostProfileImportService.ImportSecureCrtDirectory(folder.Path));
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+                                              System.Runtime.InteropServices.COMException)
             {
                 ShowImportStatus(
                     $"INI 프로필 가져오기 실패: {error.Message}",
@@ -586,7 +588,8 @@ namespace sutty.UI.Views
                 await ImportProfilesAsync(HostProfileImportService.ImportSftpSiteManagerXml(file.Path));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-                                              ArgumentException or System.Xml.XmlException)
+                                              ArgumentException or System.Xml.XmlException or
+                                              System.Runtime.InteropServices.COMException)
             {
                 ShowImportStatus(
                     $"SFTP Site Manager XML 가져오기 실패: {error.Message}",

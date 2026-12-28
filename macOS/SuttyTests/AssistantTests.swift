@@ -95,6 +95,17 @@ struct ChatTests {
         #expect(chat.exchanges.isEmpty && chat.key.isEmpty)
     }
 
+    @Test func aQuestionThatIsTooLongIsKept() async {
+        let chat = Chat(number: 1, client: AIClient(load: { _, _, _ in
+            Issue.record("Something was sent")
+            return Data()
+        })) { Data() }
+        (chat.model, chat.question) = ("m", String(repeating: "x", count: AIClient.maximumPrompt + 1))
+        chat.send()
+        await chat.finish()
+        #expect(chat.status.isError && chat.status.text == AIFailure.size.text && chat.question.count == AIClient.maximumPrompt + 1)
+    }
+
     /// A cloud provider without a key sends nothing.
     @Test func nothingIsSentWithoutAKey() async {
         let chat = Chat(number: 1, client: AIClient(load: { _, _, _ in
@@ -114,15 +125,38 @@ struct CommandTests {
     @Test func theCaptureReadsBetweenTheMarksOnly() async {
         let capture = BroadcastCapture(id: "x")
         let input = capture.input("uptime\n")
-        #expect(input == "echo __SUTTY_BROADCAST_BEGIN_x__\ruptime\recho __SUTTY_BROADCAST_END_x__\r")
+        #expect(input == "echo __SUTTY_BROADCAST_''BEGIN_x__; eval 'uptime'; echo __SUTTY_BROADCAST_''END_x__\r")
         // The terminal echoes what is typed before it shows any result.
-        let screen = "$ echo __SUTTY_BROADCAST_BEGIN_x__\r\n__SUTTY_BROADCAST_BEGIN_x__\r\n$ uptime\r\n\u{1B}[32m한글 up\u{1B}[0m\r\n$ echo __SUTTY_BROADCAST_END_x__\r\n__SUTTY_BROADCAST_END_x__\r\n$ "
+        let screen = "$ \(input)\n__SUTTY_BROADCAST_BEGIN_x__\r\n\u{1B}[32m한글 up\u{1B}[0m\r\nno newline__SUTTY_BROADCAST_END_x__\r\n$ "
         for byte in screen.utf8 { capture.feed([byte]) }
         #expect(capture.isDone)
-        #expect(await capture.wait() == "$ uptime\n한글 up")
+        #expect(await capture.wait() == "한글 up\nno newline")
         let ended = BroadcastCapture()
         ended.finish(nil)
         #expect(await ended.wait() == nil)
+    }
+
+    /// Neither the prompt nor what was typed is part of the result, in the shells of a Mac.
+    @Test(.timeLimit(.minutes(1)), arguments: ["", "bash --norc", "sh", "dash"])
+    func aTerminalGivesOnlyTheOutput(_ shell: String) async throws {
+        let session = TerminalSession(.local)
+        session.start()
+        while session.view.visibleText.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        if !shell.isEmpty {
+            // What is typed does not contain the new prompt itself.
+            #expect(session.type("exec env PS1='shell-''ready> ' \(shell)\r"))
+            while !session.view.visibleText.contains("shell-ready>") { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        #expect(try await MultiCommand.execute("echo result-$((6*7))", on: session).output == "result-42")
+        #expect(try await MultiCommand.execute("for name in a b; do\n  echo \"it's $name\" # note\ndone\nprintf end", on: session).output == "it's a\nit's b\nend")
+        // It runs in the shell itself, as if typed.
+        _ = try await MultiCommand.execute("cd /usr/lib", on: session)
+        #expect(try await MultiCommand.execute("pwd", on: session).output == "/usr/lib")
+        // More than is kept, in many pieces.
+        let long = try await MultiCommand.execute("head -c 400000 /dev/zero | tr '\\0' x", on: session).output
+        #expect(long.hasPrefix("xxx") && long.hasSuffix("[output truncated by Sutty]") && long.count < 300_000)
+        await #expect(throws: InvalidValue.self, "The terminal ended before the command did") { try await MultiCommand.execute("exit", on: session) }
+        await session.close()
     }
 
     @Test func builtInCommandsQuoteTheirValues() throws {

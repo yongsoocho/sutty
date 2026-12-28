@@ -616,23 +616,6 @@
             M174 108 H185.3 L194.7 132.3 L203.8 108 H215.3 L193.8 162 H182.5 L188.7 146 Z" />
     </Style>
 
-    <!-- Light edge over the AppLogo tile, as on the app icon. Set the size of the logo and
-         a radius of 20/208 of that size. -->
-    <Style x:Key="AppLogoRim" TargetType="Rectangle">
-        <Setter Property="IsHitTestVisible" Value="False" />
-        <Setter Property="StrokeThickness" Value="1" />
-        <Setter Property="Stroke">
-            <Setter.Value>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Offset="0" Color="#66FFFFFF" />
-                    <GradientStop Offset="0.3" Color="#1FFFFFFF" />
-                    <GradientStop Offset="0.75" Color="#0DFFFFFF" />
-                    <GradientStop Offset="1" Color="#38FFFFFF" />
-                </LinearGradientBrush>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <Style x:Key="CompactRailIcon" TargetType="FontIcon">
         <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
         <Setter Property="FontSize" Value="20" />

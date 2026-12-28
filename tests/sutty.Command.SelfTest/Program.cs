@@ -452,6 +452,52 @@ try
     Assert(negatedProfile.AuthMethod == "Password" && negatedProfile.PrivateKeyPath.Length == 0,
         "OpenSSH negated wildcard blocks are respected");
 
+    var openSshJump = HostProfileImportService.ParseOpenSsh("""
+        Host bastion
+          HostName %h.example.com
+          User gate
+          Port 2200
+          IdentityFile C:\Keys\gate.pem
+        Host app
+          HostName 10.0.0.5
+          User deploy
+          ProxyJump bastion
+        Host other
+          HostName 10.0.0.6
+          User deploy
+          ProxyJump root@bastion:2222
+        Host standard
+          HostName 10.0.0.7
+          User deploy
+          ProxyJump bastion:22
+        """).Profiles;
+    var jumpByName = openSshJump.Single(item => item.DisplayName == "app").Route;
+    Assert(openSshJump.Single(item => item.DisplayName == "bastion").Host == "bastion.example.com",
+        "OpenSSH %h in HostName is the host's own name");
+    Assert(jumpByName is { Host: "bastion.example.com", Port: 2200, Username: "gate", AuthMethod: "PublicKey",
+               PrivateKeyPath: @"C:\Keys\gate.pem" },
+        "OpenSSH ProxyJump to another Host block uses that block's address, user, port and key");
+    Assert(openSshJump.Single(item => item.DisplayName == "other").Route is
+               { Host: "bastion.example.com", Port: 2222, Username: "root" },
+        "a user and port written in ProxyJump come first");
+    Assert(openSshJump.Single(item => item.DisplayName == "standard").Route is { Port: 22, Username: "gate" },
+        "port 22 written in ProxyJump also comes before the Port of the Host block");
+
+    var skipped = new List<string>();
+    Assert(HostProfileImportService.ParsePuttySession("Switch", new Dictionary<string, object?>
+               { ["HostName"] = "switch.example", ["PortNumber"] = 23, ["Protocol"] = "telnet" }, skipped) is null &&
+           HostProfileImportService.ParseSecureCrtSession("Console", """
+               S:"Hostname"=console.example
+               S:"Protocol Name"=Telnet
+               """, warnings: skipped) is null && skipped.Count == 2,
+        "Telnet sessions are skipped with a warning instead of becoming SSH hosts");
+    Assert(HostProfileImportService.ParsePuttySession("Server", new Dictionary<string, object?>
+               { ["HostName"] = "server.example", ["Protocol"] = "ssh" }) is not null &&
+           HostProfileImportService.ParseSecureCrtSession("Server", """
+               S:"Hostname"=server.example
+               S:"Protocol Name"=SSH2
+               """) is not null, "SSH sessions are still imported");
+
     var putty = HostProfileImportService.ParsePuttySession("Legacy API",
         new Dictionary<string, object?>
         {

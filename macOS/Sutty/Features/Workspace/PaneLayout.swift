@@ -74,7 +74,7 @@ struct PaneLayout {
         if pane(id) != nil { activePane = id }
     }
 
-    /// Puts a tab before `index` of a pane and activates it there.
+    /// Puts a tab before the one that is now at `index` of a pane, and activates it there.
     mutating func move(_ tab: UUID, to target: Int, at index: Int? = nil) {
         guard let source = pane(of: tab), let destination = pane(target) else { return }
         var place = index ?? destination.tabs.count

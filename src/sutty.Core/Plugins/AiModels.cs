@@ -44,12 +44,12 @@ public sealed record AiModel(string Id, AiEffort[] Efforts)
 
 public static partial class AiAssistantClient
 {
-    public static Task<AiModel[]> ListModelsAsync(AiProvider provider, string key, bool cloudConfirmed, CancellationToken token) =>
-        ListModelsAsync(Shared, provider, key, cloudConfirmed, token);
+    public static Task<AiModel[]> ListModelsAsync(AiProvider provider, string key, bool cloudConfirmed, CancellationToken token,
+        string? server = null) => ListModelsAsync(Shared, provider, key, cloudConfirmed, token, server);
 
     // Only an explicit refresh can initiate discovery. Never forward a cloud key to loopback.
     internal static async Task<AiModel[]> ListModelsAsync(HttpClient client, AiProvider provider,
-        string key, bool cloudConfirmed, CancellationToken token)
+        string key, bool cloudConfirmed, CancellationToken token, string? server = null)
     {
         token.ThrowIfCancellationRequested();
         if (IsCloud(provider) && (!cloudConfirmed || LocalOnly)) throw new AssistantException(AssistantFailure.Consent);
@@ -60,6 +60,7 @@ public static partial class AiAssistantClient
             AiProvider.Gemini => "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
             AiProvider.LmStudio => "http://127.0.0.1:1234/api/v1/models",
             AiProvider.Ollama => "http://127.0.0.1:11434/v1/models",
+            AiProvider.Vllm => VllmUrl(server, "/v1/models"),
             _ => throw new ArgumentException()
         };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -87,7 +88,7 @@ public static partial class AiAssistantClient
                 { /* Older runtimes can list models without advertising thinking capabilities. */ }
             }
         }
-        return models.Where(m => !IsCloud(provider) || !m.Id.Contains(key, StringComparison.Ordinal)).ToArray();
+        return models.Where(m => !UsesKey(provider) || key.Length == 0 || !m.Id.Contains(key, StringComparison.Ordinal)).ToArray();
     }
 
     private static async Task<JsonDocument> ModelDocumentAsync(HttpClient client, HttpRequestMessage request, CancellationToken token)
