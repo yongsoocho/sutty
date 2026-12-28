@@ -1,0 +1,219 @@
+using sutty.Core.Sftp;
+
+/// <summary>
+/// Folder jobs that are interrupted, repeated and disturbed, against a real SSH server. Runs with
+/// Linux OpenSSH and, for the case rules of Windows, with a loopback server on Windows.
+/// </summary>
+internal static class FolderJobTests
+{
+    /// <param name="server">The folder of the server, as this process sees it. It tells Dir from dir.</param>
+    /// <param name="remote">The same folder, as SFTP sees it.</param>
+    /// <param name="records">Where the store of this session keeps the records of its jobs.</param>
+    public static async Task RunAsync(ISftpService sftp, string server, string remote, string local, string records, CancellationToken ct)
+    {
+        foreach (var (problem, check) in new (string, Func<Place, CancellationToken, Task>)[]
+                 {
+                     ("folders and files that differ in case", CheckCaseAsync),
+                     ("keep both, the same job and another one", CheckKeepBothAsync),
+                     ("keep both never takes another file for its own", CheckOthersAsync),
+                     ("a name taken before the file was complete", CheckTakenNameAsync),
+                 })
+        {
+            await check(new Place(sftp, server, remote, local, records), ct);
+            Check(!Directory.Exists(records) || Directory.GetFiles(records).Length == 0, "complete jobs leave no record behind");
+            Console.WriteLine($"SFTP folder jobs passed: {problem}.");
+        }
+    }
+
+    private sealed record Place(ISftpService Sftp, string Server, string Remote, string Local, string Records);
+
+    // Windows has one name for Dir and dir. Both folders arrive, each with its own content only.
+    private static async Task CheckCaseAsync(Place place, CancellationToken ct)
+    {
+        var source = Path.Combine(place.Server, "case");
+        foreach (var (name, text) in new[]
+                 {
+                     ("Dir/a", "1"), ("Dir/same", "2"), ("Dir/sub/x", "3"), ("dir/b", "4"), ("dir/same", "5"), ("dir/sub/y", "6"),
+                     ("both/in", "7"), ("Both", "8"), ("Makefile", "upper"), ("makefile", "lower"), ("makefile (1)", "real"),
+                 }) Write(source, name, text);
+        Check(Tree(source).Length == 11, "the server tells names apart that differ only in case");
+
+        var target = Path.Combine(place.Local, "case");
+        Write(target, "dir (1)/mine", "mine");
+        Write(target, "makefile (2)", "mine");
+        string[] expected =
+        [
+            "Both (1)=8", "Dir/a=1", "Dir/same=2", "Dir/sub/x=3", "Makefile=upper", "both/in=7", "dir (1)/mine=mine",
+            "dir (2)/b=4", "dir (2)/same=5", "dir (2)/sub/y=6", "makefile (1)=real", "makefile (2)=mine", "makefile (3)=lower",
+        ];
+        var options = SftpTransferOptions.Default with { ConflictPolicy = SftpConflictPolicy.Overwrite, JobId = "case-1" };
+        // Interrupted after each number of files, the same job always ends with the same names.
+        foreach (var files in new[] { 1, 3, 5, 9, 10 })
+            await InterruptAsync(files, (progress, token) => place.Sftp.DownloadPathAsync(place.Remote + "/case", target, options, progress, token), ct);
+        var result = await place.Sftp.DownloadPathAsync(place.Remote + "/case", target, options, ct: ct);
+        Same(Tree(target), expected, "both folders and both files are kept apart");
+        Check(result.FilesTransferred == 11, "every file of the server is counted");
+
+        // Another job may replace what the user agreed to, but none of the numbered names.
+        Write(target, "dir (2)/b", "edited");
+        await place.Sftp.DownloadPathAsync(place.Remote + "/case", target, options with { JobId = "case-2" }, ct: ct);
+        Same(Tree(target),
+            [.. expected.Select(item => item == "dir (2)/b=4" ? "dir (2)/b=edited" : item),
+                "Both (2)=8", "dir (3)/b=4", "dir (3)/same=5", "dir (3)/sub/y=6", "makefile (4)=lower"],
+            "a new job makes numbered names of its own");
+    }
+
+    private static async Task CheckKeepBothAsync(Place place, CancellationToken ct)
+    {
+        foreach (var upload in new[] { true, false })
+        foreach (var verify in new[] { true, false })
+        {
+            var id = $"both-{upload}-{verify}";
+            var (run, target) = Prepare(place, id, upload, verify);
+            string[] once = ["a (1).txt=new a", "a.txt=old", "b.txt=new b", "c.txt=new c"];
+            foreach (var files in new[] { 1, 2, 1 })
+                await InterruptAsync(files, (progress, token) => run("job-1", progress, token), ct);
+            await run("job-1", null, ct);
+            Same(Tree(target), once, $"one job makes one copy, however often it is interrupted ({id})");
+
+            // The job is complete. The same request again is a new one and makes its own copies.
+            await run("job-2", null, ct);
+            string[] twice = [.. once, "a (2).txt=new a", "b (1).txt=new b", "c (1).txt=new c"];
+            Same(Tree(target), twice, $"another job makes copies of its own ({id})");
+            await run(null, null, ct);
+            Same(Tree(target), [.. twice, "a (3).txt=new a", "b (2).txt=new b", "c (2).txt=new c"],
+                $"so does a request without a job ({id})");
+        }
+    }
+
+    private static async Task CheckOthersAsync(Place place, CancellationToken ct)
+    {
+        foreach (var upload in new[] { true, false })
+        foreach (var verify in new[] { true, false })
+        {
+            // The user already has a file with the very same name, content, size and time.
+            var id = $"others-{upload}-{verify}";
+            var (run, target) = Prepare(place, id, upload, verify);
+            Write(target, "a.txt", "new a");
+            await InterruptAsync(1, (progress, token) => run("job", progress, token), ct);
+            // The file that was on its way when the job was paused waits as a partial one.
+            Same(Tree(target).Where(item => !item.Contains(".part=")).ToArray(), ["a (1).txt=new a", "a.txt=new a"], $"an equal file of the user is not the copy of this job ({id})");
+
+            // The user edits the finished copy while the job is paused.
+            Write(target, "a (1).txt", "edited");
+            await run("job", null, ct);
+            Same(Tree(target), ["a (1).txt=edited", "a (2).txt=new a", "a.txt=new a", "b.txt=new b", "c.txt=new c"],
+                $"an edited copy is kept and sent again beside it ({id})");
+
+            // The finished copy, or its source, changes while the job is paused and keeps its size and
+            // time. Only the content tells, so only a job that compares content sends it again.
+            foreach (var copy in new[] { true, false })
+            {
+                var changed = $"{id}-changed-{copy}";
+                (run, target) = Prepare(place, changed, upload, verify);
+                await InterruptAsync(1, (progress, token) => run("job", progress, token), ct);
+                Write(copy ? target : Path.Combine(upload ? place.Local : place.Server, changed), copy ? "a (1).txt" : "a.txt", "new x");
+                await run("job", null, ct);
+                string[] kept = [copy ? "a (1).txt=new x" : "a (1).txt=new a", "a.txt=old", "b.txt=new b", "c.txt=new c"];
+                Same(Tree(target), verify ? [.. kept, copy ? "a (2).txt=new a" : "a (2).txt=new x"] : kept,
+                    $"a change that keeps size and time is found when content is compared ({changed})");
+            }
+
+            // The app ended after the last step of a file and before the note about it.
+            (run, target) = Prepare(place, id + "-note", upload, verify);
+            await InterruptAsync(1, (progress, token) => run("job", progress, token), ct);
+            var record = Directory.GetFiles(place.Records).Single();
+            var notes = File.ReadAllLines(record);
+            var finished = Array.FindIndex(notes, note => note.Contains("\"Finished\":true"));
+            Check(finished > 0, "the first file is noted as finished");
+            File.WriteAllText(record, string.Join('\n', notes[..finished]) + "\n" + notes[finished][..10]);
+            await run("job", null, ct);
+            Same(Tree(target), verify
+                    ? ["a (1).txt=new a", "a.txt=old", "b.txt=new b", "c.txt=new c"]
+                    : ["a (1).txt=new a", "a (2).txt=new a", "a.txt=old", "b.txt=new b", "c.txt=new c"],
+                $"without the note only the compared content proves the copy ({id})");
+        }
+    }
+
+    // Another program takes the chosen name while the file is on its way.
+    private static async Task CheckTakenNameAsync(Place place, CancellationToken ct)
+    {
+        foreach (var upload in new[] { true, false })
+        foreach (var retry in new[] { true, false })
+        {
+            var id = $"taken-{upload}-{retry}";
+            var (run, target) = Prepare(place, id, upload, verify: true, retry);
+            var taken = false;
+            var progress = new Inline(item =>
+            {
+                if (taken || item.Phase != SftpTransferPhase.Promoting) return;
+                taken = true;
+                Write(target, "a (1).txt", "theirs");
+            });
+            try { await run("job", progress, ct); Check(retry, "without a retry the job reports the conflict"); }
+            catch (IOException) when (!retry) { await run("job", null, ct); }
+            Same(Tree(target), ["a (1).txt=theirs", "a (2).txt=new a", "a.txt=old", "b.txt=new b", "c.txt=new c"],
+                $"the other file stays, and no partial file is left ({id})");
+        }
+    }
+
+    private static (Func<string?, IProgress<SftpTransferProgress>?, CancellationToken, Task> Run, string Target) Prepare(
+        Place place, string id, bool upload, bool verify, bool retry = true)
+    {
+        var here = Path.Combine(place.Local, id);
+        var there = Path.Combine(place.Server, id);
+        var (source, target) = upload ? (here, there) : (there, here);
+        foreach (var name in new[] { "a", "b", "c" }) Write(source, name + ".txt", "new " + name);
+        Write(target, "a.txt", "old");
+        return ((job, progress, token) =>
+        {
+            var options = SftpTransferOptions.Default with
+            {
+                ConflictPolicy = SftpConflictPolicy.Rename, VerifyChecksum = verify, JobId = job, RetryEnabled = retry,
+                InitialRetryDelay = TimeSpan.FromMilliseconds(100),
+            };
+            return upload
+                ? place.Sftp.UploadPathAsync(here, $"{place.Remote}/{id}", options, progress, token)
+                : place.Sftp.DownloadPathAsync($"{place.Remote}/{id}", here, options, progress, token);
+        }, target);
+    }
+
+    // Ends a job right when the next file begins, as a pause does.
+    private static async Task InterruptAsync(
+        int files, Func<IProgress<SftpTransferProgress>, CancellationToken, Task> run, CancellationToken ct)
+    {
+        using var pause = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            await run(new Inline(item => { if (item.FilesCompleted >= files) pause.Cancel(); }), pause.Token);
+            throw new InvalidOperationException("The job was not interrupted.");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+    }
+
+    private sealed class Inline(Action<SftpTransferProgress> report) : IProgress<SftpTransferProgress>
+    {
+        public void Report(SftpTransferProgress value) => report(value);
+    }
+
+    // One time for all, so that only the rules under test tell files apart.
+    private static void Write(string folder, string name, string text)
+    {
+        var path = Path.Combine(folder, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+        File.SetLastWriteTimeUtc(path, new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+    }
+
+    private static string[] Tree(string folder) => Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+        .Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/') + "=" + File.ReadAllText(path)).ToArray();
+
+    private static void Same(string[] found, string[] expected, string message) =>
+        Check(found.Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal)),
+            $"{message}, found {string.Join(", ", found.Order(StringComparer.Ordinal))}");
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException("SFTP folder job test failed: " + message);
+    }
+}

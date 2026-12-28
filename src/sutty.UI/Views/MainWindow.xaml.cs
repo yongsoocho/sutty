@@ -1443,7 +1443,7 @@ namespace sutty.UI.Views
                 _lastMultiSftpSourcePath = request.LocalPath;
                 _lastMultiSftpDestinationPath = request.RemoteDirectory;
                 _lastMultiSftpQueueJobId = queueJob.Id;
-                _lastMultiSftpOptions = options;
+                _lastMultiSftpOptions = options = options with { JobId = queueJob.Id };
                 var progress = CreateMultiSftpProgress(panel, queueJob.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
                     queueJob.Id,
@@ -1538,7 +1538,7 @@ namespace sutty.UI.Views
                 _lastMultiSftpSourcePath = request.RemotePath;
                 _lastMultiSftpDestinationPath = request.LocalDirectory;
                 _lastMultiSftpQueueJobId = queueJob.Id;
-                _lastMultiSftpOptions = options;
+                _lastMultiSftpOptions = options = options with { JobId = queueJob.Id };
                 var progress = CreateMultiSftpProgress(panel, queueJob.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
                     queueJob.Id,
@@ -1718,7 +1718,7 @@ namespace sutty.UI.Views
                 _lastMultiSftpOperation = job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
                     ? MultiSftpOperation.Upload
                     : MultiSftpOperation.Download;
-                _lastMultiSftpOptions = job.Options;
+                var options = _lastMultiSftpOptions = job.Options with { JobId = job.Id };
                 var progress = CreateMultiSftpProgress(panel, job.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
                     job.Id,
@@ -1737,17 +1737,18 @@ namespace sutty.UI.Views
                     ? await _multiSftpCoordinator.UploadAsync(
                         job.SourcePath,
                         leasedTargets.Targets,
-                        job.Options,
+                        options,
                         progress)
                     : await _multiSftpCoordinator.DownloadAsync(
                         job.SourcePath,
                         job.DestinationPath,
                         leasedTargets.Targets,
-                        job.Options,
+                        options,
                         progress);
                 PersistMultiSftpBatch(job.Id, _lastMultiSftpBatch);
                 panel.CompleteSftpBatch(_lastMultiSftpBatch);
-                if (missing > 0)
+                // A failed server is already on show and must not be covered by "completed".
+                if (missing > 0 && _lastMultiSftpBatch.IsSuccessful)
                 {
                     panel.ShowSftpStatus(
                         $"현재 일치한 서버 전송 완료 · 나머지 {missing}개 대상은 복원 대기 중입니다.",
