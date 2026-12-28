@@ -107,6 +107,13 @@ final class Workspace: ObservableObject {
         onChange()
     }
 
+    /// For a page that covers the terminals. What was being composed is finished in the terminal first.
+    func releaseKeyboard() {
+        guard let view = activeSession?.view else { return }
+        view.commitComposition()
+        if let window = view.window, window.firstResponder === view { window.makeFirstResponder(nil) }
+    }
+
     func focusActive() {
         // The view may be placed in the window only after this change is drawn.
         DispatchQueue.main.async { [weak self] in
