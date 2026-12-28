@@ -33,4 +33,20 @@ internal sealed class DialogTurn
         catch (OperationCanceledException) { return false; }
         return !ct.IsCancellationRequested && stillWanted();
     }
+
+    /// <summary>
+    /// Shows a dialog in its turn and takes it off the screen when its tab or window goes away
+    /// while it is open. False then and when it never opened: an answer that came at the same
+    /// moment is for a connection that is gone. <paramref name="hide"/> can be called from any
+    /// thread and also after the dialog has closed.
+    /// </summary>
+    public async Task<(bool Answered, T? Result)> ShowAsync<T>(
+        Func<Task<T>> show, Action hide, Func<bool> stillWanted, CancellationToken ct)
+    {
+        if (!await WaitAsync(stillWanted, ct)) return default;
+        var shown = show();
+        using var closing = ct.Register(hide);
+        var result = await shown;
+        return ct.IsCancellationRequested ? default : (true, result);
+    }
 }

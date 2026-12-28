@@ -46,12 +46,44 @@ internal static class DialogTurnSelfTests
         catch (InvalidOperationException) { refused = true; }
         Assert(refused, "a dialog the user asks for does not come up later");
 
-        // Closing the window ends everything that waits, while a dialog is still open.
+        screen.Answer("reconnect");
+        Assert(await reconnect, "the reconnect question was answered");
+
+        // The tab goes away while its own dialog is open. The next one has its turn.
+        using var tabD = CancellationTokenSource.CreateLinkedTokenSource(window.Token);
+        var d = screen.ShowInTurnAsync("D", tabD.Token);
+        var next = screen.ShowInTurnAsync("next", window.Token);
+        Assert(screen.IsOpen("D"), "the report of tab D is open");
+        tabD.Cancel();
+        Assert(!await d && !screen.IsOpen("D"), "closing a tab closes its open report");
+        await UntilAsync(() => screen.IsOpen("next"));
+
+        // The answer and the closing tab meet: the answer is for a connection that is gone.
+        screen.Answer("next");
+        Assert(await next, "the next report was answered");
+        using var tabE = CancellationTokenSource.CreateLinkedTokenSource(window.Token);
+        screen.IgnoresHide = true;
+        var e = screen.ShowInTurnAsync("E", tabE.Token);
+        tabE.Cancel();
+        screen.Answer("E");
+        Assert(!await e, "an answer for a closed tab does nothing");
+        screen.IgnoresHide = false;
+
+        // A dialog that was answered is not touched by a tab that closes later.
+        using var tabF = CancellationTokenSource.CreateLinkedTokenSource(window.Token);
+        var f = screen.ShowInTurnAsync("F", tabF.Token);
+        screen.Answer("F");
+        Assert(await f, "the report of tab F was answered");
+        var hidden = screen.HideCount;
+        tabF.Cancel();
+        Assert(screen.HideCount == hidden, "a finished dialog leaves no cancellation behind");
+
+        // Closing the window ends the open report and everything that waits.
+        var open = screen.ShowInTurnAsync("open", window.Token);
         var late = screen.ShowInTurnAsync("late", window.Token);
         window.Cancel();
-        Assert(!await late && !await screen.ShowInTurnAsync("later", window.Token), "a closing window shows nothing more");
-        screen.Answer("reconnect");
-        Assert(await reconnect && !screen.Shown.Contains("stale") && !screen.Shown.Contains("late"), "nothing stale was shown");
+        Assert(!await open && !await late && !await screen.ShowInTurnAsync("later", window.Token), "a closing window shows nothing more");
+        Assert(!screen.Shown.Contains("stale") && !screen.Shown.Contains("late"), "nothing stale was shown");
         Console.WriteLine("Connection dialog turn, cancellation and stale report self-tests passed.");
     }
 
@@ -67,6 +99,10 @@ internal static class DialogTurnSelfTests
         private readonly DialogTurn _turn = new();
         private readonly Dictionary<string, TaskCompletionSource<bool>> _open = [];
         public List<string> Shown { get; } = [];
+        public int HideCount { get; private set; }
+        public bool IgnoresHide { get; set; }
+
+        public bool IsOpen(string name) => _open.ContainsKey(name);
 
         public Task<bool> ShowNow(string name)
         {
@@ -77,7 +113,14 @@ internal static class DialogTurnSelfTests
         }
 
         public async Task<bool> ShowInTurnAsync(string name, CancellationToken ct, Func<bool>? wanted = null) =>
-            await _turn.WaitAsync(wanted ?? (() => true), ct) && await ShowNow(name);
+            (await _turn.ShowAsync(() => ShowNow(name), () => Hide(name), wanted ?? (() => true), ct)).Result;
+
+        // Like ContentDialog.Hide, which ends the dialog without an answer.
+        private void Hide(string name)
+        {
+            HideCount++;
+            if (!IgnoresHide && _open.Remove(name, out var dialog)) dialog.SetResult(false);
+        }
 
         public void Answer(string name)
         {
