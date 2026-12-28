@@ -228,7 +228,11 @@ final class SSHConnection: @unchecked Sendable {
             do {
                 if keepAlive > 0 {
                     var seconds: Int32 = 0
-                    let result = try call(job) { libssh2_keepalive_send($0, &seconds) }
+                    let result = try call(job) { session -> Int32 in
+                        // libssh2 cannot go on with a keep-alive that was sent only in part, and nothing could be sent after it.
+                        var ready = [pollfd(fd: link.socket, events: Int16(POLLOUT), revents: 0)]
+                        return poll(&ready, 1, 0) > 0 ? libssh2_keepalive_send(session, &seconds) : 0
+                    }
                     if result != 0, result != LIBSSH2_ERROR_EAGAIN { return lose(.lost) }
                 }
                 var waiting = [pollfd(fd: link.socket, events: Int16(POLLIN), revents: 0)]

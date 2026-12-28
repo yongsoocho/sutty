@@ -229,10 +229,13 @@ struct Sharing {
                 case .update:
                     guard let previous = row.existing, let current = try hosts.host(previous.id), !current.isCommand,
                           current.updated == previous.updated else { throw InvalidValue("The host changed after preview. Preview again.") }
-                    if row.isShared { draft.isFavorite = current.isFavorite }
-                    if Self.isCompatible(current, draft) { (draft.credentialID, draft.privateKeyPath) = (current.credentialID, current.privateKeyPath) }
-                    if Self.hasSameRoute(current, draft) { draft.route.privateKeyPath = current.route.privateKeyPath }
+                    draft.isFavorite = current.isFavorite
+                    // A shared host has no key path. Another file of this Mac can name a new key, for which the saved passphrase is not.
+                    let hasNewKey = !draft.privateKeyPath.isEmpty && draft.privateKeyPath != current.privateKeyPath
+                    if Self.isCompatible(current, draft), !hasNewKey { (draft.credentialID, draft.privateKeyPath) = (current.credentialID, current.privateKeyPath) }
+                    if Self.hasSameRoute(current, draft), draft.route.privateKeyPath.isEmpty { draft.route.privateKeyPath = current.route.privateKeyPath }
                     try hosts.save(draft, id: current.id)
+                    if let id = current.credentialID, id != draft.credentialID { try? CredentialVault.hosts.delete(id) }
                 case .copy:
                     draft.displayName = Self.copyName(draft.displayName.isEmpty ? draft.host : draft.displayName)
                     try hosts.save(draft)

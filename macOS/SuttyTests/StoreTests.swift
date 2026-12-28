@@ -130,6 +130,12 @@ struct HostStoreTests {
         form.password = host.displayName
         let saved = try store.hosts.save(form.request().profile, id: host.id)
         #expect(saved.tunnels == host.tunnels && saved.tags == host.tags && saved.route == host.route)
+        // Another server in the form is not this host any more, and must not replace it.
+        #expect(try form.request().hostID == host.id)
+        form.host = "other.example"
+        #expect(try form.request().hostID == nil)
+        form.host = host.host
+        #expect(try form.request().hostID == host.id)
         form.route = .http
         form.removeOtherTunnels()
         let changed = try form.request().profile
@@ -233,14 +239,14 @@ struct SharingTests {
         _ = sharing.apply(preview)
         let host = try #require(try target.hosts.all().first)
         let request = try host.request(route: .profile, hosts: target.hosts, vault: .hosts)
-        #expect(request.isKeyMissing && !request.isSecretMissing)
+        #expect(request.isLoginIncomplete && !request.isSecretMissing)
         let form = ConnectionForm(hosts: target.hosts, settings: SettingsStore(file: target.folder.appendingPathComponent("settings.json")))
         form.fill(request)
         #expect(form.focus == .keyPath)
         #expect(throws: ConnectionForm.Problem.self) { try form.request() }
         form.keyPath = "/Users/me/key"
         let saved = try target.hosts.save(form.request().profile, id: host.id)
-        #expect(try !saved.request(route: .profile, hosts: target.hosts, vault: .hosts).isKeyMissing)
+        #expect(try !saved.request(route: .profile, hosts: target.hosts, vault: .hosts).isLoginIncomplete)
     }
 
     @Test func refusesWhatItCannotShow() throws {
@@ -262,6 +268,8 @@ struct SharingTests {
         Host db
             Port 2222
             ProxyJump gate@jump.example.test:2200
+        Host inner
+            ProxyJump db
         Host *.lab
             User lab
         Match user root
@@ -270,8 +278,12 @@ struct SharingTests {
             LocalForward 8080 localhost:80
             ForwardAgent yes
         """)
-        #expect(batch.hosts.map(\.displayName) == ["web", "db"])
-        #expect(batch.hosts.map(\.port) == [22, 2222])
+        #expect(batch.hosts.map(\.displayName) == ["web", "db", "inner"])
+        #expect(batch.hosts.map(\.port) == [22, 2222, 22])
+        #expect(batch.hosts.map(\.host) == ["web.example.test", "db.example.test", "inner"])
+        #expect(batch.hosts.map(\.username) == ["demo", "demo", NSUserName()], "As ssh does without a user")
+        let jump = batch.hosts[2].route
+        #expect(jump.host == "db.example.test" && jump.port == 2222 && jump.username == "demo", "The bastion is a Host of the same file")
         #expect(batch.hosts[1].route.kind == .jump && batch.hosts[1].route.host == "jump.example.test" && batch.hosts[1].route.port == 2200)
         #expect(batch.hosts[0].tunnels.count == 1)
         #expect(batch.warnings.contains { $0.contains("Match") } && batch.warnings.contains { $0.contains("ForwardAgent") } && batch.warnings.contains { $0.contains("*.lab") })

@@ -35,6 +35,11 @@ struct SSHCoreTests {
         }
     }
 
+    @Test func knowsWhichKeysNeedAPassphrase() {
+        for name in ["ed25519", "rsa", "ecdsa"] { #expect(!PrivateKey.isEncrypted(file: server.key(name))) }
+        #expect(PrivateKey.isEncrypted(file: server.key("locked")) && !PrivateKey.isEncrypted(file: server.key("missing")))
+    }
+
     @Test func refusesAStrangerAndAnUntrustedServer() async throws {
         await #expect(throws: ConnectionFailure.rejected) { try await connect(SSHTarget(login: server.login("stranger")), Answers().make()) }
         await #expect(throws: ConnectionFailure.hostKeyRefused) { try await connect(SSHTarget(login: server.login()), Answers().make(trust: .cancel)) }

@@ -142,6 +142,18 @@ import Testing
         window.close()
     }
 
+    /// Return in a field must not press a button that is not marked for it.
+    @MainActor @Test(arguments: [DialogCenter.Answer.close, .primary])
+    func returnPressesOnlyTheMarkedButton(_ standard: DialogCenter.Answer) async {
+        let center = DialogCenter()
+        let answer = Task { await center.ask("Title", primary: "OK", standard: standard) { EmptyView() } }
+        while center.current == nil { await Task.yield() }
+        center.submit()
+        #expect((center.current == nil) == (standard == .primary))
+        center.reply(.close)
+        #expect(await answer.value == standard)
+    }
+
     @MainActor @Test func noMoreThanSixteenTabs() async {
         let workspace = Workspace()
         for _ in 0..<20 where workspace.canOpen { workspace.add(.local).start() }

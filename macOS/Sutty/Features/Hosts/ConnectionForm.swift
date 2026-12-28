@@ -71,6 +71,8 @@ final class ConnectionForm: ObservableObject {
 
     private(set) var hostID: String?
     private(set) var credentialID: String?
+    /// The server of the saved host. With another one in its place the form no longer describes that host.
+    private var savedServer = ""
 
     /// What the route was before the one-time bastion was chosen.
     private struct Baseline {
@@ -370,7 +372,7 @@ final class ConnectionForm: ObservableObject {
             (bindHost, bindPort) = (rule.bindHost, String(rule.bindPort))
             (destinationHost, destinationPort) = (rule.destinationHost, rule.destinationPort > 0 ? String(rule.destinationPort) : "")
         }
-        (hostID, credentialID) = (draft.hostID, draft.credentialID)
+        (hostID, credentialID, savedServer) = (draft.hostID, draft.credentialID, host)
         savesHost = draft.savesHost || hostID != nil
         remembersSecrets = draft.remembersSecrets && credentialID != nil
         (group, isFavorite, environment) = (draft.group.trimmed, draft.isFavorite, draft.environment)
@@ -387,6 +389,11 @@ final class ConnectionForm: ObservableObject {
     func clearSecrets() {
         (password, passphrase, routePassword, jumpPassphrase, bastion, bastionNote) = ("", "", "", "", nil, nil)
         endOneTimeBastion()
+    }
+
+    private func forgetHost() {
+        (hostID, credentialID, savesHost, isOrganizing) = (nil, nil, false, false)
+        (displayName, group, environment, isFavorite, tags) = ("", "", .unclassified, false, [])
     }
 
     // MARK: Submitting
@@ -425,7 +432,7 @@ final class ConnectionForm: ObservableObject {
         request.isOneTimeBastion = isOneTimeBastion
         request.savesHost = savesHost && !isOneTimeBastion
         request.remembersSecrets = request.savesHost && remembersSecrets
-        (request.hostID, request.credentialID) = (hostID, credentialID)
+        if host.trimmed == savedServer { (request.hostID, request.credentialID) = (hostID, credentialID) }
         if request.savesHost || isOneTimeBastion {
             (request.group, request.environment, request.isFavorite) = (group.trimmed, environment, isFavorite)
         }
@@ -496,8 +503,10 @@ final class ConnectionForm: ObservableObject {
             problem = Problem(input: .host, text: T("설정을 저장하지 못했습니다. 연결은 계속할 수 있습니다.", "Settings could not be saved. You can still connect."))
         }
         isConnecting = true
-        await AppModel.shared.open(request)
-        clearSecrets()
+        let server = host
+        let session = await AppModel.shared.open(request)
         isConnecting = false
+        // The next server typed here is another one. It must not take the place of this host in the list.
+        if session?.ssh?.isConnected == true, host == server { forgetHost() }
     }
 }

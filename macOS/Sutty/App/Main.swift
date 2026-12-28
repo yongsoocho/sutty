@@ -4,6 +4,12 @@ import Foundation
 @MainActor
 enum Main {
     static func main() {
+        // An app may open 256 files unless it asks for more. Each client of a tunnel takes up to five.
+        var files = rlimit()
+        if getrlimit(RLIMIT_NOFILE, &files) == 0, files.rlim_cur < 10_240 {
+            files.rlim_cur = min(files.rlim_max, 10_240)
+            setrlimit(RLIMIT_NOFILE, &files)
+        }
         // Sutty remembers its tabs itself. The system would bring back "no window" after a crash, and
         // it would take the arguments for files to open.
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true, "NSQuitAlwaysKeepsWindows": false,

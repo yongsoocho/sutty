@@ -362,7 +362,7 @@ private struct AboutSettings: View {
                 Button(T("설정 초기화", "Reset settings")) { reset(resetSettings) }.buttonStyle(.sutty(.danger, height: 38, fills: true))
                 Note(T("테마·언어·터미널·연결 기본값·창 설정을 기본값으로 되돌립니다.", "Restore defaults for themes, language, terminal, connections, and window preferences."), size: 10.5)
                 Button(T("SQLite 데이터 초기화", "Reset SQLite data")) { reset(resetData) }.buttonStyle(.sutty(.danger, height: 38, fills: true))
-                Note(T("저장 Host·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.", "Delete saved hosts, connection history, command templates, launcher favorites, and launcher history."), size: 10.5)
+                Note(T("저장 Host·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록, 키체인에 저장한 호스트 자격증명을 삭제합니다.", "Delete saved hosts and their Keychain credentials, connection history, command templates, launcher favorites, and launcher history."), size: 10.5)
                 if let result { Note(result.text, result.isGood ? .statusGreen : .statusRed) }
             }
             .disabled(isBusy).card(radius: 8)
@@ -394,17 +394,21 @@ private struct AboutSettings: View {
 
     private func resetData() async {
         guard await isSure(T("SQLite 데이터를 초기화할까요?", "Reset SQLite data?"),
-                           T("저장 Host, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·Keychain 자격증명·전송 복구 파일과 열린 세션은 유지됩니다. 계속할까요?",
-                             "Delete all user data in sutty.db, including saved hosts, connection history, command templates, launcher favorites, and launcher history. This cannot be undone. App settings, trusted keys, Keychain credentials, transfer recovery files, and open sessions are kept. Continue?")) else { return }
+                           T("저장 Host, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터와 키체인에 저장한 호스트 자격증명을 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·전송 복구 파일과 열린 세션은 유지됩니다. 계속할까요?",
+                             "Delete all user data in sutty.db, including saved hosts, connection history, command templates, launcher favorites, and launcher history, and the host credentials in the Keychain. This cannot be undone. App settings, trusted keys, transfer recovery files, and open sessions are kept. Continue?")) else { return }
         do {
-            try await Task.detached { try Database.shared.reset() }.value
+            // No host is left that could use them, and nothing else in the app could remove them.
+            try await Task.detached {
+                try Database.shared.reset()
+                try CredentialVault.hosts.deleteAll()
+            }.value
             StoreChange.post(StoreChange.hosts)
             StoreChange.post(StoreChange.commands)
             StoreChange.post(StoreChange.launcher)
             model.hosts.reload()
             result = (T("SQLite 데이터를 초기화했습니다.", "SQLite data reset."), true)
         } catch {
-            result = (T("SQLite 초기화를 완료하지 못했습니다. 데이터베이스 접근 상태를 확인한 후 다시 시도하세요.", "Could not complete the SQLite reset. Check database access and try again."), false)
+            result = (T("SQLite 초기화를 완료하지 못했습니다. 데이터베이스와 키체인 접근 상태를 확인한 후 다시 시도하세요.", "Could not complete the SQLite reset. Check database and Keychain access and try again."), false)
         }
     }
 }

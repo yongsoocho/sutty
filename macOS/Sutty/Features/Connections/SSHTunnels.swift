@@ -147,7 +147,11 @@ final class TunnelRunner: @unchecked Sendable {
                                          also: [pollfd(fd: listener, events: Int16(POLLIN), revents: 0)])
             guard ready[0].revents != 0 else { continue }
             let client = accept(listener, nil, nil)
-            guard client >= 0 else { continue }
+            guard client >= 0 else {
+                // Without a free descriptor the client goes on waiting, and asking again at once would only burn time.
+                connection.pause(job, until: Date(timeIntervalSinceNow: 0.2), watchesServer: false)
+                continue
+            }
             NetworkSocket.configure(client)
             connection.start(SSHJob(), name: "Sutty tunnel client") { [self] part in
                 defer { Darwin.close(client) }

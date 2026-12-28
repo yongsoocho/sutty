@@ -58,6 +58,12 @@ final class SSHServer: @unchecked Sendable {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    /// New connections are refused from now on.
+    func stop() {
+        process.terminate()
+        process.waitUntilExit()
+    }
+
     func key(_ name: String) -> String { folder.appendingPathComponent(name).path }
     var endpoint: Endpoint { Endpoint(host: "127.0.0.1", port: port)! }
     func login(_ key: String = "ed25519", passphrase: String = "") -> SSHLogin {

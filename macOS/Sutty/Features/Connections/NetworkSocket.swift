@@ -61,25 +61,34 @@ enum NetworkSocket {
         defer { freeaddrinfo(first) }
 
         var reason = ConnectionFailure.unreachable(endpoint.description)
-        for address in sequence(first: first, next: { $0.pointee.ai_next }) {
+        let addresses = Array(sequence(first: first, next: { $0.pointee.ai_next }))
+        for (index, address) in addresses.enumerated() {
             if isCancelled() { throw ConnectionFailure.cancelled }
+            // An address that never answers, such as a filtered IPv6 one, leaves time for the others.
+            let limit = Date(timeIntervalSinceNow: max(0, deadline.timeIntervalSinceNow) / Double(addresses.count - index))
             let descriptor = socket(address.pointee.ai_family, SOCK_STREAM, 0)
             guard descriptor >= 0 else { continue }
             configure(descriptor)
             var on: Int32 = 1
             setsockopt(descriptor, IPPROTO_TCP, TCP_NODELAY, &on, socklen_t(MemoryLayout<Int32>.size))
+            // As long as `ssh` waits with three keep-alives of 30 seconds. macOS alone goes on for many minutes.
+            var patience: Int32 = 90
+            setsockopt(descriptor, IPPROTO_TCP, TCP_RXT_CONNDROPTIME, &patience, socklen_t(MemoryLayout<Int32>.size))
             var failure: Int32 = 0
             if Darwin.connect(descriptor, address.pointee.ai_addr, address.pointee.ai_addrlen) != 0 { failure = errno }
             while failure == EINPROGRESS {
                 var waiting = [pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0),
                                pollfd(fd: wake.reader, events: Int16(POLLIN), revents: 0)]
-                poll(&waiting, 2, milliseconds(until: deadline))
+                poll(&waiting, 2, milliseconds(until: limit))
                 wake.drain()
-                if isCancelled() || deadline <= Date() {
+                if isCancelled() {
                     close(descriptor)
-                    throw isCancelled() ? ConnectionFailure.cancelled : ConnectionFailure.timedOut
+                    throw ConnectionFailure.cancelled
                 }
-                guard waiting[0].revents != 0 else { continue }
+                guard waiting[0].revents != 0 else {
+                    if limit <= Date() { failure = ETIMEDOUT }
+                    continue
+                }
                 var length = socklen_t(MemoryLayout<Int32>.size)
                 getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &failure, &length)
             }
