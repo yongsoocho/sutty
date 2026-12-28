@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     private readonly HashSet<TabViewItem> _closingShellTabs = [];
     private readonly Dictionary<TabViewItem, ShellTabLifetimePolicy> _pendingShellAutoCloses = [];
     private bool _processingShellAutoCloses;
-    private bool _autoClosedLastTab;
+    private bool _closedLastTab;
 
     // A tab opened for an external caller closes when its session ends, so the
     // caller's wait ends with it.
@@ -133,6 +133,15 @@ public sealed partial class MainWindow
                 await RequestWindowCloseAsync(userInitiated: !automatic);
                 return;
             }
+            // The user chose to leave with the last session. The window's own prompt and
+            // bounded shutdown apply, and declining the prompt keeps the tab.
+            if (LastSessionClosePolicy.ShouldCloseApplication(
+                    SettingsService.Current.CloseApplicationWithLastSession, OpenTabs.Count,
+                    _waitingLaunches + (_openingRun is null ? 0 : 1)))
+            {
+                await RequestWindowCloseAsync(userInitiated: !automatic);
+                return;
+            }
             if (tab.DataContext is SessionView pendingSession &&
                 _sessionWorkspaces.TryGetValue(pendingSession, out var pendingWorkspace) &&
                 !await ConfirmWorkspacesCloseAsync([pendingWorkspace]))
@@ -169,8 +178,6 @@ public sealed partial class MainWindow
                     closingWorkspace.CancelTransfers(userInitiated: !automatic);
             }
 
-            var preserveGlobalPage = !_isMultiView && _shellState.Mode == AppShellMode.Global;
-            var preserveMultiView = _isMultiView;
             var activePane = _panes.ActivePane;
             var panesHadKeyboard = PanesHaveKeyboard();
             _panes.Remove(tab);
@@ -184,17 +191,10 @@ public sealed partial class MainWindow
             }
             else if (OpenTabs.Count == 0)
             {
-                if (automatic)
-                {
-                    _autoClosedLastTab = true;
-                    SelectNavigationItem("Home");
-                }
-                else
-                {
-                    var page = _shellState.GlobalPage;
-                    await OpenLocalTerminalTabAsync();
-                    if (preserveGlobalPage || preserveMultiView) SelectNavigationItem(page.ToString());
-                }
+                // The window stays with no tab and starts no shell, whether the tab was closed
+                // by hand or ended by itself (#199). Home offers the next connection.
+                _closedLastTab = true;
+                SelectNavigationItem("Home");
             }
 
             // A folded pane hands over to the one beside it, which keeps its own open tool.
