@@ -158,7 +158,7 @@ public sealed class TerminalRendererControl : UserControl
         _pasteDialog = dialog;
         try
         {
-            return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+            return await dialog.ShowThemedNowAsync() == ContentDialogResult.Primary;
         }
         catch (Exception)
         {

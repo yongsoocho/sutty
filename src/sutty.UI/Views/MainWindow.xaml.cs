@@ -2889,6 +2889,9 @@ namespace sutty.UI.Views
             }
         }
 
+        // Connection attempts of ordinary tabs. Closing the tab or the window cancels them.
+        private readonly Dictionary<ISshSession, CancellationTokenSource> _connecting = [];
+
         private async Task OpenSessionTabAsync(SshConnectionInfo info, bool launchOwned = false)
         {
             if (launchOwned) LaunchExitCode = LaunchExit.Connection;
@@ -2971,7 +2974,13 @@ namespace sutty.UI.Views
                     }
                     finally { if (launchRun != null) launchRun.Connect = null; }
                 }
-                else await session.ConnectAsync();
+                else
+                {
+                    using var connect = new CancellationTokenSource();
+                    _connecting[session] = connect;
+                    try { await session.ConnectAsync(connect.Token); }
+                    finally { _connecting.Remove(session); }
+                }
 
                 if (launchResult == InteractiveLaunchResult.TerminalFailed)
                 {
@@ -2990,7 +2999,7 @@ namespace sutty.UI.Views
                     // Persist only after the connection proves usable. This keeps failed
                     // one-off attempts out of Saved Hosts while secrets are still available
                     // for an explicitly requested encrypted-vault save.
-                    if (info.RequiredHostKey == null && ConnectionPersistencePolicy.ShouldOfferSave(
+                    if (IsOpen(tab) && info.RequiredHostKey == null && ConnectionPersistencePolicy.ShouldOfferSave(
                             outcome,
                             info.SaveProfile,
                             info.SavedHostId, launchOwned))
@@ -3074,8 +3083,10 @@ namespace sutty.UI.Views
                 if (outcome == ConnectionAttemptOutcome.Cancelled) LaunchExitCode = LaunchExit.Cancelled;
                 await CloseShellTabAsync(tab, automatic: false);
             }
-            else if (outcome == ConnectionAttemptOutcome.Failed)
+            else if (outcome == ConnectionAttemptOutcome.Failed && IsOpen(tab))
                 await ShowConnectionFailureAsync(session);
+
+            bool IsOpen(TabViewItem connected) => !_windowClosing && _panes.Contains(connected);
         }
 
         private TabViewItem MountSessionTab(ISshSession session, InteractiveLaunch? startup, bool launchOwned = false)
@@ -3399,7 +3410,8 @@ namespace sutty.UI.Views
 
             var dialog = new ContentDialog
             {
-                Title = Helpers.Loc.T("Connection Doctor", "Connection Doctor"),
+                // Reports of several failed hosts follow one another.
+                Title = $"Connection Doctor · {session.Info.Title}",
                 Content = new ScrollViewer
                 {
                     MaxHeight = 580,
@@ -3960,7 +3972,7 @@ namespace sutty.UI.Views
                 };
                 using var cancellation = ct.Register(() =>
                     DispatcherQueue.TryEnqueue(dialog.Hide));
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+                if (await dialog.ShowThemedAsync(ct) != ContentDialogResult.Primary)
                     return null;
                 ct.ThrowIfCancellationRequested();
                 return readers.Select(read => read()).ToArray();
@@ -4025,7 +4037,7 @@ namespace sutty.UI.Views
                 };
 
                 using var cancellation = ct.Register(() => DispatcherQueue.TryEnqueue(dialog.Hide));
-                return (await dialog.ShowThemedAsync()) switch
+                return (await dialog.ShowThemedAsync(ct)) switch
                 {
                     ContentDialogResult.Primary => HostKeyDecision.TrustAndSave,
                     ContentDialogResult.Secondary => HostKeyDecision.TrustOnce,
@@ -4130,7 +4142,7 @@ namespace sutty.UI.Views
                 using var cancellation = ct.Register(() =>
                     DispatcherQueue.TryEnqueue(dialog.Hide));
 
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+                if (await dialog.ShowThemedAsync(ct) != ContentDialogResult.Primary)
                     return HostKeyRotationDecision.Cancelled;
 
                 ct.ThrowIfCancellationRequested();
