@@ -302,8 +302,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
     func upload(_ paths: [String], to folder: String? = nil) async {
         guard let sftp, isReady, !paths.isEmpty else { return }
         let mine = version, folder = folder ?? path
-        let names: Set<String>
-        do { names = Set(try await sftp.perform { try $0.list(folder).map(\.name) }) } catch {
+        let names: [String]
+        do { names = try await sftp.perform { try $0.list(folder).map(\.name) } } catch {
             if mine == version { report(T("대상 폴더를 열 수 없습니다", "Could not open target folder"), error) }
             return
         }
@@ -311,9 +311,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         var seen: Set<String> = []
         for path in paths where seen.insert(path).inserted {
             guard mine == version else { return }
-            // The server may have the name in either form. A new one is written as other systems do.
-            var name = (path as NSString).lastPathComponent
-            name = names.firstIndex(of: name).map { names[$0] } ?? name.composed
+            let name = RemoteNames.name((path as NSString).lastPathComponent, among: names)
             guard let item = try? LocalItem(URL(fileURLWithPath: path)), FileManager.default.fileExists(atPath: path) else {
                 status = T("'\(name)'을(를) 찾을 수 없습니다.", "'\(name)' no longer exists.")
                 continue
@@ -415,6 +413,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
     private func work(_ row: TransferRow, before: () async throws -> Void = {}) async throws -> TransferResult {
         let job = row.job, target = job.targets[0].id
         let meter = Meter(), queue = queue
+        let finished = job.options.policy == .rename ? FinishedFiles(job.targets[0].done ?? []) : nil
         do {
             let pass = try await TransferGate.shared.enter(job)
             defer { TransferGate.shared.leave(pass) }
@@ -423,7 +422,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
             try Task.checkCancellation()
             row.start()
             queue.update(job.id, target, .running)
-            let engine = TransferEngine(connection: connection, scope: identity)
+            let engine = TransferEngine(connection: connection, scope: identity, finished: finished)
             let report: TransferEngine.Report = { progress in
                 let (shows, saves) = meter.accept(progress)
                 if shows { Task { @MainActor in row.report(progress) } }
@@ -438,17 +437,17 @@ final class FileBrowser: ObservableObject, TransferWorker {
         } catch {
             if row.state == .pausing {
                 row.stop(.paused)
-                queue.update(job.id, target, .paused)
+                queue.update(job.id, target, .paused, done: finished?.paths)
             } else if row.isCancelledByUser {
                 row.stop(.cancelled)
                 queue.update(job.id, target, .cancelled)
             } else if Task.isCancelled || sftp == nil || ssh.connection?.isOpen != true {
                 // Not the fault of the file: it can go on over the next connection.
                 row.stop(.interrupted)
-                queue.update(job.id, target, .interrupted)
+                queue.update(job.id, target, .interrupted, done: finished?.paths)
             } else {
                 row.stop(.failed, error: error.localizedDescription)
-                queue.update(job.id, target, .failed, error: error.localizedDescription)
+                queue.update(job.id, target, .failed, error: error.localizedDescription, done: finished?.paths)
                 report(T("전송 실패", "Transfer failed"), error)
             }
             throw error

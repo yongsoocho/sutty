@@ -182,6 +182,7 @@ final class MultiTransfers: ObservableObject {
 
     private func copy(_ job: TransferJob, _ server: Server, _ row: TransferRow) async {
         let queue = queue, meter = Meter(), target = server.identity
+        let finished = job.options.policy == .rename ? FinishedFiles(row.job.targets[0].done ?? []) : nil
         do {
             // The same gate as in Files, with the real destination, so that no other transfer uses the same partial file.
             var one = job
@@ -191,7 +192,7 @@ final class MultiTransfers: ObservableObject {
             try Task.checkCancellation()
             row.start()
             queue.update(job.id, target, .running)
-            let engine = TransferEngine(connection: server.connection, scope: target)
+            let engine = TransferEngine(connection: server.connection, scope: target, finished: finished)
             let report: TransferEngine.Report = { progress in
                 let (shows, saves) = meter.accept(progress)
                 if shows { Task { @MainActor in row.report(progress) } }
@@ -209,10 +210,10 @@ final class MultiTransfers: ObservableObject {
         } catch {
             if Task.isCancelled {
                 row.stop(.cancelled)
-                queue.update(job.id, target, .interrupted)
+                queue.update(job.id, target, .interrupted, done: finished?.paths)
             } else {
                 row.stop(.failed, error: error.localizedDescription)
-                queue.update(job.id, target, .failed, error: error.localizedDescription)
+                queue.update(job.id, target, .failed, error: error.localizedDescription, done: finished?.paths)
             }
         }
     }

@@ -95,6 +95,7 @@ struct TransferTests {
         let content = data(60_000_000)
         let (from, to) = direction == .upload ? (local.path + "/big", remote + "/big") : (remote + "/big", local.path + "/big")
         try write(content, from)
+        try files.setAttributes([.posixPermissions: 0o750], ofItemAtPath: from)
         let run: @Sendable (@escaping TransferEngine.Report) async throws -> TransferResult = { report in
             direction == .upload ? try await engine.upload(from, to: to, options: TransferOptions(), report: report)
                 : try await engine.download(from, to: to, options: TransferOptions(), report: report)
@@ -121,6 +122,7 @@ struct TransferTests {
         #expect(try leftovers((to as NSString).deletingLastPathComponent).count == 1)
         let result = try await run { _ in }
         #expect(result.resumed >= 4_000_000 && result.resumed < 60_000_000)
+        #expect(try files.attributesOfItem(atPath: to)[.posixPermissions] as? Int == 0o750)
         #expect(try Data(contentsOf: URL(fileURLWithPath: to)) == content)
         #expect(try leftovers((to as NSString).deletingLastPathComponent).isEmpty)
         await engine.connection.close()
@@ -267,9 +269,16 @@ struct TransferTests {
         let engine = try await engine(), folder = local.path + "/tree"
         try await withDisk("Case-sensitive APFS") { disk in
             try files.createDirectory(atPath: disk + "/tree", withIntermediateDirectories: true)
-            for name in ["Makefile", "makefile"] { try write(Data(name.utf8), disk + "/tree/" + name) }
-            #expect(try await engine.download(disk + "/tree", to: folder, options: TransferOptions(policy: .overwrite), report: { _ in }).files == 2)
-            #expect(try Set(files.contentsOfDirectory(atPath: folder).map { try String(contentsOfFile: folder + "/" + $0, encoding: .utf8) }) == ["Makefile", "makefile"])
+            for name in ["Dir", "dir"] { try files.createDirectory(atPath: disk + "/tree/" + name, withIntermediateDirectories: true) }
+            let names: Set = ["Makefile", "makefile", "Dir/a", "dir/a"]
+            for name in names { try write(Data(name.utf8), disk + "/tree/" + name) }
+            // A second time everything finds the same place again.
+            for _ in 0..<2 {
+                #expect(try await engine.download(disk + "/tree", to: folder, options: TransferOptions(policy: .overwrite), report: { _ in }).files == 4)
+                let copied = try files.subpathsOfDirectory(atPath: folder).filter { !LocalFiles.isFolder(folder + "/" + $0) }
+                #expect(copied.count == 4)
+                #expect(try Set(copied.map { try String(contentsOfFile: folder + "/" + $0, encoding: .utf8) }) == names)
+            }
             await engine.connection.close()
         }
     }
@@ -284,6 +293,15 @@ struct TransferTests {
             try write(Data("other".utf8), disk + "/b.bin")
             let failure = await #expect(throws: TransferError.self) { try await engine.download(remote + "/a.bin", to: disk + "/b.bin", options: TransferOptions(), report: { _ in }) }
             #expect(failure?.kind == .conflict)
+            // Something else takes the name at the last moment. It stays, and so does what was copied.
+            let taken = disk + "/c.bin"
+            let late = await #expect(throws: TransferError.self) {
+                try await engine.download(remote + "/a.bin", to: taken, options: TransferOptions(retries: 0)) { progress in
+                    if progress.phase == .promoting { FileManager.default.createFile(atPath: taken, contents: Data("other".utf8)) }
+                }
+            }
+            #expect(late?.kind == .conflict)
+            #expect(try String(contentsOfFile: taken, encoding: .utf8) == "other" && leftovers(disk).count == 1)
             await engine.connection.close()
         }
     }
@@ -303,18 +321,79 @@ struct TransferTests {
         #expect(try Data(contentsOf: local.appendingPathComponent("log")) == content)
     }
 
-    /// Going on after a pause starts the folder from its first file.
+    /// Going on after a pause starts the folder from its first file. Only what the same job has copied is left out:
+    /// for a new job, keeping both means both, whatever is in them.
     @Test(arguments: [TransferDirection.upload, .download])
-    func keepingBothDoesNotCopyTheSameFileAgain(_ direction: TransferDirection) async throws {
-        let engine = try await engine(), (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+    func keepingBothCopiesEveryFileOncePerJob(_ direction: TransferDirection) async throws {
+        var engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
         try files.createDirectory(atPath: from + "/tree", withIntermediateDirectories: true)
         for name in ["a", "b"] { try write(Data(name.utf8), from + "/tree/" + name) }
-        for _ in 0..<2 {
-            _ = direction == .upload
+        func run() async throws -> TransferResult {
+            direction == .upload
                 ? try await engine.upload(from + "/tree", to: to + "/tree", options: TransferOptions(policy: .rename), report: { _ in })
                 : try await engine.download(from + "/tree", to: to + "/tree", options: TransferOptions(policy: .rename), report: { _ in })
         }
-        #expect(try files.contentsOfDirectory(atPath: to + "/tree").sorted() == ["a", "b"])
+        let finished = FinishedFiles([])
+        engine.finished = finished
+        #expect(try await run().files == 2 && finished.paths.sorted() == ["a", "b"])
+        try write(Data("c".utf8), from + "/tree/c")
+        // As after a restart, from what the queue keeps.
+        engine.finished = FinishedFiles(finished.paths)
+        #expect(try await run().files == 3)
+        #expect(try files.contentsOfDirectory(atPath: to + "/tree").sorted() == ["a", "b", "c"])
+        engine.finished = nil
+        _ = try await run()
+        #expect(try files.contentsOfDirectory(atPath: to + "/tree").count == 6)
+    }
+
+    @Test(arguments: [TransferDirection.upload, .download])
+    func aFileIsPrivateWhileItArrives(_ direction: TransferDirection) async throws {
+        let engine = try await engine(), (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+        try write(data(3_000_000), from + "/a")
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: from + "/a")
+        let partial = Collector<Int>()
+        let report: TransferEngine.Report = { progress in
+            guard progress.bytes > 0, let name = try? FileManager.default.contentsOfDirectory(atPath: to).first(where: { $0.contains(".sutty-") }),
+                  let mode = try? FileManager.default.attributesOfItem(atPath: to + "/" + name)[.posixPermissions] as? Int else { return }
+            partial.add(mode)
+        }
+        _ = direction == .upload ? try await engine.upload(from + "/a", to: to + "/a", options: TransferOptions(), report: report)
+            : try await engine.download(from + "/a", to: to + "/a", options: TransferOptions(), report: report)
+        #expect(!partial.values.isEmpty && partial.values.allSatisfy { $0 == 0o600 })
+        #expect(try files.attributesOfItem(atPath: to + "/a")[.posixPermissions] as? Int == 0o755)
+    }
+
+    /// Neither disk of a Mac can hold all of these, but a Linux server can.
+    @Test func everyEntryOfAFolderGetsItsOwnPlace() async throws {
+        let engine = try await engine(), sftp = try await SFTPSession.open(on: engine.connection), folder = remote
+        try write(Data(), remote + "/file")
+        let (directory, file) = try await sftp.perform { (try $0.attributes(folder), try $0.attributes(folder + "/file")) }
+        sftp.close()
+        let whole = "한글".precomposedStringWithCanonicalMapping, split = "한글".decomposedStringWithCanonicalMapping
+        var tree: [TransferEngine.Entry] = []
+        for name in ["Dir", "dir", whole, split] {
+            tree.append(.init(item: RemoteItem(path: "/" + name, name: name, attributes: directory), path: name))
+            tree.append(.init(item: RemoteItem(path: "/\(name)/a.txt", name: "a.txt", attributes: file), path: name + "/a.txt"))
+        }
+        for name in ["Makefile", "makefile"] { tree.append(.init(item: RemoteItem(path: "/" + name, name: name, attributes: file), path: name)) }
+        for tellsCase in [false, true] {
+            let places = try TransferEngine.places(tree, in: local, tellsCase: tellsCase)
+            #expect(places.count == tree.count + 1)
+            let paths = places.values.map { tellsCase ? $0.path : $0.path.lowercased() }
+            #expect(Set(paths).count == paths.count, "No two entries share a place")
+        }
+        let places = try TransferEngine.places(tree, in: local, tellsCase: false)
+        #expect(places[Data("dir/a.txt".utf8)]?.path == local.path + "/dir (1)/a.txt")
+        #expect(places[Data("makefile".utf8)]?.path == local.path + "/makefile (1)")
+    }
+
+    @Test func aNameOnTheServerStaysAsItIsThere() {
+        let whole = "한글".precomposedStringWithCanonicalMapping, split = "한글".decomposedStringWithCanonicalMapping
+        func bytes(_ names: [String]) -> [UInt8] { Array(RemoteNames.name(split, among: names).utf8) }
+        #expect(bytes([]) == Array(whole.utf8) && bytes(["other"]) == Array(whole.utf8))
+        #expect(bytes([split]) == Array(split.utf8))
+        #expect(bytes([split, whole]) == Array(whole.utf8))
     }
 
     @Test func searchesPastFoldersItMayNotRead() async throws {
@@ -539,13 +618,34 @@ struct TransferTests {
         // One that failed can be forgotten too, but not while somebody works on it.
         try next.add([job])
         next.update(job.id, "one", .failed, error: "gone")
-        #expect(next.claim(job.id, "one"))
-        #expect(try !next.remove(job) && next.all().count == 1)
+        #expect(try !next.remove(job.id), "The other server still waits")
+        #expect(next.cancelUnclaimed(job.id, "two") && next.claim(job.id, "one"))
+        #expect(try !next.remove(job.id) && next.all().count == 1)
         next.release(job.id, "one")
-        #expect(try next.remove(job) && TransferQueue(file).all().isEmpty)
+        // What another Sutty has done in the meantime counts.
+        let other = TransferQueue(file)
+        other.update(job.id, "one", .running)
+        #expect(try !next.remove(job.id) && next.job(job.id)?.state == .running)
+        other.update(job.id, "one", .failed, error: "gone")
+        #expect(try next.remove(job.id) && TransferQueue(file).all().isEmpty)
         try Data("not json".utf8).write(to: file)
         #expect(throws: (any Error).self) { try TransferQueue(file).add([job]) }
         #expect(try String(contentsOf: file, encoding: .utf8) == "not json")
+    }
+
+    /// The server of a transfer that waits can be gone for good. It is given up without a connection, and only then forgotten.
+    @MainActor @Test func aWaitingTransferNeedsNoServerToBeCancelled() async throws {
+        let queue = TransferQueue(local.appendingPathComponent("queue.json")), center = TransferCenter(queue)
+        let job = TransferJob(direction: .upload, source: "/a/b", destination: "/c/b", options: TransferOptions(), targets: [.init(id: "gone", source: "/a/b", destination: "/c/b")])
+        try queue.add([job])
+        for state in [TransferJob.State.running, .paused] {
+            queue.update(job.id, "gone", state)
+            center.refresh()
+            #expect(center.can(.cancel, center.jobs[0]) == (state == .paused) && !center.jobs[0].isRemovable && !center.can(.resume, center.jobs[0]))
+        }
+        _ = await center.run(.cancel, job.id)
+        #expect(try queue.job(job.id)?.state == .cancelled)
+        #expect(try center.remove(job.id) && center.jobs.isEmpty)
     }
 
     @Test @MainActor func letsOnlySafePairsRunTogether() {

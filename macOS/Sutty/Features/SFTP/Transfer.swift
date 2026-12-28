@@ -43,12 +43,6 @@ struct TransferOptions: Codable, Equatable, Sendable {
         (self.policy, self.resumes, self.verifies, self.retries) = (policy, resumes, verifies, min(max(retries, 0), 10))
     }
 
-    func with(_ policy: ConflictPolicy) -> TransferOptions {
-        var options = self
-        options.policy = policy
-        return options
-    }
-
     init(_ settings: AppSettings, policy: ConflictPolicy) {
         self.init(policy: policy, verifies: settings.sftpVerificationMode == "Sha256",
                   retries: settings.sftpRetryEnabled ? settings.sftpRetryCount : 0)
@@ -93,6 +87,8 @@ struct TransferEngine: Sendable {
     let connection: SSHConnection
     /// Tells the partial files of one account on one server from those of another.
     let scope: String
+    /// What an earlier run of the same job has copied. Keeping both of two files, it would copy them again under new names.
+    var finished: FinishedFiles?
 
     // MARK: Whole transfers
 
@@ -108,21 +104,23 @@ struct TransferEngine: Sendable {
         }
         let channel = Channel(connection)
         defer { channel.close() }
-        var folders: [String] = [], files = [(path: "", size: try Self.size(source))]
+        var folders: [String] = [], files = [(path: "", size: try Self.size(source))], places: [Data: String] = [:]
         if isFolder.boolValue {
             report(TransferProgress(phase: .enumerating))
             (folders, files) = try Self.contents(of: source)
-            try await retrying(channel, options, report) { sftp, _ in
+            let (all, wanted) = (folders, files)
+            places = try await retrying(channel, options, report) { sftp, _ in
                 try Self.makeFolder(destination, sftp, mode: Self.mode(source))
-                for folder in folders {
-                    try Self.makeFolder(RemotePath.join(destination, folder.composed), sftp, mode: Self.mode(source.appendingPathComponent(folder)))
-                }
+                var names = RemoteNames(destination)
+                for folder in all { try Self.makeFolder(names.place(folder, sftp), sftp, mode: Self.mode(source.appendingPathComponent(folder))) }
+                for file in wanted { _ = try names.place(file.path, sftp) }
+                return names.places
             }
         }
         return try await copy(files, options, report) { file, report in
-            try await retrying(channel, options, report) { sftp, report in
-                try uploadFile(file.path.isEmpty ? source : source.appendingPathComponent(file.path),
-                               to: file.path.isEmpty ? destination : RemotePath.join(destination, file.path.composed), options, sftp, report)
+            let target = places[Data(file.path.utf8)] ?? destination
+            return try await retrying(channel, options, report) { sftp, report in
+                try uploadFile(file.path.isEmpty ? source : source.appendingPathComponent(file.path), to: target, options, sftp, report)
             }
         }
     }
@@ -134,24 +132,21 @@ struct TransferEngine: Sendable {
         defer { channel.close() }
         let attributes = try await retrying(channel, options, report) { sftp, _ in try sftp.attributes(source, followingLinks: false) }
         guard !attributes.isLink else { throw Self.link(source) }
-        var files = [(path: "", size: Int64(attributes.size))]
+        var files = [(path: "", size: Int64(attributes.size))], places: [Data: URL] = [:]
         if attributes.isDirectory {
             report(TransferProgress(phase: .enumerating))
             let tree = try await retrying(channel, options, report) { sftp, _ in try Self.tree(source, sftp) }
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Self.makeFolder(destination, attributes)
-            for entry in tree where entry.item.attributes.isDirectory { try Self.makeFolder(Self.child(entry.path, of: destination), entry.item.attributes) }
+            let tellsCase = try? destination.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames
+            places = try Self.places(tree, in: destination, tellsCase: tellsCase ?? false)
+            for entry in tree where entry.item.attributes.isDirectory { try Self.makeFolder(places[Data(entry.path.utf8)] ?? destination, entry.item.attributes) }
             // Links and devices are not files to copy.
             files = tree.filter { !$0.item.attributes.isDirectory && !$0.item.attributes.isLink && $0.item.attributes.isFile }
                 .map { ($0.path, Int64($0.item.attributes.size)) }
         }
-        // Most disks of a Mac take names that differ only in case for one name. The later file gets another one.
-        let tellsCase = try? destination.deletingLastPathComponent().resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames
-        var taken: Set<String> = []
         return try await copy(files, options, report) { file, report in
-            let target = file.path.isEmpty ? destination : try Self.child(file.path, of: destination)
-            let isNew = taken.insert(tellsCase == true ? target.path : target.path.lowercased()).inserted
-            let options = isNew ? options : options.with(.rename)
+            let target = places[Data(file.path.utf8)] ?? destination
             return try await retrying(channel, options, report) { sftp, report in
                 try downloadFile(file.path.isEmpty ? source : RemotePath.join(source, file.path), to: target, options, sftp, report)
             }
@@ -167,10 +162,16 @@ struct TransferEngine: Sendable {
         var done: Int64 = 0
         for file in files {
             try Task.checkCancellation()
+            if finished?.contains(file.path) == true {
+                done += file.size
+                (result.files, result.bytes, result.resumed) = (result.files + 1, result.bytes + file.size, result.resumed + file.size)
+                continue
+            }
             let before = done
             let copied = try await one(file) { progress in
                 report(TransferProgress(phase: progress.phase, bytes: min(total, before + progress.bytes), total: total))
             }
+            finished?.add(file.path)
             done += file.size
             result.files += copied.files
             result.skipped += copied.skipped
@@ -252,8 +253,7 @@ struct TransferEngine: Sendable {
             guard !attributes.isDirectory else {
                 throw TransferError(.conflict, "같은 이름의 원격 폴더가 있습니다: \(destination)", "A remote directory already exists: \(destination)")
             }
-            // Also when both are to be kept: a folder that goes on after a pause must not copy again what is there.
-            if options.policy != .skip, options.policy != .newerOnly, options.verifies, attributes.isFile,
+            if options.policy != .skip, options.policy != .newerOnly, options.policy != .rename, options.verifies, attributes.isFile,
                attributes.size == UInt64(size), attributes.modified == modified,
                let hash = try Self.sameContent(source, destination, sftp) {
                 try? sftp.removeFile(partial)
@@ -282,20 +282,28 @@ struct TransferEngine: Sendable {
             }
         }
 
-        let record = PartialFiles.Record(partial: partial, size: size, modified: modified)
+        var record = PartialFiles.Record(partial: partial, size: size, modified: modified)
         var offset: Int64 = 0
-        if options.resumes, PartialFiles.shared.record(id) == record,
+        if options.resumes, let known = PartialFiles.shared.record(id), known.isSame(record),
            let attributes = try sftp.attributesIfPresent(partial, followingLinks: false), attributes.isFile, attributes.size <= UInt64(size) {
             offset = Int64(attributes.size)
+            record.mode = known.mode
         }
         if offset == 0 { try? sftp.removeFile(partial) }
         PartialFiles.shared.remember(id, record)
         report(TransferProgress(phase: .transferring, bytes: offset, total: size))
         do {
-            // As with `sftp put`, a new file has the mode of its source, less what the server takes away.
-            try sftp.withFile(partial, offset > 0 ? .append : .create, mode: Self.mode(source) | 0o600) { remote in
-                // What replaces a private file must not be readable by others even while it arrives.
-                if existing != nil { try sftp.setPermissions(0o600, of: partial) }
+            let mode = Self.mode(source)
+            try sftp.withFile(partial, offset > 0 ? .append : .create, mode: existing == nil ? mode : 0o600) { remote in
+                // Nobody else may read a file while it arrives.
+                if existing != nil { try sftp.setPermissions(0o600, of: partial) } else {
+                    // As with `sftp put`, a new file has the mode of its source, less what the server takes away. That shows
+                    // only now, while it is empty. A server that knows no modes leaves it as it is.
+                    let given = try sftp.attributes(partial).permissions & 0o777 & UInt32(mode)
+                    if record.mode == nil, given != 0 { record.mode = given }
+                    if (try? sftp.setPermissions(0o600, of: partial)) == nil { record.mode = nil }
+                    PartialFiles.shared.remember(id, record)
+                }
                 let local = try FileHandle(forReadingFrom: source)
                 defer { try? local.close() }
                 try local.seek(toOffset: UInt64(offset))
@@ -322,7 +330,7 @@ struct TransferEngine: Sendable {
             }
             try sftp.checkCancelled()
             report(TransferProgress(phase: .promoting, bytes: size, total: size))
-            try promote(partial, to: destination, replacing: existing, modified: modified, sftp)
+            try promote(partial, to: destination, replacing: existing, mode: record.mode, modified: modified, sftp)
             PartialFiles.shared.forget(id)
             return TransferResult(files: 1, bytes: size, resumed: offset, sha256: hash, destination: destination)
         } catch {
@@ -335,14 +343,14 @@ struct TransferEngine: Sendable {
     }
 
     /// Gives the finished file its owner, mode, time and name.
-    private func promote(_ partial: String, to destination: String, replacing existing: RemoteAttributes?, modified: Date, _ sftp: SFTPSession) throws {
+    private func promote(_ partial: String, to destination: String, replacing existing: RemoteAttributes?, mode: UInt32?, modified: Date, _ sftp: SFTPSession) throws {
         let staged = try sftp.attributes(partial)
         if let existing {
             if staged.user != existing.user || staged.group != existing.group, let user = existing.user, let group = existing.group {
                 try? sftp.setOwner(user, group, of: partial)
             }
             try sftp.setPermissions(existing.permissions & 0o7777, of: partial)
-        }
+        } else if let mode { try sftp.setPermissions(mode, of: partial) }
         // Servers in front of a cloud store refuse this. The file is complete all the same.
         try? sftp.setModified(modified, of: partial)
         guard let existing else { return try sftp.rename(partial, to: destination) }
@@ -380,7 +388,7 @@ struct TransferEngine: Sendable {
             }
             let isFile = existing[.type] as? FileAttributeType == .typeRegular
             let stamp = isFile ? try? Self.stamp(destination) : nil
-            if [.ask, .overwrite, .rename].contains(options.policy), options.verifies, let stamp, stamp == (size, modified),
+            if [.ask, .overwrite].contains(options.policy), options.verifies, let stamp, stamp == (size, modified),
                let hash = try Self.sameContent(destination, source, sftp) {
                 report(TransferProgress(phase: .transferring, bytes: size, total: size))
                 return TransferResult(files: 1, bytes: size, resumed: size, sha256: hash, destination: destination.path)
@@ -405,7 +413,7 @@ struct TransferEngine: Sendable {
         let partial = URL(fileURLWithPath: PartialFiles.name(destination.path, id))
         let record = PartialFiles.Record(partial: partial.path, size: size, modified: modified)
         var offset: Int64 = 0
-        if options.resumes, PartialFiles.shared.record(id) == record, let (length, _) = try? Self.stamp(partial), length <= size { offset = length }
+        if options.resumes, PartialFiles.shared.record(id)?.isSame(record) == true, let (length, _) = try? Self.stamp(partial), length <= size { offset = length }
         if offset == 0 { try? files.removeItem(at: partial) }
         PartialFiles.shared.remember(id, record)
         report(TransferProgress(phase: .transferring, bytes: offset, total: size))
@@ -415,7 +423,7 @@ struct TransferEngine: Sendable {
                 let file = open(partial.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
                 guard file >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
                 close(file)
-            }
+            } else { try Self.setMode(0o600, partial) }
             try sftp.withFile(source, .read) { remote in
                 let local = try FileHandle(forWritingTo: partial)
                 defer { try? local.close() }
@@ -446,13 +454,21 @@ struct TransferEngine: Sendable {
             try sftp.checkCancelled()
             report(TransferProgress(phase: .promoting, bytes: size, total: size))
             try files.setAttributes([.modificationDate: modified], ofItemAtPath: partial.path)
-            // A USB stick or a network disk may know no modes. That matters only for a file that had one.
+            // Where that is refused, a new file stays private. One that takes the place of another has to be like it.
             do { try Self.setMode(mode, partial) } catch { if replaces { throw error } }
             // The name may have been taken since it was checked. Only a chosen replacement may lose a file.
             let name = Self.newPath(destination)
             var code = (replaces ? Darwin.rename(partial.path, name) : renamex_np(partial.path, name, UInt32(RENAME_EXCL))) == 0 ? 0 : errno
-            // Such a disk cannot do that in one step.
-            if code == ENOTSUP { code = (try? files.attributesOfItem(atPath: name)) != nil ? EEXIST : Darwin.rename(partial.path, name) == 0 ? 0 : errno }
+            // A USB stick or a network disk cannot refuse a taken name while it renames.
+            if code == ENOTSUP {
+                do {
+                    try Self.copy(partial, toNew: name, sftp)
+                    try? files.setAttributes([.modificationDate: modified], ofItemAtPath: name)
+                    try? Self.setMode(mode, URL(fileURLWithPath: name))
+                    try? files.removeItem(at: partial)
+                    code = 0
+                } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EEXIST) { code = EEXIST }
+            }
             if code != 0 {
                 if code == EEXIST {
                     throw TransferError(.conflict, "같은 이름의 항목이 이미 있습니다: \(destination.path)",
@@ -492,10 +508,36 @@ struct TransferEngine: Sendable {
         return (mode ?? 0o644) & 0o777
     }
 
-    /// An error unless the file really has the mode afterwards.
+    /// Copies into a file that this call has made itself. Whatever takes the name before or meanwhile is neither
+    /// written to nor removed, and the copy counts only if the name is still that of the new file.
+    private static func copy(_ partial: URL, toNew name: String, _ sftp: SFTPSession) throws {
+        let target = open(name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard target >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        defer { close(target) }
+        func isOurs() -> Bool {
+            var (mine, there) = (stat(), stat())
+            return fstat(target, &mine) == 0 && lstat(name, &there) == 0 && mine.st_dev == there.st_dev && mine.st_ino == there.st_ino
+        }
+        do {
+            let from = try FileHandle(forReadingFrom: partial), to = FileHandle(fileDescriptor: target)
+            defer { try? from.close() }
+            while let data = try from.read(upToCount: bufferSize), !data.isEmpty {
+                try sftp.checkCancelled()
+                try to.write(contentsOf: data)
+            }
+            try to.synchronize()
+            guard isOurs() else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(EEXIST)) }
+        } catch {
+            if isOurs() { unlink(name) }
+            throw error
+        }
+    }
+
+    /// An error unless the file really has the mode afterwards. A disk without modes, such as FAT, goes on showing its own.
     private static func setMode(_ mode: mode_t, _ file: URL) throws {
-        var info = stat()
-        guard chmod(file.path, mode) == 0, lstat(file.path, &info) == 0, info.st_mode & 0o7777 == mode else {
+        var (before, info) = (stat(), stat())
+        guard lstat(file.path, &before) == 0, chmod(file.path, mode) == 0 || errno == ENOTSUP, lstat(file.path, &info) == 0,
+              info.st_mode & 0o7777 == mode || info.st_mode == before.st_mode else {
             throw TransferError(.other, "파일 권한을 적용할 수 없습니다: \(file.path)", "Could not apply the file permissions: \(file.path)")
         }
     }
@@ -574,12 +616,34 @@ struct TransferEngine: Sendable {
         }
     }
 
+    private static func numbered(_ name: String, _ index: Int) -> String {
+        let suffix = (name as NSString).pathExtension
+        return suffix.isEmpty ? "\(name) (\(index))" : "\((name as NSString).deletingPathExtension) (\(index)).\(suffix)"
+    }
+
+    /// Where everything in a folder of the server goes on this Mac, by the exact bytes of its path there. Most disks of a Mac take
+    /// names that differ only in case, and all of them those that differ in how Hangul is written, for one name. The later one, with
+    /// all that is in it, gets a name of its own, and the same one whenever the folder is read again.
+    static func places(_ tree: [Entry], in root: URL, tellsCase: Bool) throws -> [Data: URL] {
+        var places = [Data(): root], taken: Set<String> = []
+        for entry in tree where !entry.item.attributes.isLink {
+            let name = entry.item.name
+            try check(name)
+            guard let folder = places[Data(entry.path.utf8.dropLast(name.utf8.count).dropLast())] else { continue }
+            var place = folder.appendingPathComponent(name), index = 0
+            while !taken.insert(tellsCase ? place.path : place.path.folding(options: .caseInsensitive, locale: nil)).inserted {
+                index += 1
+                place = folder.appendingPathComponent(numbered(name, index))
+            }
+            places[Data(entry.path.utf8)] = place
+        }
+        return places
+    }
+
     private static func freeName(_ path: String, _ exists: (String) throws -> Bool) throws -> String {
         let folder = (path as NSString).deletingLastPathComponent, name = (path as NSString).lastPathComponent
-        let suffix = (name as NSString).pathExtension
-        let stem = suffix.isEmpty ? name : (name as NSString).deletingPathExtension
         for index in 1...9_999 {
-            let candidate = (folder as NSString).appendingPathComponent("\(stem) (\(index))\(suffix.isEmpty ? "" : ".\(suffix)")")
+            let candidate = (folder as NSString).appendingPathComponent(numbered(name, index))
             if try !exists(candidate) { return candidate }
         }
         throw TransferError(.conflict, "사용할 수 있는 이름을 찾지 못했습니다: \(path)", "Could not find an available name for: \(path)")
@@ -621,13 +685,17 @@ struct TransferEngine: Sendable {
     /// - Parameter skipsDenied: Leaves out what is in folders that this account may not read.
     static func tree(_ root: String, _ sftp: SFTPSession, skipsDenied: Bool = false) throws -> [Entry] {
         var entries: [Entry] = []
+        // Always the same, also for names that differ only in case or in how Hangul is written.
+        func order(_ item: RemoteItem) -> (Int, String, String, Int) {
+            (item.attributes.isDirectory ? 0 : 1, item.name.lowercased(), item.name, item.name.utf8.count)
+        }
         func walk(_ folder: String, _ prefix: String, _ depth: Int) throws {
             guard depth <= maximumDepth else {
                 throw TransferError(.other, "폴더가 너무 깊습니다.", "Remote tree exceeds the maximum depth of \(maximumDepth).")
             }
             let items: [RemoteItem]
             do { items = try sftp.list(folder) } catch let error as SFTPError where error.code == .denied && skipsDenied && depth > 0 { return }
-            for item in items.sorted(by: { ($0.attributes.isDirectory ? 0 : 1, $0.name.lowercased()) < ($1.attributes.isDirectory ? 0 : 1, $1.name.lowercased()) }) {
+            for item in items.sorted(by: { order($0) < order($1) }) {
                 try sftp.checkCancelled()
                 guard entries.count < maximumEntries else {
                     throw TransferError(.other, "폴더에 항목이 너무 많습니다.", "Remote tree exceeds \(maximumEntries.formatted()) entries.")
@@ -650,12 +718,43 @@ struct TransferEngine: Sendable {
     static func isSafe(_ name: String) -> Bool {
         !name.trimmed.isEmpty && name != "." && name != ".." && name.utf8.count <= 255 && !name.contains("/") && !name.hasControlCharacters
     }
+}
 
-    private static func child(_ path: String, of root: URL) throws -> URL {
-        try path.split(separator: "/").reduce(root) { folder, name in
-            try check(String(name))
-            return folder.appendingPathComponent(String(name))
-        }
+/// The files that a job has copied, by the exact bytes of their paths. Kept with the job when it stops before its end.
+final class FinishedFiles: @unchecked Sendable {
+    private let lock = NSLock()
+    private var known: Set<Data>
+    private var list: [String]
+
+    init(_ paths: [String]) { (list, known) = (paths, Set(paths.map { Data($0.utf8) })) }
+
+    var paths: [String] { lock.withLock { list } }
+    func contains(_ path: String) -> Bool { lock.withLock { known.contains(Data(path.utf8)) } }
+    func add(_ path: String) { lock.withLock { if known.insert(Data(path.utf8)).inserted { list.append(path) } } }
+}
+
+/// Where the files of a folder of this Mac go on the server, by the exact bytes of their paths.
+struct RemoteNames {
+    private(set) var places: [Data: String]
+    private var listings: [String: [String]] = [:]
+
+    init(_ root: String) { places = [Data(): root] }
+
+    /// The folder it is in has to have its place already.
+    mutating func place(_ path: String, _ sftp: SFTPSession) throws -> String {
+        let name = (path as NSString).lastPathComponent
+        let folder = places[Data(path.utf8.dropLast(name.utf8.count).dropLast())] ?? "/"
+        // Only a name that can be written in two ways has to be looked up.
+        if !name.utf8.allSatisfy({ $0 < 0x80 }), listings[folder] == nil { listings[folder] = try sftp.list(folder).map(\.name) }
+        let place = RemotePath.join(folder, Self.name(name, among: listings[folder] ?? []))
+        places[Data(path.utf8)] = place
+        return place
+    }
+
+    /// A name that the server has in either form stays as it is there. A new one is written as other systems do.
+    static func name(_ name: String, among names: [String]) -> String {
+        let whole = name.composed, same = names.filter { $0 == name }
+        return same.contains { $0.utf8.elementsEqual(whole.utf8) } ? whole : same.first ?? whole
     }
 }
 
@@ -665,6 +764,10 @@ final class PartialFiles: @unchecked Sendable {
         let partial: String
         let size: Int64
         let modified: Date
+        /// What a new file on the server gets when it is complete. Until then only its owner can read it.
+        var mode: UInt32?
+
+        func isSame(_ other: Record) -> Bool { (partial, size, modified) == (other.partial, other.size, other.modified) }
     }
 
     static let shared = PartialFiles(AppFolder.file("sftp-transfer-checkpoints.json"))
