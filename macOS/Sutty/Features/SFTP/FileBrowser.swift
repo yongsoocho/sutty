@@ -413,7 +413,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
     private func work(_ row: TransferRow, before: () async throws -> Void = {}) async throws -> TransferResult {
         let job = row.job, target = job.targets[0].id
         let meter = Meter(), queue = queue
-        let finished = job.options.policy == .rename ? FinishedFiles(job.targets[0].done ?? []) : nil
+        let finished = job.options.policy == .rename ? FinishedFiles(job.targets[0].finished ?? []) : nil
         do {
             let pass = try await TransferGate.shared.enter(job)
             defer { TransferGate.shared.leave(pass) }
@@ -437,17 +437,17 @@ final class FileBrowser: ObservableObject, TransferWorker {
         } catch {
             if row.state == .pausing {
                 row.stop(.paused)
-                queue.update(job.id, target, .paused, done: finished?.paths)
+                queue.update(job.id, target, .paused, finished: finished?.files)
             } else if row.isCancelledByUser {
                 row.stop(.cancelled)
                 queue.update(job.id, target, .cancelled)
             } else if Task.isCancelled || sftp == nil || ssh.connection?.isOpen != true {
                 // Not the fault of the file: it can go on over the next connection.
                 row.stop(.interrupted)
-                queue.update(job.id, target, .interrupted, done: finished?.paths)
+                queue.update(job.id, target, .interrupted, finished: finished?.files)
             } else {
                 row.stop(.failed, error: error.localizedDescription)
-                queue.update(job.id, target, .failed, error: error.localizedDescription, done: finished?.paths)
+                queue.update(job.id, target, .failed, error: error.localizedDescription, finished: finished?.files)
                 report(T("전송 실패", "Transfer failed"), error)
             }
             throw error

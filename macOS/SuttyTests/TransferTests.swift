@@ -283,12 +283,31 @@ struct TransferTests {
         }
     }
 
-    /// Such a disk knows neither modes nor a rename that refuses a taken name.
+    /// Some USB sticks and network disks cannot refuse a taken name while they rename.
+    @Test func aDiskThatCannotProtectFilesNeedsAChoice() async throws {
+        var engine = try await engine()
+        engine.renameToNew = { _, _ in
+            errno = ENOTSUP
+            return -1
+        }
+        let content = data(1_000_000), target = local.path + "/a.bin"
+        try write(content, remote + "/a.bin")
+        // Nothing gets the final name, not even in part. What was copied stays.
+        let refused = await #expect(throws: TransferError.self) { try await engine.download(remote + "/a.bin", to: target, options: TransferOptions(), report: { _ in }) }
+        #expect(refused?.kind == .conflict && !files.fileExists(atPath: target))
+        #expect(try leftovers(local.path).count == 1)
+        let saved = try await engine.download(remote + "/a.bin", to: target, options: TransferOptions(policy: .overwrite), report: { _ in })
+        #expect(saved.files == 1 && saved.resumed == 1_000_000)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: target)) == content && leftovers(local.path).isEmpty)
+    }
+
+    /// Such a disk knows no modes.
     @Test func downloadsToAUSBStick() async throws {
         let engine = try await engine(), content = data(1_000_000)
         try write(content, remote + "/a.bin")
         try await withDisk("MS-DOS") { disk in
-            #expect(try await engine.download(remote + "/a.bin", to: disk + "/a.bin", options: TransferOptions(), report: { _ in }).files == 1)
+            #expect(!TransferEngine.hasModes(URL(fileURLWithPath: disk)) && TransferEngine.hasModes(local))
+            #expect(try await engine.download(remote + "/a.bin", to: disk + "/a.bin", options: TransferOptions(policy: .overwrite), report: { _ in }).files == 1)
             #expect(try Data(contentsOf: URL(fileURLWithPath: disk + "/a.bin")) == content && leftovers(disk).filter { !$0.hasPrefix("._") }.isEmpty)
             try write(Data("other".utf8), disk + "/b.bin")
             let failure = await #expect(throws: TransferError.self) { try await engine.download(remote + "/a.bin", to: disk + "/b.bin", options: TransferOptions(), report: { _ in }) }
@@ -336,15 +355,78 @@ struct TransferTests {
         }
         let finished = FinishedFiles([])
         engine.finished = finished
-        #expect(try await run().files == 2 && finished.paths.sorted() == ["a", "b"])
+        #expect(try await run().files == 2 && finished.files.map(\.path) == ["a", "b"])
         try write(Data("c".utf8), from + "/tree/c")
         // As after a restart, from what the queue keeps.
-        engine.finished = FinishedFiles(finished.paths)
+        engine.finished = FinishedFiles(try JSONDecoder().decode([FinishedFiles.File].self, from: JSONEncoder().encode(finished.files)))
         #expect(try await run().files == 3)
         #expect(try files.contentsOfDirectory(atPath: to + "/tree").sorted() == ["a", "b", "c"])
         engine.finished = nil
         _ = try await run()
         #expect(try files.contentsOfDirectory(atPath: to + "/tree").count == 6)
+    }
+
+    /// What was copied before a pause counts only while the file and its copy are still the same.
+    @Test(arguments: [TransferDirection.upload, .download])
+    func goingOnCopiesAgainWhatHasChanged(_ direction: TransferDirection) async throws {
+        var engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+        try files.createDirectory(atPath: from + "/tree", withIntermediateDirectories: true)
+        for name in ["changed", "gone", "same"] { try write(Data(name.utf8), from + "/tree/" + name) }
+        func run(_ policy: ConflictPolicy = .rename) async throws -> TransferResult {
+            direction == .upload
+                ? try await engine.upload(from + "/tree", to: to + "/tree", options: TransferOptions(policy: policy), report: { _ in })
+                : try await engine.download(from + "/tree", to: to + "/tree", options: TransferOptions(policy: policy), report: { _ in })
+        }
+        let finished = FinishedFiles([])
+        engine.finished = finished
+        _ = try await run()
+        try write(Data("changed since".utf8), from + "/tree/changed", modified: 1_650_000_000)
+        try files.removeItem(atPath: to + "/tree/gone")
+        #expect(try await run().resumed == 4, "Only what is the same was not copied again")
+        #expect(try files.contentsOfDirectory(atPath: to + "/tree").sorted() == ["changed", "changed (1)", "gone", "same"])
+        #expect(try String(contentsOfFile: to + "/tree/changed (1)", encoding: .utf8) == "changed since")
+
+        // The first line of a log is copied while the next one is written.
+        let log = from + "/tree/log", hasGrown = Collector<Bool>()
+        let options = TransferOptions(policy: .rename, retries: 0)
+        let report: TransferEngine.Report = { progress in
+            guard direction == .download, progress.phase == .promoting, hasGrown.values.isEmpty, let file = FileHandle(forWritingAtPath: log) else { return }
+            hasGrown.add(true)
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data(" two".utf8))
+            try? file.close()
+        }
+        if direction == .download {
+            try write(Data("line".utf8), log)
+            _ = try await engine.download(from + "/tree", to: to + "/tree", options: options, report: report)
+            #expect(hasGrown.values.count == 1)
+            _ = try await run()
+            #expect(try String(contentsOfFile: to + "/tree/log (1)", encoding: .utf8) == "line two")
+        }
+
+        let skipped = FinishedFiles([])
+        engine.finished = skipped
+        #expect(try await run(.skip).files == 0 && skipped.files.isEmpty, "What was left out has not been copied")
+    }
+
+    /// The server refuses every change of a mode.
+    @Test func nothingIsWrittenToAFileThatOthersCanRead() async throws {
+        let strict = try SSHServer(extra: "ForceCommand internal-sftp -P setstat,fsetstat"), folder = strict.folder.path
+        let connection = try await connect(SSHTarget(login: strict.login()), Answers().make())
+        connection.watch { _ in }
+        let engine = TransferEngine(connection: connection, scope: UUID().uuidString)
+        try write(Data("open".utf8), local.path + "/open")
+        try write(Data("private".utf8), local.path + "/private")
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: local.path + "/open")
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: local.path + "/private")
+        await #expect(throws: TransferError.self) { try await engine.upload(local.path + "/open", to: folder + "/open", options: TransferOptions(retries: 0), report: { _ in }) }
+        #expect(!files.fileExists(atPath: folder + "/open"))
+        #expect(try leftovers(folder).isEmpty)
+        // One that is private from the start needs no change.
+        #expect(try await engine.upload(local.path + "/private", to: folder + "/private", options: TransferOptions(retries: 0), report: { _ in }).files == 1)
+        #expect(try files.attributesOfItem(atPath: folder + "/private")[.posixPermissions] as? Int == 0o600)
+        await connection.close()
     }
 
     @Test(arguments: [TransferDirection.upload, .download])

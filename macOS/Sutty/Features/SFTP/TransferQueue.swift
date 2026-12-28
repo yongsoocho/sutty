@@ -26,7 +26,7 @@ struct TransferJob: Codable, Identifiable, Equatable, Sendable {
         var error: String?
         var updated = Date()
         /// The files that were copied before a job stopped which keeps both of two files.
-        var done: [String]?
+        var finished: [FinishedFiles.File]?
     }
 
     var id = UUID().uuidString
@@ -114,7 +114,7 @@ final class TransferQueue: @unchecked Sendable {
     }
 
     func update(_ id: String, _ target: String, _ state: TransferJob.State, bytes: Int64 = 0, total: Int64 = 0, phase: TransferPhase? = nil,
-                error: String? = nil, result: TransferResult? = nil, done: [String]? = nil) {
+                error: String? = nil, result: TransferResult? = nil, finished: [FinishedFiles.File]? = nil) {
         _ = try? change { jobs in
             guard let job = jobs.firstIndex(where: { $0.id == id }), let index = jobs[job].targets.firstIndex(where: { $0.id == target }) else { return }
             var item = jobs[job].targets[index]
@@ -125,7 +125,7 @@ final class TransferQueue: @unchecked Sendable {
             item.total = max(item.total, total)
             item.phase = state == .completed ? .completed : state == .running ? phase ?? .preparing : item.phase
             item.error = error.map { String($0.prefix(2_048)) }
-            item.done = state.isOver ? nil : done ?? item.done
+            item.finished = state.isOver ? nil : finished ?? item.finished
             if let result { (item.files, item.skipped, item.resumed) = (result.files, result.skipped, result.resumed) }
             item.updated = .now
             jobs[job].targets[index] = item
