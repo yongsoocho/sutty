@@ -2931,43 +2931,6 @@ namespace sutty.UI.Views
             }
         }
 
-        private readonly CancellationTokenSource _windowLifetime = new();
-        private readonly Dictionary<ISshSession, CancellationTokenSource> _connecting = [];
-
-        /// <summary>
-        /// One attempt to connect, up to its last dialog. Closing the tab or the window cancels
-        /// the connection and everything it still wants to show.
-        /// </summary>
-        private sealed class ConnectAttempt : IDisposable
-        {
-            private readonly Dictionary<ISshSession, CancellationTokenSource> _attempts;
-            private readonly ISshSession _session;
-            private readonly CancellationTokenSource _source;
-
-            public ConnectAttempt(MainWindow window, ISshSession session)
-            {
-                _attempts = window._connecting;
-                _session = session;
-                _source = CancellationTokenSource.CreateLinkedTokenSource(window._windowLifetime.Token);
-                _attempts[session] = _source;
-            }
-
-            public CancellationToken Token => _source.Token;
-
-            public void Dispose()
-            {
-                _attempts.Remove(_session);
-                _source.Dispose();
-            }
-        }
-
-        // For what a connection reports or asks by itself. Another dialog can be open then, and a
-        // second one would throw out of an event handler and end the app with every session.
-        private Task<ContentDialogResult> ShowConnectionDialogAsync(
-            ContentDialog dialog, CancellationToken ct = default, Func<bool>? stillWanted = null) =>
-            dialog.ShowThemedInTurnAsync(() => !_windowClosing && stillWanted?.Invoke() != false,
-                ct.CanBeCanceled ? ct : _windowLifetime.Token);
-
         private async Task OpenSessionTabAsync(SshConnectionInfo info, bool launchOwned = false)
         {
             if (launchOwned) LaunchExitCode = LaunchExit.Connection;
@@ -3024,10 +2987,10 @@ namespace sutty.UI.Views
             var launchRun = launchOwned ? _openingRun : null;
             if (startup != null && launchRun != null) launchRun.Interactive = startup;
             var tab = MountSessionTab(session, startup, launchOwned);
-            using var attempt = new ConnectAttempt(this, session);
 
             var timer = Stopwatch.StartNew();
             var outcome = ConnectionAttemptOutcome.Failed;
+            using var attempt = new ConnectAttempt(this, session);
             string? errorCode = ConnectionDiagnosticErrorCodes.UnexpectedFailure;
             try
             {

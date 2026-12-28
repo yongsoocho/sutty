@@ -1,16 +1,55 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Controls;
 using sutty.UI.Helpers;
+using sutty.Core.Sessions;
 using sutty.Core.Sftp;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace sutty.UI.Views;
 
 public sealed partial class MainWindow
 {
+    private readonly CancellationTokenSource _windowLifetime = new();
+    private readonly Dictionary<ISshSession, CancellationTokenSource> _connecting = [];
+
+    /// <summary>
+    /// One attempt to connect, up to its last dialog. Closing the tab or the window cancels
+    /// the connection and everything it still wants to show.
+    /// </summary>
+    private sealed class ConnectAttempt : IDisposable
+    {
+        private readonly Dictionary<ISshSession, CancellationTokenSource> _attempts;
+        private readonly ISshSession _session;
+        private readonly CancellationTokenSource _source;
+
+        public ConnectAttempt(MainWindow window, ISshSession session)
+        {
+            _attempts = window._connecting;
+            _session = session;
+            _source = CancellationTokenSource.CreateLinkedTokenSource(window._windowLifetime.Token);
+            _attempts[session] = _source;
+        }
+
+        public CancellationToken Token => _source.Token;
+
+        public void Dispose()
+        {
+            _attempts.Remove(_session);
+            _source.Dispose();
+        }
+    }
+
+    // For what a connection reports or asks by itself. Another dialog can be open then, and a
+    // second one would throw out of an event handler and end the app with every session.
+    private Task<ContentDialogResult> ShowConnectionDialogAsync(
+        ContentDialog dialog, CancellationToken ct = default, Func<bool>? stillWanted = null) =>
+        dialog.ShowThemedInTurnAsync(() => !_windowClosing && stillWanted?.Invoke() != false,
+            ct.CanBeCanceled ? ct : _windowLifetime.Token);
+
     private bool _closePromptOpen;
     private bool _allowWindowClose;
 
