@@ -13,6 +13,13 @@ public readonly record struct SettingsSaveResult(bool Succeeded, Exception? Erro
 }
 
 /// <summary>
+/// A save was refused because the settings file could not be read at startup. The file is left
+/// as it is, and trying again does not help: changes made in this run are lost at the next start.
+/// </summary>
+public sealed class SettingsFileUnreadException() : IOException(
+    "The settings file could not be read at startup and was left unchanged. Restart Sutty to load it.");
+
+/// <summary>
 /// %LOCALAPPDATA%\sutty\settings.json 에 설정을 저장/로드한다.
 /// Current는 첫 접근 시 파일에서 읽어 캐시한다. 앱 시작 시 Load()를 한 번 호출할 것.
 ///
@@ -85,8 +92,7 @@ public static class SettingsService
         lock (SaveGate)
         {
             if (_unread && !replaceUnread)
-                return SettingsSaveResult.Failure(new IOException(
-                    "The settings file could not be read at startup and was left unchanged. Restart Sutty to load it."));
+                return SettingsSaveResult.Failure(new SettingsFileUnreadException());
 
             settings = Normalize(settings);
             var directory = Path.GetDirectoryName(SettingsPath)!;

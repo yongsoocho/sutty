@@ -18,10 +18,19 @@ internal static class SettingsUnreadableSelfTests
         Directory.Delete(path);
         File.Move(path + ".kept", path);
         SettingsService.Current.RightPanelOpen = false;
-        Assert(!SettingsService.Save().Succeeded && File.ReadAllText(path) == before,
+        var refused = SettingsService.Save();
+        Assert(!refused.Succeeded && File.ReadAllText(path) == before,
             "a file that can be reached again is not replaced by defaults");
+        Assert(refused.Error is SettingsFileUnreadException, "the refusal says that the file was not read");
         SettingsService.ResetForTests();
         Assert(SettingsService.Load() is { Theme: "Light", TerminalFontSize: 20 }, "and is read at the next start");
+
+        // No file is a first start, not a failed read.
+        File.Delete(path);
+        SettingsService.ResetForTests();
+        SettingsService.Load().TerminalFontSize = 17;
+        Assert(SettingsService.Save().Succeeded && File.ReadAllText(path).Contains("17"), "a first start saves its settings");
+        Assert(SettingsService.Save(new AppSettings { Theme = "Light", TerminalFontSize = 20 }).Succeeded, "fixture save");
 
         // Other systems do not stop a reader that ignores the sharing mode.
         if (!OperatingSystem.IsWindows())
