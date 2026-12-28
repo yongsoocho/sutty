@@ -8,6 +8,9 @@
 | `Alt+Shift+₩` (`Alt+Shift+Backslash`) | 활성 영역을 상하로 분할 | Split the active pane, adding one below |
 | `Ctrl+Shift+₩` (`Ctrl+Shift+Backslash`) | 가장 최근에 추가한 영역을 원래 영역으로 합치기 | Join the newest pane back into the pane it came from |
 | `Ctrl+T` | 새 탭 `+` 메뉴 열기 | Open the new-tab `+` menu |
+| `Ctrl+Shift+N` | Home을 열고 Quick Connect에 포커스 | Open Home and focus Quick Connect for a new SSH connection |
+| `Ctrl+Shift+W` | 선택한 탭 닫기. 탭의 닫기 버튼과 같은 확인을 거침 | Close the selected tab, with the same prompts as its close button |
+| `Ctrl+Shift+R` | 끊기거나 실패한 SSH 탭 재연결. 재연결할 수 없으면 무시 | Reconnect a failed or disconnected SSH tab; ignored when reconnect is unavailable |
 | `Alt+1` | Home 보조 패널 열기/닫기 | Open or close the Home supporting pane |
 | `Alt+2` | Hosts 보조 패널 열기/닫기 | Open or close the Hosts supporting pane |
 | `Alt+3` | Transfers 보조 패널 열기/닫기 | Open or close the Transfers supporting pane |
@@ -117,6 +120,18 @@ connection**이며, **Open saved host**, **Local PowerShell**, **Local CMD**, **
 
 The top `+` button and `Ctrl+T` open the same menu. **New SSH connection** is the default
 emphasized action, followed by **Open saved host**, **Local PowerShell**, **Local CMD**, and **Import hosts**.
+
+`Ctrl+N`, `Ctrl+W`, `Ctrl+R`은 셸이 쓰는 키라서 그대로 터미널로 전달되고, 앱 동작에는 `Shift`를 함께
+누릅니다. `Ctrl+Shift+N`은 `+` 메뉴의 **New SSH connection**, `Ctrl+Shift+R`은 탭의 **재연결** 버튼과
+같습니다. Vim·tmux 같은 전체 화면 프로그램에서는 세 키 모두 그 프로그램으로 전달됩니다. Settings나
+Multi Command가 탭을 가리고 있으면 `Ctrl+Shift+W`와 `Ctrl+Shift+R`은 동작하지 않습니다. 분할·합치기에
+같은 키를 지정했다면 그 설정이 우선합니다.
+
+`Ctrl+N`, `Ctrl+W`, and `Ctrl+R` are shell keys and still reach the terminal; the app actions add
+`Shift`. `Ctrl+Shift+N` matches **New SSH connection** in the `+` menu and `Ctrl+Shift+R` matches a
+tab's **Reconnect** button. Full-screen programs such as Vim and tmux receive all three keys. While
+Settings or Multi Command covers the tabs, `Ctrl+Shift+W` and `Ctrl+Shift+R` do nothing. A split or
+join shortcut set to the same key takes priority.
 
 새로 시작하면 PowerShell을 열고 마지막 탭을 닫으면 셸을 새로 열지 않고 Home으로 돌아갑니다. Home·Hosts·
 Transfers·Commands는 넓은 창에서 오른쪽, 논리 픽셀 1100 미만 창에서 아래 패널에 엽니다.
