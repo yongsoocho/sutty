@@ -118,13 +118,13 @@ connection**이며, **Open saved host**, **Local PowerShell**, **Local CMD**, **
 The top `+` button and `Ctrl+T` open the same menu. **New SSH connection** is the default
 emphasized action, followed by **Open saved host**, **Local PowerShell**, **Local CMD**, and **Import hosts**.
 
-새로 시작하면 PowerShell을 열고 마지막 탭을 닫으면 새 PowerShell 탭을 엽니다. Home·Hosts·
+새로 시작하면 PowerShell을 열고 마지막 탭을 닫으면 셸을 새로 열지 않고 Home으로 돌아갑니다. Home·Hosts·
 Transfers·Commands는 넓은 창에서 오른쪽, 논리 픽셀 1100 미만 창에서 아래 패널에 엽니다.
 SSH Files·Commands·Tunnels도 좁은 화면에서는 아래에 배치하며 터미널은 계속 보입니다.
 Settings는 전체 페이지로 셸을 가리지만 세션은 계속 실행됩니다. `Alt+8`로 설정을 나와
 터미널로 돌아갑니다. 셸 탭을 바꿔도 선택한 보조 패널은 유지됩니다. 작업 공간 복원은 각 로컬 탭의 PowerShell/CMD 선택을 기억합니다.
 
-A fresh start opens PowerShell, and closing the last tab opens a replacement PowerShell tab.
+A fresh start opens PowerShell, and closing the last tab returns to Home without starting a shell.
 Home/Hosts/Transfers/Commands open on the right in wide windows and below the terminal under
 1100 logical pixels. SSH Files/Commands/Tunnels also move below the terminal in narrow layouts.
 Settings covers the shell as a full page while sessions keep running; `Alt+8` returns to the

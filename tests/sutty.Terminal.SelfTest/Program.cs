@@ -170,6 +170,7 @@ VerifyPackagedRenderer();
 VerifyLocalTerminalLaunchPlans();
 TerminalFontCatalogSelfTests.Run();
 ShellTabLifetimeSelfTests.Run();
+LastSessionCloseSelfTests.Run();
 PaneWorkspaceSelfTests.Run();
 await TelnetSelfTests.RunAsync();
 

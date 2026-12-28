@@ -151,6 +151,14 @@ jobs:
         shell: pwsh
         run: .\tests\single-file-bundle\Assert-SingleFileBundle.Tests.ps1
 
+      - name: Check Windows icon frames
+        shell: pwsh
+        run: |
+          python .\.github\scripts\windows_icon.py self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python .\.github\scripts\windows_icon.py check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Test public release asset guard
         shell: pwsh
         run: .\tests\public-release-assets\Assert-PublicReleaseAssets.Tests.ps1
