@@ -3410,6 +3410,7 @@ namespace sutty.UI.Views
                 Foreground = Helpers.ThemeResources.Brush(Root, "TextPrimary"),
                 TextWrapping = TextWrapping.Wrap,
             });
+            content.Children.Add(identity);
             content.Children.Add(CreateDiagnosticDetails(correlationId, diagnosis));
             content.Children.Add(new TextBlock
             {

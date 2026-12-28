@@ -984,10 +984,8 @@ public sealed partial class FileTreePanel : UserControl
 
     private void CopyLocalPath_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not LocalFileItemViewModel item) return;
-        var package = new DataPackage();
-        package.SetText(item.FullPath);
-        Clipboard.SetContent(package);
+        // The helper copes with a clipboard that another program holds open.
+        if ((sender as FrameworkElement)?.Tag is LocalFileItemViewModel item) ClipboardHelper.CopyText(item.FullPath);
     }
 
     private void ShowLocalStatus(string? message)
@@ -1098,9 +1096,16 @@ public sealed partial class FileTreePanel : UserControl
                 folderPicker.FileTypeFilter.Add("*");
                 InitializeWithWindow.Initialize(folderPicker, OwnerWindowHandle);
                 var selectedFolder = await folderPicker.PickSingleFolderAsync();
-                localPath = selectedFolder is null || string.IsNullOrWhiteSpace(selectedFolder.Path)
-                    ? null
-                    : Path.Combine(selectedFolder.Path, node.Name);
+                // The server chose the name. It must not lead out of the folder that was picked.
+                localPath = null;
+                if (!string.IsNullOrWhiteSpace(selectedFolder?.Path) &&
+                    !LocalFilePathRules.TryResolveDirectChild(selectedFolder.Path, node.Name, out localPath))
+                {
+                    ShowStatus(Loc.T(
+                        $"'{node.Name}'은(는) Windows 파일명으로 안전하게 저장할 수 없습니다.",
+                        $"'{node.Name}' cannot be stored safely as a Windows filename."));
+                    return;
+                }
             }
             else
             {
@@ -1405,10 +1410,7 @@ public sealed partial class FileTreePanel : UserControl
 
     private void CopyPath_Click(object sender, RoutedEventArgs e)
     {
-        if (NodeFrom(sender) is not { } node || !IsNodeCurrent(node)) return;
-        var package = new DataPackage();
-        package.SetText(node.FullPath);
-        Clipboard.SetContent(package);
+        if (NodeFrom(sender) is { } node && IsNodeCurrent(node)) ClipboardHelper.CopyText(node.FullPath);
     }
 
     private void OpenTerminalHere_Click(object sender, RoutedEventArgs e)
