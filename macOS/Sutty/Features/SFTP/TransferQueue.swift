@@ -127,14 +127,25 @@ final class TransferQueue: @unchecked Sendable {
         }
     }
 
-    func removeCompleted(_ id: String? = nil) throws -> Int {
+    func removeCompleted() throws -> Int {
         var removed = 0
         try change { jobs in
             let before = jobs.count
-            jobs.removeAll { $0.state == .completed && (id == nil || $0.id == id) }
+            jobs.removeAll { $0.state == .completed }
             removed = before - jobs.count
         }
         return removed
+    }
+
+    /// Forgets a transfer that no worker has, in any state: one that failed may never work, and its server may be gone.
+    func remove(_ job: TransferJob) throws -> Bool {
+        var isRemoved = false
+        try change { jobs in
+            guard let index = jobs.firstIndex(where: { $0.id == job.id }), !job.targets.contains(where: { claims.contains(Self.key(job.id, $0.id)) }) else { return }
+            jobs.remove(at: index)
+            isRemoved = true
+        }
+        return isRemoved
     }
 
     /// Makes sure that only one worker has a target.
@@ -292,6 +303,8 @@ final class TransferCenter: ObservableObject {
         observer = NotificationCenter.default.addObserver(forName: TransferQueue.changed, object: queue, queue: nil) { [weak self] _ in
             Task { @MainActor in self?.refreshSoon() }
         }
+        // What was running when Sutty ended does not run any more.
+        _ = try? queue.unfinished()
         refresh()
     }
 
@@ -393,8 +406,15 @@ final class TransferCenter: ObservableObject {
         }
     }
 
-    func removeCompleted(_ id: String? = nil) throws -> Int {
+    func removeCompleted() throws -> Int {
         defer { refresh() }
-        return try queue.removeCompleted(id)
+        return try queue.removeCompleted()
+    }
+
+    func canRemove(_ job: TransferJob) -> Bool { !job.targets.contains { queue.isClaimed(job.id, $0.id) } }
+
+    func remove(_ job: TransferJob) throws -> Bool {
+        defer { refresh() }
+        return try queue.remove(job)
     }
 }

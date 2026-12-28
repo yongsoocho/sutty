@@ -174,7 +174,7 @@ final class MultiTransfers: ObservableObject {
 
     /// Where the file or folder ends up. `folder` is the server's own one below the chosen folder of this Mac.
     static func destination(_ job: TransferJob, folder: String) -> String {
-        guard job.direction == .download else { return RemotePath.join(job.destination, (job.source as NSString).lastPathComponent) }
+        guard job.direction == .download else { return RemotePath.join(job.destination, (job.source as NSString).lastPathComponent.composed) }
         let name = RemotePath.name(job.source)
         return URL(fileURLWithPath: job.destination).appendingPathComponent(folder)
             .appendingPathComponent(name.isEmpty || name == "/" ? "root" : safe(name)).path

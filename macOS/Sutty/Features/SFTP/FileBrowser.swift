@@ -37,7 +37,7 @@ final class TransferRow: ObservableObject, Identifiable {
     /// Without a task it only waits to be resumed.
     var isActive: Bool { task != nil && [.queued, .running, .pausing, .cancelling].contains(state) }
     fileprivate var canStop: Bool { task != nil && (state == .queued || state == .running) }
-    var canCancel: Bool { canStop || [.paused, .interrupted].contains(state) }
+    var canCancel: Bool { canStop || [.paused, .interrupted, .failed].contains(state) }
     var canPause: Bool { allowsPause && canStop }
     var canResume: Bool { allowsPause && (state == .paused || state == .interrupted) }
 
@@ -159,6 +159,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
     /// Changes with every connection, so that what belongs to an old one does nothing.
     private(set) var version = 0
     private var navigation = 0
+    private var searching: Task<[TransferEngine.Entry], Error>?
     private var live: Set<String> = []
     private var isClosed = false
     var editTimer: Task<Void, Never>?
@@ -192,8 +193,9 @@ final class FileBrowser: ObservableObject, TransferWorker {
         guard !isClosed, ssh.isConnected else { return opened.close() }
         version += 1
         sftp = opened
-        remoteTree = FolderTree(root: "/") { path in
-            try await opened.perform { try $0.list(path).filter { $0.attributes.isDirectory && !$0.attributes.isLink }.map(\.name) }
+        remoteTree = FolderTree(root: "/") { [weak self] path in
+            guard let sftp = await self?.sftp else { throw ConnectionFailure.lost }
+            return try await sftp.perform { try $0.list(path).filter { $0.attributes.isDirectory && !$0.attributes.isLink }.map(\.name) }
         }
         if let identity { TransferCenter.shared.register(self, for: [identity]) }
         await open(path)
@@ -232,13 +234,20 @@ final class FileBrowser: ObservableObject, TransferWorker {
     // MARK: Folders of the server
 
     func open(_ target: String, step: Int = 0) async {
-        guard let sftp else { return }
+        guard var sftp else { return }
         navigation += 1
         let mine = navigation
         let folder = RemotePath.normalized(target, in: path)
         isLoading = true
         status = nil
+        searching?.cancel()
         do {
+            // An answer that never came ends this channel, but not the connection.
+            if !sftp.isOpen, let connection = ssh.connection {
+                let opened = try await SFTPSession.open(on: connection)
+                guard mine == navigation else { return opened.close() }
+                (sftp, self.sftp) = (opened, opened)
+            }
             let found = try await sftp.perform { try $0.list(folder) }
             guard mine == navigation else { return }
             if folder != path { selection = [] }
@@ -302,7 +311,9 @@ final class FileBrowser: ObservableObject, TransferWorker {
         var seen: Set<String> = []
         for path in paths where seen.insert(path).inserted {
             guard mine == version else { return }
-            let name = (path as NSString).lastPathComponent
+            // The server may have the name in either form. A new one is written as other systems do.
+            var name = (path as NSString).lastPathComponent
+            name = names.firstIndex(of: name).map { names[$0] } ?? name.composed
             guard let item = try? LocalItem(URL(fileURLWithPath: path)), FileManager.default.fileExists(atPath: path) else {
                 status = T("'\(name)'을(를) 찾을 수 없습니다.", "'\(name)' no longer exists.")
                 continue
@@ -360,7 +371,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
             guard await panel.begin() == .OK, let url = panel.url else { return }
             destination = url.path
         }
-        guard mine == version, let policy = await policy(for: item.name, taken: FileManager.default.fileExists(atPath: destination)) else { return }
+        // The panel for a file has asked whether to replace it.
+        guard mine == version, let policy = item.isFolder ? await policy(for: item.name, taken: FileManager.default.fileExists(atPath: destination)) : .overwrite else { return }
         await enqueue([job(.download, item.path, destination, item.attributes.isDirectory ? 0 : item.bytes, policy)], mine)
     }
 
@@ -379,7 +391,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
         status = T("\(jobs.count.formatted())개 전송을 큐에 저장했습니다.", "Queued \(jobs.count.formatted()) transfers.")
         for row in started { await row.task?.value }
         guard mine == version else { return }
-        if jobs[0].direction == .upload { await refresh() } else if !local.path.isEmpty { await local.refresh() }
+        // A folder that the user opens meanwhile, or a search, goes on.
+        if jobs[0].direction == .upload { if !isLoading { await refresh() } } else if !local.path.isEmpty { await local.refresh() }
     }
 
     @discardableResult
@@ -429,7 +442,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
             } else if row.isCancelledByUser {
                 row.stop(.cancelled)
                 queue.update(job.id, target, .cancelled)
-            } else if Task.isCancelled || sftp == nil {
+            } else if Task.isCancelled || sftp == nil || ssh.connection?.isOpen != true {
+                // Not the fault of the file: it can go on over the next connection.
                 row.stop(.interrupted)
                 queue.update(job.id, target, .interrupted)
             } else {
@@ -508,6 +522,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
     func cancel(_ row: TransferRow) {
         guard row.canCancel else { return }
         guard !row.canStop else { return row.cancel() }
+        // Its record may have been removed in the list of all transfers.
+        guard (try? queue.job(row.job.id)) != nil else { return rows.removeAll { $0 === row } }
         guard queue.cancelUnclaimed(row.job.id, row.job.targets[0].id) else {
             return status = T("이 전송은 이미 실행 중이거나 완료되었습니다.", "This transfer is already running or finished.")
         }
@@ -699,7 +715,11 @@ final class FileBrowser: ObservableObject, TransferWorker {
         isLoading = true
         status = T("'\(text)' 파일명을 검색하는 중…", "Searching filenames for '\(text)'…")
         let found: [TransferEngine.Entry]
-        do { found = try await sftp.perform { Array(try TransferEngine.tree(folder, $0).filter { $0.item.name.localizedCaseInsensitiveContains(text) }.prefix(500)) } } catch {
+        let task = Task {
+            try await sftp.perform { Array(try TransferEngine.tree(folder, $0, skipsDenied: true).filter { $0.item.name.localizedCaseInsensitiveContains(text) }.prefix(500)) }
+        }
+        searching = task
+        do { found = try await task.value } catch {
             guard turn == navigation else { return }
             isLoading = false
             return report(T("원격 검색 실패", "Remote search failed"), error)
@@ -723,20 +743,20 @@ final class FileBrowser: ObservableObject, TransferWorker {
                        "Only the first 500 results are shown. Use a more specific query."), .statusAmber, size: 10.5)
             }
         }
-        guard opened == .primary, turn == navigation, let item = found.first(where: { $0.item.path == choice.value })?.item else { return }
+        guard opened == .primary, mine == version, let item = found.first(where: { $0.item.path == choice.value })?.item else { return }
         await open(item.folder)
     }
 
     func compare() async {
         guard isReady, !local.path.isEmpty, !isLoading, !local.isLoading else { return }
-        let turn = navigation, (here, there) = (local.path, path)
+        let (here, there) = (local.path, path)
         let rows = FolderComparison.compare(local.items, items)
         let choice = Box<String?>(nil)
         let answer = await DialogCenter.shared.ask(T("현재 폴더 비교", "Compare current folders"), primary: T("패널에서 선택", "Select in panes"), close: T("닫기", "Close"),
                                                    width: 520, isPrimaryEnabled: { choice.value != nil }) {
             ComparisonList(paths: here + "\n" + there, rows: rows, choice: choice)
         }
-        guard answer == .primary, turn == navigation, local.path == here, let name = choice.value else { return }
+        guard answer == .primary, path == there, local.path == here, let name = choice.value else { return }
         local.selection = Set(local.items.filter { $0.name == name }.map(\.path))
         selection = Set(items.filter { $0.name == name }.map(\.path))
     }
