@@ -305,6 +305,7 @@ try
     await SettingsSharingSelfTests.RunAsync();
     ShellStateSelfTests.Run();
     PaneShortcutSelfTests.Run();
+    TerminalHandoffInputSelfTests.Run();
     MultiSessionSelectionSelfTests.Run();
     CommandItemSelfTests.Run();
     await LocalFileBrowserSelfTests.RunAsync(scratch);
