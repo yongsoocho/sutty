@@ -487,6 +487,18 @@ struct MultiCommandView: View {
 
     private var transfer: some View {
         VStack(alignment: .leading, spacing: 7) {
+            transferForm.disabled(transfers.isRunning)
+            if transfers.isRunning {
+                Button(T("전송 중단", "Stop transfers")) { transfers.cancel() }.buttonStyle(.sutty(.standard, fills: true))
+                    .help(T("이미 끝난 서버의 파일은 그대로 남습니다.", "Files on servers that have finished stay there."))
+            }
+            Note(transfers.status ?? T("체크한 SSH 세션만 대상이 됩니다.", "Only checked SSH sessions are targeted."), size: 10.5)
+            ForEach(transfers.rows) { row in MultiTransferRow(row: row) }
+        }
+    }
+
+    private var transferForm: some View {
+        VStack(alignment: .leading, spacing: 7) {
             Labeled(T("원격 경로 / 업로드 대상 폴더", "Remote path / upload destination")) { Field("/tmp", text: $folder, isMonospaced: true, size: 11.5) }
             Group {
                 Button { upload(folders: false) } label: { Label(T("파일 업로드…", "Upload file…"), systemImage: "arrow.up.doc") }
@@ -498,10 +510,7 @@ struct MultiCommandView: View {
                 }
             }
             .buttonStyle(.sutty(.standard, fills: true))
-            Note(transfers.status ?? T("체크한 SSH 세션만 대상이 됩니다.", "Only checked SSH sessions are targeted."), size: 10.5)
-            ForEach(transfers.rows) { row in MultiTransferRow(row: row) }
         }
-        .disabled(transfers.isRunning)
     }
 
     private var remote: String? {
