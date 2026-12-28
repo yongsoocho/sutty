@@ -204,7 +204,7 @@ namespace sutty.UI.Views
             }
             finally
             {
-                if (!_hostOnly && !_windowClosing && !_autoClosedLastTab && OpenTabs.Count == 0)
+                if (!_hostOnly && !_windowClosing && !_closedLastTab && OpenTabs.Count == 0)
                 {
                     if (_launchRequest.Action == sutty.Command.SuttyLaunchAction.Default ||
                         (_launchRequest.Action == sutty.Command.SuttyLaunchAction.OpenSavedHost && !_launchedSavedSsh))
@@ -223,7 +223,7 @@ namespace sutty.UI.Views
                     }
                 }
                 // The restore dialog can disappear before the startup navigation finishes.
-                if (!_windowClosing && !_autoClosedLastTab)
+                if (!_windowClosing && !_closedLastTab)
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
                         HostsNavigationItem, "Sutty.StartupReady.Hosts");
             }
