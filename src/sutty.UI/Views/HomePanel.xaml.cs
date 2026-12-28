@@ -268,8 +268,22 @@ public sealed partial class HomePanel : UserControl
             : Loc.T("프록시 비밀번호 (선택)", "Proxy password (optional)");
     }
 
-    /// <summary>Moves keyboard focus to the first Quick Connect field.</summary>
-    public void FocusHost() => HostBox.Focus(FocusState.Programmatic);
+    private Func<bool>? _focusRequest;
+
+    /// <summary>Moves keyboard focus to the first Quick Connect field, now or once it is on screen.</summary>
+    public void FocusHost(Func<bool> stillCurrent)
+    {
+        HostBox.Loaded -= HostBox_Ready;
+        if (!stillCurrent() || HostBox.Focus(FocusState.Programmatic) || HostBox.IsLoaded) return;
+        _focusRequest = stillCurrent;
+        HostBox.Loaded += HostBox_Ready;
+    }
+
+    private void HostBox_Ready(object sender, RoutedEventArgs e)
+    {
+        HostBox.Loaded -= HostBox_Ready;
+        if (_focusRequest?.Invoke() == true) HostBox.Focus(FocusState.Programmatic);
+    }
 
     /// <summary>
     /// Clears every transient authentication value before the cached Home surface is
