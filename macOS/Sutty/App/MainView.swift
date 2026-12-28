@@ -49,7 +49,8 @@ struct MainView: View {
                 WindowDragArea().frame(height: Self.strip).background(palette[.appBg])
                 VStack(alignment: .leading, spacing: 0) {
                     Button(T("← 셸로 돌아가기", "← Back to shell")) { model.closePage() }.buttonStyle(.sutty(.standard, height: 32))
-                        .keyboardShortcut(.cancelAction).padding(.horizontal, 16).padding(.vertical, 10)
+                        // Escape belongs to a question that is open over the page.
+                        .keyboardShortcut(.cancelAction).disabled(dialogs.current != nil).padding(.horizontal, 16).padding(.vertical, 10)
                     SettingsPage(model: model)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(palette[.panelBg])
