@@ -178,28 +178,26 @@ import Testing
     }
 
     @Test func fullScreenProgramsOpenAndReturn() async throws {
-        let programs = [("vim -u NONE -N", "\u{1B}[?1049h", ":q!\r"), ("vi", "\u{1B}[?1049h", ":q!\r"),
-                        ("nano", "\u{1B}[?1049h", "\u{18}"), ("less /etc/services", "\u{1B}[?1049h", "q"),
-                        ("top", "Processes:", "q"), ("htop", "\u{1B}[?1049h", "q"),
-                        ("tmux -L sutty-tests -f /dev/null new-session 'printf tmux=%s $((7*7)); read'", "tmux=49", "\r")]
-        for (command, shown, quit) in programs {
-            let name = String(command.prefix { $0 != " " })
-            // Homebrew is not on the PATH of a test host.
-            let folders = ["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-            guard let folder = folders.first(where: { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }) else {
-                print("NOT TESTED: \(name) is not installed")
-                continue
-            }
+        for program in FullScreenProgram.installed(tmux: "sutty-tests") {
             let shell = try await TestShell("/bin/zsh")
-            shell.send("\(folder)/\(command)\r")
-            await shell.expect(nil, shown)
+            shell.send(program.command + "\r")
+            await shell.expect(nil, program.shown)
             try await Task.sleep(for: .milliseconds(500))
-            shell.send(quit)
+            shell.send(program.quit)
             try await Task.sleep(for: .milliseconds(1000)) // A leaving program discards early input.
             await shell.expect("printf 'back=%s\\n' $((4*4))", "back=16")
             await shell.close()
-            print("TESTED: \(name)")
+            print("TESTED: \(program.command)")
         }
+    }
+
+    /// At a plain prompt the terminal itself erases, and has to know that a syllable is one character.
+    @Test func backspaceErasesAWholeSyllableAtAPlainPrompt() async throws {
+        let shell = try await TestShell("/bin/bash")
+        await shell.expect("/bin/sh -c 'echo ready-$((1+1)); read -r line; printf \"got=%s=\\n\" \"$line\"'", "ready-2")
+        shell.send("가나\u{7F}다\r")
+        await shell.expect(nil, "got=가다=", seconds: 5)
+        await shell.close()
     }
 
     @MainActor @Test func startingTwiceOpensOneShell() async throws {
@@ -225,6 +223,28 @@ import Testing
         let name = ShellConfiguration.current().name
         return execute("/usr/bin/pgrep", ["-l", "-P", "\(getpid())"]).output.split(separator: "\n").count {
             $0.split(separator: " ").last == Substring(name)
+        }
+    }
+}
+
+/// A program that takes the whole screen: what it shows, and the keys that leave it.
+struct FullScreenProgram {
+    let command: String, shown: String, quit: String
+
+    /// - Parameter tmux: A server of its own for each test, so that they do not meet.
+    static func installed(tmux: String) -> [FullScreenProgram] {
+        [("vim -u NONE -N", "\u{1B}[?1049h", ":q!\r"), ("vi", "\u{1B}[?1049h", ":q!\r"),
+         ("nano", "\u{1B}[?1049h", "\u{18}"), ("less /etc/services", "\u{1B}[?1049h", "q"),
+         ("top", "Processes:", "q"), ("htop", "\u{1B}[?1049h", "q"),
+         ("tmux -L \(tmux) -f /dev/null new-session 'printf tmux=%s $((7*7)); read'", "tmux=49", "\r")].compactMap { command, shown, quit in
+            let name = String(command.prefix { $0 != " " })
+            // Homebrew is not on the PATH of a test host.
+            let folders = ["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+            guard let folder = folders.first(where: { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }) else {
+                print("NOT TESTED: \(name) is not installed")
+                return nil
+            }
+            return FullScreenProgram(command: "\(folder)/\(command)", shown: shown, quit: quit)
         }
     }
 }

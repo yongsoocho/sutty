@@ -7,8 +7,13 @@ Without asyncssh there is no SSH server, and the tests that need one are skipped
 
 import asyncio
 import base64
+import fcntl
 import json
+import os
+import pty
+import struct
 import sys
+import termios
 
 try:
     import asyncssh
@@ -109,6 +114,70 @@ async def telnet(reader, writer):
         writer.close()
 
 
+async def telnet_shell(reader, writer):
+    """A shell on a terminal of its own, as telnetd gives one, for vim, top and tmux."""
+    loop = asyncio.get_running_loop()
+    writer.write(bytes([255, 251, 1, 255, 251, 3, 255, 253, 24, 255, 253, 31]))
+    process, terminal = pty.fork()
+    if process == 0:
+        os.environ.update(TERM="xterm-256color", PS1="$ ")
+        os.execv("/bin/bash", ["bash", "--noprofile", "--norc"])
+
+    async def show():
+        try:
+            while data := await loop.run_in_executor(None, os.read, terminal, 65536):
+                # The command byte is doubled, and a return without a new line is followed by a zero.
+                data = data.replace(b"\xff", b"\xff\xff").replace(b"\r", b"\r\0").replace(b"\r\0\n", b"\r\n")
+                writer.write(data)
+                await writer.drain()
+        except OSError:
+            pass
+        writer.close()
+
+    showing = asyncio.create_task(show())
+    buffer = b""
+    try:
+        while data := await reader.read(65536):
+            buffer += data
+            typed = bytearray()
+            while buffer:
+                if buffer[0] == 13:
+                    if len(buffer) < 2:
+                        break
+                    typed.append(13)
+                    buffer = buffer[2 if buffer[1] == 0 else 1:]
+                elif buffer[0] != 255:
+                    typed.append(buffer[0])
+                    buffer = buffer[1:]
+                elif len(buffer) > 1 and buffer[1] == 255:
+                    typed.append(255)
+                    buffer = buffer[2:]
+                elif len(buffer) > 1 and buffer[1] == 250:
+                    end = buffer.find(bytes([255, 240]))
+                    if end < 0:
+                        break
+                    if buffer[2] == 31:
+                        columns, rows = struct.unpack(">HH", buffer[3:end].replace(b"\xff\xff", b"\xff"))
+                        fcntl.ioctl(terminal, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+                    buffer = buffer[end + 2:]
+                elif len(buffer) > 2:
+                    buffer = buffer[3:]
+                else:
+                    break
+            if typed:
+                await loop.run_in_executor(None, os.write, terminal, bytes(typed))
+    except OSError:
+        pass
+    finally:
+        try:
+            os.kill(process, 9)
+        except ProcessLookupError:
+            pass
+        os.waitpid(process, 0)
+        showing.cancel()
+        writer.close()
+
+
 async def silent(reader, writer):
     await reader.read()
     writer.close()
@@ -187,10 +256,11 @@ async def main():
             Accounts, HOST, 0, server_host_keys=[key], process_factory=shell, line_editor=False, login_timeout=60)
         ports = {"ssh": ssh.sockets[0].getsockname()[1], "fingerprint": key.get_fingerprint()}
     plain = await asyncio.start_server(telnet, HOST, 0)
+    login = await asyncio.start_server(telnet_shell, HOST, 0)
     mute = await asyncio.start_server(silent, HOST, 0)
     gate = await asyncio.start_server(proxy, HOST, 0)
     ports.update({name: server.sockets[0].getsockname()[1] for name, server in
-                  {"telnet": plain, "silent": mute, "proxy": gate}.items()})
+                  {"telnet": plain, "shell": login, "silent": mute, "proxy": gate}.items()})
     print(json.dumps(ports), flush=True)
     await asyncio.get_running_loop().run_in_executor(None, sys.stdin.read)
 

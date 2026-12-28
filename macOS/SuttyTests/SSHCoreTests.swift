@@ -391,9 +391,19 @@ final class Collected: @unchecked Sendable {
     private(set) var end: TerminalEnd?
     private(set) var running = 0
     private(set) var stopped = 0
+    /// Only the end is kept of more than this.
+    private let limit: Int
     var text: String { lock.withLock { String(decoding: bytes, as: UTF8.self) } }
 
-    func add(_ data: ArraySlice<UInt8>) { lock.withLock { bytes += data } }
+    init(limit: Int = .max) { self.limit = limit }
+
+    func add(_ data: ArraySlice<UInt8>) {
+        lock.withLock {
+            bytes += data
+            if bytes.count > limit { bytes.removeFirst(bytes.count - limit) }
+        }
+    }
+    func forget() { lock.withLock { bytes = [] } }
     func event(_ event: SSHShell.Event) {
         lock.withLock {
             switch event {

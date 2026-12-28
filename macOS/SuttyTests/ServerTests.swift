@@ -8,6 +8,8 @@ struct ScriptedServers {
     struct Ports: Decodable {
         let ssh: Int?
         let telnet: Int
+        /// Telnet to a real shell.
+        let shell: Int
         let silent: Int
         let proxy: Int
         let fingerprint: String?
@@ -57,6 +59,22 @@ struct TelnetConnectionTests {
         try await output.wait { $0.end != nil }
         #expect(output.end == .exited(nil))
         await connection.close()
+    }
+
+    @Test func anIdleConnectionAsksForSignsOfLife() throws {
+        func options(_ seconds: Int) throws -> [Int32] {
+            let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+            defer { close(descriptor) }
+            NetworkSocket.keepAlive(descriptor, every: seconds)
+            return [(SOL_SOCKET, SO_KEEPALIVE), (IPPROTO_TCP, TCP_KEEPALIVE), (IPPROTO_TCP, TCP_KEEPINTVL), (IPPROTO_TCP, TCP_KEEPCNT)].map { level, option in
+                var value: Int32 = 0, length = socklen_t(MemoryLayout<Int32>.size)
+                getsockopt(descriptor, level, option, &value, &length)
+                return value
+            }
+        }
+        let asked = try options(45), silent = try options(0)
+        #expect(asked[0] != 0 && Array(asked[1...]) == [45, 45, 3])
+        #expect(silent[0] == 0, "Zero turns it off")
     }
 
     @Test func noticesADroppedConnectionAndARefusal() async throws {
