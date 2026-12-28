@@ -22,6 +22,7 @@ final class MultiCommand: ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var canStop = false
     @Published private(set) var status = ""
+    @Published private(set) var focusRequest = 0
     private var stops: [UUID: () -> Void] = [:]
     private var isStopped = false
 
@@ -80,6 +81,9 @@ final class MultiCommand: ObservableObject {
     }
 
     // MARK: Running
+
+    /// Takes the keyboard to the command field.
+    func focus() { focusRequest += 1 }
 
     func runDraft() {
         let command = Self.normalized(draft)
@@ -369,7 +373,8 @@ private struct MultiCell: View {
 
 private struct MultiCellContent: View {
     let session: TerminalSession
-    let multi: MultiCommand
+    /// Observed here too: what this view is given stays the same when the selection or a result changes.
+    @ObservedObject var multi: MultiCommand
     let state: (String, Palette.Role)
     @Environment(\.palette) private var palette
 
@@ -439,13 +444,16 @@ struct MultiCommandView: View {
             .disabled(multi.isRunning)
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
-        .onAppear(perform: transfers.countRestored)
+        .onAppear {
+            transfers.countRestored()
+            multi.focus()
+        }
     }
 
     private var broadcast: some View {
         VStack(alignment: .leading, spacing: 8) {
             Title(T("명령 일괄 실행", "Broadcast command"), size: 15)
-            TextBox(text: $multi.draft, label: T("명령 일괄 실행", "Broadcast command"), fontSize: 12, isMonospaced: true, maximumHeight: 200, isEnabled: !multi.isRunning, onReturn: { line in
+            TextBox(text: $multi.draft, label: T("명령 일괄 실행", "Broadcast command"), fontSize: 12, isMonospaced: true, maximumHeight: 200, isEnabled: !multi.isRunning, focusRequest: multi.focusRequest, onReturn: { line in
                 let line = line.replacing(#/\s+$/#, with: "")
                 if line.hasSuffix("\\") || line.hasSuffix("`") { return false }
                 multi.runDraft()

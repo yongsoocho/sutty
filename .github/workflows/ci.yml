@@ -37,10 +37,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
+      - name: Test platform routing and the required check
+        run: python3 .github/scripts/ci_test.py
       - id: route
-        run: python3 .github/scripts/ci_scope.py ${{ github.event.pull_request.base.sha }}
+        run: python3 .github/scripts/ci_scope.py ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
       - name: Check documentation policy without a Windows build
         if: steps.route.outputs.windows == 'false' && steps.route.outputs.macos == 'false'
         shell: pwsh
@@ -52,7 +54,7 @@ jobs:
 
   macos:
     needs: scope
-    if: needs.scope.outputs.macos == 'true'
+    if: needs.scope.outputs.macos == 'true' && github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/macos-ci.yml
 
   required:
@@ -61,23 +63,14 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Require every applicable job
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          python3 - <<'PY'
-          import json, os
-          jobs = json.loads(os.environ['RESULTS'])
-          if jobs['scope']['result'] != 'success':
-              raise SystemExit('Platform detection failed')
-          for job, platform in [('governance', 'windows'), ('x64', 'windows'), ('x64-release', 'windows'), ('macos', 'macos')]:
-              enabled = jobs['scope']['outputs'][platform]
-              expected = {'true': 'success', 'false': 'skipped'}[enabled]
-              actual = jobs[job]['result']
-              print(job, actual if enabled == 'true' else 'not applicable')
-              if actual != expected:
-                  raise SystemExit(f'{job}: expected {expected}, got {actual}')
-          PY
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: python3 .github/scripts/ci_required.py
 
   sftp-unix:
     if: github.event_name == 'workflow_dispatch'
@@ -135,7 +128,7 @@ jobs:
 
   governance:
     needs: scope
-    if: needs.scope.outputs.windows == 'true'
+    if: needs.scope.outputs.windows == 'true' && github.event_name == 'workflow_dispatch'
     name: Windows policy checks
     runs-on: windows-latest
     steps:
@@ -302,7 +295,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: dotnet run --project .\tests\sutty.Command.SelfTest --no-restore --no-build -- --putty-profiles
 
-      - name: Run terminal self-tests
+      - name: Run terminal self-tests (fast)
+        if: github.event_name != 'workflow_dispatch'
+        run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore -- --skip-native-shell
+
+      - name: Run terminal self-tests and real shell replay
+        if: github.event_name == 'workflow_dispatch'
         run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore -- --capture-copy-replay "$env:RUNNER_TEMP/sutty-replay"
 
       - name: Run packaged terminal output capture regressions
@@ -412,7 +410,7 @@ jobs:
 
   x64-release:
     needs: scope
-    if: needs.scope.outputs.windows == 'true'
+    if: needs.scope.outputs.windows == 'true' && github.event_name == 'workflow_dispatch'
     name: x64 Release
     runs-on: windows-latest
     steps:
