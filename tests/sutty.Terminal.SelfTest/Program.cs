@@ -174,7 +174,8 @@ LastSessionCloseSelfTests.Run();
 PaneWorkspaceSelfTests.Run();
 await TelnetSelfTests.RunAsync();
 
-if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
+var skipNativeShell = args is ["--skip-native-shell"];
+if (!skipNativeShell && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
 {
     if (args is ["--capture-copy-replay", var replayDirectory])
         await TerminalOutputCopyReplay.CaptureAsync(replayDirectory);
@@ -189,7 +190,9 @@ if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
     }
 }
 
-Console.WriteLine("Terminal VT and local ConPTY self-tests passed.");
+Console.WriteLine(skipNativeShell
+    ? "Terminal VT self-tests passed; native shell tests not requested."
+    : "Terminal VT and local ConPTY self-tests passed.");
 return;
 
 static async Task VerifyLongPasteAsync()

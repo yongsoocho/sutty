@@ -305,7 +305,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: dotnet run --project .\tests\sutty.Command.SelfTest --no-restore --no-build -- --putty-profiles
 
-      - name: Run terminal self-tests
+      - name: Run terminal self-tests (fast)
+        if: github.event_name != 'workflow_dispatch'
+        run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore -- --skip-native-shell
+
+      - name: Run terminal self-tests and real shell replay
+        if: github.event_name == 'workflow_dispatch'
         run: dotnet run --project .\tests\sutty.Terminal.SelfTest\sutty.Terminal.SelfTest.csproj --configuration Debug --no-restore -- --capture-copy-replay "$env:RUNNER_TEMP/sutty-replay"
 
       - name: Run packaged terminal output capture regressions
