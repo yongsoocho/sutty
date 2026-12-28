@@ -686,7 +686,8 @@
     const data = event.data;
     if (data && data.length <= maxInputLength) sendKey(data, route.id);
     if (route.blurred) post({ type: 'moveEnd', id: route.id });
-    const echo = imeEcho = { data };
+    // A busy page can commit several syllables before that timer, which then reads all of them.
+    const echo = imeEcho = { data: (imeEcho ? imeEcho.data : '') + data };
     setTimeout(() => { if (imeEcho === echo) imeEcho = null; }, 0);
   });
 
@@ -709,7 +710,7 @@
     }
     if (imeEcho) {
       const sent = imeEcho.data;
-      if (sent.startsWith(data)) {
+      if (sent.startsWith(data) || sent.endsWith(data)) {
         imeEcho = null;
         return;
       }
@@ -736,6 +737,11 @@
   });
 
   function applyOptions(message) {
+    // A taller ConPTY screen adds empty rows below instead of taking lines back from the scrollback.
+    // xterm has to do the same, or both write to different rows and lines get lost.
+    if (message.windowsPtyBuild > 0 && !terminal.options.windowsPty.backend) {
+      terminal.options.windowsPty = { backend: 'conpty', buildNumber: message.windowsPtyBuild };
+    }
     const theme = message.theme || terminal.options.theme || {};
     terminal.options.fontFamily = typeof message.fontFamily === 'string'
       ? message.fontFamily.slice(0, 256)

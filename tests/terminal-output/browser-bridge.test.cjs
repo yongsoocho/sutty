@@ -528,6 +528,23 @@ test('full-screen programs preserve TUI mouse bytes, application cursor, F keys,
   } finally { await f.close(); }
 });
 
+test('syllables committed while the page is busy are sent once', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.page.locator('.xterm-helper-textarea').focus();
+    const cdp = await f.page.context().newCDPSession(f.page);
+    const keys = [];
+    for (const text of '안녕하세요') {
+      keys.push(cdp.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 }));
+      keys.push(cdp.send('Input.insertText', { text }));
+    }
+    await Promise.all(keys);
+    await f.page.waitForTimeout(200);
+    assert.equal(await f.page.evaluate(() => window.__suttyTest.messages
+      .filter(m => m.type === 'input').map(m => m.data).join('')), '안녕하세요');
+  } finally { await f.close(); }
+});
+
 test('a keydown from an active IME composition does not trigger an app shortcut', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
