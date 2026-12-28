@@ -112,10 +112,12 @@ internal static class LoopbackTransferTests
             RequiredHostKey = requiredHostKey,
             AuthMethod = authentication, Password = authentication == SshAuthMethod.Password ? Setting("TARGET_PASSWORD") : "",
             PrivateKeyPath = authentication == SshAuthMethod.PublicKey ? Setting("CLIENT_KEY_FILE") : "",
-            KeyboardInteractivePromptAsync = (challenge, _) =>
+            KeyboardInteractivePromptAsync = async (challenge, ct) =>
             {
                 Require(challenge.Prompts is [{ IsEchoed: false, Request: "Verification code: " }], "Unexpected authentication prompt.");
-                return Task.FromResult<IReadOnlyList<string>?>([Setting("TARGET_CODE")]);
+                // Reading a code from a phone takes longer than the 15 seconds a silent server gets.
+                if (Interlocked.Exchange(ref _slowAnswer, 0) == 1) await Task.Delay(TimeSpan.FromSeconds(17), ct);
+                return [Setting("TARGET_CODE")];
             },
             Route = viaJump ? new ConnectionRoute
             {
@@ -132,6 +134,8 @@ internal static class LoopbackTransferTests
         }, store ?? (_knownHosts ??= new KnownHostsStore(Path.Combine(Setting("STATE_ROOT"), "known-hosts.json"))),
             _checkpoints ??= new SftpTransferCheckpointStore(Path.Combine(Setting("STATE_ROOT"), "checkpoints.json")));
     }
+
+    private static int _slowAnswer = 1;
 
     internal static string Setting(string name) => Environment.GetEnvironmentVariable("SUTTY_LOOPBACK_" + name)
         ?? throw new InvalidOperationException($"Missing loopback fixture setting {name}.");
