@@ -810,17 +810,12 @@
                                         Height="64"
                                         Background="{ThemeResource AccentTint}"
                                         CornerRadius="14">
-                                        <Grid
+                                        <Path
                                             Width="36"
                                             Height="36"
                                             HorizontalAlignment="Center"
-                                            VerticalAlignment="Center">
-                                            <Path Style="{StaticResource AppLogo}" />
-                                            <Rectangle
-                                                RadiusX="3.5"
-                                                RadiusY="3.5"
-                                                Style="{StaticResource AppLogoRim}" />
-                                        </Grid>
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource AppLogo}" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                         <TextBlock
