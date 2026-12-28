@@ -123,7 +123,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
-                CancelHostsFocus();
+                CancelPanelFocus();
                 _endTabDrag?.Invoke();
                 CompleteLaunchRuns();
                 if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
@@ -805,15 +805,18 @@ namespace sutty.UI.Views
             finally { _updatingDetailsLayout = false; }
         }
 
-        private void CancelHostsFocus()
+        // A search box or chat question that is still loading must not take the keyboard later.
+        private void CancelPanelFocus()
         {
             if (RightPanel.Content is Border { Child: HostListPanel hosts })
                 hosts.CancelSearchFocus();
+            else if (RightPanel.Content is ChatWorkspace chat)
+                chat.CancelQuestionFocus();
         }
 
         private void HideDetailsPane()
         {
-            CancelHostsFocus();
+            CancelPanelFocus();
             FlushRightPanelWidth();
             RightPanelHost.Visibility = Visibility.Collapsed;
             RightPanelSplitter.Visibility = Visibility.Collapsed;

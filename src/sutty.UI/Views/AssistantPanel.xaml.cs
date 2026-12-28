@@ -73,9 +73,10 @@ public sealed partial class AssistantPanel : UserControl
     /// </summary>
     internal void FocusQuestion(Func<bool> stillCurrent)
     {
+        // A request that is out of date leaves a newer one in place, which may still be waiting.
+        if (_closed || !stillCurrent()) return;
         CancelQuestionFocus();
-        if (_closed || !stillCurrent() || Options.Visibility == Visibility.Visible || Review.Visibility == Visibility.Visible)
-            return;
+        if (Options.Visibility == Visibility.Visible || Review.Visibility == Visibility.Visible) return;
         // WinUI can arrange the question before it dispatches Loaded.
         if (Question.IsLoaded || Question is { XamlRoot: not null, ActualWidth: > 0 })
         {
@@ -94,7 +95,9 @@ public sealed partial class AssistantPanel : UserControl
 
     private void Question_Ready(object sender, RoutedEventArgs args)
     {
-        if (_focusRequest is { } request) FocusQuestion(request);
+        var request = _focusRequest;
+        CancelQuestionFocus();
+        if (request is not null) FocusQuestion(request);
     }
 
     private AiModel[] _models = [];
