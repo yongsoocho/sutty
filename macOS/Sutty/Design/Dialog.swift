@@ -23,6 +23,10 @@ final class DialogCenter: ObservableObject {
 
     @Published private(set) var requests: [Request] = []
     var current: Request? { requests.first }
+    /// The window whose keyboard a question takes.
+    var window: () -> NSWindow? = { NSApp.keyWindow }
+    /// The terminal that had the keyboard when the first question opened. It gets it back after the last answer.
+    private weak var interrupted: TerminalSurface?
 
     /// - Parameter standard: The button that Return presses. Risky questions keep it on close.
     func ask(
@@ -35,7 +39,12 @@ final class DialogCenter: ObservableObject {
             await withCheckedContinuation { continuation in
             guard !Task.isCancelled else { return continuation.resume(returning: .close) }
             // Typing must not reach the terminal behind the question.
-            NSApp.keyWindow?.makeFirstResponder(nil)
+            let target = self.window()
+            if self.requests.isEmpty {
+                self.interrupted = target?.firstResponder as? TerminalSurface
+                self.interrupted?.commitComposition()
+            }
+            target?.makeFirstResponder(nil)
             requests.append(Request(id: id, title: title, content: view, primary: primary, secondary: secondary,
                                     close: close ?? (primary == nil ? "OK" : T("취소", "Cancel")), standard: standard,
                                     isPrimaryEnabled: isPrimaryEnabled, width: width) { continuation.resume(returning: $0) })
@@ -46,7 +55,18 @@ final class DialogCenter: ObservableObject {
     /// The reason for the question has gone, such as a connection that broke. Takes the safe answer.
     private func withdraw(_ id: UUID) {
         guard let index = requests.firstIndex(where: { $0.id == id }) else { return }
-        requests.remove(at: index).answer(.close)
+        let request = requests.remove(at: index)
+        returnKeyboard()
+        request.answer(.close)
+    }
+
+    /// Without this the terminal takes no key after an answer until it is clicked. It happens before the
+    /// answer is given, so whoever asked can still move the keyboard elsewhere or close the terminal.
+    private func returnKeyboard() {
+        guard requests.isEmpty, let terminal = interrupted else { return }
+        interrupted = nil
+        guard let window = terminal.window, !terminal.isHiddenOrHasHiddenAncestor else { return }
+        window.makeFirstResponder(terminal)
     }
 
     func ask(_ title: String, _ message: String, primary: String? = nil, secondary: String? = nil, close: String? = nil,
@@ -56,12 +76,14 @@ final class DialogCenter: ObservableObject {
 
     func tell(_ title: String, _ message: String) async { _ = await ask(title, message) }
 
-    /// Return in a field of the question presses its main button.
-    func submit() { if let current, current.primary != nil, current.isPrimaryEnabled() { reply(.primary) } }
+    /// Return in a field of the question presses the main button, if that is the one that is marked for it.
+    func submit() { if let current, current.standard == .primary, current.isPrimaryEnabled() { reply(.primary) } }
 
     func reply(_ answer: Answer) {
         guard !requests.isEmpty else { return }
-        requests.removeFirst().answer(answer)
+        let request = requests.removeFirst()
+        returnKeyboard()
+        request.answer(answer)
     }
 
     /// Takes the safe answer for a question whose reason has gone, such as a closed connection.

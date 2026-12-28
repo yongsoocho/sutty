@@ -14,8 +14,6 @@ struct TextBox: NSViewRepresentable {
     var focusRequest = 0
     /// Shift and Return start a new line. Option and Return always do.
     var breaksOnShift = true
-    /// In UTF-16 units. Text that would make it longer is not taken.
-    var maximumLength = Int.max
     var onFocus: () -> Void = {}
     var onBlur: () -> Void = {}
     /// These return true when they used the key.
@@ -58,12 +56,6 @@ struct TextBox: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
             parent.text = view.string
-        }
-
-        func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
-            guard let text else { return true }
-            let length = (view.string as NSString).length - range.length + (text as NSString).length
-            return length <= parent.maximumLength || (text as NSString).length <= range.length
         }
 
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {

@@ -10,7 +10,7 @@ enum TerminalEnd: Equatable, Sendable {
     /// The shell exited. The value is what a shell would show, or nil if the other side did not say.
     case exited(Int32?)
     /// The connection broke. The user did not ask for it.
-    case lost(String)
+    case lost(Bilingual)
 }
 
 /// What a terminal view is connected to: a local shell, an SSH shell or a Telnet connection.
