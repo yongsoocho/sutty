@@ -1,15 +1,15 @@
 # Contributing to Sutty / Sutty 기여 가이드
 
-Sutty is a local-first Windows SSH/SFTP operations workspace for individuals and small teams. Start by reading [Product Scope](docs/PRODUCT_SCOPE.md), [Development Playbook](docs/DEVELOPMENT_PLAYBOOK.md), and [Requirements](docs/REQUIREMENTS.md).
+Sutty is one local-first SSH, Telnet and SFTP product for Windows and Apple Silicon macOS. Read [Unified Product Specification](docs/PRODUCT_SPEC.md) and [Documentation index](docs/README.md) before working; [Requirements](docs/REQUIREMENTS.md) tracks stable IDs and evidence. Keep platform implementations independent.
 
-Sutty는 개인과 소규모 팀을 위한 Windows local-first SSH/SFTP operations workspace입니다. 먼저 [제품 범위](docs/PRODUCT_SCOPE.md), [개발 Playbook](docs/DEVELOPMENT_PLAYBOOK.md), [요구사항](docs/REQUIREMENTS.md)을 읽어주세요.
+Sutty는 Windows 및 Apple Silicon macOS를 위한 하나의 로컬 SSH·Telnet·SFTP 제품입니다. 먼저 [통합 제품 기획](docs/PRODUCT_SPEC.md)과 [문서 목록](docs/README.md)을 읽고, [요구사항](docs/REQUIREMENTS.md)의 ID와 검증 상태를 참조하세요. 플랫폼 구현은 독립입니다.
 
 ## Change flow / 변경 순서
 
 Build one reviewable vertical slice in this order:
 
 1. Define the user problem, boundary, failure state, cancellation, and cleanup behavior.
-2. Implement the transport/storage behavior in `sutty.Core`, `sutty.Command`, or `sutty.Setting`.
+2. Implement the smallest transport/storage behavior in the affected platform's own project; never share platform runtime code.
 3. Add focused normal, failure, cancellation, shutdown, and migration tests.
 4. Add the smallest UI that exposes the tested behavior without placeholder controls.
 5. Run credential-free checks locally and record any required live-server evidence separately.
@@ -17,12 +17,16 @@ Build one reviewable vertical slice in this order:
 하나의 리뷰 가능한 vertical slice를 다음 순서로 만듭니다.
 
 1. 사용자 문제, 범위, 실패 상태, 취소, 정리 동작을 정의합니다.
-2. `sutty.Core`, `sutty.Command`, `sutty.Setting`에 전송·저장 동작을 구현합니다.
+2. 변경 플랫폼의 독립 프로젝트에서 필요한 최소 전송·저장 동작을 구현합니다.
 3. 정상·실패·취소·종료·마이그레이션 테스트를 추가합니다.
 4. 검증된 동작을 노출하는 최소 UI만 추가하고 빈 기능은 표시하지 않습니다.
 5. 로컬 검사를 실행하고 실제 서버 증거가 필요한 항목은 별도로 기록합니다.
 
 ## Before opening a pull request / PR 전 확인
+
+Follow [Unified Product Specification §11](docs/PRODUCT_SPEC.md#11-개발prciqa-원칙--delivery). Use only the affected platform's focused checks, not all scripts below on every PR. Docs-only updates require no application build. The full Windows suite below is retained as an optional manual or release verification reference, not a PR prerequisite. macOS uses its independent build/test instructions. Existing required GitHub checks still apply.
+
+[통합 기획 §11](docs/PRODUCT_SPEC.md#11-개발prciqa-원칙--delivery)을 따른다. 변경 플랫폼의 필요한 핵심 검사만 수행한다. 문서 전용은 앱 빌드 불필요. 아래 전체 Windows 검사는 필요 시 수동/배포 검증용이며 모든 PR의 필수 실행 목록이 아니다. macOS는 독립 빌드/테스트 절차를 사용한다. 기존 GitHub 필수 검사는 유지한다.
 
 ```powershell
 .\tests\product-scope\Assert-ProductScope.Tests.ps1

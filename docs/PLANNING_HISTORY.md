@@ -1,0 +1,247 @@
+# 기획 결정 및 근거 이력 / Planning history
+
+이력은 [통합 제품 기획](PRODUCT_SPEC.md)의 출처 및 변경 이유를 위한 기록이다. **이 문서나 이슈·PR은 별도의 제품 명세가 아니다.** 원본 본문/댓글/리뷰를 복제하지 않으며 링크에 보존한다. 개인 대화 전체, 비밀번호, 서버 정보 등은 공개 저장소에 기록하지 않는다.
+
+## 2026-12-29 통합 기준 및 결정
+
+| 시기 | 확정 또는 확인된 결정 | 근거 |
+| --- | --- | --- |
+| 12-22 | Windows x64 Single ZIP만 일반 배포, 단일 EXE·용량 최적화. 왼쪽 메뉴 순서 Alt+1~7/토글, Alt+8/9 이동, 선택 복사·붙여넣기 기본 복원. | [#86](https://github.com/yongsoocho/sutty/issues/86), [#93](https://github.com/yongsoocho/sutty/issues/93), [PR #87](https://github.com/yongsoocho/sutty/pull/87), [PR #98](https://github.com/yongsoocho/sutty/pull/98), [PR #101](https://github.com/yongsoocho/sutty/pull/101) |
+| 12-23 | 저장 이름/호스트명+주소 탭 제목, 세션 헤더 같은 줄 경로, 대표 고정폭 폰트. AI 탭 구조/1클릭 활성 화면 캡처 보존, UI만 개선. README/홈페이지 간결한 분리. | [#110](https://github.com/yongsoocho/sutty/issues/110), [#111](https://github.com/yongsoocho/sutty/issues/111), [#115](https://github.com/yongsoocho/sutty/issues/115), [PR #113](https://github.com/yongsoocho/sutty/pull/113), [PR #117](https://github.com/yongsoocho/sutty/pull/117) |
+| 12-24 | **현재 화면 텍스트 복사**·빈 화면 시 기존 클립보드 유지(이전 대체값 폐기), 긴 붙여넣기 10줄 OR 1,000자 기본 ON·설정 변경 가능, 처음에는 줄 수/글자 수. 분할은 세션 유지, 탭 드래그, LIFO 합치기. 더블클릭 선택 자동 복사. | 소유자 12-23~24 대화, [PR #119](https://github.com/yongsoocho/sutty/pull/119), [#121](https://github.com/yongsoocho/sutty/issues/121), [#124](https://github.com/yongsoocho/sutty/issues/124), [PR #125](https://github.com/yongsoocho/sutty/pull/125), [PR #126](https://github.com/yongsoocho/sutty/pull/126) |
+| 12-25 | 4열×2행=최대 8영역. 좌우 Alt+Backslash/상하 Alt+Shift+Backslash/합치기 Ctrl+Shift+Backslash. 포커스 Ctrl+Alt+방향키 단일 조합, 다른 서버 입력 경합 방지. | [#131](https://github.com/yongsoocho/sutty/issues/131), [#132](https://github.com/yongsoocho/sutty/issues/132), [PR #133](https://github.com/yongsoocho/sutty/pull/133), [PR #136](https://github.com/yongsoocho/sutty/pull/136), [PR #141](https://github.com/yongsoocho/sutty/pull/141) |
+| 12-26 | Alt+6 다중 SFTP 위쪽 배치, Alt 단축키 불필요 비프음 제거, P1 입력 오입력 즉시·AI/다중 세션 구별 최소 변경. macOS는 Windows v0.7.1 네이티브 포팅 및 완전 독립. | [#142](https://github.com/yongsoocho/sutty/issues/142), [#143](https://github.com/yongsoocho/sutty/issues/143), [#144](https://github.com/yongsoocho/sutty/issues/144), [#148](https://github.com/yongsoocho/sutty/issues/148), [#151](https://github.com/yongsoocho/sutty/issues/151), [#152](https://github.com/yongsoocho/sutty/issues/152), [#164](https://github.com/yongsoocho/sutty/issues/164), [PR #146](https://github.com/yongsoocho/sutty/pull/146) |
+| 12-27 | Swift 기반 포팅, macOS 기본 단축키/OS 차이는 기능 대응표에 기록. 포팅으로 Windows 변경 금지, 플랫폼별 독립 CI. 실제 구현/검증과 계획을 구분. | [PR #162](https://github.com/yongsoocho/sutty/pull/162), [PR #165](https://github.com/yongsoocho/sutty/pull/165), [PR #166](https://github.com/yongsoocho/sutty/pull/166), [기능 대응표](../macOS/FEATURE_PARITY.md) |
+| 12-28 | 마지막 탭 기본 Home 유지/종료 옵션 OFF. OS 창 제목 sutty 고정, Windows 아이콘 흰 글자·테두리 제거, Mac 은은한 그림자. 소유자 실제 QA·최소 CI. 키체인 삭제 선택 체크박스 기본 OFF. | [#199](https://github.com/yongsoocho/sutty/issues/199), [#202](https://github.com/yongsoocho/sutty/issues/202), [#252](https://github.com/yongsoocho/sutty/issues/252), [#256](https://github.com/yongsoocho/sutty/issues/256), [PR #201](https://github.com/yongsoocho/sutty/pull/201), [PR #203](https://github.com/yongsoocho/sutty/pull/203), [PR #225](https://github.com/yongsoocho/sutty/pull/225), [PR #226](https://github.com/yongsoocho/sutty/pull/226), [PR #229](https://github.com/yongsoocho/sutty/pull/229), [PR #257](https://github.com/yongsoocho/sutty/pull/257), [PR #269](https://github.com/yongsoocho/sutty/pull/269) |
+| 12-28~29 | 오른쪽 패널 탭 전환에도 유지, Alt+3 개선 벤치마킹·확대는 향후 To-Be/STOP. 96 테마 및 vLLM은 병합 상태를 기록하고 확대 여부는 검토. 12/24~28 과잉 코드/QA 검토 백로그 통합, 기존 이슈는 편입 처리(해결 아님). 회사별 특수 SFTP 사례는 표준 호환성을 우선해 보류. | [#271](https://github.com/yongsoocho/sutty/issues/271), [#272](https://github.com/yongsoocho/sutty/issues/272), [#284](https://github.com/yongsoocho/sutty/issues/284), [#285](https://github.com/yongsoocho/sutty/issues/285), [#286](https://github.com/yongsoocho/sutty/issues/286), [#287](https://github.com/yongsoocho/sutty/issues/287), [PR #214](https://github.com/yongsoocho/sutty/pull/214), [PR #254](https://github.com/yongsoocho/sutty/pull/254), [PR #275](https://github.com/yongsoocho/sutty/pull/275), 소유자 대화 |
+| **12-29 최신 결정** | **macOS Intel 지원 목표 폐기, Apple Silicon arm64만. Windows/macOS 단일 기획; docs가 확정 정책 기준.** 플랫폼별 백로그·검증은 독립. 과잉 안정성·복잡성 검토 후 한 항목씩 승인. | 소유자 2026-12-29 현재 대화; 과거 [#148](https://github.com/yongsoocho/sutty/issues/148) 및 [PR #166](https://github.com/yongsoocho/sutty/pull/166)과 대조, [통합 기획](PRODUCT_SPEC.md) |
+
+## 최근 GitHub 근거 인덱스 (2026-12-22~29 UTC 생성 기준)
+
+GitHub 생성일 기준 이 기간의 조회 결과: **93 이슈(2 open), 109 PR(105 merged / 4 closed without merge)**. 기준 main은 dcb78b0. 소유자 대화와 최근 이슈/PR 본문 및 기존 문서를 비교했다. 제목은 일부 고유 제품명·표 구분자를 중립적인 표현으로 정리한 목록이며 원문은 링크에서 확인한다. GitHub 닫힘/병합은 코드 반영이나 이관 기록이며 실제 QA/기획 승인으로 해석하지 않는다. PR 중 미병합은 96, 161, 196, 216; 대체/후속 PR을 확인해야 한다. 이 인덱스는 당시 스냅샷으로, 이후 실시간 상태 복제는 하지 않는다.
+
+### 2026-12-22 ~ 2026-12-23
+
+| 유형 | 제목 / 근거 | 기록 당시 상태 |
+| --- | --- | --- |
+| Issue | [#86](https://github.com/yongsoocho/sutty/issues/86) [P1][Release] Windows x64 배포 용량 분석 및 최적화 | Closed |
+| PR | [#87](https://github.com/yongsoocho/sutty/pull/87) [Release] Windows x64 배포 용량 축소: 미사용 Windows App SDK 구성요소 제외와 single 내부 압축 | Merged |
+| Issue | [#88](https://github.com/yongsoocho/sutty/issues/88) [Terminal] SSH·Telnet에서 ANSI 16색·256색·True Color 출력 지원 및 검증 | Closed |
+| PR | [#89](https://github.com/yongsoocho/sutty/pull/89) 터미널 SGR 16색·256색·RGB 색상 회귀 테스트 추가 | Merged |
+| Issue | [#90](https://github.com/yongsoocho/sutty/issues/90) [AI] 로컬 vLLM 서버 연동 및 OpenAI 호환 API 설정 지원 | Closed |
+| PR | [#91](https://github.com/yongsoocho/sutty/pull/91) Release Sutty v0.4.1 for Windows x64 | Merged |
+| PR | [#92](https://github.com/yongsoocho/sutty/pull/92) 테마 66개 색상 점검: 고정된 상태색과 탁한 그라데이션 수정, 색상 역할 일원화 | Merged |
+| Issue | [#93](https://github.com/yongsoocho/sutty/issues/93) [QA] 첫 접속 흰 화면 제거 및 SVG 로고 로딩 표시 · Alt+1~7 사이드바 순서와 열기/닫기 통일 | Closed |
+| PR | [#94](https://github.com/yongsoocho/sutty/pull/94) 터미널 첫 접속 흰 화면 제거와 Sutty 로고 로딩 표시 (#93 QA1) | Merged |
+| Issue | [#95](https://github.com/yongsoocho/sutty/issues/95) [P0][SSH QA] 인터넷·AWS EC2 직접 접속 및 기존 SSH 클라이언트 교체 시 키 인증부터 셸 종료까지 검증 | Closed |
+| PR | [#96](https://github.com/yongsoocho/sutty/pull/96) [SSH QA] Direct SSH 키 인증과 기존 SSH 클라이언트로 바꾼 단일 EXE의 셸 접속 검증 (#95) | Closed, 미병합 |
+| Issue | [#97](https://github.com/yongsoocho/sutty/issues/97) fix: 원격 폴더 트리를 펼쳐도 하위 폴더가 보이지 않음 | Closed |
+| PR | [#98](https://github.com/yongsoocho/sutty/pull/98) Alt+1~7을 사이드바 순서에 맞추고 같은 단축키로 패널 열기/닫기 (#93 QA2·3) | Merged |
+| PR | [#99](https://github.com/yongsoocho/sutty/pull/99) 터미널 선택 복사·붙여넣기 복구, 복사 말풍선, 빈 출력 복사 기본값 (#93 QA4·7·8) | Merged |
+| PR | [#100](https://github.com/yongsoocho/sutty/pull/100) 탭 간격 2 DIP 확대, 작업 경로를 탭에서 상태 줄 왼쪽으로 이동 (#93 QA5·6) | Merged |
+| PR | [#101](https://github.com/yongsoocho/sutty/pull/101) 터미널 출력 기본값·드래그 복사·우클릭·Insert 단축키와 복사 말풍선 보완 (#99 대체) | Merged |
+| PR | [#102](https://github.com/yongsoocho/sutty/pull/102) docs: v0.4.1 시작 가이드 갱신 및 Sutty 전용 GitHub Pages 홈페이지 추가 | Merged |
+| Issue | [#103](https://github.com/yongsoocho/sutty/issues/103) [Website] Sutty 홈페이지 디자인 및 정보 구성 개편 | Closed |
+| PR | [#104](https://github.com/yongsoocho/sutty/pull/104) docs: Add an English overview of Sutty’s key features | Merged |
+| PR | [#105](https://github.com/yongsoocho/sutty/pull/105) 홈페이지 디자인 개편 및 사용 가이드 페이지 분리 (#103) | Merged |
+| Issue | [#106](https://github.com/yongsoocho/sutty/issues/106) [P1][터미널 QA] 기존 SSH 클라이언트 일반 드래그·Alt 사각형 선택 및 Ctrl+Insert 복사 정확성 검증 | Closed |
+| PR | [#107](https://github.com/yongsoocho/sutty/pull/107) Alt 선택 시 셸로 방향키가 전송되는 문제 수정 및 드래그 복사 회귀 테스트 추가 (#106) | Merged |
+| PR | [#108](https://github.com/yongsoocho/sutty/pull/108) 폴더 트리를 펼쳐도 하위 폴더가 보이지 않는 문제 수정 (#97) | Merged |
+| PR | [#109](https://github.com/yongsoocho/sutty/pull/109) Release Sutty v0.5.0 for Windows x64 | Merged |
+| Issue | [#110](https://github.com/yongsoocho/sutty/issues/110) [P2][설정] 터미널 글꼴 목록을 대표적인 개발용 고정폭 폰트로 제한 | Closed |
+| Issue | [#111](https://github.com/yongsoocho/sutty/issues/111) [P1][회귀] v0.4.1처럼 탭에 저장 이름 또는 호스트명과 IP 자동 표시 · 접속 주소 오른쪽에 작업 경로 배치 | Closed |
+| PR | [#112](https://github.com/yongsoocho/sutty/pull/112) 터미널 글꼴 목록을 대표적인 개발용 고정폭 폰트로 제한 (#110) | Merged |
+| PR | [#113](https://github.com/yongsoocho/sutty/pull/113) 원격 탭에 저장 이름·호스트명과 주소 자동 표시 복원, 작업 경로를 접속 주소 오른쪽에 배치 (#111) | Merged |
+| PR | [#114](https://github.com/yongsoocho/sutty/pull/114) docs: clarify v0.5.x shortcuts and terminal selection in the website guide | Merged |
+| Issue | [#115](https://github.com/yongsoocho/sutty/issues/115) [P2][AI][UI/UX] Codex·Claude Code 참고 AI 탭 디자인 개선 (기능 변경 없음) | Closed |
+| PR | [#116](https://github.com/yongsoocho/sutty/pull/116) Release Sutty v0.5.1 for Windows x64 | Merged |
+| PR | [#117](https://github.com/yongsoocho/sutty/pull/117) AI 탭 디자인 개선: 코드 표시, 오류 상태, 입력창과 설정창 정리 (#115) | Merged |
+| PR | [#118](https://github.com/yongsoocho/sutty/pull/118) Release Sutty v0.5.2 for Windows x64 | Merged |
+
+### 2026-12-24 ~ 2026-12-25
+
+| 유형 | 제목 / 근거 | 기록 당시 상태 |
+| --- | --- | --- |
+| PR | [#119](https://github.com/yongsoocho/sutty/pull/119) 터미널 복사 버튼을 현재 화면 텍스트 복사로 변경, 긴 붙여넣기 확인 추가 | Merged |
+| PR | [#120](https://github.com/yongsoocho/sutty/pull/120) Release Sutty v0.6.0 for Windows x64 | Merged |
+| Issue | [#121](https://github.com/yongsoocho/sutty/issues/121) [Terminal] Ctrl+₩ 화면 분할 · 탭 드래그 이동 · Ctrl+Shift+₩로 마지막 분할부터 합치기 | Closed |
+| PR | [#122](https://github.com/yongsoocho/sutty/pull/122) CI: 필수 검사 유지 및 Windows CI 중복 실행 제거 | Merged |
+| Issue | [#123](https://github.com/yongsoocho/sutty/issues/123) [Bug] 터미널 작업 중 화면 중앙에 `Alt+1` 문구가 간헐적으로 표시됨 | Closed |
+| Issue | [#124](https://github.com/yongsoocho/sutty/issues/124) [Terminal] 더블클릭으로 단어 선택 시 드래그 없이 즉시 클립보드에 복사 | Closed |
+| PR | [#125](https://github.com/yongsoocho/sutty/pull/125) 터미널 화면 분할, 탭 드래그 이동, 마지막 분할부터 합치기 추가 (#121) | Merged |
+| PR | [#126](https://github.com/yongsoocho/sutty/pull/126) 터미널에서 더블클릭한 단어를 드래그 없이 즉시 복사 (#124) | Merged |
+| PR | [#127](https://github.com/yongsoocho/sutty/pull/127) 터미널 중앙에 Alt+1 자동 툴팁이 표시되는 문제 수정 (#123) | Merged |
+| PR | [#128](https://github.com/yongsoocho/sutty/pull/128) 로컬 탭에서 Alt+9가 Files를 열지 않는 문제 수정 | Merged |
+| PR | [#129](https://github.com/yongsoocho/sutty/pull/129) 열린 전송 메뉴를 다시 클릭하면 파일 영역이 비는 문제 수정 | Merged |
+| PR | [#130](https://github.com/yongsoocho/sutty/pull/130) 설정에서 Dark/Light 모드에 맞는 앱 테마만 표시 | Merged |
+| Issue | [#131](https://github.com/yongsoocho/sutty/issues/131) [Terminal] Alt+\ 좌우 분할 · Alt+Shift+\ 상하 분할 · LIFO 분할 해제 단축키 정리 | Closed |
+| Issue | [#132](https://github.com/yongsoocho/sutty/issues/132) [Terminal] 화면 분할 방향별 제한: 가로 최대 4열 · 세로 최대 2행 (최대 8영역) | Closed |
+| PR | [#133](https://github.com/yongsoocho/sutty/pull/133) 터미널 화면 분할을 최대 4열 × 2행(8영역)으로 확장 (#132) | Merged |
+| Issue | [#134](https://github.com/yongsoocho/sutty/issues/134) [Multi/SSH] 16세션 동시 연결 시 일부 점프 경유 세션이 SSH 식별 문자열 수신 전에 종료됨 | Closed |
+| Issue | [#135](https://github.com/yongsoocho/sutty/issues/135) [QA][v0.6.0] 12월 24~25일 Windows GUI 검증 결과와 개선 과제 · 복사·포커스·분할 등 결함 6건 | Closed |
+| PR | [#136](https://github.com/yongsoocho/sutty/pull/136) 터미널 좌우·상하 분할 단축키 추가 및 기존 매핑 보존 (#131) | Merged |
+| PR | [#137](https://github.com/yongsoocho/sutty/pull/137) 16세션 SSH 루프백의 인증 대기 한도 설정 및 연결 실패 진단 개선 (#134) | Merged |
+| PR | [#138](https://github.com/yongsoocho/sutty/pull/138) 터미널 복사·붙여넣기와 Hosts 포커스, 좁은 분할 및 AI 캡처 안정성 개선 (#135) | Merged |
+| Issue | [#139](https://github.com/yongsoocho/sutty/issues/139) [UI] 상단 탭 바의 화면 분할 아이콘이 새 탭(+) 버튼보다 위로 치우쳐 보임 | Closed |
+| PR | [#140](https://github.com/yongsoocho/sutty/pull/140) 탭 바의 화면 분할 아이콘을 새 탭(+)과 같은 높이로 정렬 (#139) | Merged |
+| PR | [#141](https://github.com/yongsoocho/sutty/pull/141) 분할 화면에서 Ctrl+Alt+방향키로 인접 영역에 포커스 이동 | Merged |
+
+### 2026-12-26 ~ 2026-12-27
+
+| 유형 | 제목 / 근거 | 기록 당시 상태 |
+| --- | --- | --- |
+| Issue | [#142](https://github.com/yongsoocho/sutty/issues/142) [P1][분할] Ctrl+Alt+방향키 직후의 첫 글자가 이전 세션에 전달되는 경합 | Closed |
+| Issue | [#143](https://github.com/yongsoocho/sutty/issues/143) [AI][GPT] 대화 불가 모델을 목록에서 구분하고 중간에 잘린 응답을 표시하기 | Closed |
+| Issue | [#144](https://github.com/yongsoocho/sutty/issues/144) [개선][Multi Command] 같은 이름의 여러 세션을 카드와 실행 확인창에서 구분하기 | Closed |
+| Issue | [#145](https://github.com/yongsoocho/sutty/issues/145) [Windows][TUI] 로컬 tmux 분리 후 세션 수명 안내와 단축키 회귀 검사 추가 | Closed |
+| PR | [#146](https://github.com/yongsoocho/sutty/pull/146) fix: stabilize pane input routing, multi-command identification and GPT responses | Merged |
+| PR | [#147](https://github.com/yongsoocho/sutty/pull/147) docs: Windows 로컬 MSYS2 tmux 세션 유지 한계와 재접속 방법 안내 | Merged |
+| Issue | [#148](https://github.com/yongsoocho/sutty/issues/148) [Feature] macOS용 Sutty 개발 — Apple Silicon 및 Intel Mac 지원 | Closed, 통합/중복 |
+| Issue | [#149](https://github.com/yongsoocho/sutty/issues/149) [P1][분할] Ctrl+Alt+방향키 직후 한글 IME 확정 문자가 이전 세션으로 전달될 수 있음 | Closed |
+| PR | [#150](https://github.com/yongsoocho/sutty/pull/150) fix: 분할 전환 직후 한·영 혼합 입력이 이전 터미널에 남는 문제 수정 | Merged |
+| Issue | [#151](https://github.com/yongsoocho/sutty/issues/151) [UI] Alt+6 패널 맨 위로 ‘다중 SFTP 전송’ 섹션 이동 | Closed |
+| Issue | [#152](https://github.com/yongsoocho/sutty/issues/152) [Bug][Windows] Alt+1~6 패널 단축키 사용 시 비프음 발생 제보 | Closed |
+| Issue | [#153](https://github.com/yongsoocho/sutty/issues/153) [QA][v0.7.0] 배포 전 검토 — 보류 권장: 키보드로 이동할 때 조합 중이던 한글이 사라짐 | Closed |
+| PR | [#154](https://github.com/yongsoocho/sutty/pull/154) fix: 0.7.0 배포 전 한글 유실·AI 잘린 응답·화면 문제 수정 | Merged |
+| PR | [#155](https://github.com/yongsoocho/sutty/pull/155) fix: Alt 단축키 비프음과 설정에서 돌아온 뒤 키 입력 유실 수정 (#152) | Merged |
+| Issue | [#156](https://github.com/yongsoocho/sutty/issues/156) [QA][Windows] Alt 단축키 회귀 확인과 앱 전반의 불필요한 경고음 점검 | Closed |
+| PR | [#157](https://github.com/yongsoocho/sutty/pull/157) fix: 탭·새 탭 메뉴·설정 단축키를 길게 눌러도 한 번만 실행 (#156) | Merged |
+| PR | [#158](https://github.com/yongsoocho/sutty/pull/158) fix: 개인 키 인증의 숨은 비밀번호 폴백과 시간 초과의 취소 오분류 수정 (#95) | Merged |
+| PR | [#159](https://github.com/yongsoocho/sutty/pull/159) docs: 2026-12-25 GUI 리뷰 기록과 화면 추가 | Merged |
+| PR | [#160](https://github.com/yongsoocho/sutty/pull/160) fix: 상표를 쓴 테마 4개 이름 변경과 서드파티 고지 추가 (0.7.1) | Merged |
+| PR | [#161](https://github.com/yongsoocho/sutty/pull/161) feat: macOS 앱 독립 프로젝트와 기술 검증 PoC (#148) | Closed, 미병합 |
+| PR | [#162](https://github.com/yongsoocho/sutty/pull/162) feat: Swift 네이티브 macOS 앱 기반과 로컬 터미널 PoC (#148) | Merged |
+| PR | [#163](https://github.com/yongsoocho/sutty/pull/163) feat: macOS 앱의 SSH, Telnet, 탭과 분할 (#148) | Merged |
+| Issue | [#164](https://github.com/yongsoocho/sutty/issues/164) [CI/Architecture] Windows/macOS 완전 독립 및 플랫폼별 최소 CI 운영 | Closed |
+| PR | [#165](https://github.com/yongsoocho/sutty/pull/165) ci: Windows와 macOS PR 검사 분리 및 필수 검사 유지 (#164) | Merged |
+| PR | [#166](https://github.com/yongsoocho/sutty/pull/166) feat: Windows v0.7.1의 화면과 기능을 macOS 앱으로 포팅 (#148) | Merged |
+| Issue | [#167](https://github.com/yongsoocho/sutty/issues/167) [Bug][macOS] 한글 자판에서 Ctrl 조합이 전송되지 않음 · 조합 순서와 SSH 연결 대기 문제 | Closed |
+| PR | [#168](https://github.com/yongsoocho/sutty/pull/168) fix(macOS): SFTP 초기 폴더 확인 대기 방지 및 두벌식 단축키 회귀 검사 확대 (#167) | Merged |
+| PR | [#169](https://github.com/yongsoocho/sutty/pull/169) fix(macOS): 분할 화면의 포커스 테두리를 탭 바 아래에만 표시 | Merged |
+| PR | [#170](https://github.com/yongsoocho/sutty/pull/170) feat: 홈페이지 OS별 다운로드와 macOS 첫 실행 안내, 단축키 정리 | Merged |
+| Issue | [#171](https://github.com/yongsoocho/sutty/issues/171) [Windows][SFTP] 두 프로세스가 동시에 저장하면 다른 전송의 재개 기록까지 사라집니다 | Closed |
+| Issue | [#172](https://github.com/yongsoocho/sutty/issues/172) [Windows][터미널] Ctrl+숫자로 탭을 전환한 직후 첫 글자가 누락됩니다 | Closed |
+| Issue | [#173](https://github.com/yongsoocho/sutty/issues/173) [Windows][AI 채팅] Alt+5로 채팅을 열어도 질문 대신 활성 터미널에 입력됩니다 | Closed |
+| Issue | [#174](https://github.com/yongsoocho/sutty/issues/174) [Windows][AI 채팅] 하단 패널에서 새 대화의 모델 선택과 전송 버튼이 창 밖으로 밀립니다 | Closed |
+| Issue | [#175](https://github.com/yongsoocho/sutty/issues/175) [Windows][테스트] headless SSH 루프백 검사가 실제 사용자 프로필의 SFTP 재개 파일을 씁니다 | Closed |
+| Issue | [#176](https://github.com/yongsoocho/sutty/issues/176) [Windows][다중 명령] 2페이지에 1페이지 카드가 남아 실제 선택 대상과 체크 표시가 다릅니다 | Closed |
+| Issue | [#177](https://github.com/yongsoocho/sutty/issues/177) [P1][Bug][macOS] 확인창에 첫 항목만 표시됨 — 덮어쓰기·폴더 삭제·권한·터널·검색을 쓸 수 없음 | Closed |
+| Issue | [#178](https://github.com/yongsoocho/sutty/issues/178) [P1][Bug][macOS] 다중 명령: 대상 선택과 실행 결과가 카드에 표시되지 않음 | Closed |
+| Issue | [#179](https://github.com/yongsoocho/sutty/issues/179) [P1][Bug][macOS] 다중 명령 화면에서 입력한 글자가 가려진 터미널에서 실행됨 | Closed |
+| Issue | [#180](https://github.com/yongsoocho/sutty/issues/180) [P2][Bug][macOS] SFTP로 내려받은 한글 파일명의 자모가 분리됨 (NFC → NFD) | Closed |
+| Issue | [#181](https://github.com/yongsoocho/sutty/issues/181) [P2][Bug][macOS] 탭을 오른쪽으로 끌면 한 칸 덜 이동함 | Closed |
+| Issue | [#182](https://github.com/yongsoocho/sutty/issues/182) [P2][Bug][macOS] 작은 창에서 전송 화면의 파일 목록이 보이지 않음 | Closed |
+| Issue | [#183](https://github.com/yongsoocho/sutty/issues/183) [P3][macOS] 전반 테스트에서 확인한 작은 문제 8건 — 안내 문구, 새 셸 표시, 기본 명령 등 | Closed |
+| Issue | [#184](https://github.com/yongsoocho/sutty/issues/184) [Windows][터미널] 창을 최소화했다가 복원하면 터미널을 클릭할 때까지 키보드 입력이 들어가지 않습니다 | Closed |
+| Issue | [#185](https://github.com/yongsoocho/sutty/issues/185) [Windows][설정] 창을 두 개 열면 한쪽에서 바꾼 설정을 다른 창이 이전 값으로 덮어씁니다 | Closed |
+| Issue | [#186](https://github.com/yongsoocho/sutty/issues/186) [Windows][설정] 시작할 때 settings.json을 읽지 못하면 이후 저장에서 모든 설정이 기본값으로 바뀝니다 | Closed |
+| Issue | [#187](https://github.com/yongsoocho/sutty/issues/187) [Windows][접근성] 세션 탭과 설정 입력란 17개에 접근성 이름이 없습니다 | Closed |
+| PR | [#188](https://github.com/yongsoocho/sutty/pull/188) fix: 창을 최소화했다가 복원해도 터미널에 바로 입력 (#184) | Merged |
+| PR | [#189](https://github.com/yongsoocho/sutty/pull/189) fix: 페이지 이동과 탭 추가·닫기 후 다중 명령 카드를 실제 대상과 일치 (#176) | Merged |
+| PR | [#190](https://github.com/yongsoocho/sutty/pull/190) fix: 탭 전환과 패널을 닫은 직후의 첫 글자를 터미널에 전달 (#172) | Merged |
+| PR | [#191](https://github.com/yongsoocho/sutty/pull/191) fix: Alt+5와 새 대화에서 질문 입력칸에 바로 입력 (#173) | Merged |
+| PR | [#192](https://github.com/yongsoocho/sutty/pull/192) fix: 하단 AI 채팅의 빈 대화에서도 모델 선택과 전송 버튼 표시 (#174) | Merged |
+| PR | [#193](https://github.com/yongsoocho/sutty/pull/193) fix: 여러 프로세스와 잠긴 파일에서도 다른 전송의 재개 기록 유지 (#171) | Merged |
+| PR | [#194](https://github.com/yongsoocho/sutty/pull/194) test: SSH 루프백 검사의 재개 기록을 테스트 폴더에만 저장 (#175) | Merged |
+| PR | [#195](https://github.com/yongsoocho/sutty/pull/195) fix: 여러 창에서 바꾼 설정을 서로 덮어쓰지 않도록 병합 (#185) | Merged |
+| PR | [#196](https://github.com/yongsoocho/sutty/pull/196) fix: 시작할 때 읽지 못한 settings.json을 기본값으로 덮어쓰지 않음 (#186) | Closed, 미병합 |
+| PR | [#197](https://github.com/yongsoocho/sutty/pull/197) fix: 세션 탭과 설정 입력란에 접근성 이름 추가 (#187) | Merged |
+| Issue | [#198](https://github.com/yongsoocho/sutty/issues/198) [Windows][설정] Alt+7로 설정을 여는 동안 입력한 글자가 가려지는 터미널로 전달됩니다 | Closed |
+
+### 2026-12-28 ~ 2026-12-29
+
+| 유형 | 제목 / 근거 | 기록 당시 상태 |
+| --- | --- | --- |
+| Issue | [#199](https://github.com/yongsoocho/sutty/issues/199) Keep Sutty open after closing the last session; add optional auto-exit setting | Closed |
+| PR | [#200](https://github.com/yongsoocho/sutty/pull/200) fix: 설정과 다중 명령을 여는 동안의 입력이 셸로 가지 않게 함 (#198) | Merged |
+| PR | [#201](https://github.com/yongsoocho/sutty/pull/201) feat: 마지막 세션을 닫으면 Sutty를 종료하는 선택 설정 추가 (#199) | Merged |
+| Issue | [#202](https://github.com/yongsoocho/sutty/issues/202) [Windows][Bug] Alt+Tab 및 작업표시줄에 표시되는 메인 창 제목을 sutty로 고정 | Closed |
+| PR | [#203](https://github.com/yongsoocho/sutty/pull/203) fix: Alt+Tab과 작업표시줄의 창 제목을 sutty로 고정하고 회귀 검사 추가 (#202) | Merged |
+| PR | [#204](https://github.com/yongsoocho/sutty/pull/204) fix: #196 리뷰 반영 — 설정 파일을 직접 읽어 없음과 읽기 실패를 구분 (#186) | Merged |
+| PR | [#205](https://github.com/yongsoocho/sutty/pull/205) fix: #195 리뷰 반영 — 분할 단축키 충돌은 나중에 저장한 창 우선, #196 통합 (#185) | Merged |
+| PR | [#206](https://github.com/yongsoocho/sutty/pull/206) fix: #191 리뷰 반영 — 지난 포커스 요청이 새 요청을 취소하지 않게 함 (#173) | Merged |
+| Issue | [#207](https://github.com/yongsoocho/sutty/issues/207) [Windows][Bug] 4K/HiDPI 작업표시줄·Alt+Tab 아이콘 흐림 개선 및 다중 해상도 ICO 적용 | Closed |
+| PR | [#208](https://github.com/yongsoocho/sutty/pull/208) fix: #193 리뷰 반영 — 끝난 전송의 재개 기록 정리 실패가 결과를 바꾸지 않음 (#171) | Merged |
+| PR | [#209](https://github.com/yongsoocho/sutty/pull/209) fix: Windows 아이콘을 크기별 다중 프레임 ICO로 교체 (#207) | Merged |
+| PR | [#210](https://github.com/yongsoocho/sutty/pull/210) fix: #193 리뷰 반영 — 끝난 전송은 자신의 재개 기록만 정리, 잠금 대기 중 취소 처리 (#171) | Merged |
+| PR | [#211](https://github.com/yongsoocho/sutty/pull/211) chore: #196 브랜치에 최신 main 병합 (#186) | Merged |
+| PR | [#212](https://github.com/yongsoocho/sutty/pull/212) chore: #195 브랜치에 최신 main과 #196 병합 (#185) | Merged |
+| PR | [#213](https://github.com/yongsoocho/sutty/pull/213) chore: #191 브랜치에 최신 main 병합 (#173) | Merged |
+| PR | [#214](https://github.com/yongsoocho/sutty/pull/214) feat: 테마 60개를 Sutty 고유 이름으로 바꾸고 직접 디자인한 테마 30개 추가 | Merged |
+| PR | [#215](https://github.com/yongsoocho/sutty/pull/215) fix(macOS): 확인창에 첫 항목만 나오는 문제와 다중 명령의 선택·결과·키보드 입력 수정 (#177, #178, #179) | Merged |
+| PR | [#216](https://github.com/yongsoocho/sutty/pull/216) Reduce PR CI to platform builds and essential checks | Closed, 미병합 |
+| Issue | [#217](https://github.com/yongsoocho/sutty/issues/217) [P2][Bug][macOS] Windows에서 오늘 고친 문제 중 macOS에도 있는 4건 — 마지막 탭, 설정 덮어쓰기, 재개 기록, 확인창 뒤 포커스 | Closed |
+| Issue | [#218](https://github.com/yongsoocho/sutty/issues/218) [P2][Bug][macOS] SFTP로 새로 전송한 파일이 원본 권한을 잃음 (0600 → 0644, 실행 권한 소실) | Closed |
+| Issue | [#219](https://github.com/yongsoocho/sutty/issues/219) [P2][macOS] 터널 다중 연결 시 파일 디스크립터 고갈, 끊긴 네트워크 감지 지연 — 실행 확인 필요 | Closed |
+| Issue | [#220](https://github.com/yongsoocho/sutty/issues/220) [P3][Bug][macOS] 셸이 끝나 탭이 자동으로 닫힐 때 진행 중인 전송이 확인 없이 끊김 | Closed |
+| Issue | [#221](https://github.com/yongsoocho/sutty/issues/221) [P3][macOS] 실패한 전송을 큐에서 지울 수 없어 연결할 때마다 다시 나타남 | Closed |
+| Issue | [#222](https://github.com/yongsoocho/sutty/issues/222) [P3][macOS] 호스트가 사라진 뒤에도 키체인에 비밀번호가 남고 지울 방법이 없음 | Closed |
+| Issue | [#223](https://github.com/yongsoocho/sutty/issues/223) [P3][Bug][macOS] 대소문자만 다른 이름의 파일을 폴더로 내려받으면 한쪽이 덮어써짐 | Closed |
+| PR | [#224](https://github.com/yongsoocho/sutty/pull/224) fix(macOS): 마지막 탭, 설정 덮어쓰기, 재개 기록, 확인창 뒤 포커스 — Windows에서 고친 문제 반영 (#217) | Merged |
+| PR | [#225](https://github.com/yongsoocho/sutty/pull/225) Reduce PR CI to platform builds and essential checks | Merged |
+| PR | [#226](https://github.com/yongsoocho/sutty/pull/226) Move hosted macOS builds out of automatic PR CI | Merged |
+| PR | [#227](https://github.com/yongsoocho/sutty/pull/227) feat: Windows에 새 SSH 연결·탭 닫기·재연결 단축키 추가 | Merged |
+| PR | [#228](https://github.com/yongsoocho/sutty/pull/228) fix(macOS): 터미널·탭·명령의 입력 유실과 멈춤 수정 (#178, #181, #183, #220) | Merged |
+| PR | [#229](https://github.com/yongsoocho/sutty/pull/229) fix(macOS): 저장 호스트 덮어쓰기, 연결 끊김과 멈춤 수정 (#183, #219, #222) | Merged |
+| PR | [#230](https://github.com/yongsoocho/sutty/pull/230) refactor(macOS): 쓰지 않는 코드 제거 | Merged |
+| PR | [#231](https://github.com/yongsoocho/sutty/pull/231) fix(macOS): SFTP 전송과 파일 목록의 데이터 유실·실패·멈춤 수정 (#180, #182, #218, #221, #223) | Merged |
+| Issue | [#232](https://github.com/yongsoocho/sutty/issues/232) [Release][macOS] 0.7.2 출시 전 Mac에서 손으로 확인할 항목 | Closed, 통합/중복 |
+| PR | [#233](https://github.com/yongsoocho/sutty/pull/233) fix: 연결 실패 안내가 겹치면 앱이 종료되고 연결 중인 탭을 닫아도 취소되지 않는 문제 수정 | Merged |
+| PR | [#234](https://github.com/yongsoocho/sutty/pull/234) fix: SFTP 링크 삭제·권한 변경·폴더 전송에서 파일이 손상되거나 중복되는 문제 수정 | Merged |
+| PR | [#235](https://github.com/yongsoocho/sutty/pull/235) fix: 창을 두 개 열면 저장된 비밀번호가 사라지는 문제와 저장 호스트·가져오기 오류 수정 | Merged |
+| PR | [#236](https://github.com/yongsoocho/sutty/pull/236) fix: OTP 15초 제한과 끊긴 뒤에도 연결됨으로 남는 탭 등 SSH 연결 문제 수정 | Merged |
+| PR | [#237](https://github.com/yongsoocho/sutty/pull/237) fix: 그래픽 프로세스가 재시작되면 모든 터미널이 멈추는 문제 등 터미널 안정성 수정 | Merged |
+| PR | [#238](https://github.com/yongsoocho/sutty/pull/238) fix: 탭 전환 뒤 비는 파일 영역과 복원 중 탭 변경 등 화면 상태 문제 수정 | Merged |
+| PR | [#239](https://github.com/yongsoocho/sutty/pull/239) feat: 로컬 탭을 닫아도 그 탭에서 연 프로그램은 계속 실행 (설정으로 변경 가능) | Merged |
+| PR | [#240](https://github.com/yongsoocho/sutty/pull/240) fix(macOS): 긴 AI 질문, API 키 공백, 설정 위 확인창의 Esc 처리 | Merged |
+| PR | [#241](https://github.com/yongsoocho/sutty/pull/241) fix: 이미 열린 연결 안내도 탭·창과 함께 닫고 연결 감시 토큰 해제 (#233, #236 후속) | Merged |
+| Issue | [#242](https://github.com/yongsoocho/sutty/issues/242) [P1][Bug][Windows] Hosts 카드에 다른 호스트의 이름이 표시되어 엉뚱한 서버에 접속하거나 삭제할 수 있음 | Closed |
+| Issue | [#243](https://github.com/yongsoocho/sutty/issues/243) [P1][Bug][Windows] 비밀번호·호스트 키 안내창이 열린 상태에서 창을 닫으면 앱이 비정상 종료됨 | Closed |
+| Issue | [#244](https://github.com/yongsoocho/sutty/issues/244) [P2][Bug][Windows] 새 SSH 연결을 열어도 주소 칸에 포커스가 가지 않아 입력한 글자가 셸로 가거나 사라짐 | Closed |
+| Issue | [#245](https://github.com/yongsoocho/sutty/issues/245) [P3][Windows][접근성] 파일 목록 행이 클래스 이름으로 읽히고 이름 없는 입력칸이 남아 있음 | Closed, 통합/중복 |
+| Issue | [#246](https://github.com/yongsoocho/sutty/issues/246) [P3][Windows] Hosts에서 저장 호스트를 열면 연결된 뒤에도 키보드가 검색창에 남음 | Closed, 통합/중복 |
+| Issue | [#247](https://github.com/yongsoocho/sutty/issues/247) [P3][Windows] 단축키로 패널을 바꾸면 포커스가 홈 아이콘으로 가서 Enter가 Home을 엶 | Closed, 통합/중복 |
+| Issue | [#248](https://github.com/yongsoocho/sutty/issues/248) [P3][Windows] 화면을 분할해 탭 줄이 좁아지면 선택한 탭이 보이지 않음 | Closed, 통합/중복 |
+| Issue | [#249](https://github.com/yongsoocho/sutty/issues/249) [P3][Windows] 0.7.2 GUI 테스트에서 확인한 작은 화면 문제 7건 | Closed, 통합/중복 |
+| Issue | [#250](https://github.com/yongsoocho/sutty/issues/250) [P3][Windows] 자동 입력 도구가 터미널에 첫 입력을 보내면 모든 글자가 첫 글자로 바뀜 | Closed, 통합/중복 |
+| Issue | [#251](https://github.com/yongsoocho/sutty/issues/251) [제안][Windows] 재연결에 성공하면 연결하지 못했던 이전 탭 정리 | Closed, 통합/중복 |
+| Issue | [#252](https://github.com/yongsoocho/sutty/issues/252) [macOS][UI/UX] 앱 아이콘 그림자 및 네이티브 입체감 개선 | Closed |
+| PR | [#253](https://github.com/yongsoocho/sutty/pull/253) fix: Hosts 카드가 다른 호스트로 접속되는 문제와 안내창이 열린 채 닫을 때의 비정상 종료 수정 (#242, #243, #244) | Merged |
+| PR | [#254](https://github.com/yongsoocho/sutty/pull/254) feat: AI 채팅에서 직접 운영하는 vLLM 서버 사용 (#90) | Merged |
+| PR | [#255](https://github.com/yongsoocho/sutty/pull/255) chore: Windows 버전을 0.7.2로 변경 | Merged |
+| Issue | [#256](https://github.com/yongsoocho/sutty/issues/256) [Windows][UI/UX] 작업표시줄·Alt+Tab·Win+Tab 아이콘의 sutty 글자를 흰색으로 변경 | Closed |
+| PR | [#257](https://github.com/yongsoocho/sutty/pull/257) feat: macOS 앱 아이콘에 은은한 그림자와 입체감 추가 (#252) | Merged |
+| PR | [#258](https://github.com/yongsoocho/sutty/pull/258) feat: Windows 아이콘 글자를 흰색으로 바꾸고 아이콘·앱·홈페이지 로고에 테두리 추가 (#256) | Merged |
+| Issue | [#259](https://github.com/yongsoocho/sutty/issues/259) [기획][Windows/macOS] SSH 세션 우측 상단 버튼 4개 제거 및 기존 패널 활용 | Closed, 통합/중복 |
+| Issue | [#260](https://github.com/yongsoocho/sutty/issues/260) [P3][macOS] 0.7.2 GUI 테스트에서 확인한 작은 화면 문제 4건 | Closed, 통합/중복 |
+| Issue | [#261](https://github.com/yongsoocho/sutty/issues/261) [P3][Bug][macOS] 패널이 열린 채 시작하면 첫 셸의 첫 줄에 %가 남음 (#183 남은 부분) | Closed, 통합/중복 |
+| Issue | [#262](https://github.com/yongsoocho/sutty/issues/262) [P1][Release][macOS] 업데이트하면 이전 버전이 키체인에 저장한 비밀번호를 읽거나 지우지 못함 — ad hoc 서명 | Closed, 통합/중복 |
+| Issue | [#263](https://github.com/yongsoocho/sutty/issues/263) [P3][Bug] 다시 연결한 뒤 이어받을 전송이 0%로 표시됨 | Closed, 통합/중복 |
+| Issue | [#264](https://github.com/yongsoocho/sutty/issues/264) [P3][UI] 파일 전송 안내 문구가 성공이어도 빨간색으로 표시됨 | Closed, 통합/중복 |
+| Issue | [#265](https://github.com/yongsoocho/sutty/issues/265) [P3][Bug][macOS] 이미 저장한 서버에 다시 연결하면 저장을 또 물어 호스트가 중복됨 | Closed, 통합/중복 |
+| Issue | [#266](https://github.com/yongsoocho/sutty/issues/266) [제안] 여러 파일 전송: 같은 이름 처리 방법을 한 번만 묻기 | Closed, 통합/중복 |
+| PR | [#267](https://github.com/yongsoocho/sutty/pull/267) fix(macOS): macOS 기본 메뉴도 앱에서 고른 언어로 표시 (#183) | Merged |
+| PR | [#268](https://github.com/yongsoocho/sutty/pull/268) chore(macOS): 버전을 0.7.2로 변경 | Merged |
+| PR | [#269](https://github.com/yongsoocho/sutty/pull/269) fix: 그림자가 없는 로고와 아이콘의 테두리 제거 (#256) | Merged |
+| PR | [#270](https://github.com/yongsoocho/sutty/pull/270) fix(macOS): SSH 세션 오른쪽 위의 전환 버튼 제거 (#259) | Merged |
+| Issue | [#271](https://github.com/yongsoocho/sutty/issues/271) [macOS][Bug] 새 탭 생성 시 열린 오른쪽 패널이 자동으로 닫히는 문제 | Closed |
+| Issue | [#272](https://github.com/yongsoocho/sutty/issues/272) [Windows][UX] Alt+3 SFTP 화면 UI/UX 고도화 — 파일 탐색 및 전송 작업 효율 개선 | Closed, 통합/중복 |
+| PR | [#273](https://github.com/yongsoocho/sutty/pull/273) fix(macOS): 인자로 연 창이 닫히지 않고 멈추는 문제 수정 | Merged |
+| Issue | [#274](https://github.com/yongsoocho/sutty/issues/274) [제안][macOS] SSH 탭의 연결 시간·SFTP 상태·연결 정보·작업 기록을 어디에 표시할지 결정 | Closed, 통합/중복 |
+| PR | [#275](https://github.com/yongsoocho/sutty/pull/275) fix(macOS): 새 탭을 열어도 오른쪽 패널 유지, SSH 탭의 정보 줄을 로컬 탭과 통일 (#271) | Merged |
+| PR | [#276](https://github.com/yongsoocho/sutty/pull/276) fix(macOS): 새 터미널이 늦게 놓여도 키보드를 받게 수정 | Merged |
+| PR | [#277](https://github.com/yongsoocho/sutty/pull/277) fix(macOS): Xcode 26.6에서 앱과 테스트가 빌드되게 수정 | Merged |
+| Issue | [#278](https://github.com/yongsoocho/sutty/issues/278) [P3][macOS] SFTP '새 이름으로 저장' 작업의 강제 종료 후 재개 시 중복 복사 방지 | Closed, 통합/중복 |
+| Issue | [#279](https://github.com/yongsoocho/sutty/issues/279) [P2][macOS] 다중 명령 화면에서 새 터미널 탭을 생성하면 활성 탭이 보이지 않음 | Closed, 통합/중복 |
+| Issue | [#280](https://github.com/yongsoocho/sutty/issues/280) [P3][Test][macOS] 단위 테스트 강제 중단 시 테스트용 sshd와 임시 키 폴더 정리 | Closed, 통합/중복 |
+| Issue | [#281](https://github.com/yongsoocho/sutty/issues/281) [P2][macOS] 여러 Sutty 프로세스가 동일 SFTP 전송 큐를 덮어쓰거나 중복 실행할 수 있음 | Closed, 통합/중복 |
+| Issue | [#282](https://github.com/yongsoocho/sutty/issues/282) [P2][macOS] 다중 명령이 60초가 지나면 실행 중인 작업을 끊음 | Closed, 통합/중복 |
+| Issue | [#283](https://github.com/yongsoocho/sutty/issues/283) [제안][macOS] 저장 호스트의 연결 정보 편집, 화면에서 Telnet 열기 | Closed, 통합/중복 |
+| Issue | [#284](https://github.com/yongsoocho/sutty/issues/284) [정리] 12월 24~28일 PR 점검 — 과한 구현, 남은 코드, 코드와 다른 문서 | Closed, 통합/중복 |
+| Issue | [#285](https://github.com/yongsoocho/sutty/issues/285) [QA][v0.7.2] Windows 릴리즈 전 전수검사 — 보류 권장: 저장 호스트 덮어쓰기 회귀, 출력이 많을 때 터미널 초기화, 끊기면 사라지는 탭 | Closed, 통합/중복 |
+| Issue | [#286](https://github.com/yongsoocho/sutty/issues/286) [Windows][통합] 단순화·핵심 버그·UX 재기획 — 단일 백로그 (구현 보류) | Open |
+| Issue | [#287](https://github.com/yongsoocho/sutty/issues/287) [macOS][통합] 단순화·핵심 버그·UX 재기획 — 단일 백로그 (구현 보류) | Open |
+
+## 앞으로 추가할 기록
+
+사용자가 기획을 확정한 날에만 날짜(KST), 변경한 [통합 제품 기획](PRODUCT_SPEC.md) 절, 결정과 이유, 이전 정책을 대체하는지 여부, 이슈/PR 링크를 위 결정 표에 간결히 추가한다. 미승인 안건은 백로그에 남긴다. 코드 병합 및 실기 검증 상태는 GitHub 원본으로 확인하며, 이 문서의 인덱스를 매 PR마다 다시 생성하지 않는다.
