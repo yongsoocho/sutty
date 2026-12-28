@@ -181,6 +181,7 @@ public sealed partial class MainWindow
             var activePane = _panes.ActivePane;
             var panesHadKeyboard = PanesHaveKeyboard();
             _panes.Remove(tab);
+            if (OpenTabs.Count == 0) _closedLastTab = true;
             SyncPanes();
 
             if (OpenTabs.Count == 0 && _hostOnly)
@@ -193,7 +194,6 @@ public sealed partial class MainWindow
             {
                 // The window stays with no tab and starts no shell, whether the tab was closed
                 // by hand or ended by itself (#199). Home offers the next connection.
-                _closedLastTab = true;
                 SelectNavigationItem("Home");
             }
 

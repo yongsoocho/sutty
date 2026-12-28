@@ -140,7 +140,7 @@ public sealed partial class MainWindow
                     changed = true;
                 }
                 view.ShowState(_shellState.IsSessionContentVisible, id == _panes.ActivePane,
-                    _panes.PaneCount == 1, tabs.Count == 0);
+                    _panes.PaneCount == 1, tabs.Count == 0, starting: !_closedLastTab);
             }
 
             if (changed) SyncBoundaries();
@@ -219,7 +219,9 @@ public sealed partial class MainWindow
 
     private void ActivatePane(int paneId)
     {
-        if (_panes.ActivatePane(paneId)) ShowActivatedPane();
+        if (!_panes.ActivatePane(paneId)) return;
+        _restore?.UserChose();
+        ShowActivatedPane();
     }
 
     /// <summary>
@@ -514,6 +516,7 @@ public sealed partial class MainWindow
     {
         var previousPane = _panes.ActivePane;
         if (!_panes.Select(tab)) return;
+        _restore?.UserChose();
         if (_panes.ActivePane == previousPane)
         {
             SwitchSelectedSession();

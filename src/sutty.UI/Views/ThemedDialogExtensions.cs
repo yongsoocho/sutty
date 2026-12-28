@@ -27,9 +27,11 @@ internal static class ThemedDialogExtensions
 
     /// <summary>
     /// Shows a dialog that no click asked for, after the one that is open now. Returns None, like
-    /// a dismissed dialog, when it is cancelled or no longer wanted by then.
+    /// a dismissed dialog, when it is no longer wanted by then or is cancelled, which also closes
+    /// it when it is already open.
     /// </summary>
     public static async Task<ContentDialogResult> ShowThemedInTurnAsync(
         this ContentDialog dialog, Func<bool> stillWanted, CancellationToken ct) =>
-        await Turn.WaitAsync(stillWanted, ct) ? await dialog.ShowThemedAsync() : ContentDialogResult.None;
+        (await Turn.ShowAsync(dialog.ShowThemedAsync, () => dialog.DispatcherQueue.TryEnqueue(dialog.Hide),
+            stillWanted, ct)).Result;
 }

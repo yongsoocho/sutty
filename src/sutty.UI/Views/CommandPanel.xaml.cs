@@ -71,7 +71,8 @@ namespace sutty.UI.Views
 
         private void CommandPanel_Unloaded(object sender, RoutedEventArgs e)
         {
-            if (!_subscribed)
+            // WinUI can report a removal after the panel is on screen again.
+            if (!_subscribed || IsLoaded)
                 return;
             CommandStore.Changed -= CommandStore_Changed;
             _subscribed = false;
