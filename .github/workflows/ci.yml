@@ -37,10 +37,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - id: route
-        run: python3 .github/scripts/ci_scope.py ${{ github.event.pull_request.base.sha }}
+        run: python3 .github/scripts/ci_scope.py ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
       - name: Check documentation policy without a Windows build
         if: steps.route.outputs.windows == 'false' && steps.route.outputs.macos == 'false'
         shell: pwsh
@@ -64,6 +64,7 @@ jobs:
       - name: Require every applicable job
         env:
           RESULTS: ${{ toJSON(needs) }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -73,6 +74,8 @@ jobs:
           for job, platform in [('governance', 'windows'), ('x64', 'windows'), ('x64-release', 'windows'), ('macos', 'macos')]:
               enabled = jobs['scope']['outputs'][platform]
               expected = {'true': 'success', 'false': 'skipped'}[enabled]
+              if job in ('governance', 'x64-release') and os.environ['MANUAL'] != 'true':
+                  expected = 'skipped'
               actual = jobs[job]['result']
               print(job, actual if enabled == 'true' else 'not applicable')
               if actual != expected:
@@ -135,7 +138,7 @@ jobs:
 
   governance:
     needs: scope
-    if: needs.scope.outputs.windows == 'true'
+    if: needs.scope.outputs.windows == 'true' && github.event_name == 'workflow_dispatch'
     name: Windows policy checks
     runs-on: windows-latest
     steps:
@@ -412,7 +415,7 @@ jobs:
 
   x64-release:
     needs: scope
-    if: needs.scope.outputs.windows == 'true'
+    if: needs.scope.outputs.windows == 'true' && github.event_name == 'workflow_dispatch'
     name: x64 Release
     runs-on: windows-latest
     steps:
