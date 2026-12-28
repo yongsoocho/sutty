@@ -127,7 +127,7 @@ struct ScreenTests {
 
     /// In a narrow panel only one side fits. It is the server's, whose list used to be below the edge.
     @Test func aNarrowPanelShowsTheServerFirst() async throws {
-        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: Endpoint(host: "example.com", port: 22), user: "me", method: .password(""))))), title: { "" })
+        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: Endpoint(host: "example.com", port: 22)!, user: "me", method: .password(""))))), title: { "" })
         let window = show(FileBrowserView(browser) { _ in }, size: NSSize(width: 480, height: 560))
         defer { window.close() }
         try await eventually("the server's list is in sight") {
