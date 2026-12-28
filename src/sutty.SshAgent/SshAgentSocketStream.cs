@@ -17,6 +17,7 @@ namespace SshNet.Agent
         private readonly NamedPipeClientStream? _pipe;
         private readonly Stream _stream;
         private readonly TimeSpan _timeout;
+        private readonly CancellationToken _cancellation;
 #if NETSTANDARD2_1 || NET
         private readonly Socket? _socket;
 #endif
@@ -28,11 +29,9 @@ namespace SshNet.Agent
 
         public override int Read(byte[] buffer, int offset, int count)
         {
-            if (_pipe is null)
-                return _stream.Read(buffer, offset, count);
-
             // named pipes have no read/write timeouts, so enforce them ourselves;
-            // without one a stalled agent blocks the caller forever
+            // without one a stalled agent blocks the caller forever. A socket has one, but
+            // cannot be cancelled during a blocking read
             var read = _stream.ReadAsync(buffer, offset, count);
             WaitWithTimeout(read);
             return read.Result;
@@ -63,7 +62,7 @@ namespace SshNet.Agent
         {
             // the pending operation is left to be aborted by Dispose, which the
             // owner runs when this exception unwinds its using statement
-            if (Task.WaitAny(new Task[] { task }, _timeout) == -1)
+            if (Task.WaitAny(new Task[] { task }, Convert.ToInt32(_timeout.TotalMilliseconds), _cancellation) == -1)
                 throw new TimeoutException($"The ssh-agent did not answer within {_timeout.TotalSeconds:0.#}s");
             task.GetAwaiter().GetResult(); // surfaces a fault unwrapped
         }
@@ -105,9 +104,11 @@ namespace SshNet.Agent
             set => _stream.Position = value;
         }
 
-        public SshAgentSocketStream(string socketPath, TimeSpan timeout, TimeSpan? answerTimeout = null)
+        public SshAgentSocketStream(string socketPath, TimeSpan timeout, TimeSpan? answerTimeout = null,
+            CancellationToken cancellation = default)
         {
             _timeout = answerTimeout ?? timeout;
+            _cancellation = cancellation;
 #if NETSTANDARD2_1 || NET
             if (UseUnixSocket(socketPath))
             {

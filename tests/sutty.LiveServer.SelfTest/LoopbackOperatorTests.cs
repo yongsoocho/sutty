@@ -23,6 +23,7 @@ internal static class LoopbackOperatorTests
                 "A mismatched target pin must reject both transports.");
         }
         finally { await mismatch.DisconnectAsync(); }
+        await CheckUnapprovedLoginAsync(jump);
         var session = LoopbackTransferTests.CreateSession(jump, jump ? "otp-user" : "key-user",
             jump ? SshAuthMethod.KeyboardInteractive : SshAuthMethod.PublicKey,
             requiredHostKey: LoopbackTransferTests.Setting("TARGET_KEY"));
@@ -68,6 +69,24 @@ internal static class LoopbackOperatorTests
         finally { await session.DisconnectAsync(); }
         Check(await File.ReadAllTextAsync(workingCopy, ct) == "pending edit", "The working copy must survive disconnect.");
         Console.WriteLine($"Operator checks via {route} passed: authentication, SFTP edit conflict/recovery, tunnel collision/restart/stop.");
+    }
+
+    // The code was sent and the server waits for something that never comes. Closing the tab must
+    // not wait with it.
+    private static async Task CheckUnapprovedLoginAsync(bool jump)
+    {
+        var session = LoopbackTransferTests.CreateSession(jump, "slow-otp", SshAuthMethod.KeyboardInteractive);
+        var connecting = session.ConnectAsync();
+        // Longer than the scripted answer, which can take 17 seconds.
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        Check(!connecting.IsCompleted, "A login may wait for the server longer than 15 seconds after the code.");
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        var cancelled = false;
+        try { await connecting; }
+        catch (OperationCanceledException) { cancelled = true; }
+        Check(cancelled && wait.Elapsed < TimeSpan.FromSeconds(5) && session.State == SessionState.Disconnected,
+            $"Closing must end a login that waits for approval at once ({wait.Elapsed}, {session.State}).");
     }
 
     // Another process keeps the checkpoint document busy from the moment a transfer puts its

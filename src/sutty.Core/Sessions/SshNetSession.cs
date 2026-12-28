@@ -41,7 +41,16 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     private string _password;
     private IPrivateKeySource[]? _optionalAgentKeys;
     internal Func<IPrivateKeySource[]> RequestAgentKeys { get; init; } =
-        () => new SshAgent(TimeSpan.FromSeconds(3)).RequestIdentities().Cast<IPrivateKeySource>().ToArray();
+        () => new SshAgent(TimeSpan.FromSeconds(3)) { SignCancellation = () => _authenticationToken }
+            .RequestIdentities().Cast<IPrivateKeySource>().ToArray();
+
+    // The token of the login that runs on this thread. SSH.NET signs in the middle of it, with
+    // keys that were listed earlier, and offers no token of its own there.
+    [ThreadStatic] private static CancellationToken _authenticationToken;
+
+    private readonly object _attemptGate = new();
+    private CancellationTokenSource? _attempt;
+    private CancellationTokenSource? _transportWatch;
     private string _passphrase;
     private string _routePassword;
     private string _routePassphrase;
@@ -106,13 +115,16 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             _hostEndpoint.Value);
     }
 
-    public async Task ConnectAsync(CancellationToken ct = default)
+    public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var ct = attempt.Token;
         await _lifecycleGate.WaitAsync(ct);
         try
         {
             if (State is SessionState.Connecting or SessionState.Connected)
                 return;
+            lock (_attemptGate) _attempt = attempt;
 
             ClearNegotiatedInfo();
             LastError = null;
@@ -311,6 +323,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         }
         finally
         {
+            lock (_attemptGate) _attempt = null;
             _lifecycleGate.Release();
         }
     }
@@ -567,6 +580,12 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
     public async Task DisconnectAsync()
     {
+        // An attempt keeps the gate until it ends, and it can wait minutes for the user or an
+        // SSH agent. Nobody needs its result any more.
+        CancellationTokenSource? attempt;
+        lock (_attemptGate) attempt = _attempt;
+        try { attempt?.Cancel(); }
+        catch (ObjectDisposedException) { } // It ended just now.
         await _lifecycleGate.WaitAsync();
         try
         {
@@ -891,28 +910,28 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             _expectedPrimaryTransportTeardown = null;
             _primary = client;
             Volatile.Write(ref _negotiatedInfo, negotiatedInfo);
+            _transportWatch?.Cancel();
+            _transportWatch = new CancellationTokenSource();
+            _ = WatchPrimaryTransportAsync(client, _transportWatch.Token);
         }
-        _ = WatchPrimaryTransportAsync(client);
     }
 
     // SSH.NET raises no error when the server ends the connection with a disconnect message, for
     // example after its idle limit. The session would stay "connected" and drop every key.
-    private async Task WatchPrimaryTransportAsync(BaseClient client)
+    // One watch per transport. It ends with the transport.
+    private async Task WatchPrimaryTransportAsync(BaseClient client, CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
-        while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
+        try
         {
-            lock (_primaryTransportGate)
-            {
-                if (!ReferenceEquals(_primary, client)) return;
-            }
-            try
-            {
-                if (client.IsConnected) continue;
-            }
-            catch (ObjectDisposedException) { return; }
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+            do await timer.WaitForNextTickAsync(ct).ConfigureAwait(false);
+            while (client.IsConnected);
             ReportPrimaryTransportFailure(client, new SshConnectionException("The server ended the SSH connection."));
-            return;
+        }
+        catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException) { }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"SSH transport watch ended: {error.GetType().Name}");
         }
     }
 
@@ -940,6 +959,8 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
             _primary = null;
             ClearNegotiatedInfo();
+            _transportWatch?.Cancel();
+            _transportWatch = null;
             return client;
         }
     }
@@ -1294,7 +1315,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         void AllowTimeToAnswer(object? sender, HostKeyEventArgs args)
         {
             if (args.CanTrust && client.ConnectionInfo.AuthenticationMethods
-                    .Any(method => method is KeyboardInteractiveAuthenticationMethod))
+                    .Any(method => method is CancellableAuthentication { AsksUser: true }))
                 client.ConnectionInfo.Timeout = TimeSpan.FromMinutes(2);
         }
         client.HostKeyReceived += AllowTimeToAnswer;
@@ -1302,11 +1323,14 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         {
             await Task.Run(() => client.ConnectAsync(ct), ct).ConfigureAwait(false);
         }
+        catch (Exception error) when (ct.IsCancellationRequested && error is not OperationCanceledException)
+        {
+            // Cancelling a login closes its connection, which surfaces as a lost one.
+            throw new OperationCanceledException("The connection was cancelled.", error, ct);
+        }
         catch (ObjectDisposedException error) when (_route.Type is
             ConnectionRouteType.HttpConnect or ConnectionRouteType.Socks4 or ConnectionRouteType.Socks5)
         {
-            if (ct.IsCancellationRequested)
-                throw new OperationCanceledException("The proxy connection was cancelled.", error, ct);
             // Timers may fire slightly early. Any earlier disposal is a different failure.
             if (Stopwatch.GetElapsedTime(started) < timeout - TimeSpan.FromSeconds(1))
                 throw;
@@ -1458,7 +1482,39 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             default:
                 throw new ArgumentOutOfRangeException(nameof(method));
         }
-        return methods;
+        return methods.Select(item => (AuthenticationMethod)new CancellableAuthentication(item, ct)).ToList();
+    }
+
+    /// <summary>
+    /// SSH.NET does not look at the token of ConnectAsync while it logs in. It waits there for the
+    /// server, a prompt or an SSH agent. Closing the connection ends the first wait, and the agent
+    /// gets the token.
+    /// </summary>
+    private sealed class CancellableAuthentication(AuthenticationMethod inner, CancellationToken ct)
+        : AuthenticationMethod(inner.Username)
+    {
+        public override string Name => inner.Name;
+        public bool AsksUser => inner is KeyboardInteractiveAuthenticationMethod;
+
+        public override AuthenticationResult Authenticate(Session session)
+        {
+            ct.ThrowIfCancellationRequested();
+            // Off the caller's thread: closing waits for the listener to end.
+            using var closing = ct.Register(() => _ = Task.Run(() =>
+            {
+                try { session.Disconnect(); }
+                catch (Exception error) { Debug.WriteLine($"Cancelled login close failed: {error.GetType().Name}"); }
+            }));
+            var outer = _authenticationToken;
+            _authenticationToken = ct;
+            try
+            {
+                var result = inner.Authenticate(session);
+                AllowedAuthentications = inner.AllowedAuthentications;
+                return result;
+            }
+            finally { _authenticationToken = outer; }
+        }
     }
 
     private IPrivateKeySource[] GetOptionalAgentKeys()

@@ -75,11 +75,14 @@ class OperatorTarget(Endpoint):
         return True
 
     def get_kbdint_challenge(self, username, lang, submethods):
-        if username != "otp-user":
+        if username not in ("otp-user", "slow-otp"):
             return False
         return ("Pilot", "", "", [("Verification code: ", False)])
 
-    def validate_kbdint_response(self, username, responses):
+    async def validate_kbdint_response(self, username, responses):
+        if username == "slow-otp":
+            # A push that nobody approves.
+            await asyncio.sleep(120)
         return username == "otp-user" and len(responses) == 1 and secrets.compare_digest(responses[0], self.code)
 
     def connection_requested(self, dest_host, dest_port, orig_host, orig_port):
