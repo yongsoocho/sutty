@@ -29,12 +29,12 @@
              Link="ShellState\NavigationService.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\MultiSessionSelectionState.cs"
              Link="ShellState\MultiSessionSelectionState.cs" />
-    <Compile Include="..\..\src\sutty.UI\Services\SavedHostBinding.cs"
-             Link="ShellState\SavedHostBinding.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\TerminalHandoffInput.cs"
              Link="ShellState\TerminalHandoffInput.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\MultiSessionGridGeometry.cs"
              Link="ShellState\MultiSessionGridGeometry.cs" />
+    <Compile Include="..\..\src\sutty.UI\Services\SavedHostBinding.cs"
+             Link="ShellState\SavedHostBinding.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\BroadcastCommandDraft.cs"
              Link="ShellState\BroadcastCommandDraft.cs" />
     <Compile Include="..\..\src\sutty.UI\Services\ConnectionPersistencePolicy.cs"

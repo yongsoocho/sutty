@@ -322,9 +322,9 @@ try
     ShellStateSelfTests.Run();
     PaneShortcutSelfTests.Run();
     TerminalHandoffInputSelfTests.Run();
-    SavedHostBindingSelfTests.Run();
     MultiSessionSelectionSelfTests.Run();
     CommandItemSelfTests.Run();
+    SavedHostBindingSelfTests.Run();
     await LocalFileBrowserSelfTests.RunAsync(scratch);
     await SettingsUnreadableSelfTests.RunAsync();
 
