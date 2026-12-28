@@ -1107,7 +1107,11 @@ namespace sutty.UI.Views
 
             try
             {
-                await Session.OpenTerminalAsync(_requestedTerminalSize, _lifetimeToken);
+                var opened = _requestedTerminalSize;
+                await Session.OpenTerminalAsync(opened, _lifetimeToken);
+                // The page can report its real size while the shell is still opening.
+                if (_requestedTerminalSize != opened && Session.SupportsTerminalResize)
+                    _ = ResizeTerminalToLatestAsync();
             }
             catch (OperationCanceledException)
             {

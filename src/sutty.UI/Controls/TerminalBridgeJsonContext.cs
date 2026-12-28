@@ -25,6 +25,7 @@ internal sealed class TerminalBridgeMessage
     public bool BackspaceControlH { get; set; }
     public bool HomeEndTilde { get; set; }
     public bool PaneNavigation { get; set; }
+    public int WindowsPtyBuild { get; set; }
     public string? SplitPaneShortcut { get; set; }
     public string? SplitPaneDownShortcut { get; set; }
     public string? MergePaneShortcut { get; set; }
