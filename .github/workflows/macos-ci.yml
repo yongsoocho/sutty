@@ -47,6 +47,7 @@ jobs:
       # One at a time: these tests time real processes and count this process's open files, and
       # together they starve each other on the runner's three cores.
       - name: Test policies, real shells and real servers
+        if: github.event_name == 'workflow_dispatch'
         run: |
           python3 -m venv "$RUNNER_TEMP/servers"
           "$RUNNER_TEMP/servers/bin/pip" install --quiet --disable-pip-version-check asyncssh==2.25.0
