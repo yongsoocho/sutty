@@ -8,9 +8,8 @@ the MSIX counterparts for the taskbar, Alt+Tab and Win+Tab.
     python .github/scripts/windows_icon.py check   # standard library only; used by CI
 
 Every frame is drawn from the vector outline in Assets/sutty.svg at its own pixel
-size. Nothing is scaled down from a larger bitmap. The SVG is the shared brand logo
-and keeps its transparent wordmark; these icons fill the wordmark with opaque white
-so that it stays readable on any taskbar color. Frames up to 64 px use the
+size. Nothing is scaled down from a larger bitmap. The wordmark is
+opaque white so that it stays readable on any taskbar color. Frames up to 64 px use the
 adjustments in SMALL_FRAMES so that the wordmark's strokes land on whole pixels.
 Frames below 256 px are stored as 32-bit BMP with an AND mask and the 256 px frame
 as PNG, which is the layout every Windows icon loader accepts.
