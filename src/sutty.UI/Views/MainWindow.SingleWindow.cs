@@ -176,6 +176,7 @@ public sealed partial class MainWindow
             }
             catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
             {
+                // For example another dialog was already open in this window.
                 Debug.WriteLine($"Forwarded launch failed: {error.GetType().Name}");
                 if (run.Tab is null) run.ExitCode = LaunchExit.Cancelled;
             }

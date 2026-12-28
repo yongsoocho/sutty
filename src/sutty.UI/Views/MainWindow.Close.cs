@@ -63,7 +63,7 @@ public sealed partial class MainWindow
                 CloseButtonText = Loc.T("계속 작업", "Keep working"),
                 DefaultButton = ContentDialogButton.Close,
             };
-            return accepted = await dialog.ShowThemedNowAsync() == ContentDialogResult.Primary;
+            return accepted = await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
         }
         catch (Exception)
         {
@@ -91,6 +91,7 @@ public sealed partial class MainWindow
         var workspaces = _sessionWorkspaces.Values.ToArray();
         if (!await ConfirmWorkspacesCloseAsync(workspaces, closingWindow: true)) return;
         _windowClosing = true;
+        _windowLifetime.Cancel();
         // Each request is settled once, including one that is still opening its tab.
         var runs = _launchRuns.Values.ToHashSet();
         if (_openingRun is { } opening) runs.Add(opening);
