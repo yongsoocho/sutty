@@ -455,7 +455,7 @@ private struct TranscriptMenu: View {
             Button(T("기록 중지", "Stop recording")) { session.stopTranscript() }.disabled(!session.isRecording)
             Button(T("기록 저장…", "Save recording…")) { Task { await save(T("기록 저장…", "Save recording…")) { session.transcript.text } } }
                 .disabled(!session.hasTranscript || session.isRecording)
-            Button(T("선택한 텍스트 저장…", "Save selected text…")) { Task { await save(T("선택한 텍스트 저장…", "Save selected text…")) { session.view.getSelection() ?? "" } } }
+            Button(T("선택한 텍스트 저장…", "Save selected text…")) { Task { await save(T("선택한 텍스트 저장…", "Save selected text…")) { session.view.selectedText ?? "" } } }
             Button(T("메모리에서 기록 삭제", "Discard recording from memory")) { session.clearTranscript() }.disabled(!session.hasTranscript && !session.isRecording)
         } label: {
             Text(verbatim: session.isRecording ? T("● 기록 중", "● Recording") : session.hasTranscript ? T("기록 중지됨", "Recording stopped") : T("작업 기록", "Transcript"))

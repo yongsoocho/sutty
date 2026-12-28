@@ -93,6 +93,27 @@ struct AppFlowTests {
         #expect(await result == .success)
     }
 
+    /// The question that closing a tab by hand asks. What is broken off can go on over the next connection.
+    @Test func leavingAShellAsksAboutTransfers() async throws {
+        SettingsStore.shared.change { ($0.autoCloseDisconnectedTabs, $0.sftpConflictPolicy) = (true, "Skip") }
+        let server = try trusted(), source = server.folder.path + "/big", folder = server.folder.path + "/up"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+        #expect(FileManager.default.createFile(atPath: source, contents: Data(count: 200_000_000)))
+        var opened: TerminalSession?
+        _ = await answering([:]) { opened = await model.open(SSHRequest(target: SSHTarget(login: server.login()))) }
+        let session = try #require(opened), browser = try #require(session.files)
+        let question = T("서버 연결 종료", "Close server connection")
+        let upload = Task { await browser.upload([source], to: folder) }
+        while browser.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
+        let titles = await answering([question: .primary]) {
+            session.type("exit\r")
+            for _ in 0..<500 where model.workspace.sessions[session.id] != nil { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+        #expect(titles == [question] && model.workspace.sessions[session.id] == nil)
+        await upload.value
+        #expect(try browser.queue.job(browser.rows[0].job.id)?.state == .interrupted)
+    }
+
     /// A visit that needed a route is never repeated without one.
     @Test func aVisitWithARouteOpensTheForm() async throws {
         let server = try trusted(), before = model.workspace.sessions.count
