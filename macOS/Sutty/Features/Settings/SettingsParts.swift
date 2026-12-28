@@ -102,7 +102,7 @@ struct ShortcutField: View {
     }
 }
 
-private struct KeyCatcher: NSViewRepresentable {
+struct KeyCatcher: NSViewRepresentable {
     let title: String
     let value: String
     @Binding var isFocused: Bool

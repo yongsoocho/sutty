@@ -88,6 +88,29 @@ import Testing
         #expect(AppShortcuts.actsAgain(try key("\u{F702}", 123, [.command, .function], isHeld: true)))
     }
 
+    /// The menu gets these keys, also for a command that is off. macOS would beep for them otherwise.
+    @MainActor @Test func theMenuKnowsItsKeys() throws {
+        func key(_ text: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil,
+                                          characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+        }
+        let menu = NSMenu(), panes = NSMenu(), item = NSMenuItem()
+        item.submenu = panes
+        menu.addItem(item)
+        panes.autoenablesItems = false
+        for (name, modifiers) in [("d", [.command]), ("D", [.command]), ("\u{F702}", [.command, .option])] as [(String, NSEvent.ModifierFlags)] {
+            let command = NSMenuItem(title: name, action: nil, keyEquivalent: name)
+            (command.keyEquivalentModifierMask, command.isEnabled) = (modifiers, false)
+            panes.addItem(command)
+        }
+        #expect(AppShortcuts.belongs(try key("d", 2, .command), to: menu))
+        #expect(AppShortcuts.belongs(try key("D", 2, [.command, .shift]), to: menu))
+        #expect(AppShortcuts.belongs(try key("\u{F702}", 123, [.command, .option, .function, .numericPad]), to: menu))
+        for other in [try key("d", 2, []), try key("d", 2, .control), try key("d", 2, [.command, .option]), try key("e", 14, .command)] {
+            #expect(!AppShortcuts.belongs(other, to: menu), "These go to the terminal")
+        }
+    }
+
     @MainActor @Test func draggingWithOptionSelectsARectangle() throws {
         let surface = TerminalSurface()
         surface.feed(text: "one   alpha\r\ntwo\u{1B}[3Cbeta\r\n가나  감마\r\nfour  delta")
@@ -159,6 +182,7 @@ import Testing
         }
         #expect(try press("B", 11, [.option, .shift], named: "ㅠ") == "\u{1B}B")
         #expect(try press("ö", 41, .option) == "\u{1B}ö", "A letter of a Latin layout stays")
+        #expect(try press("o", 31, [.option, .command]).isEmpty && press("f", 3, .option) == "\u{1B}f", "Option stays Meta")
         // A syllable that is being composed comes before the next key, and only once.
         for (characters, name, code, flags, sent) in [
             ("\u{03}", "ㅊ", 8, .control, "\u{03}"), ("b", "ㅠ", 11, .option, "\u{1B}b"), ("\u{08}", "\u{7F}", 51, .control, "\u{08}"),

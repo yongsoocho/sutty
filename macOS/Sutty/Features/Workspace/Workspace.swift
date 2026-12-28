@@ -50,11 +50,15 @@ final class Workspace: ObservableObject {
             sessions[session.id] = session
             layout.add(session.id)
         }
-        // The shell starts before its pane is drawn. With more columns than there will be, zsh leaves its mark for a missing line end.
-        if let place = layout.arrange(in: area).panes[layout.activePane], place.width >= PaneLayout.smallest.width {
-            session.view.setFrameSize(NSSize(width: place.width - 12, height: max(place.height - 84, 60)))
-        }
+        fit(session)
         return session
+    }
+
+    /// A shell starts before its pane is drawn. With more columns than there will be, zsh leaves its mark for a missing line end.
+    func fit(_ session: TerminalSession) {
+        guard session.view.window == nil, let pane = layout.pane(of: session.id), let place = layout.arrange(in: area).panes[pane.id],
+              place.width >= PaneLayout.smallest.width else { return }
+        session.view.setFrameSize(NSSize(width: place.width - 12, height: max(place.height - 84, 60)))
     }
 
     func close(_ id: UUID, byItself: Bool = false) {
