@@ -300,6 +300,29 @@ namespace sutty.UI.Views
                 Debug.WriteLine($"Workspace save failed: {result.Error?.GetType().Name}");
         }
 
+        // Set while the tabs of the last run are opened again.
+        private WorkspaceRestore<TabViewItem>? _restore;
+
+        /// <summary>
+        /// Adds a new tab in front. While the last run is restored, a tab made for that can stay
+        /// behind the one the user is working in, and any other new tab is the user's choice.
+        /// </summary>
+        private void AddTab(TabViewItem tab, TerminalRendererControl terminal, WorkspaceRestore<TabViewItem>? restore)
+        {
+            if (restore is null)
+            {
+                _restore?.UserChose();
+                _panes.Add(tab);
+                return;
+            }
+            restore.Add(tab);
+            // Typing is a choice as well. A terminal's own replies to its program start with Esc.
+            terminal.InputReceived += (_, data) =>
+            {
+                if (data is [not 0x1b, ..]) restore.UserChose();
+            };
+        }
+
         private async Task RestoreWorkspaceAsync()
         {
             var settings = SettingsService.Current;
@@ -336,18 +359,17 @@ namespace sutty.UI.Views
             _restoringWorkspace = true;
             try
             {
-                var restoredSnapshotIndices = new List<int>(snapshot.Tabs.Count);
-                var restoredTabs = new List<TabViewItem>(snapshot.Tabs.Count);
+                var restore = _restore = new WorkspaceRestore<TabViewItem>(_panes);
                 var snapshotTabs = snapshot.Tabs.Take(MaxSessions).ToList();
                 for (var snapshotIndex = 0; snapshotIndex < snapshotTabs.Count; snapshotIndex++)
                 {
                     var tab = snapshotTabs[snapshotIndex];
-                    var before = OpenTabs.ToHashSet();
+                    restore.Opening(snapshotIndex);
                     if (tab.Kind == WorkspaceTabKinds.LocalTerminal)
                     {
                         await OpenLocalTerminalTabAsync(shellKind:
                             tab.LocalShell == WorkspaceLocalShells.CommandPrompt
-                                ? LocalShellKind.CommandPrompt : LocalShellKind.PowerShell);
+                                ? LocalShellKind.CommandPrompt : LocalShellKind.PowerShell, restore: restore);
                     }
                     else if (tab.Kind == WorkspaceTabKinds.SavedHost &&
                              !string.IsNullOrWhiteSpace(tab.SavedHostId))
@@ -355,7 +377,7 @@ namespace sutty.UI.Views
                         try
                         {
                             if (sutty.Command.HostProfileStore.GetById(tab.SavedHostId) is { IsExternalCommand: false } profile)
-                                await OpenHistoryDraftAsync(CreateHostInfo(profile));
+                                await OpenHistoryDraftAsync(CreateHostInfo(profile), restore: restore);
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
                                                       Microsoft.Data.Sqlite.SqliteException or ArgumentException)
@@ -363,35 +385,18 @@ namespace sutty.UI.Views
                             Debug.WriteLine($"Workspace Saved Host restore failed: {error.GetType().Name}");
                         }
                     }
-
-                    // A tab opened by the user or another program meanwhile was not restored here.
-                    if (OpenTabs.FirstOrDefault(opened => !before.Contains(opened)) is { } restored)
-                    {
-                        restoredSnapshotIndices.Add(snapshotIndex);
-                        restoredTabs.Add(restored);
-                    }
                 }
 
-                // Connecting takes a while. A tab the user picked meanwhile stays in front, or the
-                // rest of what they type would go to another server.
-                if (restoredTabs.Count > 0 && ReferenceEquals(SelectedTab, restoredTabs[^1]))
+                if (restore.Selected(snapshot.SelectedIndex) is { } selected)
                 {
-                    var selectedIndex = restoredSnapshotIndices.FindIndex(
-                        index => index == snapshot.SelectedIndex);
-                    if (selectedIndex < 0)
-                    {
-                        selectedIndex = restoredSnapshotIndices.FindLastIndex(
-                            index => index < snapshot.SelectedIndex);
-                    }
-                    if (selectedIndex < 0)
-                        selectedIndex = 0;
-                    if (_panes.Contains(restoredTabs[selectedIndex])) SelectTab(restoredTabs[selectedIndex]);
+                    SelectTab(selected);
                     SwitchSelectedSession();
                     UpdateSessionArea();
                 }
             }
             finally
             {
+                _restore = null;
                 _restoringWorkspace = false;
                 SaveWorkspaceSnapshotNow();
             }
@@ -1116,7 +1121,8 @@ namespace sutty.UI.Views
             ViewModels.HostInfoModel host,
             SessionView? reconnect = null,
             sutty.Command.PersonalRouteChoice? once = null,
-            bool launchOwned = false)
+            bool launchOwned = false,
+            WorkspaceRestore<TabViewItem>? restore = null)
         {
             // Only an explicit host click / --host request reaches this launch route.
             // Workspace restore excludes external profiles before calling this method.
@@ -1141,7 +1147,7 @@ namespace sutty.UI.Views
             }
             if (host.IsExternalCommand || saved?.IsExternalCommand == true)
             {
-                if (_restoringWorkspace) return;
+                if (restore is not null) return;
                 if (launchOwned || reconnect != null)
                 {
                     await ShowPersonalRouteErrorAsync(new InvalidOperationException(
@@ -1179,7 +1185,7 @@ namespace sutty.UI.Views
             }
             var loaded = _connectionWorkflow.LoadSavedHostDraft(host);
             var draft = loaded.Draft;
-            if (_restoringWorkspace) draft.StartForwardingsOnConnect = false;
+            if (restore is not null) draft.StartForwardingsOnConnect = false;
 
             if (!loaded.RouteProfile.CanConnect)
             {
@@ -1212,7 +1218,7 @@ namespace sutty.UI.Views
                     {
                         if (launchOwned) LaunchExitCode = LaunchExit.Cancelled;
                         if (await ConfirmRouteCredentialsAsync(draft) &&
-                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft, launchOwned);
+                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft, launchOwned, restore);
                         return;
                     }
                 }
@@ -1261,7 +1267,7 @@ namespace sutty.UI.Views
                 return;
             }
 
-            await OpenSessionTabAsync(draft, launchOwned);
+            await OpenSessionTabAsync(draft, launchOwned, restore);
         }
 
         private bool CanReconnect(SessionView view) =>
@@ -2787,7 +2793,8 @@ namespace sutty.UI.Views
             long? commandHistoryId = null,
             LocalShellKind shellKind = LocalShellKind.PowerShell,
             Func<LocalTerminalView>? createView = null,
-            bool launchOwned = false)
+            bool launchOwned = false,
+            WorkspaceRestore<TabViewItem>? restore = null)
         {
             if (OpenTabs.Count >= MaxSessions)
             {
@@ -2874,14 +2881,14 @@ namespace sutty.UI.Views
                 AutomationProperties.SetName(tab, $"{title.Text} {metadata.Text}");
             }
 
-            _panes.Add(tab);
+            AddTab(tab, view.ChatTerminal, restore);
             view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
             // Set before the terminal starts: when the caller's only tab ends or is
             // closed, the window closes instead of falling back to a local shell.
             if (launchOwned) AdoptLaunchTab(tab);
             TrackShellTabLifetime(tab);
-            SelectTab(tab);
-            SwitchSelectedSession();
+            SyncPanes();
+            if (ReferenceEquals(SelectedTab, tab)) SwitchSelectedSession();
             UpdateSessionArea();
             ApplyStartupRightPanelState();
             await view.StartAsync();
@@ -2937,7 +2944,8 @@ namespace sutty.UI.Views
             }
         }
 
-        private async Task OpenSessionTabAsync(SshConnectionInfo info, bool launchOwned = false)
+        private async Task OpenSessionTabAsync(
+            SshConnectionInfo info, bool launchOwned = false, WorkspaceRestore<TabViewItem>? restore = null)
         {
             if (launchOwned) LaunchExitCode = LaunchExit.Connection;
             // 세션 개수 제한 (Multi 그리드 4×4와 맞춤)
@@ -2992,7 +3000,7 @@ namespace sutty.UI.Views
             var startup = launchOwned && info.Mode != SessionMode.SftpOnly ? new InteractiveLaunch() : null;
             var launchRun = launchOwned ? _openingRun : null;
             if (startup != null && launchRun != null) launchRun.Interactive = startup;
-            var tab = MountSessionTab(session, startup, launchOwned);
+            var tab = MountSessionTab(session, startup, launchOwned, restore);
 
             var timer = Stopwatch.StartNew();
             var outcome = ConnectionAttemptOutcome.Failed;
@@ -3126,7 +3134,8 @@ namespace sutty.UI.Views
                 await ShowConnectionFailureAsync(session);
         }
 
-        private TabViewItem MountSessionTab(ISshSession session, InteractiveLaunch? startup, bool launchOwned = false)
+        private TabViewItem MountSessionTab(ISshSession session, InteractiveLaunch? startup, bool launchOwned = false,
+            WorkspaceRestore<TabViewItem>? restore = null)
         {
             var info = session.Info;
             var view = new SessionView(session) { LaunchStartup = startup };
@@ -3202,11 +3211,11 @@ namespace sutty.UI.Views
                 () => Helpers.TerminalPathText.CustomName(info.DisplayName, info.Username, info.Host));
 
             if (launchOwned) AdoptLaunchTab(tab);
-            _panes.Add(tab);
+            AddTab(tab, view.ChatTerminal, restore);
             view.ChatTerminal.PasteRequested += Terminal_PasteRequested;
             TrackShellTabLifetime(tab);
-            SelectTab(tab);
-            SwitchSelectedSession();
+            SyncPanes();
+            if (ReferenceEquals(SelectedTab, tab)) SwitchSelectedSession();
             UpdateSessionArea();
             ApplyStartupRightPanelState();
             QueueWorkspaceSnapshot();

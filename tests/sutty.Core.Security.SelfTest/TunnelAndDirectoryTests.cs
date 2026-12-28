@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using sutty.Core.Models;
 using sutty.Core.Routing;
 using sutty.Core.Terminal;
@@ -7,6 +8,7 @@ internal static class TunnelAndDirectoryTests
     public static async Task RunAsync()
     {
         CheckDirectoryPreparation();
+        await VerifyFollowedDirectoryAsync();
         await CheckOwnershipAndRecoveryAsync();
         await CheckCancellationAndShutdownAsync();
         await CheckCleanupFailureAsync();
@@ -16,17 +18,6 @@ internal static class TunnelAndDirectoryTests
     private static void CheckDirectoryPreparation()
     {
         Check(TerminalDirectoryCommand.Prepare("/") == "cd '/'", "root command");
-        foreach (var (command, argument) in new[]
-                 {
-                     ("cd", "~"), (" cd /srv/app ", "'/srv/app'"), ("cd My Dir", "'My Dir'"), ("cd ~/project", "~/project"),
-                     ("cd \"My Dir\"", "\"My Dir\""), ("cd My\\ Dir", "My\\ Dir"), ("cd $HOME/x", "$HOME/x"),
-                 })
-            Check(TerminalDirectoryCommand.TryReadChange(command, out var read) && read == argument, $"folder of '{command}'");
-        foreach (var command in new[] { "cd /srv/app && git pull", "cd /srv; ls", "cd -", "cd /a\nls", "cdrecord", "ls", "cd $(pwd)" })
-            Check(!TerminalDirectoryCommand.TryReadChange(command, out _), $"'{command}' runs as it is");
-        Check(TerminalDirectoryCommand.IsAbsoluteArgument("'/srv'") && TerminalDirectoryCommand.IsAbsoluteArgument("~") &&
-              TerminalDirectoryCommand.IsAbsoluteArgument("~/x") && !TerminalDirectoryCommand.IsAbsoluteArgument("'srv'"),
-            "only an absolute folder can be opened from a deleted one");
         Check(TerminalDirectoryCommand.Prepare("/한글 디렉터리/$HOME; `whoami` $(id)") ==
             "cd '/한글 디렉터리/$HOME; `whoami` $(id)'", "metacharacters remain literal");
         Check(TerminalDirectoryCommand.Prepare("/it's a path ") == "cd '/it'\"'\"'s a path '",
@@ -170,6 +161,68 @@ internal static class TunnelAndDirectoryTests
     private static void Check(bool condition, string label)
     {
         if (!condition) throw new Exception("Tunnel/link check failed: " + label);
+    }
+
+    // The Commands panel follows cd. The command itself always reaches the shell as it was typed.
+    private static async Task VerifyFollowedDirectoryAsync()
+    {
+        foreach (var command in new[] { "cd", "cd /tmp", " cd ~ ", "cd\t/tmp", "cd /srv && git pull", "cd 'a;b'", "cd /tmp # comment" })
+            Check(TerminalDirectoryCommand.ChangesDirectory(command) &&
+                  TerminalDirectoryCommand.Follow(command, "~", "M").EndsWith("; " + command, StringComparison.Ordinal),
+                $"'{command}' is followed and unchanged");
+        foreach (var command in new[] { "cdrecord", "ls", "echo cd", "cd /a\nls", "CD /tmp" })
+            Check(!TerminalDirectoryCommand.ChangesDirectory(command), $"'{command}' is an ordinary command");
+        var plain = "files\n";
+        Check(TerminalDirectoryCommand.ReadFollowed("M", ref plain) is null && plain == "files\n", "output without a folder stays");
+        var relative = "x\nMrelative";
+        Check(TerminalDirectoryCommand.ReadFollowed("M", ref relative) is null && relative == "x", "only an absolute folder is taken over");
+
+        if (OperatingSystem.IsWindows()) return;
+        // What a server's shell makes of it, in every POSIX shell of this machine.
+        var root = Directory.CreateTempSubdirectory("sutty-cd-").FullName;
+        try
+        {
+            foreach (var name in new[] { "a;b", "My Dir", "x", "x/sub", "it's" }) Directory.CreateDirectory(Path.Combine(root, name));
+            foreach (var shell in new[] { "/bin/sh", "/bin/dash", "/bin/bash", "/bin/zsh", "/bin/ksh" }.Where(File.Exists))
+            {
+                async Task CaseAsync(string command, string? folder, string output, string from = "x", bool succeeds = true)
+                {
+                    var start = new ProcessStartInfo(shell) { RedirectStandardOutput = true, RedirectStandardError = true };
+                    start.Environment["HOME"] = root;
+                    start.ArgumentList.Add("-c");
+                    start.ArgumentList.Add(TerminalDirectoryCommand.Follow(command, $"'{root}/{from}'", "__marker__"));
+                    using var process = Process.Start(start)!;
+                    var text = await process.StandardOutput.ReadToEndAsync();
+                    var error = await process.StandardError.ReadToEndAsync();
+                    await process.WaitForExitAsync();
+                    var found = TerminalDirectoryCommand.ReadFollowed("__marker__", ref text);
+                    Check(found == (folder is null ? null : folder.Length == 0 ? root : $"{root}/{folder}") &&
+                          text == output && (process.ExitCode == 0) == succeeds,
+                        $"{shell}: '{command}' from {from}: folder '{found}', output '{text}', exit {process.ExitCode}, error '{error}'");
+                }
+                await CaseAsync("cd", "", "");
+                await CaseAsync("cd sub", "x/sub", "");
+                await CaseAsync("cd ..", "", "");
+                await CaseAsync("cd '../a;b'", "a;b", "");
+                await CaseAsync("cd \"../My Dir\"", "My Dir", "");
+                await CaseAsync("cd ../My\\ Dir", "My Dir", "");
+                await CaseAsync("cd \"../it's\"", "it's", "");
+                await CaseAsync("cd ~/x/sub", "x/sub", "");
+                await CaseAsync("cd $HOME/x/sub", "x/sub", "");
+                await CaseAsync("cd sub # comment", "x/sub", "");
+                await CaseAsync("cd sub && echo done", "x/sub", "done\n");
+                await CaseAsync("cd sub; echo one; cd ..", "x", "one\n");
+                await CaseAsync("cd sub && exit 0", "x/sub", "");
+                await CaseAsync("cd sub && false", null, "", succeeds: false);
+                await CaseAsync("cd missing", null, "", succeeds: false);
+                // The current folder is gone. Only a command that names an absolute folder leaves it.
+                await CaseAsync("cd ~/x", "x", "", from: "deleted");
+                await CaseAsync($"cd {root}/x", "x", "", from: "deleted");
+                await CaseAsync("cd", "", "", from: "deleted");
+                await CaseAsync("cd sub", null, "", from: "deleted", succeeds: false);
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     private sealed class TestListener : ITunnelListener

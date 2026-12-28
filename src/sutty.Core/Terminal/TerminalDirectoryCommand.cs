@@ -12,26 +12,40 @@ public static class TerminalDirectoryCommand
     }
 
     /// <summary>
-    /// Reads a command that only changes the folder, so the Commands panel can follow it. The
-    /// argument is ready for the shell. A longer command such as "cd /srv && git pull" is not
-    /// one of these and runs as it is.
+    /// True for one line that starts with cd. The shell alone decides what it means, so the
+    /// command is not taken apart here.
     /// </summary>
-    public static bool TryReadChange(string command, out string argument)
+    public static bool ChangesDirectory(string command)
     {
         var text = command.Trim();
-        argument = "~";
-        if (text == "cd") return true;
-        if (!text.StartsWith("cd ", StringComparison.Ordinal)) return false;
-        text = text[3..].Trim();
-        if (text.StartsWith('-') || text.IndexOfAny(['\n', '\r', ';', '&', '|', '<', '>', '`', '(']) >= 0) return false;
-        // Quotes, escapes, ~ and variables are the user's own shell syntax. Plain text may hold spaces.
-        argument = text.IndexOfAny(['\'', '"', '\\', '$', '~', '*', '?', '[']) >= 0 ? text : $"'{text}'";
-        return true;
+        return (text == "cd" || text.StartsWith("cd ", StringComparison.Ordinal) || text.StartsWith("cd\t", StringComparison.Ordinal)) &&
+               text.IndexOfAny(['\n', '\r']) < 0;
     }
 
-    /// <summary>True when the folder does not depend on the current one, which may be gone.</summary>
-    public static bool IsAbsoluteArgument(string argument) =>
-        argument.TrimStart('\'', '"') is ['/', ..] or ['~', ..] or ['$', 'H', 'O', 'M', 'E', ..];
+    /// <summary>
+    /// The same command for the shell, unchanged, which also prints the folder it ends in when it
+    /// succeeds. <paramref name="currentDirectory"/> is a ready shell argument. It can be deleted
+    /// meanwhile: a command that starts with an absolute folder still leaves it then.
+    /// </summary>
+    public static string Follow(string command, string currentDirectory, string marker)
+    {
+        var text = command.Trim();
+        var leavesAnyway = text == "cd" || text[2..].TrimStart() is ['/' or '~', ..];
+        return $"cd {currentDirectory} 2>/dev/null{(leavesAnyway ? "" : " || exit $?")}; " +
+               $"trap '[ $? -eq 0 ] && printf \"\\n%s%s\" {marker} \"$PWD\"' EXIT; {command}";
+    }
+
+    /// <summary>Takes the folder that <see cref="Follow"/> printed off the output. Null when there is none.</summary>
+    public static string? ReadFollowed(string marker, ref string output)
+    {
+        var start = output.LastIndexOf("\n" + marker, StringComparison.Ordinal);
+        if (start < 0) return null;
+        var directory = output[(start + 1 + marker.Length)..];
+        output = output[..start];
+        try { ValidateAbsolutePath(directory); }
+        catch (ArgumentException) { return null; }
+        return directory;
+    }
 
     public static void ValidateAbsolutePath(string absoluteRemotePath)
     {

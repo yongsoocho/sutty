@@ -140,6 +140,14 @@ public sealed class PaneWorkspace<TTab> where TTab : class
         _active.Selected = tab;
     }
 
+    /// <summary>Adds a new tab to the active pane behind the selected one.</summary>
+    public void AddInBackground(TTab tab)
+    {
+        var selected = _active.Selected;
+        Add(tab);
+        _active.Selected = selected ?? tab;
+    }
+
     /// <summary>Selects a tab and activates its pane.</summary>
     public bool Select(TTab tab)
     {
