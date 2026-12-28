@@ -77,12 +77,11 @@ public sealed partial class AssistantPanel : UserControl
         if (_closed || !stillCurrent()) return;
         CancelQuestionFocus();
         if (Options.Visibility == Visibility.Visible || Review.Visibility == Visibility.Visible) return;
-        // WinUI can arrange the question before it dispatches Loaded.
-        if (Question.IsLoaded || Question is { XamlRoot: not null, ActualWidth: > 0 })
-        {
-            Question.Focus(FocusState.Programmatic);
+        // WinUI can arrange the question before it dispatches Loaded. A question that is on
+        // screen but refuses the keyboard before Loaded gets one more request then.
+        if ((Question.IsLoaded || Question is { XamlRoot: not null, ActualWidth: > 0 }) &&
+            (Question.Focus(FocusState.Programmatic) || Question.IsLoaded))
             return;
-        }
         _focusRequest = stillCurrent;
         Question.Loaded += Question_Ready;
     }
