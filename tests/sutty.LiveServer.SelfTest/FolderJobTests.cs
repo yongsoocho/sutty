@@ -105,6 +105,20 @@ internal static class FolderJobTests
             Same(Tree(target), ["a (1).txt=edited", "a (2).txt=new a", "a.txt=new a", "b.txt=new b", "c.txt=new c"],
                 $"an edited copy is kept and sent again beside it ({id})");
 
+            // The finished copy, or its source, changes while the job is paused and keeps its size and
+            // time. Only the content tells, so only a job that compares content sends it again.
+            foreach (var copy in new[] { true, false })
+            {
+                var changed = $"{id}-changed-{copy}";
+                (run, target) = Prepare(place, changed, upload, verify);
+                await InterruptAsync(1, (progress, token) => run("job", progress, token), ct);
+                Write(copy ? target : Path.Combine(upload ? place.Local : place.Server, changed), copy ? "a (1).txt" : "a.txt", "new x");
+                await run("job", null, ct);
+                string[] kept = [copy ? "a (1).txt=new x" : "a (1).txt=new a", "a.txt=old", "b.txt=new b", "c.txt=new c"];
+                Same(Tree(target), verify ? [.. kept, copy ? "a (2).txt=new a" : "a (2).txt=new x"] : kept,
+                    $"a change that keeps size and time is found when content is compared ({changed})");
+            }
+
             // The app ended after the last step of a file and before the note about it.
             (run, target) = Prepare(place, id + "-note", upload, verify);
             await InterruptAsync(1, (progress, token) => run("job", progress, token), ct);

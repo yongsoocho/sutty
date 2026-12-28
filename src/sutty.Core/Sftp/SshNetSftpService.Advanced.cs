@@ -466,8 +466,7 @@ public sealed partial class SshNetSftpService
             var choice = keepBoth.Choose(remotePath, source.Length, sourceTicks, client.Exists,
                 next: own => NumberedPaths(own).Skip(1).FirstOrDefault(candidate => !client.Exists(candidate))
                     ?? throw new IOException($"Could not find an available remote name for: {own}"),
-                isUnchanged: candidate => IsSentFile(client, candidate, source, compareContent: false, ct),
-                isSame: candidate => options.VerifyChecksum && IsSentFile(client, candidate, source, compareContent: true, ct));
+                isSame: candidate => IsSentFile(client, candidate, source, options.VerifyChecksum, ct));
             if (choice.GivenUp is { } givenUp)
             {
                 var (oldId, oldPartial) = StagedNames(SftpTransferDirection.Upload, source.FullName, givenUp);
@@ -651,9 +650,7 @@ public sealed partial class SshNetSftpService
             var choice = keepBoth.Choose(destination, attributes.Size, sourceTicks,
                 path => File.Exists(path) || Directory.Exists(path),
                 next: own => keepBoth.Names!.Next(keepBoth.Source, own),
-                isUnchanged: candidate => IsReceivedFile(client, remotePath, attributes, candidate, compareContent: false, ct),
-                isSame: candidate => options.VerifyChecksum &&
-                    IsReceivedFile(client, remotePath, attributes, candidate, compareContent: true, ct));
+                isSame: candidate => IsReceivedFile(client, remotePath, attributes, candidate, options.VerifyChecksum, ct));
             if (choice.GivenUp is { } givenUp)
             {
                 var (oldId, oldPartial) = StagedNames(SftpTransferDirection.Download, remotePath, givenUp);
@@ -1197,11 +1194,14 @@ public sealed partial class SshNetSftpService
             bool taken = false)
         {
             if (options.EffectiveConflictPolicy != SftpConflictPolicy.Rename) return null;
-            return new KeepBoth(record, source, names?.Invoke()) { Taken = taken };
+            return new KeepBoth(record, source, names?.Invoke()) { Taken = taken, ComparesContent = options.VerifyChecksum };
         }
 
         // Another file of the same download has the own name of this one.
         private bool Taken { get; init; }
+
+        // Whether isSame reads both files. Size and time alone prove nothing without a note.
+        private bool ComparesContent { get; init; }
 
         /// <summary>
         /// The path to transfer to, or to the copy that is finished. GivenUp is a name this job
@@ -1213,7 +1213,6 @@ public sealed partial class SshNetSftpService
             long writeTicks,
             Func<string, bool> exists,
             Func<string, string> next,
-            Func<string, bool> isUnchanged,
             Func<string, bool> isSame)
         {
             var chosen = Record.Chosen(Source);
@@ -1222,18 +1221,13 @@ public sealed partial class SshNetSftpService
             var path = chosen ?? (Taken ? next(own) : own);
             if (exists(path))
             {
-                if (chosen is not null)
+                // The app can end between the last step of a file and the note about it. And either
+                // file can have changed since the note, with the same size and time.
+                var noted = chosen is not null && Record.IsFinished(Source, path, size, writeTicks);
+                if (chosen is not null && (noted || ComparesContent) && isSame(path))
                 {
-                    if (Record.IsFinished(Source, path, size, writeTicks))
-                    {
-                        if (isUnchanged(path)) return (path, true, null);
-                    }
-                    // The app can end between the last step of a file and the note about it.
-                    else if (isSame(path))
-                    {
-                        Record.Finish(Source, path, size, writeTicks);
-                        return (path, true, null);
-                    }
+                    if (!noted) Record.Finish(Source, path, size, writeTicks);
+                    return (path, true, null);
                 }
                 path = next(own);
             }
