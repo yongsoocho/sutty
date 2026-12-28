@@ -199,6 +199,31 @@ import Testing
         window.close()
     }
 
+    /// macOS 26 sometimes places a new terminal only after the call that gives it the keyboard.
+    @MainActor @Test func aTerminalPlacedLateGetsTheKeyboard() async throws {
+        let workspace = Workspace()
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView)
+        let first = workspace.add(.local).view, second = workspace.add(.local).view
+        // The calls have run by then, without a window.
+        let pause = Duration.milliseconds(200)
+        try await Task.sleep(for: pause)
+        content.addSubview(first)
+        try await Task.sleep(for: pause)
+        #expect(!(window.firstResponder === first), "Only the tab in use gets the keyboard")
+        content.addSubview(second)
+        try await eventually("the terminal in use has the keyboard") { window.firstResponder === second }
+
+        // It gets it once. Later the keyboard may be in a field.
+        second.removeFromSuperview()
+        content.addSubview(second)
+        try await Task.sleep(for: pause)
+        #expect(!(window.firstResponder === second))
+        await workspace.closeAll()
+        window.close()
+    }
+
     /// A question takes the keyboard from the terminal. After the last answer the terminal has it again without a click.
     @MainActor @Test func theTerminalTypesAgainAfterAQuestion() async throws {
         let workspace = Workspace()

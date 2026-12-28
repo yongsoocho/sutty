@@ -19,6 +19,8 @@ final class Workspace: ObservableObject {
     /// The space the panes share. The window tells it.
     var area = CGSize.zero
 
+    /// The terminal that gets the keyboard once it is in the window.
+    private weak var awaited: TerminalSurface?
     private var closing: [UUID: Task<Void, Never>] = [:]
 
     var activeSession: TerminalSession? { layout.active.selected.flatMap { sessions[$0] } }
@@ -39,6 +41,9 @@ final class Workspace: ObservableObject {
         }
         session.view.onFocus = { [weak self, weak session] in
             if let session { self?.select(session.id) }
+        }
+        session.view.onEnterWindow = { [weak self, weak session] in
+            if let self, let session, awaited === session.view { focusActive() }
         }
         change {
             sessions[session.id] = session
@@ -104,6 +109,7 @@ final class Workspace: ObservableObject {
     /// - Parameter byItself: The user did nothing: a tab ended. The next terminal then takes the keyboard only from
     ///   another terminal. Taken from a field, the rest of what is typed there would run in a shell.
     private func change(byItself: Bool = false, _ body: () -> Void) {
+        awaited = nil
         let previous = activeSession?.view
         let keyboard = previous?.window?.firstResponder
         previous?.commitComposition()
@@ -127,11 +133,11 @@ final class Workspace: ObservableObject {
     }
 
     func focusActive() {
-        // The view may be placed in the window only after this change is drawn.
+        // The view may be placed in the window only after this change is drawn. macOS 26 sometimes draws it after this call.
         DispatchQueue.main.async { [weak self] in
-            guard let self, canFocus(), let view = activeSession?.view, let window = view.window
-            else { return }
-            window.makeFirstResponder(view)
+            guard let self, canFocus(), let view = activeSession?.view else { return }
+            awaited = view.window == nil ? view : nil
+            view.window?.makeFirstResponder(view)
         }
     }
 }

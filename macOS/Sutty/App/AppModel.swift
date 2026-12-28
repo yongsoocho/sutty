@@ -95,7 +95,7 @@ final class AppModel: ObservableObject {
     init() {
         panelWidth = CGFloat(settings.current.rightPanelWidth)
         workspace.canFocus = { [weak self] in
-            guard let self, !coversTerminals else { return false }
+            guard let self, !hidesTabs else { return false }
             return DialogCenter.shared.current == nil && (page == nil || !(NSApp.keyWindow?.firstResponder is NSTextView))
         }
         workspace.onChange = { [weak self] in self?.workspaceChanged() }
