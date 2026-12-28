@@ -125,7 +125,7 @@ namespace sutty.UI.Views
             Closed += (_, _) =>
             {
                 _windowClosing = true;
-                CancelHostsFocus();
+                CancelPanelFocus();
                 _endTabDrag?.Invoke();
                 CompleteLaunchRuns();
                 if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var page) && page is ChatWorkspace chat)
@@ -204,7 +204,7 @@ namespace sutty.UI.Views
             }
             finally
             {
-                if (!_hostOnly && !_windowClosing && !_autoClosedLastTab && OpenTabs.Count == 0)
+                if (!_hostOnly && !_windowClosing && !_closedLastTab && OpenTabs.Count == 0)
                 {
                     if (_launchRequest.Action == sutty.Command.SuttyLaunchAction.Default ||
                         (_launchRequest.Action == sutty.Command.SuttyLaunchAction.OpenSavedHost && !_launchedSavedSsh))
@@ -223,7 +223,7 @@ namespace sutty.UI.Views
                     }
                 }
                 // The restore dialog can disappear before the startup navigation finishes.
-                if (!_windowClosing && !_autoClosedLastTab)
+                if (!_windowClosing && !_closedLastTab)
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
                         HostsNavigationItem, "Sutty.StartupReady.Hosts");
             }
@@ -807,15 +807,18 @@ namespace sutty.UI.Views
             finally { _updatingDetailsLayout = false; }
         }
 
-        private void CancelHostsFocus()
+        // A search box or chat question that is still loading must not take the keyboard later.
+        private void CancelPanelFocus()
         {
             if (RightPanel.Content is Border { Child: HostListPanel hosts })
                 hosts.CancelSearchFocus();
+            else if (RightPanel.Content is ChatWorkspace chat)
+                chat.CancelQuestionFocus();
         }
 
         private void HideDetailsPane()
         {
-            CancelHostsFocus();
+            CancelPanelFocus();
             FlushRightPanelWidth();
             RightPanelHost.Visibility = Visibility.Collapsed;
             RightPanelSplitter.Visibility = Visibility.Collapsed;
@@ -2495,6 +2498,15 @@ namespace sutty.UI.Views
                     RightPanel.UpdateLayout();
                     hosts.FocusSearch(() => !_windowClosing && revision == _navigation.Revision &&
                         _navigation.IsGlobalPageOpen(AppGlobalPage.Hosts) && RightPanelHost.Visibility == Visibility.Visible);
+                }
+                else if (page == AppGlobalPage.Assistant && RightPanel.Content is ChatWorkspace chat)
+                {
+                    // As for Hosts: the question gets the keyboard, not the shell behind it.
+                    var revision = _navigation.Revision;
+                    RightPanel.Focus(FocusState.Programmatic);
+                    RightPanel.UpdateLayout();
+                    chat.FocusQuestion(() => !_windowClosing && revision == _navigation.Revision &&
+                        _navigation.IsGlobalPageOpen(AppGlobalPage.Assistant) && RightPanelHost.Visibility == Visibility.Visible);
                 }
                 return;
             }

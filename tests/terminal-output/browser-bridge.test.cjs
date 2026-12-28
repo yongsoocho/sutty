@@ -559,20 +559,47 @@ test('active IME keeps Enter and Escape inside search until composition ends', {
   } finally { await f.close(); }
 });
 
-test('Hosts shortcut releases input before the host responds and leaves terminal reports intact', { skip: !chromium }, async () => {
+test('Hosts and AI Chat shortcuts release input before the host responds and leave terminal reports intact', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
-    await f.send({ type: 'focus' });
-    await f.page.keyboard.press('Alt+2');
-    await f.page.keyboard.press('x');
-    await f.page.keyboard.press('Enter');
-    await f.write('\x1b[5n');
-    assert.deepEqual(await f.page.evaluate(() => window.__suttyTest.messages
-      .filter(m => m.type === 'input' || m.type === 'appShortcut')
-      .map(m => m.data || [m.action, m.number])), [['navigate', 2], '\x1b[0n']);
-    await f.send({ type: 'focus' });
-    await f.page.keyboard.press('y');
-    assert.equal(await f.page.evaluate(() => window.__suttyTest.messages.at(-1).data), 'y');
+    for (const number of [2, 5]) {
+      await f.send({ type: 'focus' });
+      await f.page.evaluate(() => { window.__suttyTest.messages.length = 0; });
+      await f.page.keyboard.press('Alt+' + number);
+      await f.page.keyboard.press('x');
+      await f.page.keyboard.press('Enter');
+      await f.write('\x1b[5n');
+      assert.deepEqual(await f.page.evaluate(() => window.__suttyTest.messages
+        .filter(m => m.type === 'input' || m.type === 'appShortcut')
+        .map(m => m.data || [m.action, m.number])), [['navigate', number], '\x1b[0n']);
+      await f.send({ type: 'focus' });
+      await f.page.keyboard.press('y');
+      assert.equal(await f.page.evaluate(() => window.__suttyTest.messages.at(-1).data), 'y');
+    }
+  } finally { await f.close(); }
+});
+
+test('shortcuts to pages that cover the terminal release input until the host returns the focus', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    for (const [keys, request] of [
+      ['Alt+6', ['navigate', 6]], ['Alt+7', ['navigate', 7]], ['Control+,', ['settings', 0]]
+    ]) {
+      await f.send({ type: 'focus' });
+      await f.page.evaluate(() => { window.__suttyTest.messages.length = 0; });
+      await f.page.keyboard.press(keys);
+      await f.page.keyboard.press('x');
+      await f.page.keyboard.press('Enter');
+      await f.write('\x1b[5n');
+      // The same shortcut still works before the page has lost the keyboard.
+      await f.page.keyboard.press(keys);
+      assert.deepEqual(await f.page.evaluate(() => window.__suttyTest.messages
+        .filter(m => m.type === 'input' || m.type === 'appShortcut')
+        .map(m => m.data || [m.action, m.number])), [request, '\x1b[0n', request], keys);
+      await f.send({ type: 'focus' });
+      await f.page.keyboard.press('y');
+      assert.equal(await f.page.evaluate(() => window.__suttyTest.messages.at(-1).data), 'y');
+    }
   } finally { await f.close(); }
 });
 

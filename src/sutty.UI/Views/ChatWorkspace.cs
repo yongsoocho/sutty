@@ -26,6 +26,8 @@ internal sealed class ChatWorkspace : UserControl
         VerticalContentAlignment = VerticalAlignment.Stretch
     };
     private int _number;
+    // Counts the requests to focus a question. Only the newest one may move the keyboard.
+    private int _focusRequest;
     private bool _captureAvailable;
 
     internal void SetCaptureAvailable(bool available)
@@ -49,11 +51,31 @@ internal sealed class ChatWorkspace : UserControl
         _tabs.TabCloseRequested += (_, args) => Delete(args.Tab);
         _tabs.SelectionChanged += (sender, _) =>
         {
-            _body.Content = SelectedChat;
-            SelectedChat?.SetCaptureAvailable(_captureAvailable);
-            DispatcherQueue.TryEnqueue(() => SelectedChat?.FocusQuestion());
+            var chat = SelectedChat;
+            _body.Content = chat;
+            chat?.SetCaptureAvailable(_captureAvailable);
+            // The first chat is made before the workspace is on screen. The window decides then
+            // whether the keyboard goes to it.
+            if (chat is null || !IsLoaded) return;
+            var request = ++_focusRequest;
+            DispatcherQueue.TryEnqueue(() => chat.FocusQuestion(() =>
+                request == _focusRequest && IsLoaded && ReferenceEquals(chat, SelectedChat)));
         };
         NewChat();
+    }
+
+    internal void FocusQuestion(Func<bool> stillCurrent)
+    {
+        var request = ++_focusRequest;
+        if (SelectedChat is { } chat)
+            chat.FocusQuestion(() => request == _focusRequest && ReferenceEquals(chat, SelectedChat) && stillCurrent());
+    }
+
+    /// <summary>Drops a request that is still waiting, for example when the panel is hidden.</summary>
+    internal void CancelQuestionFocus()
+    {
+        _focusRequest++;
+        SelectedChat?.CancelQuestionFocus();
     }
 
     internal AssistantPanel? SelectedChat => (_tabs.SelectedItem as TabViewItem)?.DataContext as AssistantPanel;
