@@ -465,7 +465,7 @@
                                     OffContent="{x:Bind h:Loc.T('종료된 탭 유지', 'Keep ended tabs open')}"
                                     Toggled="AutoCloseDisconnectedTabsToggle_Toggled" />
                                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('SSH 로그아웃, 연결 종료, 로컬·외부 프로그램 종료에 적용됩니다. 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다. Sutty 앱은 계속 열려 있습니다.', 'Applies to SSH logout, disconnects, and local or external program exits. Initial connection failures stay open. Transfers or editor copies require confirmation with their recovery location before closing. Sutty stays open.')}" />
+                                    Text="{x:Bind h:Loc.T('SSH 로그아웃, 연결 종료, 로컬·외부 프로그램 종료에 적용됩니다. 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다.', 'Applies to SSH logout, disconnects, and local or external program exits. Initial connection failures stay open. Transfers or editor copies require confirmation with their recovery location before closing.')}" />
                                 <ToggleSwitch
                                     x:Name="CloseApplicationWithLastSessionToggle"
                                     Header="{x:Bind h:Loc.T('마지막 세션을 닫으면 Sutty 종료', 'Close Sutty when the last session is closed')}"

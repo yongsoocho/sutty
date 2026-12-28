@@ -28,8 +28,10 @@ The sections below describe `main`. Some changes may be newer than the release.<
 Sutty is a **Windows local-first SSH/SFTP operations workspace for individuals and small teams**. It brings everyday local terminals, SSH, SFTP, reusable commands, and multi-session operations into one workspace. That is a product goal, not a statement that every planned capability is complete.
 
 The product is local-first and Windows-only. The workspace centers on the selected local or SSH
-terminal. A fresh start and manually closing the last tab open PowerShell. By default, logout or
-disconnect closes only that shell tab; automatic closure of the last tab returns to Home. Settings
+terminal. A fresh start opens PowerShell. By default, logout or
+disconnect closes only that shell tab. When the last tab closes, by hand or by itself, the window
+stays open on Home and starts no shell. The default-off setting **Close Sutty when the last session
+is closed** closes Sutty with that tab instead. Settings
 can keep disconnected tabs open, and recovery prompts still protect pending work.
 Home, Hosts, Transfers, and Commands open alongside it: on the right in wide windows and
 below it when the window is narrower than 1100 logical pixels. Settings fills the workspace and
@@ -195,8 +197,9 @@ Debug·Release의 ReadyToRun·trimming 기본값은 false이며 CI·Alpha 후보
 Sutty는 **개인 사용자와 소규모 팀을 위한 Windows local-first SSH/SFTP operations workspace**입니다. 일상적인 로컬 터미널, SSH, SFTP, 재사용 명령, 다중 세션 운영을 하나의 작업 공간에 통합합니다. 이는 제품 목표이며 계획한 모든 기능이 현재 완성됐다는 뜻은 아닙니다.
 
 제품은 로컬 우선·Windows 전용이며 선택한 로컬 또는 SSH 터미널을 중심으로 작업합니다.
-새로 시작하거나 마지막 탭을 수동으로 닫으면 PowerShell을 엽니다. 기본값은 로그아웃·연결 종료 시
-해당 셸 탭만 자동으로 닫기이며, 마지막 탭이 자동 종료되면 Home으로 돌아갑니다. 기본 꺼짐인
+새로 시작하면 PowerShell을 엽니다. 기본값은 로그아웃·연결 종료 시
+해당 셸 탭만 자동으로 닫기입니다. 마지막 탭을 직접 닫거나 자동으로 닫히면 셸을 새로 열지 않고
+창을 유지한 채 Home으로 돌아갑니다. 기본 꺼짐인
 **마지막 세션을 닫으면 Sutty 종료** 설정을 켜면 마지막 탭이 닫힐 때 Sutty도 종료합니다. 설정에서
 끊긴 탭을 남겨둘 수 있고, 복구가 필요한 작업에는 기존 확인창을 유지합니다.
 Home·Hosts·Transfers·Commands는 넓은 창에서는 오른쪽, 창 너비가 논리 픽셀 1100 미만이면
