@@ -177,7 +177,7 @@ struct SSHSessionView: View {
     var body: some View {
         GeometryReader { space in
             VStack(spacing: 0) {
-                header(space.size.width)
+                header
                 if ssh.request.mode == .filesOnly { tools(.files, isStacked: false).background(palette[.sidePanelBg]) } else {
                     let isStacked = space.size.width < 960
                     let layout = isStacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
@@ -201,47 +201,20 @@ struct SSHSessionView: View {
 
     // MARK: Header
 
-    private func header(_ width: CGFloat) -> some View {
-        let isCompact = width < 740
-        let layout = isCompact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: session.displayName.trimmed.isEmpty ? ssh.request.title : session.displayName).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette[.textPrimary])
-                Text(verbatim: ssh.request.identity).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[.textMuted]).textSelection(.enabled)
-            }
-            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            if ssh.request.mode == .integrated {
-                HStack(spacing: 4) {
-                    toggle(T("터미널", "Terminal"), nil, T("세션 터미널 (⌥⌘8)", "Session terminal (⌥⌘8)"))
-                    toggle(T("파일", "Files"), .files, T("세션 파일 (⌥⌘9)", "Session files (⌥⌘9)"))
-                    toggle(T("명령", "Commands"), .commands, T("저장 명령과 구조화된 실행 결과", "Saved commands and structured results"))
-                    toggle(T("터널", "Tunnels"), .tunnels, T("포트 포워딩 목록, 시작, 중지와 오류", "Port forwarding list, start, stop and errors"))
-                }
-            }
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: session.displayName.trimmed.isEmpty ? ssh.request.title : session.displayName).font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(palette[.textPrimary])
+            Text(verbatim: ssh.request.identity).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[.textMuted]).textSelection(.enabled)
         }
+        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.vertical, 7).background(palette[.appBg]).overlay(alignment: .bottom) { Line() }
-    }
-
-    private func toggle(_ title: String, _ section: TerminalSession.Section?, _ help: String) -> some View {
-        let isOn = session.section == section
-        return Button { model.show(section, of: session) } label: { Text(verbatim: title).foregroundStyle(palette[isOn ? .textPrimary : .textMuted]) }
-            .buttonStyle(.sutty(isOn ? .selected : .subtle, height: 32)).help(help).accessibilityAddTraits(isOn ? .isSelected : [])
-            .accessibilityIdentifier("section.\(section.map { "\($0)" } ?? "terminal")")
     }
 
     // MARK: Terminal
 
     private func terminal(_ width: CGFloat) -> some View {
         VStack(spacing: 0) {
-            if ssh.request.mode == .integrated {
-                HStack {
-                    Spacer()
-                    Button(T("Files에서 경로 열기…", "Open path in Files…")) { Task { await openPath() } }.buttonStyle(.sutty(.standard, height: 28))
-                        .help(T("절대 경로를 직접 입력하거나 붙여넣어 이동", "Enter or paste an absolute remote path"))
-                }
-                .padding(.horizontal, 12).padding(.vertical, 5)
-            }
             information(isNarrow: width < 560)
             VStack(spacing: 0) {
                 HStack { Spacer(); status }.padding(.horizontal, 12).padding(.vertical, 4)
@@ -322,22 +295,6 @@ struct SSHSessionView: View {
             TranscriptMenu(session: session)
         }
         .padding(.horizontal, 8).padding(.vertical, 4).background(palette[.pillBg], in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    private func openPath() async {
-        let path = Box(session.title.directory.hasPrefix("/") ? session.title.directory : ssh.request.initialPath == "/" ? "" : ssh.request.initialPath)
-        let identity = ssh.request.identity
-        let isValid = { path.value.hasPrefix("/") && !path.value.hasControlCharacters }
-        let answer = await DialogCenter.shared.ask(T("Files에서 경로 열기", "Open path in Files"), primary: T("열기", "Open"), standard: .primary, isPrimaryEnabled: isValid) {
-            VStack(alignment: .leading, spacing: 10) {
-                MonoText(identity)
-                BoxField(box: path, label: T("원격 절대 경로", "Absolute remote path"), placeholder: "/var/www", isMonospaced: true)
-                Note(T("/로 시작하며 제어 문자가 없는 경로를 입력하세요.", "Enter a path beginning with / and without control characters."))
-            }
-        }
-        guard answer == .primary, isValid(), model.workspace.sessions[session.id] != nil else { return }
-        model.show(.files, of: session)
-        await session.files?.open(path.value)
     }
 
     // MARK: Tools
