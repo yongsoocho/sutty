@@ -30,18 +30,18 @@ extension AppModel {
             return nil
         }
 
+        makeWayForNewTab()
         let session = workspace.add(.ssh(request))
         guard let ssh = session.ssh else { return nil }
         launch?.adopt(session)
-        showSession()
         let began = Date.now
         do {
             try await session.connect(questions)
             launch?.connected(session)
             await succeeded(session, request)
             // Trust and save dialogs clear the first responder. Only restore it if
-            // the user is still looking at this terminal after the async prompts.
-            if workspace.activeSession === session, page == nil, session.section == nil {
+            // the user is still looking at this terminal after the async prompts, and not typing in a panel.
+            if workspace.activeSession === session, !(session.view.window?.firstResponder is NSTextView) {
                 workspace.focusActive()
             }
             record(ssh.request, .success, nil, since: began)
@@ -134,7 +134,7 @@ extension AppModel {
         let name = Box(request.title), remembers = Box(false)
         let canRemember = !secret(of: request).isEmpty
         let title = request.target.login.endpoint.host
-        let answer = await DialogCenter.shared.ask(T("호스트 저장", "Save host"), primary: T("저장", "Save"), close: T("지금은 안 함", "Not now")) {
+        let answer = await DialogCenter.shared.ask(T("호스트 저장", "Save host"), primary: T("저장", "Save"), close: T("지금은 안 함", "Not now"), standard: .primary) {
             VStack(alignment: .leading, spacing: 12) {
                 DialogText(T("연결에 성공했습니다. 다음 연결을 위해 이 호스트를 저장할 수 있습니다.", "Connection succeeded. You can save this host for next time."))
                 BoxField(box: name, label: T("표시 이름", "Display name"), placeholder: title)
@@ -163,27 +163,11 @@ extension AppModel {
     }
 
     private func persist(_ request: SSHRequest) async -> HostProfile? {
-        let vault = CredentialVault.hosts
-        var created: String?
         do {
-            var draft = request.profile
-            let old = try request.hostID.flatMap { try HostStore.shared.host($0) }
-            draft.authenticationAlias = old?.authenticationAlias
-            let secret = secret(of: request)
-            draft.credentialID = nil
-            if request.remembersSecrets {
-                // Nothing new was typed, so what is stored stays.
-                if secret.isEmpty { draft.credentialID = old?.credentialID } else {
-                    created = try vault.store(secret)
-                    draft.credentialID = created
-                }
-            }
-            let saved = try HostStore.shared.save(draft, id: request.hostID)
-            if let id = old?.credentialID, id != saved.credentialID { try? vault.delete(id) }
+            let saved = try HostStore.shared.save(request.profile, id: request.hostID, secret: request.remembersSecrets ? secret(of: request) : nil)
             hosts.reload()
             return saved
         } catch {
-            if let created { try? vault.delete(created) }
             await DialogCenter.shared.tell(T("호스트 저장 실패", "Could not save host"),
                 T("저장 호스트 또는 자격증명을 기록하지 못했습니다. 이번 연결은 계속 진행합니다.",
                   "The saved host or credential could not be written. This connection attempt will continue."))
@@ -243,7 +227,7 @@ extension AppModel {
                 return home.fail(.route, T("이 접속은 경유 경로를 사용했거나 경로가 기록되지 않았습니다. 연결 경로를 확인한 뒤 연결하세요.",
                                            "This connection used a route, or its route was not recorded. Review the connection route before connecting."))
             }
-            if request.isKeyMissing { return edit(request) }
+            if request.isLoginIncomplete { return edit(request) }
             if entry.authMethod == .password, await !askPassword(&request) { return }
             await open(request)
         }
@@ -283,11 +267,11 @@ extension AppModel {
             await routeError(error.localizedDescription)
             return nil
         }
-        let isIncomplete = request.isKeyMissing || request.target.requiresRoute && request.target.route == .direct
+        let isIncomplete = request.isLoginIncomplete || request.target.requiresRoute && request.target.route == .direct
         if request.isSecretMissing || isIncomplete, !purpose.isReconnect {
             let answer = await DialogCenter.shared.ask(T("저장 Host 확인 필요", "Saved Host needs attention"),
-                isIncomplete ? T("이 Mac에서 사용할 개인 키 파일 또는 필요한 연결 경로가 지정되지 않았습니다. 연결 편집기에서 지정한 뒤 연결하세요.",
-                                 "The private-key file for this Mac or the required route has not been chosen. Choose it in the connection editor before connecting.")
+                isIncomplete ? T("사용자 이름, 이 Mac에서 사용할 개인 키 파일 또는 필요한 연결 경로가 지정되지 않았습니다. 연결 편집기에서 지정한 뒤 연결하세요.",
+                                 "The user name, the private-key file for this Mac or the required route is missing. Set it in the connection editor before connecting.")
                 : T("재연결에 필요할 수 있는 자격증명이 저장되어 있지 않거나 읽히지 않았습니다. 연결 편집기에서 비밀번호, 키 Passphrase, Proxy 또는 SSH Jump 자격증명을 확인한 뒤 연결하세요.",
                   "A credential that may be required for reconnect is not stored or could not be read. Review the password, key passphrase, and proxy or SSH Jump credentials in the connection editor before connecting."),
                 primary: T("연결 정보 확인", "Review connection"), standard: .primary)
@@ -386,7 +370,7 @@ extension AppModel {
         func add(_ login: SSHLogin, _ label: String, _ isJump: Bool) {
             switch login.method {
             case .password(""): questions.append(Question(label: "\(label) · \(T("비밀번호", "Password"))", isRequired: true, box: Box(""), isJump: isJump))
-            case .key(_, ""): questions.append(Question(label: "\(label) · \(T("키 암호 (선택)", "Key passphrase (optional)"))", isRequired: false, box: Box(""), isJump: isJump))
+            case .key(let path, "") where PrivateKey.isEncrypted(file: path): questions.append(Question(label: "\(label) · \(T("키 암호 (선택)", "Key passphrase (optional)"))", isRequired: false, box: Box(""), isJump: isJump))
             default: break
             }
         }
@@ -456,9 +440,11 @@ extension AppModel {
                                                                        "Commands and input will not replay. Resume transfers in Files and start tunnels manually."),
                 primary: T("재연결", "Reconnect"))
             guard answer == .primary, canReconnect(session) else { return }
-            if let new = await openHost(id, purpose: .reconnect(session)), new.ssh?.isConnected == true, workspace.sessions[session.id] != nil {
-                replace(session.id, with: new)
-            }
+            guard let new = await openHost(id, purpose: .reconnect(session)), workspace.sessions[session.id] != nil else { return }
+            if new.ssh?.isConnected == true { return replace(session.id, with: new) }
+            // Why it failed has been shown. Another dead tab for every try would soon take all places.
+            workspace.close(new.id)
+            workspace.select(session.id)
             return
         }
         let answer = await DialogCenter.shared.ask(T("새 SSH 세션 준비", "Prepare a new SSH session"),
@@ -534,9 +520,12 @@ extension AppModel {
 // MARK: - Requests and saved hosts
 
 extension SSHRequest {
-    /// A shared host comes without the path of its key: everyone has their own.
-    var isKeyMissing: Bool {
-        func isMissing(_ login: SSHLogin) -> Bool { if case .key(let path, _) = login.method { path.trimmed.isEmpty } else { false } }
+    /// A shared host comes without the path of its key, because everyone has their own, and an imported one can lack the user.
+    var isLoginIncomplete: Bool {
+        func isMissing(_ login: SSHLogin) -> Bool {
+            if case .key(let path, _) = login.method, path.trimmed.isEmpty { return true }
+            return login.user.trimmed.isEmpty
+        }
         if case .jump(let jump) = target.route, isMissing(jump) { return true }
         return isMissing(target.login)
     }

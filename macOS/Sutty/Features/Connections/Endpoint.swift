@@ -43,31 +43,3 @@ struct Endpoint: Hashable, Codable, Sendable, CustomStringConvertible {
         return nil
     }
 }
-
-/// An address from a link, such as ssh://user@server:2222. It only fills in the connection
-/// form. A link never connects by itself and never carries a password.
-struct ConnectionLink: Equatable {
-    enum Kind: String { case ssh, telnet }
-    let kind: Kind
-    let user: String
-    let endpoint: Endpoint
-
-    init?(_ url: URL) {
-        guard let scheme = url.scheme?.lowercased(), let kind = Kind(rawValue: scheme),
-              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.password == nil, parts.query == nil, parts.fragment == nil,
-              parts.path.isEmpty || parts.path == "/",
-              let host = parts.host,
-              let endpoint = Endpoint(host: host, port: parts.port ?? (kind == .ssh ? 22 : 23)) else { return nil }
-        let user = parts.user ?? ""
-        guard ConnectionLink.isValid(user: user) else { return nil }
-        self.kind = kind
-        self.user = user
-        self.endpoint = endpoint
-    }
-
-    static func isValid(user: String) -> Bool {
-        user.utf8.count <= 256 && !user.hasPrefix("-")
-            && !user.unicodeScalars.contains { $0.properties.generalCategory == .control || $0 == " " }
-    }
-}

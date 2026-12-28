@@ -1,13 +1,14 @@
 import Foundation
 
 /// Finds the output of one command in what a terminal shows, between two marks that the shell itself prints.
-/// A mark counts only when it is alone on its line, so the echo of the typed command does not.
+/// The marks are typed with quotes inside, so the echo of what is typed never looks like one.
 @MainActor
 final class BroadcastCapture {
     private static let limit = 256 * 1024
 
-    private let begin: String
-    private let end: String
+    private let begin: [UInt8]
+    private let end: [UInt8]
+    private let id: String
     private var buffer: [UInt8] = []
     private var hasBegun = false
     private var isTruncated = false
@@ -16,7 +17,8 @@ final class BroadcastCapture {
     private(set) var isDone = false
 
     init(id: String = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()) {
-        (begin, end) = ("__SUTTY_BROADCAST_BEGIN_\(id)__", "__SUTTY_BROADCAST_END_\(id)__")
+        self.id = id
+        (begin, end) = (Array("__SUTTY_BROADCAST_BEGIN_\(id)__".utf8), Array("__SUTTY_BROADCAST_END_\(id)__".utf8))
     }
 
     /// One command as the user would type it, with Return at the end.
@@ -26,29 +28,27 @@ final class BroadcastCapture {
         return text + "\r"
     }
 
-    func input(_ command: String) -> String { "echo \(begin)\r\(Self.line(command))echo \(end)\r" }
+    /// All in one line, so that no prompt comes between the marks and the output.
+    func input(_ command: String) -> String {
+        Self.line("echo __SUTTY_BROADCAST_''BEGIN_\(id)__; eval \(Shell.quote(command.trimmingCharacters(in: .newlines))); echo __SUTTY_BROADCAST_''END_\(id)__")
+    }
 
     func feed(_ bytes: ArraySlice<UInt8>) {
         guard !isDone else { return }
         buffer += bytes
         if !hasBegun {
-            guard let mark = Self.find(begin, in: buffer) else {
-                let keep = begin.utf8.count + 512
-                if buffer.count > keep { buffer.removeFirst(buffer.count - keep) }
+            guard let mark = buffer.firstRange(of: begin) else {
+                if buffer.count > begin.count { buffer.removeFirst(buffer.count - begin.count) }
                 return
             }
-            var from = mark.upperBound
-            while from < buffer.count, buffer[from] == 0x0D || buffer[from] == 0x0A { from += 1 }
-            buffer.removeFirst(from)
+            buffer.removeFirst(mark.upperBound)
             hasBegun = true
         }
         // The end can only be in what is new, or across the seam.
-        let start = max(0, buffer.count - bytes.count - end.utf8.count - 512)
-        if Self.find(end, in: buffer, from: start) != nil, let mark = Self.find(end, in: buffer) {
+        if let mark = buffer[max(0, buffer.count - bytes.count - end.count)...].firstRange(of: end) {
             finish(clean(buffer[..<mark.lowerBound]))
-        } else if buffer.count > Self.limit + end.utf8.count + 512 {
-            let tail = end.utf8.count + 512
-            buffer.removeSubrange(Self.limit..<(buffer.count - tail))
+        } else if buffer.count > Self.limit + end.count {
+            buffer.removeSubrange(Self.limit..<(buffer.count - end.count))
             isTruncated = true
         }
     }
@@ -69,32 +69,12 @@ final class BroadcastCapture {
         waiting = nil
     }
 
-    // MARK: Lines
-
-    // Shells that draw their own line may move the cursor instead of ending the line.
-    nonisolated(unsafe) private static let boundary = #/\r\n|[\r\n]|\x1B\](?:133|633);A(?:\x07|\x1B\\)|\x1B\[[0-9]+;1[Hf]|\x1B\[[0-9]*[BE]/#
-
-    private static func find(_ mark: String, in buffer: [UInt8], from: Int = 0) -> Range<Int>? {
-        let mark = Array(mark.utf8)
-        var at = from
-        while at + mark.count <= buffer.count {
-            guard let first = buffer[at...].firstIndex(of: mark[0]), first + mark.count <= buffer.count else { return nil }
-            guard buffer[first..<(first + mark.count)].elementsEqual(mark) else { at = first + 1; continue }
-            // Only the line around it matters.
-            let before = String(decoding: buffer[max(0, first - 4096)..<first], as: UTF8.self)
-            let after = String(decoding: buffer[(first + mark.count)..<min(buffer.count, first + mark.count + 4096)], as: UTF8.self)
-            let lineStart = before.matches(of: boundary).last.map { String(before[$0.range.upperBound...]) } ?? before
-            let lineEnd = after.firstMatch(of: boundary).map { String(after[..<$0.range.lowerBound]) } ?? after
-            if strip(lineStart).trimmed.isEmpty, strip(lineEnd).trimmed.isEmpty { return first..<(first + mark.count) }
-            at = first + mark.count
-        }
-        return nil
-    }
+    // A program such as tmux may move the cursor instead of ending the line.
+    nonisolated(unsafe) private static let boundary = #/\r\n|[\r\n]|\x1B\[[0-9]+;1[Hf]|\x1B\[[0-9]*[BE]/#
 
     private func clean(_ bytes: ArraySlice<UInt8>) -> String {
-        let text = Self.strip(String(decoding: bytes, as: UTF8.self).replacing(Self.boundary, with: "\n")).replacingOccurrences(of: "\r", with: "\n")
-        let lines = text.components(separatedBy: "\n").filter { !$0.lowercased().contains("echo \(end)".lowercased()) }
-        return lines.joined(separator: "\n").trimmingCharacters(in: CharacterSet(charactersIn: "\n")) + (isTruncated ? "\n… [output truncated by Sutty]" : "")
+        Self.strip(String(decoding: bytes, as: UTF8.self).replacing(Self.boundary, with: "\n"))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\n")) + (isTruncated ? "\n… [output truncated by Sutty]" : "")
     }
 
     /// Text without the terminal's control sequences.

@@ -227,12 +227,18 @@ struct Sharing {
                 if row.isShared { (draft.privateKeyPath, draft.route.privateKeyPath) = ("", "") }
                 switch row.choice {
                 case .update:
-                    guard let previous = row.existing, let current = try hosts.host(previous.id), !current.isCommand,
-                          current.updated == previous.updated else { throw InvalidValue("The host changed after preview. Preview again.") }
-                    if row.isShared { draft.isFavorite = current.isFavorite }
-                    if Self.isCompatible(current, draft) { (draft.credentialID, draft.privateKeyPath) = (current.credentialID, current.privateKeyPath) }
-                    if Self.hasSameRoute(current, draft) { draft.route.privateKeyPath = current.route.privateKeyPath }
-                    try hosts.save(draft, id: current.id)
+                    let unused = try hosts.database.transaction { () -> String? in
+                        guard let previous = row.existing, let current = try hosts.host(previous.id), !current.isCommand,
+                              current.updated == previous.updated else { throw InvalidValue("The host changed after preview. Preview again.") }
+                        draft.isFavorite = current.isFavorite
+                        // A shared host has no key path. Another file of this Mac can name a new key, for which the saved passphrase is not.
+                        let hasNewKey = !draft.privateKeyPath.isEmpty && draft.privateKeyPath != current.privateKeyPath
+                        if Self.isCompatible(current, draft), !hasNewKey { (draft.credentialID, draft.privateKeyPath) = (current.credentialID, current.privateKeyPath) }
+                        if Self.hasSameRoute(current, draft), draft.route.privateKeyPath.isEmpty { draft.route.privateKeyPath = current.route.privateKeyPath }
+                        try hosts.save(draft, id: current.id)
+                        return current.credentialID == draft.credentialID ? nil : current.credentialID
+                    }
+                    try? hosts.discardCredential(unused)
                 case .copy:
                     draft.displayName = Self.copyName(draft.displayName.isEmpty ? draft.host : draft.displayName)
                     try hosts.save(draft)

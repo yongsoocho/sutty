@@ -83,7 +83,7 @@ struct Palette {
         case statusGreen, statusAmber, statusRed, statusIdle
         case statusGreenBg, statusAmberBg, statusRedBg, statusIdleBg
         case gradientStart, gradientEnd, gradientHoverStart, gradientHoverEnd
-        case controlAccentFill, controlAccentFillHover
+        case controlAccentFill
     }
 
     let theme: ThemeDefinition
@@ -176,7 +176,6 @@ struct Palette {
         colors[.statusRed] = red.readable(on: surfaces, 4.5)
         colors[.inputBorder] = colors[.cardBorder]!.readable(on: [colors[.inputBg]!, colors[.cardBg]!, colors[.cardBgHover]!], 3)
         colors[.controlAccentFill] = colors[.gradientStart]
-        colors[.controlAccentFillHover] = colors[.gradientHoverStart]
         self.colors = colors
     }
 

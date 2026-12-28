@@ -105,8 +105,16 @@ enum ZipArchive {
 
     /// CRC-32 as ZIP uses it.
     static func checksum(_ data: Data) -> UInt32 {
-        ~data.reduce(~UInt32(0)) { value, byte in
-            (0..<8).reduce(value ^ UInt32(byte)) { value, _ in value & 1 == 1 ? value >> 1 ^ 0xEDB8_8320 : value >> 1 }
+        // Small steps: Xcode 26.6 cannot compile this as one expression.
+        var sum = ~UInt32(0)
+        for byte in data {
+            sum ^= UInt32(byte)
+            for _ in 0..<8 {
+                let isOdd = sum & 1 == 1
+                sum >>= 1
+                if isOdd { sum ^= 0xEDB8_8320 }
+            }
         }
+        return ~sum
     }
 }

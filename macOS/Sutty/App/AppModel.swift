@@ -96,10 +96,14 @@ final class AppModel: ObservableObject {
         panelWidth = CGFloat(settings.current.rightPanelWidth)
         workspace.canFocus = { [weak self] in
             guard let self, !coversTerminals else { return false }
-            return DialogCenter.shared.current == nil && (page == nil || !(NSApp.keyWindow?.firstResponder is NSTextView))
+            // While another app is in front there is no key window, but a field of the page still has the keyboard.
+            let windows = [NSApp.keyWindow, workspace.activeSession?.view.window]
+            return DialogCenter.shared.current == nil && (page == nil || !windows.contains { $0?.firstResponder is NSTextView })
         }
         workspace.onChange = { [weak self] in self?.workspaceChanged() }
         workspace.onAutoClose = { [weak self] in self?.closedByItself($0) }
+        // As if the user closed the tab: it asks first, and what is broken off can go on later.
+        workspace.onEndedInUse = { [weak self] id in Task { await self?.close(id) } }
         // The new value is not in place yet when this is called.
         settingsWatch = settings.$current.scan((settings.current, settings.current)) { ($0.1, $1) }.dropFirst()
             .receive(on: DispatchQueue.main).sink { [weak self] in self?.settingsChanged(from: $0.0, to: $0.1) }
@@ -128,20 +132,24 @@ final class AppModel: ObservableObject {
 
     /// Multi Command shows its cards over the terminals. They run on, but take no keys and no clicks.
     var coversTerminals: Bool { page == .multi }
+    /// These pages take the place of the tabs, so nothing may happen to a tab that the user does not see.
+    var hidesTabs: Bool { page == .multi || page == .settings }
 
     /// The button in the rail. On an open page it closes the page.
     func toggle(_ page: Page) { if self.page == page { closePage() } else { open(page) } }
 
     func open(_ page: Page) {
         guard self.page != page else { return }
+        // The syllable that is being composed goes to the terminal before a field of the page takes the keyboard.
+        workspace.activeSession?.view.commitComposition()
         leavePage()
         self.page = page
         // A page and the tools of a session use the same place.
-        for session in workspace.sessions.values where session.section != nil { session.section = nil }
+        workspace.closeSections()
         if page == .home { home.moveFocus(to: home.host.isEmpty ? .host : home.focus) }
         if page == .hosts { hosts.reload() }
         if page == .multi { multi.clearSelection() }
-        if coversTerminals { workspace.releaseKeyboard() }
+        if hidesTabs { workspace.releaseKeyboard() }
         panelChanged()
     }
 
@@ -171,6 +179,14 @@ final class AppModel: ObservableObject {
 
     /// Shows the tabs, with what the selected one had open beside it.
     func showSession() { if page != nil { leavePage(); page = nil; panelChanged() } }
+
+    /// A new tab leaves the open page beside it, as only the user closes that. The settings hide the tabs, so they make way.
+    /// The keyboard goes to the new tab, also from a field of the page.
+    func makeWayForNewTab() {
+        if page == .settings { showSession() }
+        guard !coversTerminals, let window = NSApp.windows.first(where: { $0.identifier == Self.windowID }), window.firstResponder is NSTextView else { return }
+        window.makeFirstResponder(nil)
+    }
 
     /// The tools of the selected SSH session.
     func show(_ section: TerminalSession.Section?, of session: TerminalSession? = nil) {
@@ -239,9 +255,6 @@ final class AppModel: ObservableObject {
         workspace.select(id)
     }
 
-    /// The user picked a pane.
-    func activate(pane: Int) { workspace.activate(pane) }
-
     @discardableResult
     func openLocal(_ kind: TerminalSession.Kind = .local, launch: LaunchRun? = nil) async -> TerminalSession? {
         guard workspace.canOpen else {
@@ -250,9 +263,9 @@ final class AppModel: ObservableObject {
                   "You can open up to \(Workspace.maximumTabs) tabs. Close a tab and try again."))
             return nil
         }
+        if isReady { makeWayForNewTab() }
         let session = workspace.add(kind)
         launch?.adopt(session)
-        if page != nil, isReady { showSession() }
         session.start()
         workspace.focusActive()
         return session
@@ -330,31 +343,38 @@ final class AppModel: ObservableObject {
             primary: T("중단하고 닫기", "Stop and close"), close: T("계속 작업", "Keep working")) == .primary
     }
 
-    /// The user closes a tab. A window with no tab gets a new shell.
+    /// The user closes a tab. No shell is opened in its place: that was never asked for.
     func close(_ id: UUID) async {
         guard let session = workspace.sessions[id] else { return }
-        if isLastLaunch(id), workspace.sessions.count == 1 { return NSApp.terminate(nil) }
+        if isLastLaunch(id), workspace.sessions.count == 1 { return endApp() }
         guard await confirmClosing([session], isWindow: false), workspace.sessions[id] != nil else { return }
         workspace.close(id)
         cleanUp(id)
-        if workspace.sessions.isEmpty, !isQuitting { await openLocalKeepingPage() }
+        leftWithoutTabs()
     }
 
-    func closeActive() async { if let id = workspace.layout.active.selected { await close(id) } else { workspace.closeActive() } }
-
-    private func openLocalKeepingPage() async {
-        let was = isReady
-        isReady = false
-        await openLocal()
-        isReady = was
-        workspaceChanged()
-    }
+    /// ⌘W. On a page that hides the tabs it closes the page.
+    func closeActive() async { if hidesTabs { closePage() } else if let id = workspace.layout.active.selected { await close(id) } else { workspace.closeActive() } }
 
     private func closedByItself(_ id: UUID) {
         let isLaunch = isLastLaunch(id)
         cleanUp(id)
+        if isLaunch, workspace.sessions.isEmpty, !isQuitting { endApp() } else { leftWithoutTabs() }
+    }
+
+    /// Whether the window goes with its last tab. A request that is about to add a tab keeps it.
+    static func quitsWithLastTab(isEnabled: Bool, incoming: Int) -> Bool { isEnabled && incoming == 0 }
+
+    /// After a tab has closed, by hand or by itself. An empty window shows Home, or quits if the user chose that.
+    private func leftWithoutTabs() {
         guard workspace.sessions.isEmpty, !isQuitting else { return }
-        if isLaunch { NSApp.terminate(nil) } else if Launch.mode == .host { closeIfIdle() } else if page == nil { open(.home) }
+        if Self.quitsWithLastTab(isEnabled: settings.current.closeApplicationWithLastSession, incoming: waitingLaunches + openingLaunches) {
+            endApp()
+        } else if Launch.mode == .host {
+            closeIfIdle()
+        } else if page == nil {
+            open(.home)
+        }
     }
 
     /// The window that a request opened closes with the tab of the request.
@@ -362,6 +382,7 @@ final class AppModel: ObservableObject {
 
     /// A reconnected tab takes the place of the old one. Whoever waits for the old one now waits for the new one.
     func replace(_ old: UUID, with new: TerminalSession) {
+        if let pane = workspace.layout.pane(of: old), let index = pane.tabs.firstIndex(of: old) { workspace.move(new.id, to: pane.id, at: index) }
         workspace.close(old)
         if let run = launches.removeValue(forKey: old), workspace.sessions[new.id] != nil {
             run.move(to: new)
@@ -378,13 +399,13 @@ final class AppModel: ObservableObject {
     // MARK: Panes
 
     func split(_ direction: SplitDirection) {
-        guard page != .multi, page != .settings else { return }
+        guard !hidesTabs else { return }
         let check = workspace.splitCheck(direction)
         guard check == .allowed else { return Notices.shared.show(Self.describe(check), seconds: 3) }
         workspace.split(direction)
     }
 
-    func mergePanes() { if page != .multi, page != .settings { workspace.merge() } }
+    func mergePanes() { if !hidesTabs { workspace.merge() } }
 
     static func describe(_ check: PaneLayout.SplitCheck) -> String {
         switch check {
@@ -428,7 +449,11 @@ final class AppModel: ObservableObject {
                 T("로컬 탭 \(snapshot.tabs.count - hosts)개와 SSH 탭 \(hosts)개를 복원할까요?\n\nSSH 탭은 저장 호스트로 새 셸을 엽니다. 이전 명령을 재실행하거나 터널을 시작하지 않습니다.",
                   "Restore \(snapshot.tabs.count - hosts) local tab(s) and \(hosts) SSH tab(s)?\n\nSSH tabs open a new shell from the saved host. Earlier commands are not run again and tunnels are not started."),
                 primary: T("복원", "Restore"), close: T("새로 시작", "Start fresh"))
-            guard answer == .primary else { return WorkspaceSnapshot().save() }
+            guard answer == .primary else {
+                // Quitting closes the question too, but that is no answer.
+                if !isQuitting { WorkspaceSnapshot().save() }
+                return
+            }
         }
         isRestoring = true
         defer { isRestoring = false }

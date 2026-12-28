@@ -31,11 +31,6 @@ SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
 VIEW = 256.0
 WHITE = (255, 255, 255)
 
-# The light edge of the tile: its width, never less than one pixel, and its opacity
-# from top to bottom. The same stops are in sutty.svg and in the logo inside the app.
-RIM_WIDTH = 2.0
-RIM = ((0.0, 0.40), (0.3, 0.12), (0.75, 0.05), (1.0, 0.22))
-
 # MSIX icon sizes. The unplated files fill the canvas, like the .ico frames. The plain
 # files leave an eighth of the canvas clear on every side.
 PACKAGE_SIZES = (16, 24, 32, 48, 256)
@@ -140,13 +135,6 @@ def frame_geometry(size, contours):
 
 # ------------------------------------------------------------------- rasterizing
 
-def rim_opacity(position):
-    for (start, first), (end, last) in zip(RIM, RIM[1:]):
-        if position <= end:
-            return first + (last - first) * (position - start) / (end - start)
-    return RIM[-1][1]
-
-
 def render(size, contours):
     """Returns `size` rows of (r, g, b, a) tuples, top row first."""
     from PIL import Image, ImageDraw
@@ -157,10 +145,6 @@ def render(size, contours):
     big = size * sample
     tile = Image.new('L', (big, big), 0)
     ImageDraw.Draw(tile).rounded_rectangle((0, 0, big - 1, big - 1), radius=CORNER_RADIUS * unit, fill=255)
-    edge = max(sample, round(RIM_WIDTH * unit))
-    rim = tile.copy()
-    ImageDraw.Draw(rim).rounded_rectangle((edge, edge, big - 1 - edge, big - 1 - edge),
-                                          radius=max(0.0, CORNER_RADIUS * unit - edge), fill=0)
     word = Image.new('L', (big, big), 0)
     draw = ImageDraw.Draw(word)
     half = stroke * scale * unit / 2.0
@@ -173,7 +157,6 @@ def render(size, contours):
             draw.ellipse((cx - half, cy - half, cx + half, cy + half), fill=255)
     coverage = tile.reduce(sample).tobytes()
     lettering = word.reduce(sample).tobytes()
-    light = rim.reduce(sample).tobytes()
 
     (x1, y1, first), (x2, y2, last) = GRADIENT
     dx, dyg = x2 - x1, y2 - y1
@@ -185,8 +168,7 @@ def render(size, contours):
             ux, uy = (column + 0.5) * VIEW / size, (row + 0.5) * VIEW / size
             t = min(1.0, max(0.0, ((ux - x1) * dx + (uy - y1) * dyg) / length))
             alpha = coverage[row * size + column]
-            shine = light[row * size + column] / 255.0 * rim_opacity((row + 0.5) / size)
-            white = max(lettering[row * size + column] / 255.0, shine)
+            white = lettering[row * size + column] / 255.0
             color = (a + (b - a) * t for a, b in zip(first, last))
             pixels.append(tuple(round(c + (w - c) * white) for c, w in zip(color, WHITE)) + (alpha,)
                           if alpha else (0, 0, 0, 0))

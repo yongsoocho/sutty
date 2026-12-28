@@ -186,11 +186,6 @@ final class LocalFiles: ObservableObject {
     func back() async { if let path = history.back { await open(path, step: -1) } }
     func forward() async { if let path = history.forward { await open(path, step: 1) } }
 
-    func forget() {
-        loading?.cancel()
-        (path, items, isLoading, error, selection) = ("", [], false, nil, [])
-    }
-
     private func order() {
         items = items.ordered(by: sort, descending: isDescending)
         selection.formIntersection(items.map(\.path))
@@ -253,11 +248,6 @@ final class FolderTree: ObservableObject {
             expanded.insert(path)
             if children[path] == nil { load(path) }
         }
-    }
-
-    func reload() {
-        (children, problems, shown) = ([:], [:], [:])
-        expanded.forEach(load)
     }
 
     private func load(_ path: String) {

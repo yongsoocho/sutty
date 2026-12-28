@@ -28,7 +28,7 @@ struct TransfersPage: View {
         var body: some View {
             Frame(title: title, tooltip: tooltip, browser: session.files, offersConnection: !session.isRemote && !session.isTelnet, model: model) {
                 if let files = session.files {
-                    FileBrowserView(files, remoteFirst: true) { path in Task { await model.offerDirectory(path, of: session) } }
+                    FileBrowserView(files) { path in Task { await model.offerDirectory(path, of: session) } }
                 } else { LocalBrowserView(files: model.localFiles(for: session), shellFolder: session.localFolder.isEmpty ? nil : session.localFolder) }
             }
         }
@@ -43,12 +43,20 @@ struct TransfersPage: View {
         }
     }
 
+    /// The files get most of the room. In a small window the page scrolls, so that some of them always show.
     private struct Frame<Files: View>: View {
         let title: String, tooltip: String, browser: FileBrowser?, offersConnection: Bool, model: AppModel
         @ViewBuilder let files: Files
         @Environment(\.palette) private var palette
 
         var body: some View {
+            GeometryReader { space in
+                let height = max(space.size.height, 600)
+                ScrollView { content(queue: max(190, height * 0.3)).frame(height: height) }
+            }
+        }
+
+        private func content(queue: CGFloat) -> some View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(verbatim: title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(palette[.textPrimary]).lineLimit(1).help(tooltip)
@@ -67,7 +75,7 @@ struct TransfersPage: View {
                     Title(T("전송 큐", "Transfer queue"), size: 14).padding([.horizontal, .top], 12)
                     TransferCenterView(isCompact: true)
                 }
-                .card(padding: 0)
+                .card(padding: 0).frame(height: queue)
                 .fileDrop(hint: { browser?.queueHint($0) }, drop: { browser?.dropOnQueue($0) })
             }
             .padding(12)

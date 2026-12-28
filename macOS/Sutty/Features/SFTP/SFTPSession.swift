@@ -47,12 +47,15 @@ struct SFTPError: LocalizedError, Equatable, Sendable {
 /// What the server says about a file.
 struct RemoteAttributes: Equatable, Sendable {
     var size: UInt64 = 0
-    var permissions: UInt32 = 0
+    /// The kind of file and its mode. Nil if the server does not tell them, which is not the mode 0000.
+    var permissions: UInt32?
     var modified: Date?
     var user: UInt32?
     var group: UInt32?
 
-    private var type: UInt32 { permissions & UInt32(S_IFMT) }
+    /// Who may use the file.
+    var mode: UInt32? { permissions.map { $0 & 0o7777 } }
+    private var type: UInt32 { (permissions ?? 0) & UInt32(S_IFMT) }
     var isDirectory: Bool { type == UInt32(S_IFDIR) }
     var isLink: Bool { type == UInt32(S_IFLNK) }
     var isFile: Bool { type == UInt32(S_IFREG) || type == 0 }
@@ -116,7 +119,6 @@ final class SFTPSession: @unchecked Sendable {
     private var work: [(SFTPSession) -> Void] = []
     private var isOver = false
     private var sftp: OpaquePointer!
-    private var cancelled = false
 
     private init(_ connection: SSHConnection) { self.connection = connection }
 
@@ -222,10 +224,11 @@ final class SFTPSession: @unchecked Sendable {
             job.cancel()
             throw ConnectionFailure.timedOut
         }
-        guard result >= 0 else {
-            throw result == Number(LIBSSH2_ERROR_SFTP_PROTOCOL) ? SFTPError(status: status, path: path) : SFTPError(.lost, path)
-        }
-        return result
+        if result >= 0 { return result }
+        if result == Number(LIBSSH2_ERROR_SFTP_PROTOCOL) { throw SFTPError(status: status, path: path) }
+        // The channel has ended, for example because the server's SFTP program did.
+        job.cancel()
+        throw SFTPError(.lost, path)
     }
 
     private func handle(_ path: String, flags: Int32, mode: Int, type: Int32) throws -> OpaquePointer {
@@ -240,7 +243,6 @@ final class SFTPSession: @unchecked Sendable {
 
     /// "." is the folder the server starts in.
     func realPath(_ path: String) throws -> String { try link(path, LIBSSH2_SFTP_REALPATH) }
-    func readLink(_ path: String) throws -> String { try link(path, LIBSSH2_SFTP_READLINK) }
 
     private func link(_ path: String, _ kind: Int32) throws -> String {
         var buffer = [CChar](repeating: 0, count: 8192)
@@ -342,7 +344,7 @@ final class SFTPSession: @unchecked Sendable {
 
     // MARK: File contents
 
-    enum Access { case read, create, write, append }
+    enum Access { case read, create, append }
 
     /// The handle is good for this thread only and is closed when the body returns.
     func withFile<Result>(_ path: String, _ access: Access, mode: Int = 0o644, _ body: (RemoteFile) throws -> Result) throws -> Result {
@@ -350,7 +352,6 @@ final class SFTPSession: @unchecked Sendable {
         case .read: LIBSSH2_FXF_READ
         // Fails if the name exists, even as a link that leads nowhere.
         case .create: LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_EXCL
-        case .write: LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_TRUNC
         case .append: LIBSSH2_FXF_WRITE
         }
         let handle = try handle(path, flags: flags, mode: mode, type: LIBSSH2_SFTP_OPENFILE)
@@ -368,7 +369,8 @@ final class SFTPSession: @unchecked Sendable {
     fileprivate func fileCall<Number: BinaryInteger>(_ path: String, _ step: () -> Number) throws -> Number { try call(path, step) }
 
     private func closeHandle(_ handle: OpaquePointer) {
-        _ = try? connection.finish(SSHJob(), by: Date(timeIntervalSinceNow: 5)) { _ in libssh2_sftp_close_handle(handle) }
+        // Only a job of the connection is woken when another one reads the answer.
+        _ = try? connection.finish(job.isCancelled ? SSHJob() : job, by: Date(timeIntervalSinceNow: 5)) { _ in libssh2_sftp_close_handle(handle) }
     }
 }
 
@@ -383,12 +385,6 @@ struct RemoteFile {
     fileprivate let session: SFTPSession
     fileprivate let handle: OpaquePointer
     let path: String
-
-    func attributes() throws -> RemoteAttributes {
-        var raw = LIBSSH2_SFTP_ATTRIBUTES()
-        _ = try session.fileCall(path) { libssh2_sftp_fstat_ex(handle, &raw, 0) }
-        return RemoteAttributes(raw)
-    }
 
     func seek(to offset: UInt64) { libssh2_sftp_seek64(handle, offset) }
 

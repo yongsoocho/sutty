@@ -150,16 +150,6 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Style="{StaticResource AppLogo}" />
-            <Rectangle
-                Grid.Row="0"
-                Width="24"
-                Height="24"
-                Margin="0,12,0,0"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                RadiusX="2.3"
-                RadiusY="2.3"
-                Style="{StaticResource AppLogoRim}" />
             <NavigationView
                 x:Name="LeftNav"
                 Grid.Row="1"

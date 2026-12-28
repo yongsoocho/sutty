@@ -46,9 +46,6 @@ struct CredentialVault {
         try data(id).map { try JSONDecoder().decode(CredentialSecret.self, from: $0) }
     }
 
-    func store(text: String, id: String) throws { try store(data: Data(text.utf8), id: id) }
-    func text(_ id: String) throws -> String? { try data(id).map { String(decoding: $0, as: UTF8.self) } }
-
     private func store(data: Data, id: String) throws {
         var status = SecItemUpdate(item(id) as CFDictionary, [kSecValueData: data] as CFDictionary)
         if status == errSecItemNotFound {

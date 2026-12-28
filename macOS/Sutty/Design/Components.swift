@@ -69,19 +69,17 @@ struct Field: View {
     @Binding var text: String
     var isSecret = false
     var isMonospaced = false
-    var axis = Axis.horizontal
     var size: CGFloat = 12.5
     var onSubmit: () -> Void = {}
     @Environment(\.palette) private var palette
     @FocusState private var isFocused: Bool
 
     init(_ placeholder: String, text: Binding<String>, isSecret: Bool = false, isMonospaced: Bool = false,
-         axis: Axis = .horizontal, size: CGFloat = 12.5, onSubmit: @escaping () -> Void = {}) {
+         size: CGFloat = 12.5, onSubmit: @escaping () -> Void = {}) {
         self.placeholder = placeholder
         _text = text
         self.isSecret = isSecret
         self.isMonospaced = isMonospaced
-        self.axis = axis
         self.size = size
         self.onSubmit = onSubmit
     }
@@ -91,7 +89,7 @@ struct Field: View {
             if isSecret {
                 SecureField("", text: $text, prompt: prompt)
             } else {
-                TextField("", text: $text, prompt: prompt, axis: axis)
+                TextField("", text: $text, prompt: prompt)
             }
         }
         .textFieldStyle(.plain)
@@ -445,43 +443,20 @@ struct FlowLayout: Layout {
     }
 }
 
-struct HeaderDot: View {
-    var role = Palette.Role.accentTeal
-    @Environment(\.palette) private var palette
-    var body: some View { Circle().fill(palette[role]).frame(width: 7, height: 7).accessibilityHidden(true) }
-}
-
 struct Line: View {
     var role = Palette.Role.shellBorder
     @Environment(\.palette) private var palette
     var body: some View { Rectangle().fill(palette[role]).frame(height: 1).accessibilityHidden(true) }
 }
 
-/// The Sutty mark: a rounded square with the wordmark cut out, in the theme's gradient, with the
-/// light edge of the app icon.
+/// The Sutty mark: a rounded square with the wordmark cut out, in the theme's gradient.
 struct Logo: View {
     @Environment(\.palette) private var palette
     var body: some View {
         LogoShape().fill(palette.logoGradient, style: FillStyle(eoFill: true))
-            .overlay {
-                GeometryReader { area in
-                    RoundedRectangle(cornerRadius: min(area.size.width, area.size.height) * 20 / 208)
-                        .strokeBorder(Self.rim, lineWidth: 1)
-                }
-            }
-            .accessibilityElement()
             .accessibilityLabel("Sutty")
             .accessibilityAddTraits(.isImage)
     }
-
-    private static let rim = LinearGradient(
-        stops: [
-            .init(color: .white.opacity(0.40), location: 0),
-            .init(color: .white.opacity(0.12), location: 0.3),
-            .init(color: .white.opacity(0.05), location: 0.75),
-            .init(color: .white.opacity(0.22), location: 1),
-        ],
-        startPoint: .top, endPoint: .bottom)
 }
 
 private struct LogoShape: Shape {

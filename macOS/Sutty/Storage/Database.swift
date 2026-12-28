@@ -48,6 +48,7 @@ final class Database {
     let file: URL
     private let lock = NSRecursiveLock()
     private var handle: OpaquePointer?
+    private var isInTransaction = false
 
     init(file: URL) { self.file = file }
     deinit { sqlite3_close_v2(handle) }
@@ -100,9 +101,13 @@ final class Database {
         }
     }
 
+    /// No other window or copy of Sutty can write until it ends. One inside another belongs to the outer one.
     func transaction<Result>(_ body: () throws -> Result) throws -> Result {
         try lock.withLock {
+            if isInTransaction { return try body() }
             try execute("BEGIN IMMEDIATE")
+            isInTransaction = true
+            defer { isInTransaction = false }
             do {
                 let result = try body()
                 try execute("COMMIT")
@@ -113,8 +118,6 @@ final class Database {
             }
         }
     }
-
-    var lastID: Int { lock.withLock { Int(sqlite3_last_insert_rowid(handle)) } }
 
     /// Empties every table. The tables stay, so the app keeps working.
     func reset() throws {
@@ -221,5 +224,7 @@ enum StoreChange {
 
 extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Hangul as whole syllables. `URL` and Finder give the letters of each one, which other systems take for another name.
+    var composed: String { precomposedStringWithCanonicalMapping }
     var hasControlCharacters: Bool { unicodeScalars.contains { $0.properties.generalCategory == .control } }
 }

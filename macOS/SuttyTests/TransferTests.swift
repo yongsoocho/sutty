@@ -95,6 +95,7 @@ struct TransferTests {
         let content = data(60_000_000)
         let (from, to) = direction == .upload ? (local.path + "/big", remote + "/big") : (remote + "/big", local.path + "/big")
         try write(content, from)
+        try files.setAttributes([.posixPermissions: 0o750], ofItemAtPath: from)
         let run: @Sendable (@escaping TransferEngine.Report) async throws -> TransferResult = { report in
             direction == .upload ? try await engine.upload(from, to: to, options: TransferOptions(), report: report)
                 : try await engine.download(from, to: to, options: TransferOptions(), report: report)
@@ -121,6 +122,7 @@ struct TransferTests {
         #expect(try leftovers((to as NSString).deletingLastPathComponent).count == 1)
         let result = try await run { _ in }
         #expect(result.resumed >= 4_000_000 && result.resumed < 60_000_000)
+        #expect(try files.attributesOfItem(atPath: to)[.posixPermissions] as? Int == 0o750)
         #expect(try Data(contentsOf: URL(fileURLWithPath: to)) == content)
         #expect(try leftovers((to as NSString).deletingLastPathComponent).isEmpty)
         await engine.connection.close()
@@ -193,6 +195,368 @@ struct TransferTests {
         #expect(try Data(contentsOf: URL(fileURLWithPath: folder + "/a")).count == 3_000_000)
     }
 
+    /// As with scp and sftp, a new file is for the same people as its source.
+    @Test(arguments: [TransferDirection.upload, .download])
+    func aNewFileGetsTheModeOfItsSource(_ direction: TransferDirection) async throws {
+        let engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+        try files.createDirectory(atPath: from + "/tree/private", withIntermediateDirectories: true)
+        let modes = ["key": 0o600, "run.sh": 0o755, "private/note": 0o640]
+        for (name, mode) in modes {
+            try write(Data(name.utf8), from + "/tree/" + name)
+            try files.setAttributes([.posixPermissions: mode], ofItemAtPath: from + "/tree/" + name)
+        }
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: from + "/tree/private")
+        let result = direction == .upload
+            ? try await engine.upload(from + "/tree", to: to + "/tree", options: TransferOptions(), report: { _ in })
+            : try await engine.download(from + "/tree", to: to + "/tree", options: TransferOptions(), report: { _ in })
+        #expect(result.files == 3)
+        for (name, mode) in modes { #expect(try files.attributesOfItem(atPath: to + "/tree/" + name)[.posixPermissions] as? Int == mode, "\(name)") }
+        #expect(try files.attributesOfItem(atPath: to + "/tree/private")[.posixPermissions] as? Int == 0o700)
+    }
+
+    /// The names as they are on the disk. Swift takes both ways to write Hangul for the same text.
+    private func names(_ folder: String) -> [[UInt8]] {
+        guard let directory = opendir(folder) else { return [] }
+        defer { closedir(directory) }
+        var names: [[UInt8]] = []
+        while let entry = readdir(directory) {
+            let name = withUnsafeBytes(of: entry.pointee.d_name) { Array($0.prefix { $0 != 0 }) }
+            if name.first != UInt8(ascii: ".") { names.append(name) }
+        }
+        return names
+    }
+
+    /// `URL` splits every syllable, and the server then shows another name than the one it had.
+    @Test func keepsHangulInOnePiece() async throws {
+        let engine = try await engine()
+        let whole = "한글".precomposedStringWithCanonicalMapping, split = "한글".decomposedStringWithCanonicalMapping
+        func make(_ folder: String, _ name: String) {
+            #expect(mkdir(folder, 0o755) == 0)
+            let file = open(folder + "/" + name, O_CREAT | O_WRONLY, 0o644)
+            #expect(file >= 0 && close(file) == 0)
+        }
+        make(remote + "/" + whole, whole)
+        _ = try await engine.download(remote + "/" + whole, to: local.path + "/" + whole, options: TransferOptions(), report: { _ in })
+        #expect(names(local.path) == [Array(whole.utf8)] && names(local.path + "/" + whole) == [Array(whole.utf8)])
+
+        // What an app of this Mac has split goes up whole.
+        #expect(mkdir(local.path + "/up", 0o755) == 0)
+        make(local.path + "/up/" + split, split)
+        _ = try await engine.upload(local.path + "/up", to: remote + "/up", options: TransferOptions(), report: { _ in })
+        #expect(names(remote + "/up") == [Array(whole.utf8)] && names(remote + "/up/" + whole) == [Array(whole.utf8)])
+    }
+
+    /// A new disk of the given format, for as long as the body runs.
+    private func withDisk(_ format: String, _ body: (String) async throws -> Void) async throws {
+        func hdiutil(_ arguments: String...) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            process.arguments = arguments + ["-quiet"]
+            try process.run()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0)
+        }
+        let image = server.folder.path + "/image.dmg", disk = server.folder.path + "/disk"
+        try hdiutil("create", "-size", "40m", "-fs", format, "-volname", "SUTTY", image)
+        try hdiutil("attach", image, "-mountpoint", disk, "-nobrowse")
+        defer { try? hdiutil("detach", disk, "-force") }
+        try await body(disk)
+    }
+
+    /// The server is on a disk that tells `Makefile` from `makefile`, as on Linux. The one of this Mac does not.
+    @Test func namesThatDifferOnlyInCaseAreBothKept() async throws {
+        let engine = try await engine(), folder = local.path + "/tree"
+        try await withDisk("Case-sensitive APFS") { disk in
+            try files.createDirectory(atPath: disk + "/tree", withIntermediateDirectories: true)
+            for name in ["Dir", "dir"] { try files.createDirectory(atPath: disk + "/tree/" + name, withIntermediateDirectories: true) }
+            let names: Set = ["Makefile", "makefile", "Dir/a", "dir/a"]
+            for name in names { try write(Data(name.utf8), disk + "/tree/" + name) }
+            // A second time everything finds the same place again.
+            for _ in 0..<2 {
+                #expect(try await engine.download(disk + "/tree", to: folder, options: TransferOptions(policy: .overwrite), report: { _ in }).files == 4)
+                let copied = try files.subpathsOfDirectory(atPath: folder).filter { !LocalFiles.isFolder(folder + "/" + $0) }
+                #expect(copied.count == 4)
+                #expect(try Set(copied.map { try String(contentsOfFile: folder + "/" + $0, encoding: .utf8) }) == names)
+            }
+            await engine.connection.close()
+        }
+    }
+
+    /// Some USB sticks and network disks cannot refuse a taken name while they rename.
+    @Test(arguments: [true, false]) func aDiskThatCannotProtectFilesNeedsAChoice(resumes: Bool) async throws {
+        var engine = try await engine()
+        engine.renameToNew = { _, _ in
+            errno = ENOTSUP
+            return -1
+        }
+        let content = data(1_000_000), target = local.path + "/a.bin"
+        try write(content, remote + "/a.bin")
+        // Nothing gets the final name, not even in part. What was copied stays, and the message says where.
+        let refused = await #expect(throws: TransferError.self) {
+            try await engine.download(remote + "/a.bin", to: target, options: TransferOptions(resumes: resumes), report: { _ in })
+        }
+        #expect(refused?.kind == .conflict && !files.fileExists(atPath: target))
+        let kept = try leftovers(local.path)
+        #expect(kept.count == 1)
+        let partial = local.path + "/" + (kept.first ?? "")
+        #expect(try Data(contentsOf: URL(fileURLWithPath: partial)) == content && refused?.errorDescription?.hasSuffix(partial) == true)
+        let saved = try await engine.download(remote + "/a.bin", to: target, options: TransferOptions(policy: .overwrite, resumes: resumes), report: { _ in })
+        #expect(saved.files == 1 && saved.resumed == (resumes ? 1_000_000 : 0))
+        #expect(try Data(contentsOf: URL(fileURLWithPath: target)) == content && leftovers(local.path).isEmpty)
+    }
+
+    /// Such a disk knows no modes.
+    @Test func downloadsToAUSBStick() async throws {
+        let engine = try await engine(), content = data(1_000_000)
+        try write(content, remote + "/a.bin")
+        try await withDisk("MS-DOS") { disk in
+            #expect(!TransferEngine.hasModes(URL(fileURLWithPath: disk)) && TransferEngine.hasModes(local))
+            #expect(try await engine.download(remote + "/a.bin", to: disk + "/a.bin", options: TransferOptions(policy: .overwrite), report: { _ in }).files == 1)
+            #expect(try Data(contentsOf: URL(fileURLWithPath: disk + "/a.bin")) == content && leftovers(disk).filter { !$0.hasPrefix("._") }.isEmpty)
+            try write(Data("other".utf8), disk + "/b.bin")
+            let failure = await #expect(throws: TransferError.self) { try await engine.download(remote + "/a.bin", to: disk + "/b.bin", options: TransferOptions(), report: { _ in }) }
+            #expect(failure?.kind == .conflict)
+            // Something else takes the name at the last moment. It stays, and so does what was copied.
+            let taken = disk + "/c.bin"
+            let late = await #expect(throws: TransferError.self) {
+                try await engine.download(remote + "/a.bin", to: taken, options: TransferOptions(retries: 0)) { progress in
+                    if progress.phase == .promoting { FileManager.default.createFile(atPath: taken, contents: Data("other".utf8)) }
+                }
+            }
+            #expect(late?.kind == .conflict)
+            #expect(try String(contentsOfFile: taken, encoding: .utf8) == "other" && leftovers(disk).filter { !$0.hasPrefix("._") }.count == 1)
+            await engine.connection.close()
+        }
+    }
+
+    @Test func copiesALogThatIsBeingWritten() async throws {
+        let engine = try await engine(), content = data(3_000_000), log = remote + "/log"
+        try write(content, log)
+        let hasGrown = Collector<Bool>()
+        let result = try await engine.download(log, to: local.path + "/log", options: TransferOptions(retries: 0)) { progress in
+            guard progress.bytes > 0, hasGrown.values.isEmpty, let file = FileHandle(forWritingAtPath: log) else { return }
+            hasGrown.add(true)
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data("one more line\n".utf8))
+            try? file.close()
+        }
+        #expect(result.files == 1 && !hasGrown.values.isEmpty)
+        #expect(try Data(contentsOf: local.appendingPathComponent("log")) == content)
+    }
+
+    /// Going on after a pause starts the folder from its first file. Only what the same job has copied is left out:
+    /// for a new job, keeping both means both, whatever is in them.
+    @Test(arguments: [TransferDirection.upload, .download])
+    func keepingBothCopiesEveryFileOncePerJob(_ direction: TransferDirection) async throws {
+        var engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+        try files.createDirectory(atPath: from + "/tree", withIntermediateDirectories: true)
+        for name in ["a", "b"] { try write(Data(name.utf8), from + "/tree/" + name) }
+        func run() async throws -> TransferResult {
+            direction == .upload
+                ? try await engine.upload(from + "/tree", to: to + "/tree", options: TransferOptions(policy: .rename), report: { _ in })
+                : try await engine.download(from + "/tree", to: to + "/tree", options: TransferOptions(policy: .rename), report: { _ in })
+        }
+        let finished = FinishedFiles([])
+        engine.finished = finished
+        #expect(try await run().files == 2 && finished.files.map(\.path) == ["a", "b"])
+        try write(Data("c".utf8), from + "/tree/c")
+        // As after a restart, from what the queue keeps.
+        engine.finished = FinishedFiles(try JSONDecoder().decode([FinishedFiles.File].self, from: JSONEncoder().encode(finished.files)))
+        #expect(try await run().files == 3)
+        #expect(try files.contentsOfDirectory(atPath: to + "/tree").sorted() == ["a", "b", "c"])
+        engine.finished = nil
+        _ = try await run()
+        #expect(try files.contentsOfDirectory(atPath: to + "/tree").count == 6)
+    }
+
+    /// What was copied before a pause counts only while the file and its copy are still the same.
+    @Test(arguments: [TransferDirection.upload, .download])
+    func goingOnCopiesAgainWhatHasChanged(_ direction: TransferDirection) async throws {
+        var engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+        try files.createDirectory(atPath: from + "/tree", withIntermediateDirectories: true)
+        for name in ["changed", "gone", "same"] { try write(Data(name.utf8), from + "/tree/" + name) }
+        func run(_ policy: ConflictPolicy = .rename) async throws -> TransferResult {
+            direction == .upload
+                ? try await engine.upload(from + "/tree", to: to + "/tree", options: TransferOptions(policy: policy), report: { _ in })
+                : try await engine.download(from + "/tree", to: to + "/tree", options: TransferOptions(policy: policy), report: { _ in })
+        }
+        let finished = FinishedFiles([])
+        engine.finished = finished
+        _ = try await run()
+        try write(Data("changed since".utf8), from + "/tree/changed", modified: 1_650_000_000)
+        try files.removeItem(atPath: to + "/tree/gone")
+        #expect(try await run().resumed == 4, "Only what is the same was not copied again")
+        #expect(try files.contentsOfDirectory(atPath: to + "/tree").sorted() == ["changed", "changed (1)", "gone", "same"])
+        #expect(try String(contentsOfFile: to + "/tree/changed (1)", encoding: .utf8) == "changed since")
+
+        // The first line of a log is copied while the next one is written.
+        let log = from + "/tree/log", hasGrown = Collector<Bool>()
+        let options = TransferOptions(policy: .rename, retries: 0)
+        let report: TransferEngine.Report = { progress in
+            guard direction == .download, progress.phase == .promoting, hasGrown.values.isEmpty, let file = FileHandle(forWritingAtPath: log) else { return }
+            hasGrown.add(true)
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data(" two".utf8))
+            try? file.close()
+        }
+        if direction == .download {
+            try write(Data("line".utf8), log)
+            _ = try await engine.download(from + "/tree", to: to + "/tree", options: options, report: report)
+            #expect(hasGrown.values.count == 1)
+            _ = try await run()
+            #expect(try String(contentsOfFile: to + "/tree/log (1)", encoding: .utf8) == "line two")
+        }
+
+        let skipped = FinishedFiles([])
+        engine.finished = skipped
+        #expect(try await run(.skip).files == 0 && skipped.files.isEmpty, "What was left out has not been copied")
+    }
+
+    /// Both files can keep their size and time and have other content.
+    @Test(arguments: [TransferDirection.upload, .download], [true, false])
+    func goingOnComparesWhatWasCopied(_ direction: TransferDirection, _ verifies: Bool) async throws {
+        var engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path), options = TransferOptions(policy: .rename, verifies: verifies)
+        try files.createDirectory(atPath: from + "/tree", withIntermediateDirectories: true)
+        for name in ["a", "b", "c"] { try write(Data("old \(name)".utf8), from + "/tree/" + name) }
+        func run() async throws -> TransferResult {
+            direction == .upload
+                ? try await engine.upload(from + "/tree", to: to + "/tree", options: options, report: { _ in })
+                : try await engine.download(from + "/tree", to: to + "/tree", options: options, report: { _ in })
+        }
+        engine.finished = FinishedFiles([])
+        _ = try await run()
+        try write(Data("new a".utf8), from + "/tree/a")
+        try write(Data("bad b".utf8), to + "/tree/b")
+        #expect(try await run().resumed == (verifies ? 5 : 15))
+        #expect(try files.contentsOfDirectory(atPath: to + "/tree").sorted() == (verifies ? ["a", "a (1)", "b", "b (1)", "c"] : ["a", "b", "c"]))
+        guard verifies else { return }
+        #expect(try String(contentsOfFile: to + "/tree/a (1)", encoding: .utf8) == "new a")
+        #expect(try String(contentsOfFile: to + "/tree/b (1)", encoding: .utf8) == "old b")
+    }
+
+    /// The server refuses every change of a mode.
+    @Test func nothingIsWrittenToAFileThatOthersCanRead() async throws {
+        let strict = try SSHServer(extra: "ForceCommand internal-sftp -P setstat,fsetstat"), folder = strict.folder.path
+        let connection = try await connect(SSHTarget(login: strict.login()), Answers().make())
+        connection.watch { _ in }
+        let engine = TransferEngine(connection: connection, scope: UUID().uuidString)
+        try write(Data("open".utf8), local.path + "/open")
+        try write(Data("private".utf8), local.path + "/private")
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: local.path + "/open")
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: local.path + "/private")
+        await #expect(throws: TransferError.self) { try await engine.upload(local.path + "/open", to: folder + "/open", options: TransferOptions(retries: 0), report: { _ in }) }
+        #expect(!files.fileExists(atPath: folder + "/open"))
+        #expect(try leftovers(folder).isEmpty)
+        // One that is private from the start needs no change.
+        #expect(try await engine.upload(local.path + "/private", to: folder + "/private", options: TransferOptions(retries: 0), report: { _ in }).files == 1)
+        #expect(try files.attributesOfItem(atPath: folder + "/private")[.posixPermissions] as? Int == 0o600)
+        await connection.close()
+    }
+
+    /// A server that does not tell the mode of a file may show it to all, whether it takes a new mode or refuses it.
+    @Test(arguments: ["", " -P setstat,fsetstat"])
+    func nothingIsWrittenToAFileOfUnknownMode(_ options: String) async throws {
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/sftp-without-modes.py").path
+        let log = local.path + "/log"
+        let silent = try SSHServer(extra: "ForceCommand /usr/bin/python3 '\(script)' '\(log)'\(options)"), folder = silent.folder.path
+        let connection = try await connect(SSHTarget(login: silent.login()), Answers().make())
+        connection.watch { _ in }
+        let engine = TransferEngine(connection: connection, scope: UUID().uuidString)
+        try write(Data("changed".utf8), local.path + "/a")
+        try write(Data("old".utf8), folder + "/there")
+        try files.setAttributes([.posixPermissions: 0o640], ofItemAtPath: folder + "/there")
+        for name in ["new", "there"] {
+            let failure = await #expect(throws: TransferError.self) {
+                try await engine.upload(local.path + "/a", to: folder + "/" + name, options: TransferOptions(policy: .overwrite, retries: 0), report: { _ in })
+            }
+            #expect(failure?.reason.english.hasPrefix("The server does not tell the permissions") == true)
+        }
+        #expect(try String(contentsOfFile: log, encoding: .utf8).isEmpty, "No byte was sent")
+        #expect(!files.fileExists(atPath: folder + "/new"))
+        #expect(try String(contentsOfFile: folder + "/there", encoding: .utf8) == "old")
+        #expect(try files.attributesOfItem(atPath: folder + "/there")[.posixPermissions] as? Int == 0o640)
+        #expect(try leftovers(folder).isEmpty)
+        // Downloads do not need it.
+        #expect(try await engine.download(folder + "/there", to: local.path + "/back", options: TransferOptions(), report: { _ in }).files == 1)
+        await connection.close()
+    }
+
+    /// The mode 0000 keeps others out. A mode that the server does not tell says nothing.
+    @Test func noModeIsNotTheModeZero() {
+        #expect(TransferEngine.localMode(0o100000, own: 0o600, usual: 0o666) == 0o600)
+        #expect(TransferEngine.localMode(0o100640, own: 0o600, usual: 0o666) == 0o640)
+        #expect(TransferEngine.localMode(nil, own: 0o600, usual: 0o666) == 0o666)
+        #expect(TransferEngine.localMode(0, own: 0o700, usual: 0o777) == 0o700)
+    }
+
+    @Test(arguments: [TransferDirection.upload, .download])
+    func aFileIsPrivateWhileItArrives(_ direction: TransferDirection) async throws {
+        let engine = try await engine(), (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+        try write(data(3_000_000), from + "/a")
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: from + "/a")
+        let partial = Collector<Int>()
+        let report: TransferEngine.Report = { progress in
+            guard progress.bytes > 0, let name = try? FileManager.default.contentsOfDirectory(atPath: to).first(where: { $0.contains(".sutty-") }),
+                  let mode = try? FileManager.default.attributesOfItem(atPath: to + "/" + name)[.posixPermissions] as? Int else { return }
+            partial.add(mode)
+        }
+        _ = direction == .upload ? try await engine.upload(from + "/a", to: to + "/a", options: TransferOptions(), report: report)
+            : try await engine.download(from + "/a", to: to + "/a", options: TransferOptions(), report: report)
+        #expect(!partial.values.isEmpty && partial.values.allSatisfy { $0 == 0o600 })
+        #expect(try files.attributesOfItem(atPath: to + "/a")[.posixPermissions] as? Int == 0o755)
+    }
+
+    /// Neither disk of a Mac can hold all of these, but a Linux server can.
+    @Test func everyEntryOfAFolderGetsItsOwnPlace() async throws {
+        let engine = try await engine(), sftp = try await SFTPSession.open(on: engine.connection), folder = remote
+        try write(Data(), remote + "/file")
+        let (directory, file) = try await sftp.perform { (try $0.attributes(folder), try $0.attributes(folder + "/file")) }
+        sftp.close()
+        let whole = "한글".precomposedStringWithCanonicalMapping, split = "한글".decomposedStringWithCanonicalMapping
+        var tree: [TransferEngine.Entry] = []
+        for name in ["Dir", "dir", whole, split] {
+            tree.append(.init(item: RemoteItem(path: "/" + name, name: name, attributes: directory), path: name))
+            tree.append(.init(item: RemoteItem(path: "/\(name)/a.txt", name: "a.txt", attributes: file), path: name + "/a.txt"))
+        }
+        for name in ["Makefile", "makefile"] { tree.append(.init(item: RemoteItem(path: "/" + name, name: name, attributes: file), path: name)) }
+        for tellsCase in [false, true] {
+            let places = try TransferEngine.places(tree, in: local, tellsCase: tellsCase)
+            #expect(places.count == tree.count + 1)
+            let paths = places.values.map { tellsCase ? $0.path : $0.path.lowercased() }
+            #expect(Set(paths).count == paths.count, "No two entries share a place")
+        }
+        let places = try TransferEngine.places(tree, in: local, tellsCase: false)
+        #expect(places[Data("dir/a.txt".utf8)]?.path == local.path + "/dir (1)/a.txt")
+        #expect(places[Data("makefile".utf8)]?.path == local.path + "/makefile (1)")
+    }
+
+    @Test func aNameOnTheServerStaysAsItIsThere() {
+        let whole = "한글".precomposedStringWithCanonicalMapping, split = "한글".decomposedStringWithCanonicalMapping
+        func bytes(_ names: [String]) -> [UInt8] { Array(RemoteNames.name(split, among: names).utf8) }
+        #expect(bytes([]) == Array(whole.utf8) && bytes(["other"]) == Array(whole.utf8))
+        #expect(bytes([split]) == Array(split.utf8))
+        #expect(bytes([split, whole]) == Array(whole.utf8))
+    }
+
+    @Test func searchesPastFoldersItMayNotRead() async throws {
+        // The superuser reads every folder.
+        guard getuid() != 0 else { return }
+        let engine = try await engine()
+        for name in ["closed", "open"] { try files.createDirectory(atPath: remote + "/" + name, withIntermediateDirectories: true) }
+        try write(Data(), remote + "/open/found")
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: remote + "/closed")
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: remote + "/closed") }
+        let sftp = try await SFTPSession.open(on: engine.connection), folder = remote
+        #expect(try await sftp.perform { try TransferEngine.tree(folder, $0, skipsDenied: true).map(\.path) } == ["closed", "open", "open/found"])
+        // What is deleted or downloaded has to be known in full.
+        await #expect(throws: SFTPError.self) { try await sftp.perform { try TransferEngine.tree(folder, $0).count } }
+        sftp.close()
+    }
+
     @Test func deletesOnlyWhatWasShown() async throws {
         let engine = try await engine(), folder = remote + "/gone"
         try files.createDirectory(atPath: folder + "/inner", withIntermediateDirectories: true)
@@ -209,6 +573,49 @@ struct TransferTests {
         #expect(try await sftp.perform { try TransferEngine.delete(folder, approved: last, $0) })
         #expect(!files.fileExists(atPath: folder))
         sftp.close()
+    }
+
+    /// Two Sutty processes keep their resume records in one file. Saving one must not drop those of the other.
+    @Test func keepsTheResumeRecordsOfAnotherSutty() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { for path in [file.path, file.path + ".lock"] { try? FileManager.default.removeItem(atPath: path) } }
+        let first = PartialFiles(file), second = PartialFiles(file)
+        let record = PartialFiles.Record(partial: "/tmp/a.part", size: 10, modified: Date(timeIntervalSince1970: 1_700_000_000))
+        // The second one has looked at the file before the first writes to it.
+        #expect(second.record("none") == nil)
+        first.remember("first", record)
+        second.remember("second", record)
+        #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("second") == record)
+        second.forget("second")
+        #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("second") == nil)
+        #expect(second.record("first") == record, "A record of the other one is found, as after a restart")
+
+        // Another process that never lets go of the lock does not hold up a transfer or its cancellation.
+        let holder = try LockHolder(file)
+        let began = ContinuousClock.now
+        first.remember("blocked", record)
+        first.forget("blocked")
+        #expect(ContinuousClock.now - began < .seconds(2))
+        #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("blocked") == nil)
+        holder.release()
+        first.remember("free", record)
+        #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("free") == record)
+
+        // A damaged file is set aside, not overwritten.
+        try Data("{ damaged".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(atPath: file.path + ".damaged") }
+        first.remember("first", record)
+        #expect(try String(contentsOfFile: file.path + ".damaged", encoding: .utf8) == "{ damaged")
+        #expect(PartialFiles(file).record("first") == record)
+
+        // A file that cannot be read keeps its records. The superuser reads every file.
+        guard getuid() != 0 else { return }
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        first.remember("later", record)
+        first.forget("first")
+        #expect(first.record("later") == record && first.record("first") == nil, "This process goes on with what it knows")
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(PartialFiles(file).record("first") == record)
     }
 
     /// The size of a folder is only known once it has been read.
@@ -252,6 +659,27 @@ struct TransferTests {
         browser.close()
     }
 
+    /// An answer that never came ends the channel for browsing, but not the connection.
+    @MainActor @Test func browsingGoesOnWithANewChannel() async throws {
+        let browser = try await browser("one"), old = try #require(browser.sftp)
+        old.close()
+        while old.isOpen { try await Task.sleep(for: .milliseconds(5)) }
+        await browser.open(remote)
+        #expect(browser.path == remote && browser.sftp !== old && browser.status == nil)
+        browser.close()
+    }
+
+    /// The server says it has SFTP, but the program is not there. The terminal does not need it.
+    @MainActor @Test func aMissingSFTPProgramLeavesTheTerminal() async throws {
+        let server = try SSHServer(extra: "Subsystem sftp /not/there", offersSFTP: false)
+        let session = TerminalSession(.ssh(SSHRequest(target: SSHTarget(login: server.login()))))
+        try await session.connect(Answers().make())
+        #expect(session.ssh?.files == .unavailable)
+        #expect(try await session.ssh?.connection?.execute("echo still here").output == "still here\n")
+        #expect(session.state == .open && session.ssh?.isConnected == true)
+        await session.close()
+    }
+
     @MainActor @Test func findingTheFirstFolderRunsOffTheMainThread() async {
         let files = LocalFiles()
         let folder = local.path
@@ -277,6 +705,20 @@ struct TransferTests {
         #expect(try queue.job(job.id)?.state == .cancelled && !queue.unfinished().contains { $0.id == job.id })
         first.close()
         second.close()
+    }
+
+    /// What failed for good must not come back with every connection.
+    @MainActor @Test func aFailedTransferCanBeDismissed() async throws {
+        let first = try await browser("one"), identity = try #require(first.identity)
+        let job = first.job(.upload, local.path + "/gone", remote + "/gone", 3, .skip)
+        try first.queue.add([job])
+        first.queue.update(job.id, identity, .failed, error: "gone")
+        let second = try await browser("two"), row = try #require(second.rows.first { $0.job.id == job.id })
+        #expect(row.state == .failed && row.canCancel)
+        second.cancel(row)
+        let third = try await browser("three")
+        #expect(!third.rows.contains { $0.job.id == job.id })
+        for browser in [first, second, third] { browser.close() }
     }
 
     /// Two tabs of one account: the button reaches the one that copies.
@@ -362,9 +804,37 @@ struct TransferTests {
         next.update(job.id, "two", .completed, result: TransferResult(skipped: 1))
         #expect(try next.job(job.id)?.state == .completed)
         #expect(try next.removeCompleted() == 1 && next.all().isEmpty)
+        // One that failed can be forgotten too, but not while somebody works on it.
+        try next.add([job])
+        next.update(job.id, "one", .failed, error: "gone")
+        #expect(try !next.remove(job.id), "The other server still waits")
+        #expect(next.cancelUnclaimed(job.id, "two") && next.claim(job.id, "one"))
+        #expect(try !next.remove(job.id) && next.all().count == 1)
+        next.release(job.id, "one")
+        // What another Sutty has done in the meantime counts.
+        let other = TransferQueue(file)
+        other.update(job.id, "one", .running)
+        #expect(try !next.remove(job.id) && next.job(job.id)?.state == .running)
+        other.update(job.id, "one", .failed, error: "gone")
+        #expect(try next.remove(job.id) && TransferQueue(file).all().isEmpty)
         try Data("not json".utf8).write(to: file)
         #expect(throws: (any Error).self) { try TransferQueue(file).add([job]) }
         #expect(try String(contentsOf: file, encoding: .utf8) == "not json")
+    }
+
+    /// The server of a transfer that waits can be gone for good. It is given up without a connection, and only then forgotten.
+    @MainActor @Test func aWaitingTransferNeedsNoServerToBeCancelled() async throws {
+        let queue = TransferQueue(local.appendingPathComponent("queue.json")), center = TransferCenter(queue)
+        let job = TransferJob(direction: .upload, source: "/a/b", destination: "/c/b", options: TransferOptions(), targets: [.init(id: "gone", source: "/a/b", destination: "/c/b")])
+        try queue.add([job])
+        for state in [TransferJob.State.running, .paused] {
+            queue.update(job.id, "gone", state)
+            center.refresh()
+            #expect(center.can(.cancel, center.jobs[0]) == (state == .paused) && !center.jobs[0].isRemovable && !center.can(.resume, center.jobs[0]))
+        }
+        _ = await center.run(.cancel, job.id)
+        #expect(try queue.job(job.id)?.state == .cancelled)
+        #expect(try center.remove(job.id) && center.jobs.isEmpty)
     }
 
     @Test @MainActor func letsOnlySafePairsRunTogether() {

@@ -47,6 +47,13 @@ public sealed record SftpTransferOptions
     /// flag when reading queue files created by earlier Sutty versions.
     /// </summary>
     public SftpConflictPolicy? ConflictPolicy { get; init; }
+    /// <summary>
+    /// The queued job that runs. Each run of one job passes the same id, so that "keep both" finds
+    /// the copies of an interrupted run. Two requests for the same files are two jobs and make two
+    /// copies. Not stored: a queued job has its own id.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? JobId { get; init; }
     public bool Resume { get; init; } = true;
     public bool VerifyChecksum { get; init; } = true;
     public bool RetryEnabled { get; init; } = true;

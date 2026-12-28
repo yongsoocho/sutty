@@ -35,6 +35,78 @@ struct SSHCoreTests {
         }
     }
 
+    /// libssh2 cannot finish a keep-alive that went out only in part. A socket that is ready for writing always takes a whole one.
+    @Test func aReadySocketTakesAWholeKeepAlive() throws {
+        let port = try SSHServer.freePort(), listener = try NetworkSocket.listen(host: "127.0.0.1", port: port)
+        let writer = try NetworkSocket.connect(to: #require(Endpoint(host: "127.0.0.1", port: port)), until: Date(timeIntervalSinceNow: 5), wake: Wake(), isCancelled: { false })
+        var pending = [pollfd(fd: listener, events: Int16(POLLIN), revents: 0)]
+        try #require(poll(&pending, 1, 5_000) == 1)
+        let reader = accept(listener, nil, nil)
+        defer { [listener, writer, reader].forEach { close($0) } }
+        var block = [UInt8](repeating: 1, count: 64 * 1024), rounds = 0
+        for _ in 0..<20_000 where rounds < 10 {
+            // The upload fills the buffer until not one byte more goes in.
+            while write(writer, block, block.count) > 0 {}
+            while write(writer, block, 1) > 0 {}
+            _ = read(reader, &block, 4_096)
+            var ready = [pollfd(fd: writer, events: Int16(POLLOUT), revents: 0)]
+            guard poll(&ready, 1, 0) > 0 else { continue }
+            #expect(write(writer, block, 256) == 256)
+            rounds += 1
+        }
+        #expect(rounds == 10)
+    }
+
+    /// Keep-alives every second while the connection is busy.
+    @Test func aBusyUploadSurvivesItsKeepAlives() async throws {
+        let connection = try await open(SSHTarget(login: server.login(), keepAliveSeconds: 1)), path = server.folder.path + "/busy"
+        let sftp = try await SFTPSession.open(on: connection)
+        try await sftp.perform { sftp in
+            let block = [UInt8](repeating: 7, count: 512 * 1024), end = Date(timeIntervalSinceNow: 5)
+            try sftp.withFile(path, .create) { file in
+                while Date() < end {
+                    file.seek(to: 0)
+                    for _ in 0..<50 { try block.withUnsafeBytes { try file.write($0) } }
+                }
+            }
+        }
+        #expect(connection.isOpen)
+        #expect(try await connection.execute("echo alive").output == "alive\n")
+        await connection.close()
+    }
+
+    /// With no file left for its pipe, a job cannot be woken, but it still ends when it is cancelled.
+    @Test func aJobWithoutAPipeCanBeCancelled() async throws {
+        let connection = try await open(), job = SSHJob(wake: Wake { _ in -1 }), began = Date()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { job.cancel() }
+        await withCheckedContinuation { done in
+            connection.start(job, name: "test") { job in
+                while !job.isCancelled { connection.pause(job, until: Date(timeIntervalSinceNow: 30), watchesServer: false) }
+                done.resume()
+            }
+        }
+        #expect(Date().timeIntervalSince(began) < 3)
+        await connection.close()
+    }
+
+    /// The app raised its limit when it started. More than the system allows changes nothing.
+    @Test func theAppMayOpenManyFiles() {
+        func limit() -> rlimit {
+            var files = rlimit()
+            getrlimit(RLIMIT_NOFILE, &files)
+            return files
+        }
+        #expect(limit().rlim_cur >= min(limit().rlim_max, 10_240))
+        let before = limit().rlim_cur
+        Main.raiseFileLimit(to: .max)
+        #expect(limit().rlim_cur >= before)
+    }
+
+    @Test func knowsWhichKeysNeedAPassphrase() {
+        for name in ["ed25519", "rsa", "ecdsa"] { #expect(!PrivateKey.isEncrypted(file: server.key(name))) }
+        #expect(PrivateKey.isEncrypted(file: server.key("locked")) && !PrivateKey.isEncrypted(file: server.key("missing")))
+    }
+
     @Test func refusesAStrangerAndAnUntrustedServer() async throws {
         await #expect(throws: ConnectionFailure.rejected) { try await connect(SSHTarget(login: server.login("stranger")), Answers().make()) }
         await #expect(throws: ConnectionFailure.hostKeyRefused) { try await connect(SSHTarget(login: server.login()), Answers().make(trust: .cancel)) }
@@ -105,6 +177,71 @@ struct SSHCoreTests {
         await #expect(throws: ConnectionFailure.self) { try await connection.execute("echo no") }
     }
 
+    /// One command must not block the ones after it for good.
+    @MainActor @Test func theCommandPageGoesOn() async throws {
+        let session = SSHSession(SSHRequest(target: SSHTarget(login: server.login())))
+        try await session.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known-page")))
+        let runner = CommandRunner(session)
+        #expect(await runner.run("cat; echo read").output == "read\n", "A command gets an empty input")
+        #expect(await runner.run("cd /usr && ls").output.contains("bin"))
+        #expect(runner.directory == "~", "A line that goes on is for the shell")
+
+        let endless = Task { await runner.run("sleep 30") }
+        while runner.cells.last?.isRunning != true { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(200))
+        runner.stop()
+        #expect(await endless.value.signal == "CANCELLED")
+        #expect(await runner.run("echo next").output == "next\n")
+        // Going to a folder can be stopped as well, and changes nothing then. What waits behind it runs afterwards.
+        let going = Task { await runner.run("cd /usr") }
+        while runner.cells.last?.isRunning != true { await Task.yield() }
+        runner.stop()
+        let waiting = Task { await runner.run("echo waited") }
+        #expect(await going.value.signal == "CANCELLED" && runner.directory == "~")
+        #expect(await waiting.value.output == "waited\n")
+
+        // The folder it was in is gone.
+        let folder = server.folder.path + "/gone"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+        #expect(await runner.run("cd \(folder)").isSuccess && runner.directory.hasSuffix("/gone"))
+        try FileManager.default.removeItem(atPath: folder)
+        #expect(await runner.run("echo lost").error.contains("gone"), "It says why")
+        #expect(await runner.run("cd /").isSuccess && runner.directory == "/")
+        // Closing the tab ends what runs and starts nothing that waits.
+        let last = Task { await runner.run("sleep 30") }
+        while runner.cells.last?.isRunning != true { try await Task.sleep(for: .milliseconds(10)) }
+        let never = Task { await runner.run("echo never") }
+        try await Task.sleep(for: .milliseconds(100))
+        runner.close()
+        #expect(await last.value.signal == "CANCELLED")
+        #expect(await never.value.signal == "CANCELLED")
+        await session.close()
+    }
+
+    /// Logging out in the terminal used to break off what was being copied beside it.
+    @MainActor @Test func leavingTheShellKeepsTheConnectionForTransfers() async throws {
+        let session = TerminalSession(.ssh(SSHRequest(target: SSHTarget(login: server.login())))), size = 120_000_000
+        let browser = try #require(session.files), source = server.folder.path + "/big", folder = server.folder.path + "/up"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+        #expect(FileManager.default.createFile(atPath: source, contents: Data(count: size)))
+        // Keep the test inside its fixture instead of opening the user’s Downloads folder.
+        await browser.local.open(server.folder.path)
+        try await session.connect(Answers().make())
+        SettingsStore.shared.change { $0.sftpConflictPolicy = "Skip" }
+        var hasEnded = false
+        session.onEnded = { hasEnded = true }
+        let upload = Task { await browser.upload([source], to: folder) }
+        while browser.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
+        session.type("exit\r")
+        while !hasEnded { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.state == .closed && session.ssh?.isConnected == true)
+        await upload.value
+        #expect(browser.rows.first?.state == .completed)
+        #expect(try FileManager.default.attributesOfItem(atPath: folder + "/big")[.size] as? Int == size)
+        await session.close()
+        #expect(session.ssh?.isConnected == false)
+    }
+
     @Test func browsesAndChangesFiles() async throws {
         let connection = try await open()
         let folder = server.folder.appendingPathComponent("files").path
@@ -127,7 +264,7 @@ struct SSHCoreTests {
             try sftp.setModified(Date(timeIntervalSince1970: 1_000_000_000), of: file)
             let attributes = try sftp.attributes(file)
             #expect(attributes.size == UInt64(content.count))
-            #expect(attributes.permissions & 0o777 == 0o600)
+            #expect(attributes.mode == 0o600)
             #expect(attributes.modified == Date(timeIntervalSince1970: 1_000_000_000))
             let second = RemotePath.join(folder, "second")
             try sftp.withFile(second, .create) { _ in }
