@@ -259,8 +259,8 @@ private struct TerminalSettings: View {
                            "The center always shows the shell. Open the default shell or bash from the + menu and use command tools in the side panel."))
                     SettingSwitch(T("셸 종료·연결 해제 시 해당 탭 자동 닫기", "Automatically close the tab when its shell exits or disconnects"), \.autoCloseDisconnectedTabs,
                                   on: T("자동 닫기 (기본)", "Close automatically (default)"), off: T("종료된 탭 유지", "Keep ended tabs open"))
-                    Note(T("SSH 로그아웃, 연결 종료, 로컬·외부 프로그램 종료에 적용됩니다. 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다.",
-                           "Applies to SSH logout, disconnects, and local or external program exits. Initial connection failures stay open. Transfers or editor copies require confirmation with their recovery location before closing."))
+                    Note(T("SSH 로그아웃, 연결 종료, 로컬·외부 프로그램 종료에 적용됩니다. 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있는 탭을 직접 닫을 때는 복구 위치를 안내하고 먼저 확인합니다.",
+                           "Applies to SSH logout, disconnects, and local or external program exits. Initial connection failures stay open. Closing a tab yourself asks first if it has transfers or editor copies, and shows where they are kept."))
                     SettingSwitch(T("마지막 세션을 닫으면 Sutty 종료", "Close Sutty when the last session is closed"), \.closeApplicationWithLastSession,
                                   on: T("Sutty 종료", "Close Sutty"), off: T("창 유지 (기본)", "Keep the window open (default)"))
                     Note(T("켜면 마지막 탭을 직접 닫거나 자동으로 닫힐 때 Sutty도 종료합니다. 다른 탭이나 분할 화면에 세션이 남아 있으면 종료하지 않습니다. 전송이나 편집본이 있으면 종료 전에 확인합니다.",

@@ -40,7 +40,10 @@ final class DialogCenter: ObservableObject {
             guard !Task.isCancelled else { return continuation.resume(returning: .close) }
             // Typing must not reach the terminal behind the question.
             let target = self.window()
-            if self.requests.isEmpty { self.interrupted = target?.firstResponder as? TerminalSurface }
+            if self.requests.isEmpty {
+                self.interrupted = target?.firstResponder as? TerminalSurface
+                self.interrupted?.commitComposition()
+            }
             target?.makeFirstResponder(nil)
             requests.append(Request(id: id, title: title, content: view, primary: primary, secondary: secondary,
                                     close: close ?? (primary == nil ? "OK" : T("취소", "Cancel")), standard: standard,

@@ -2,10 +2,10 @@ import XCTest
 
 extension XCUIApplication {
     /// Starts with a data folder of its own, in English and with the terminal alone in the window.
-    func launchForTest() throws {
+    func launchForTest(_ settings: String = "") throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sutty-ui-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(#"{"Language":"en","RightPanelOpen":false,"RestoreWorkspaceOnStartup":false,"AutoCloseDisconnectedTabs":true}"#.utf8)
+        try Data(#"{"Language":"en","RightPanelOpen":false,"RestoreWorkspaceOnStartup":false,"AutoCloseDisconnectedTabs":true\#(settings)}"#.utf8)
             .write(to: folder.appendingPathComponent("settings.json"))
         launchEnvironment["SUTTY_DATA"] = folder.path
         launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
@@ -117,6 +117,17 @@ final class TerminalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["copyScreen"].waitForExistence(timeout: 10))
         XCTAssertFalse(screen().contains("up=11"))
         expectScreen("a new shell works", after: "printf 'new=%s\\n' $((6*6))\r", "new=36")
+    }
+
+    /// Closing the last tab, by leaving the shell or with ⌘W, ends the app when the user chose so. It once waited for itself.
+    func testTheLastTabEndsTheApp() throws {
+        for (way, close) in [("exit", { self.app.typeText("exit\r") }), ("Command+W", { self.app.typeKey("w", modifierFlags: .command) })] {
+            app.terminate()
+            try app.launchForTest(#","CloseApplicationWithLastSession":true"#)
+            expectScreen("the shell is ready", after: "printf 'up=%s\\n' $((10+1))\r", "up=11")
+            close()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), way)
+        }
     }
 
     func testTabsAndPanes() {
