@@ -105,6 +105,7 @@ public sealed partial class LocalTerminalView : UserControl
         _launchPlan = launchPlan;
         ShellKind = shellKind;
         InitializeComponent();
+        TerminalSurface.UsesConPty = Terminal is WindowsConPtyTerminal;
         SizeChanged += (_, args) =>
         {
             StatusPill.Visibility = args.NewSize.Width < 460 ? Visibility.Collapsed : Visibility.Visible;
@@ -459,9 +460,10 @@ public sealed partial class LocalTerminalView : UserControl
 
         try
         {
-            await Terminal.OpenTerminalAsync(
-                _requestedTerminalSize,
-                _lifetimeCancellation.Token);
+            var opened = _requestedTerminalSize;
+            await Terminal.OpenTerminalAsync(opened, _lifetimeCancellation.Token);
+            // The page can report its real size while the shell is still opening.
+            if (_requestedTerminalSize != opened) _ = ResizeTerminalToLatestAsync();
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
         {
