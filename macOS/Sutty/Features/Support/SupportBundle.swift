@@ -87,26 +87,30 @@ enum SupportBundle {
 enum ZipArchive {
     static func data(_ files: [(name: String, data: Data)]) -> Data {
         var archive = Data(), directory = Data()
-        func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
+        // Values and their lengths. Long sums of arrays take Xcode 26.6 too long to compile.
+        func fields(_ values: (Int, Int)...) -> [UInt8] {
+            var bytes: [UInt8] = []
+            for (value, count) in values {
+                for index in 0..<count { bytes.append(UInt8(truncatingIfNeeded: value >> (8 * index))) }
+            }
+            return bytes
+        }
         for (name, data) in files {
-            let name = Array(name.utf8)
+            let name = Array(name.utf8), size = data.count
             // Version 2.0, UTF-8 names, stored, 1980-01-01 so that the same report gives the same file.
-            var common = bytes(20, 2) + bytes(0x800, 2) + bytes(0, 2) + bytes(0, 2)
-            common += bytes(0x21, 2) + bytes(Int(checksum(data)), 4)
-            common += bytes(data.count, 4) + bytes(data.count, 4)
-            common += bytes(name.count, 2) + bytes(0, 2)
-            directory += bytes(0x0201_4B50, 4) + bytes(20, 2) + common
-            directory += bytes(0, 2) + bytes(0, 2) + bytes(0, 2) + bytes(0, 4)
-            directory += bytes(archive.count, 4) + name
-            archive += bytes(0x0403_4B50, 4) + common + name
+            let common = fields((20, 2), (0x800, 2), (0, 2), (0, 2), (0x21, 2), (Int(checksum(data)), 4), (size, 4), (size, 4), (name.count, 2), (0, 2))
+            directory += fields((0x0201_4B50, 4), (20, 2))
+            directory += common
+            directory += fields((0, 2), (0, 2), (0, 2), (0, 4), (archive.count, 4))
+            directory += name
+            archive += fields((0x0403_4B50, 4))
+            archive += common
+            archive += name
             archive += data
         }
         let start = archive.count
         archive += directory
-        // In one expression this takes Xcode 26.6 too long to compile.
-        archive += bytes(0x0605_4B50, 4) + bytes(0, 4)
-        archive += bytes(files.count, 2) + bytes(files.count, 2)
-        archive += bytes(directory.count, 4) + bytes(start, 4) + bytes(0, 2)
+        archive += fields((0x0605_4B50, 4), (0, 4), (files.count, 2), (files.count, 2), (directory.count, 4), (start, 4), (0, 2))
         return archive
     }
 
