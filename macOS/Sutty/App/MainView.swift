@@ -60,6 +60,7 @@ struct MainView: View {
             let width = panelWidth(size.width)
             layout {
                 PaneArea(workspace: workspace, model: model, leadingInset: isFullScreen ? 0 : 30)
+                    .environment(\.terminalsAreCovered, model.coversTerminals)
                     .overlay {
                         if model.page == .multi {
                             MultiSessionGrid(workspace: workspace, multi: model.multi).padding(.top, Self.strip)

@@ -2,9 +2,20 @@ import SwiftTerm
 import SwiftUI
 import UniformTypeIdentifiers
 
+private struct TerminalsAreCoveredKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Whether a page lies over the terminals.
+    var terminalsAreCovered: Bool {
+        get { self[TerminalsAreCoveredKey.self] }
+        set { self[TerminalsAreCoveredKey.self] = newValue }
+    }
+}
+
 /// Puts the terminal of a session into the window. The view itself belongs to the session.
 struct TerminalHost: NSViewRepresentable {
     let view: TerminalSurface
+    @Environment(\.terminalsAreCovered) private var isCovered
 
     final class Holder: NSView {
         var color = NSColor.black { didSet { if color != oldValue { needsDisplay = true } } }
@@ -20,6 +31,11 @@ struct TerminalHost: NSViewRepresentable {
 
     func updateNSView(_ holder: Holder, context: Context) {
         holder.color = view.nativeBackgroundColor
+        // SwiftTerm accepts the keyboard whenever it is offered, such as by the Tab key. A hidden view is never offered it.
+        if view.isHidden != isCovered {
+            view.isHidden = isCovered
+            if !isCovered { view.needsDisplay = true }
+        }
         guard view.superview !== holder else { return }
         holder.subviews.forEach { $0.removeFromSuperview() }
         view.removeFromSuperview()

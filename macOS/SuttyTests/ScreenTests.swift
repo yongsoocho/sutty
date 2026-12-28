@@ -1,0 +1,185 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import Sutty
+
+/// What the user really gets on the screen, read from the views that are drawn. A dialog that is
+/// only answered by a test can lack every control, and a card can keep showing an old state.
+@MainActor
+@Suite(.serialized, .timeLimit(.minutes(1)))
+struct ScreenTests {
+    init() { _ = NSApplication.shared }
+
+    private static let size = NSSize(width: 900, height: 760)
+
+    private func show(_ view: some View) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let palette = Palette.of(ThemeCatalog.application("Dark"))
+        window.contentView = NSHostingView(rootView: view.environment(\.palette, palette).frame(width: Self.size.width, height: Self.size.height))
+        window.contentView?.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    private func all<Kind: NSView>(_ kind: Kind.Type, in window: NSWindow) -> [Kind] {
+        func below(_ view: NSView) -> [Kind] { ((view as? Kind).map { [$0] } ?? []) + view.subviews.flatMap(below) }
+        return window.contentView.map(below) ?? []
+    }
+
+    private func fields(_ window: NSWindow) -> [NSTextField] { all(NSTextField.self, in: window).filter(\.isEditable) }
+    /// Buttons that show their state are check boxes. The others are the ones at the bottom of a dialog.
+    private func checks(_ window: NSWindow) -> [NSButton] { all(NSButton.self, in: window).filter { ($0.cell as? NSButtonCell)?.showsStateBy.isEmpty == false } }
+
+    private func picture(_ window: NSWindow) throws -> Data {
+        let view = try #require(window.contentView)
+        let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: picture)
+        return try #require(picture.tiffRepresentation)
+    }
+
+    /// Opens a question of the app, looks at it and answers it. Another one, such as whether to bring back
+    /// the last tabs when the app was started again in the middle of the tests, is out of the way first.
+    private func ask<Value: Sendable>(_ title: String, _ answer: DialogCenter.Answer = .close, by work: @escaping @MainActor () async -> Value,
+                                      _ look: () async throws -> Void = {}) async throws -> Value {
+        let task = Task { await work() }
+        try await eventually("the question is open: \(title)") {
+            if let current = DialogCenter.shared.current, current.title != title { DialogCenter.shared.reply(.close) }
+            return DialogCenter.shared.current?.title == title
+        }
+        try await look()
+        DialogCenter.shared.reply(answer)
+        return await task.value
+    }
+
+    private func eventually(_ what: String, _ condition: () throws -> Bool) async throws {
+        for _ in 0..<200 {
+            if try condition() { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        Issue.record("Not in time: \(what)")
+    }
+
+    // MARK: Dialogs
+
+    /// Both ways a dialog is drawn: as it is, and scrolling when it is too tall for the window.
+    @Test(arguments: [1, 80]) func aDialogShowsEverythingItAsks(_ lines: Int) async throws {
+        let center = DialogCenter(), one = Box("one"), two = Box("two"), check = Box(false)
+        let answer = Task {
+            await center.ask("Title", primary: "OK") {
+                DialogText(Array(repeating: "Line", count: lines).joined(separator: "\n"))
+                BoxField(box: one, label: "One")
+                BoxField(box: two, label: "Two", focuses: false)
+                BoxCheck(box: check, label: "Check")
+            }
+        }
+        let window = show(DialogHost(dialogs: center))
+        defer { window.close() }
+        try await eventually("the dialog is open") { center.current != nil }
+        try await eventually("two fields") { fields(window).map(\.stringValue) == ["one", "two"] }
+        try await eventually("one check box") { checks(window).count == 1 }
+        center.reply(.close)
+        #expect(await answer.value == .close)
+    }
+
+    /// The dialogs of the files, opened by the functions behind the menu.
+    @Test func theFileDialogsHaveTheirControls() async throws {
+        let server = try SSHServer(), root = server.folder.path + "/files"
+        try FileManager.default.createDirectory(atPath: root + "/folder", withIntermediateDirectories: true)
+        #expect(FileManager.default.createFile(atPath: root + "/private.txt", contents: Data("x".utf8), attributes: [.posixPermissions: 0o600]))
+        let ssh = SSHSession(SSHRequest(target: SSHTarget(login: server.login())))
+        try await ssh.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known")))
+        let browser = FileBrowser(ssh, title: { "files" })
+        await browser.local.open(root)
+        try await browser.open(on: #require(ssh.connection))
+        await browser.open(root)
+        let folder = try #require(browser.items.first { $0.name == "folder" }), file = try #require(browser.items.first { $0.name == "private.txt" })
+        let window = show(DialogHost(dialogs: .shared))
+        defer { window.close() }
+
+        try await ask(T("원격 폴더 영구 삭제", "Permanently delete remote folder"), by: { await browser.delete(folder) }) {
+            try await eventually("the deletion can be confirmed") { checks(window).count == 1 }
+        }
+        let mode = T("원격 권한 변경", "Change remote permissions")
+        try await ask(mode, by: { await browser.changePermissions(folder) }) {
+            try await eventually("the mode and the choice for what is below") { fields(window).count == 1 && checks(window).count == 1 }
+        }
+        // Nobody sees a private file become readable for all by accepting what is there.
+        try await ask(mode, .primary, by: { await browser.changePermissions(file) }) {
+            try await eventually("the mode the file has") { fields(window).map(\.stringValue) == ["0600"] }
+        }
+        #expect(try FileManager.default.attributesOfItem(atPath: root + "/private.txt")[.posixPermissions] as? Int == 0o600)
+        browser.close()
+        await ssh.close()
+    }
+
+    // MARK: Multi Command
+
+    @Test func theCardsFollowTheSelectionAndTheResult() async throws {
+        let server = try SSHServer(), workspace = Workspace(), multi = MultiCommand(workspace)
+        let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: server.login()))))
+        try await session.connect(Answers().make())
+        let window = show(MultiSessionGrid(workspace: workspace, multi: multi))
+        defer { window.close() }
+        try await eventually("nothing is selected") { checks(window).map(\.state) == [.off] }
+        multi.selectPage()
+        try await eventually("the card shows the selection") { checks(window).map(\.state) == [.on] }
+        multi.clearSelection()
+        try await eventually("and that it is gone") { checks(window).map(\.state) == [.off] }
+
+        multi.selectPage()
+        try await eventually("selected again") { checks(window).map(\.state) == [.on] }
+        let before = try picture(window)
+        #expect(try await ask(T("일괄 실행 대상·명령 확인", "Review broadcast targets and command"), .primary) { await multi.run("echo card-$((6*7))") })
+        #expect(multi.results[session.id]?.output.contains("card-42") == true)
+        try await eventually("the card shows the result") { try picture(window) != before }
+        await workspace.closeAll()
+    }
+
+    /// The page covers the terminals, so nothing that is typed there may reach them.
+    @Test func theMultiPageTakesTheKeyboard() async throws {
+        let model = AppModel.shared
+        try await eventually("the app has started") {
+            DialogCenter.shared.cancelAll()
+            return model.hasStarted && !model.workspace.sessions.isEmpty
+        }
+        let window = try #require(NSApp.windows.first { $0.identifier == AppModel.windowID }, "The app that hosts the tests has its window")
+        model.closePage()
+        for _ in 0..<2 { _ = await model.openLocal(.bash) }
+        let session = try #require(model.workspace.activeSession), terminal = session.view
+        let other = try #require(model.workspace.ordered.first { $0 !== session })
+        try await eventually("the terminal has the keyboard") { window.firstResponder === terminal && session.state == .open }
+        func type(_ text: String) {
+            (window.firstResponder as? NSTextInputClient)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        func isOnBox() -> Bool { (window.firstResponder as? NSTextView)?.accessibilityLabel() == T("명령 일괄 실행", "Broadcast command") }
+
+        // What was being composed still belongs to the terminal.
+        terminal.setMarkedText("한", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        model.open(.multi)
+        #expect(window.firstResponder !== terminal, "From the first key on")
+        #expect(!terminal.hasMarkedText())
+        try await eventually("the command field has the keyboard") { isOnBox() }
+        type("covered")
+        try await eventually("the text is in the command field") { model.multi.draft == "covered" }
+        try await eventually("the syllable arrived") { terminal.visibleText.contains("한") }
+
+        // Neither the Tab key nor another tab leads to a covered terminal.
+        for _ in 0..<30 {
+            window.selectNextKeyView(nil)
+            #expect(!(window.firstResponder is TerminalSurface))
+        }
+        for tab in [other, session] {
+            model.choose(tab.id)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(!(window.firstResponder is TerminalSurface))
+        }
+        #expect(!terminal.visibleText.contains("covered") && !other.view.visibleText.contains("covered"))
+
+        model.multi.draft = ""
+        model.closePage()
+        try await eventually("the terminal has the keyboard again") { window.firstResponder === terminal && !terminal.isHiddenOrHasHiddenAncestor }
+        type("; echo back-$((6*7))\r")
+        try await eventually("and works") { terminal.visibleText.contains("back-42") }
+        for tab in [other, session] { model.workspace.close(tab.id) }
+    }
+}
