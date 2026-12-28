@@ -317,18 +317,29 @@ public sealed partial class SshNetSftpService
             }
 
             string? singleChecksum = null;
-            // Windows treats Makefile and makefile as one file, so the second would replace the first.
-            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Windows treats Makefile and makefile as one name, so the second would replace the first.
+            // It gets a numbered name that no other entry of this folder has. Nobody agreed to replace
+            // a local file of that name, so there it always keeps both.
+            var folders = directories.Select(item => CombineLocalRelative(destination, item.RelativePath))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var names = files.Select(item => CombineLocalRelative(destination, item.RelativePath))
+                .Concat(folders).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var used = new HashSet<string>(folders, StringComparer.OrdinalIgnoreCase);
             foreach (var remoteFile in files)
             {
                 ct.ThrowIfCancellationRequested();
-                var localFile = NumberedPaths(CombineLocalRelative(destination, remoteFile.RelativePath))
-                    .First(used.Add);
+                var localFile = CombineLocalRelative(destination, remoteFile.RelativePath);
+                var fileOptions = normalizedOptions;
+                if (!used.Add(localFile))
+                {
+                    localFile = NumberedPaths(localFile).First(names.Add);
+                    fileOptions = normalizedOptions with { ConflictPolicy = SftpConflictPolicy.Rename };
+                }
                 var result = await DownloadFileWithRetryAsync(
                     remoteFile.Entry.FullPath,
                     localFile,
                     remoteFile.RelativePath,
-                    normalizedOptions,
+                    fileOptions,
                     progress,
                     transferredBytes,
                     totalBytes,
@@ -496,7 +507,7 @@ public sealed partial class SshNetSftpService
                     DeleteRemoteIfExists(client, partialPath);
                     _checkpointStore.Delete(id, ct);
                     remotePath = CreateAvailableRemotePath(client, remotePath,
-                        candidate => inFolder && IsSentFile(client, candidate, source, options.VerifyChecksum, ct),
+                        candidate => inFolder && options.VerifyChecksum && IsSentFile(client, candidate, source, ct),
                         out var alreadySent);
                     if (alreadySent)
                     {
@@ -666,7 +677,8 @@ public sealed partial class SshNetSftpService
                     return new FileTransferResult(0, 0, null, Skipped: true);
                 case SftpConflictPolicy.Rename:
                     destination = CreateAvailableLocalPath(destination,
-                        candidate => inFolder && IsReceivedFile(client, remotePath, attributes, candidate, options.VerifyChecksum, ct),
+                        candidate => inFolder && options.VerifyChecksum &&
+                            IsReceivedFile(client, remotePath, attributes, candidate, ct),
                         out var alreadyReceived);
                     if (alreadyReceived)
                     {
@@ -1149,24 +1161,25 @@ public sealed partial class SshNetSftpService
     }
 
     // A folder job starts again from its first file after a pause or a retry. Under "keep both"
-    // a file it already transferred, also under a numbered name, must not be sent once more.
-    private static bool IsSentFile(SftpClient client, string path, FileInfo source, bool verify, CancellationToken ct)
+    // a file it already transferred, also under a numbered name, must not be sent once more. Only
+    // the content proves that. Without verification nothing is assumed and the file is sent again.
+    private static bool IsSentFile(SftpClient client, string path, FileInfo source, CancellationToken ct)
     {
         var sent = client.GetAttributes(path);
         return sent.IsRegularFile && sent.Size == source.Length &&
                sent.LastWriteTimeUtc == SftpFileMetadata.WholeSecondUtc(source.LastWriteTimeUtc) &&
-               (!verify || CryptographicOperations.FixedTimeEquals(
-                   ComputeLocalSha256(source.FullName, source.Length, ct), ComputeRemoteSha256(client, path, source.Length, ct)));
+               CryptographicOperations.FixedTimeEquals(
+                   ComputeLocalSha256(source.FullName, source.Length, ct), ComputeRemoteSha256(client, path, source.Length, ct));
     }
 
     private static bool IsReceivedFile(
-        SftpClient client, string remotePath, SftpFileAttributes source, string path, bool verify, CancellationToken ct)
+        SftpClient client, string remotePath, SftpFileAttributes source, string path, CancellationToken ct)
     {
         var received = new FileInfo(path);
         return received.Exists && received.Length == source.Size &&
                SftpFileMetadata.WholeSecondUtc(received.LastWriteTimeUtc) == source.LastWriteTimeUtc &&
-               (!verify || CryptographicOperations.FixedTimeEquals(
-                   ComputeRemoteSha256(client, remotePath, source.Size, ct), ComputeLocalSha256(path, source.Size, ct)));
+               CryptographicOperations.FixedTimeEquals(
+                   ComputeRemoteSha256(client, remotePath, source.Size, ct), ComputeLocalSha256(path, source.Size, ct));
     }
 
     private static string CreateAvailableRemotePath(

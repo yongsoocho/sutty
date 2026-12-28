@@ -218,9 +218,6 @@ public sealed partial class SshNetSftpService : ISftpService
             if (source == destination)
                 throw new IOException("The source and destination paths are the same.");
             var entry = FindEntry(client, source);
-            if (client.Exists(destination))
-                throw new IOException($"Remote path already exists: {destination}");
-
             var destinationParent = RemotePath.GetDirectory(destination);
             if (!client.Exists(destinationParent) ||
                 !client.GetAttributes(destinationParent).IsDirectory)
@@ -228,6 +225,10 @@ public sealed partial class SshNetSftpService : ISftpService
                 throw new DirectoryNotFoundException(
                     $"Remote destination directory does not exist: {destinationParent}");
             }
+            // Exists follows links, so it misses a link whose target is gone.
+            var destinationName = RemotePath.GetName(destination);
+            if (client.ListDirectory(destinationParent).Any(item => item.Name == destinationName))
+                throw new IOException($"Remote path already exists: {destination}");
             if (entry.IsDirectory && !entry.IsSymbolicLink &&
                 destination.StartsWith(source + "/", StringComparison.Ordinal))
             {
@@ -258,10 +259,24 @@ public sealed partial class SshNetSftpService : ISftpService
     }
 
     public Task DeleteFileAsync(string path, CancellationToken ct = default)
-        => SerializedAsync(() => { ct.ThrowIfCancellationRequested(); FindEntry(Client, RemotePath.Normalize(path)).Delete(); }, ct);
+        => SerializedAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var entry = FindEntry(Client, RemotePath.Normalize(path));
+            if (entry.IsDirectory && !entry.IsSymbolicLink)
+                throw new IOException($"Remote path is a directory: {path}");
+            entry.Delete();
+        }, ct);
 
     public Task DeleteDirectoryAsync(string path, CancellationToken ct = default)
-        => SerializedAsync(() => { ct.ThrowIfCancellationRequested(); Client.DeleteDirectory(path); }, ct);
+        => SerializedAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var entry = FindEntry(Client, RemotePath.Normalize(path));
+            if (!entry.IsDirectory || entry.IsSymbolicLink)
+                throw new IOException($"Remote path is not a directory: {path}");
+            entry.Delete();
+        }, ct);
 
     public Task CreateDirectoryAsync(string path, CancellationToken ct = default)
         => SerializedAsync(() =>
