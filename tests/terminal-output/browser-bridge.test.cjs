@@ -913,9 +913,9 @@ test('terminal search follows named themes without changing output, selection, o
     });
     const before = await capture();
     const themes = [
-      { id: 'dracula', background: '#282a36', foreground: '#f8f8f2', cursor: '#bd93f9', scheme: 'dark' },
+      { id: 'violet-dusk', background: '#282a36', foreground: '#f8f8f2', cursor: '#bd93f9', scheme: 'dark' },
       { id: 'github-light', background: '#ffffff', foreground: '#24292f', cursor: '#0969da', scheme: 'light' },
-      { id: 'nord', background: '#2e3440', foreground: '#d8dee9', cursor: '#88c0d0', scheme: 'dark' }
+      { id: 'glacier-blue', background: '#2e3440', foreground: '#d8dee9', cursor: '#88c0d0', scheme: 'dark' }
     ];
     for (const theme of themes) {
       const { id, scheme, ...palette } = theme;
@@ -1004,7 +1004,7 @@ test('terminal search in light palettes remains readable and fits compact viewpo
   } finally { await f.close(); }
 });
 
-test('search UI contrast is readable for Min Dark and Solarized Light without altering terminal palettes', { skip: !chromium }, async () => {
+test('search UI contrast is readable for Plain Graphite and Tidepool Light without altering terminal palettes', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
     await f.write('result\r\n');
@@ -1045,12 +1045,12 @@ test('SGR colors that match their palette background stay readable without chang
   const f = await fixture();
   try {
     for (const [name, background, foreground, slot, code, color] of [
-      ['Solarized Dark', '#002b36', '#93a1a1', 'brightBlack', 90, '#002b36'],
-      ['Gruvbox Light', '#fbf1c7', '#3c3836', 'black', 30, '#fbf1c7'],
-      ['Rosé Pine Dawn', '#faf4ed', '#575279', 'black', 30, '#f2e9e1'],
+      ['Tidepool Dark', '#002b36', '#93a1a1', 'brightBlack', 90, '#002b36'],
+      ['Harvest Light', '#fbf1c7', '#3c3836', 'black', 30, '#fbf1c7'],
+      ['Rose Morning', '#faf4ed', '#575279', 'black', 30, '#f2e9e1'],
       ['Tomorrow Night Blue', '#002451', '#ffffff', 'brightBlack', 90, '#333333'],
-      ['Min Light', '#ffffff', '#212121', 'blue', 34, '#e0e0e0'],
-      ['Horizon Bright', '#fdf0ed', '#06060c', 'brightCyan', 96, '#6be4e6'],
+      ['Plain Paper', '#ffffff', '#212121', 'blue', 34, '#e0e0e0'],
+      ['Coral Day', '#fdf0ed', '#06060c', 'brightCyan', 96, '#6be4e6'],
       ['Abyss', '#000c18', '#6688cc', 'brightBlack', 90, '#333333']
     ]) {
       await f.send({ type: 'options', theme: { background, foreground, cursor: foreground, [slot]: color } });
@@ -1071,7 +1071,7 @@ test('SGR colors that match their palette background stay readable without chang
   } finally { await f.close(); }
 });
 
-test('the original color setting paints Min Light, 256-color and RGB text exactly in an open session and keeps copy and concealment', { skip: !chromium }, async () => {
+test('the original color setting paints Plain Paper, 256-color and RGB text exactly in an open session and keeps copy and concealment', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
     const theme = { background: '#ffffff', foreground: '#212121', cursor: '#212121', white: '#c7c7c7', brightBlack: '#a1a1a1' };

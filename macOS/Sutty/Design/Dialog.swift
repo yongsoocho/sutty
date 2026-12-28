@@ -105,9 +105,11 @@ private struct DialogCard: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 Title(request.title, size: 18)
+                // Each view directly in ViewThatFits is an alternative, and only one is shown. So all of the content has to be one view.
+                let content = VStack(alignment: .leading, spacing: 10) { request.content }
                 ViewThatFits(in: .vertical) {
-                    request.content
-                    ScrollView { request.content }
+                    content
+                    ScrollView { content }
                 }
             }
             .padding(24)

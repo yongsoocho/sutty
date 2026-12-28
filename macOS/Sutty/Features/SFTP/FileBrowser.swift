@@ -603,7 +603,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
 
     func changePermissions(_ item: RemoteItem) async {
         let mine = version
-        let mode = Box(item.isFolder ? "0755" : "0644"), isRecursive = Box(false)
+        let mode = Box(Self.currentMode(item)), isRecursive = Box(false)
         let answer = await DialogCenter.shared.ask(T("원격 권한 변경", "Change remote permissions"), primary: T("적용", "Apply"),
                                                    isPrimaryEnabled: { Self.mode(mode.value) != nil }) {
             DialogText(T("\(item.path)의 권한을 변경합니다. 서버 권한 정책에 따라 실패할 수 있습니다.",
@@ -623,6 +623,13 @@ final class FileBrowser: ObservableObject, TransferWorker {
                 try sftp.setPermissions(bits, of: entry.item.path)
             }
         }
+    }
+
+    /// The mode the item has, so that accepting it changes nothing. A link has a mode of its own that says nothing
+    /// about its target, and some servers send none: then it is the usual one, as on Windows.
+    static func currentMode(_ item: RemoteItem) -> String {
+        guard !item.isLink, item.attributes.permissions != 0 else { return item.isFolder ? "0755" : "0644" }
+        return String(format: "%04o", item.attributes.permissions & 0o7777)
     }
 
     static func mode(_ text: String) -> UInt32? {

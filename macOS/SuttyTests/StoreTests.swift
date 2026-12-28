@@ -285,7 +285,7 @@ struct SettingsTests {
         defer { try? FileManager.default.removeItem(at: file) }
         try Data(#"{"Theme":"Nord","DefaultSshPort":99999,"TerminalConfirmLongPaste":"yes","Unknown":1}"#.utf8).write(to: file)
         let store = SettingsStore(file: file)
-        #expect(ThemeCatalog.application(store.current.theme).name.contains("Nord"))
+        #expect(store.current.theme == "Glacier Blue")
         #expect((1...65_535).contains(store.current.defaultSshPort) && store.current.terminalConfirmLongPaste)
         store.change { $0.defaultSshPort = 2222 }
         #expect(store.status == .saving)
