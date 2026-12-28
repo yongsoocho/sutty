@@ -41,6 +41,10 @@ final class Workspace: ObservableObject {
             sessions[session.id] = session
             layout.add(session.id)
         }
+        // The shell starts before its pane is drawn. With more columns than there will be, zsh leaves its mark for a missing line end.
+        if let place = layout.arrange(in: area).panes[layout.activePane], place.width >= PaneLayout.smallest.width {
+            session.view.setFrameSize(NSSize(width: place.width - 12, height: max(place.height - 84, 60)))
+        }
         return session
     }
 
@@ -96,6 +100,8 @@ final class Workspace: ObservableObject {
     /// composed is finished first, in the terminal it was typed in.
     private func change(_ body: () -> Void) {
         let previous = activeSession?.view
+        // A tab that ends elsewhere must not take the keyboard from a field, or the rest of the text goes to a shell.
+        let isTyping = previous?.window?.firstResponder is NSTextView
         previous?.commitComposition()
         body()
         // An empty pane or an authentication card has no terminal to take focus.
@@ -103,7 +109,7 @@ final class Workspace: ObservableObject {
            window.firstResponder === previous {
             window.makeFirstResponder(nil)
         }
-        focusActive()
+        if !isTyping || previous !== activeSession?.view { focusActive() }
         onChange()
     }
 

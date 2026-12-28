@@ -18,6 +18,8 @@ struct CommandCell: Identifiable, Equatable {
 final class CommandRunner: ObservableObject {
     private static let historyLimit = 500
     private static let cellLimit = 1000
+    /// More text than this in one cell would hold up the window.
+    private static let outputLimit = 64 * 1024
 
     @Published private(set) var cells: [CommandCell] = []
     @Published private(set) var directory = "~"
@@ -29,11 +31,15 @@ final class CommandRunner: ObservableObject {
     private var history: [String] = []
     private var number = 0
     private var last: Task<Void, Never>?
+    private var running: Task<CommandResult, Never>?
     private var isClosed = false
 
     init(_ session: SSHSession) { self.session = session }
 
     func close() { isClosed = true }
+
+    /// Stops the command that runs now, such as `tail -f`. The next one then begins.
+    func stop() { running?.cancel() }
 
     func note(_ text: String) { append(CommandCell(output: text)) }
     func focus() { focusRequest += 1 }
@@ -84,14 +90,18 @@ final class CommandRunner: ObservableObject {
         let started = Date()
         var result: CommandResult
         let text = command.trimmed
-        if !text.contains("\n"), text == "cd" || text.hasPrefix("cd ") {
+        // Only a folder by itself is remembered. What goes on after it, as in `cd /tmp && ls`, is for the shell.
+        if text == "cd" || text.hasPrefix("cd "), text.rangeOfCharacter(from: CharacterSet(charactersIn: "\n;&|")) == nil {
             let resolved = await resolve(text == "cd" ? "~" : String(text.dropFirst(3)).trimmed)
             result = resolved.result
             if let path = resolved.path { result.output = path } else if result.error.trimmed.isEmpty {
                 result.error = T("디렉터리를 변경할 수 없습니다.", "Could not change directory.")
             }
         } else {
-            result = await execute("cd \(Self.argument(directory)) 2>/dev/null || exit $?; \(command)", on: connection)
+            let work = Task { await execute("cd \(Self.argument(directory)) || exit 1; \(command)", on: connection) }
+            running = work
+            result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            running = nil
         }
         result.seconds = Date().timeIntervalSince(started)
         if let index = cells.firstIndex(where: { $0.id == cell.id }) {
@@ -107,7 +117,7 @@ final class CommandRunner: ObservableObject {
     }
 
     private func execute(_ command: String, on connection: SSHConnection) async -> CommandResult {
-        do { return try await connection.execute(command) } catch let failure as ConnectionFailure where failure.isCancelled {
+        do { return try await connection.execute(command, limit: Self.outputLimit) } catch let failure as ConnectionFailure where failure.isCancelled {
             return CommandResult(error: T("명령 실행이 취소되었습니다.", "Command cancelled."), signal: "CANCELLED")
         } catch { return CommandResult(error: "error: \(error.localizedDescription)") }
     }
@@ -117,7 +127,10 @@ final class CommandRunner: ObservableObject {
         var target = path.trimmed
         // As a shell would read it: one pair of quotes around the whole name.
         for quote in ["'", "\""] where target.count > 1 && target.hasPrefix(quote) && target.hasSuffix(quote) { target = String(target.dropFirst().dropLast()) }
-        let result = await execute("cd \(Self.argument(directory)) 2>/dev/null || exit $?; cd \(Self.argument(target)) 2>/dev/null && pwd", on: connection)
+        // The folder until now may be gone, which matters only for a path that starts there.
+        let isFull = ["/", "~", "$HOME"].contains { target.hasPrefix($0) }
+        let start = isFull ? "" : "cd \(Self.argument(directory)) || exit 1; "
+        let result = await execute("\(start)cd \(Self.argument(target)) && pwd", on: connection)
         guard let line = result.output.split(whereSeparator: \.isNewline).last.map({ String($0).trimmed }), line.hasPrefix("/") else { return (nil, result) }
         directory = line
         return (line, result)

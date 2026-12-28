@@ -239,7 +239,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         case .ended(.lost(let reason)):
             state = .failed(reason)
             answerOpening(false)
-        case .ended(.exited):
+        case .ended(.exited(let code)):
             let wasOpen = state == .open
             state = .closed
             title = TerminalTitle()
@@ -249,7 +249,12 @@ final class TerminalSession: ObservableObject, Identifiable {
                 // The shell was what the user wanted from the server.
                 await backend?.close()
                 backend = nil
+                // What is still being copied over the connection is finished first.
+                while !isClosed, files?.hasActiveTransfers == true || MultiTransfers.shared.isTarget(id) { try? await Task.sleep(for: .milliseconds(300)) }
+                guard !isClosed else { return }
                 await ssh?.close()
+                // What a program of the user says about its failure stays on the screen. `ssh` ends with 255 when it could not connect.
+                if case .command(let command, _) = kind, let code, code == 255 || code != 0 && command.kind != .ssh { return }
                 onEnded()
             }
         }

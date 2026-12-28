@@ -184,26 +184,26 @@ struct CommandResult: Equatable, Sendable {
 }
 
 extension SSHConnection {
-    /// Runs one command without a terminal and returns when it has ended. Cancelling the task closes its channel.
-    func execute(_ command: String, input: Data? = nil, limit: Int = 4 * 1024 * 1024) async throws -> CommandResult {
+    /// Runs one command without a terminal and input, and returns when it has ended. Cancelling the task closes its channel.
+    func execute(_ command: String, limit: Int = 4 * 1024 * 1024) async throws -> CommandResult {
         let job = SSHJob()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 start(job, name: "Sutty SSH command") { [self] job in
-                    continuation.resume(with: Result { try run(job, command, input, limit) })
+                    continuation.resume(with: Result { try run(job, command, limit) })
                 }
             }
         } onCancel: { job.cancel() }
     }
 
-    private func run(_ job: SSHJob, _ command: String, _ input: Data?, _ limit: Int) throws -> CommandResult {
+    private func run(_ job: SSHJob, _ command: String, _ limit: Int) throws -> CommandResult {
         let started = Date()
         let soon = Date(timeIntervalSinceNow: Self.answerLimit)
         let channel = try open(job, by: soon) { libssh2_channel_open_ex($0, "session", 7, 2 * 1024 * 1024, 32768, nil, 0) }
         defer { free(job, channel) }
         let begun = try request(job, by: soon) { _ in libssh2_channel_process_startup(channel, "exec", 4, command, UInt32(command.utf8.count)) }
         guard begun == 0 else { throw ConnectionFailure.ssh("exec (\(begun))") }
-        var rest = Array(input ?? Data())[...]
+        // A program that reads its input, such as `cat`, would wait for ever.
         var hasSentEnd = false
         var streams = [Data(), Data()]
         var isTruncated = false
@@ -218,14 +218,7 @@ extension SSHConnection {
                 streams[index].append(contentsOf: buffer[..<min(count, max(0, room))].map { UInt8(bitPattern: $0) })
                 if room < count { isTruncated = true }
             }
-            if !rest.isEmpty {
-                let count = try call(job) { _ in
-                    rest.withUnsafeBytes { libssh2_channel_write_ex(channel, 0, $0.bindMemory(to: CChar.self).baseAddress, $0.count) }
-                }
-                if count > 0 { (rest, isBusy) = (rest.dropFirst(count), true) } else if count < 0, count != Int(LIBSSH2_ERROR_EAGAIN) { rest = [] }
-            } else if input != nil, !hasSentEnd {
-                hasSentEnd = try call(job) { _ in libssh2_channel_send_eof(channel) } != LIBSSH2_ERROR_EAGAIN
-            }
+            if !hasSentEnd { hasSentEnd = try call(job) { _ in libssh2_channel_send_eof(channel) } != LIBSSH2_ERROR_EAGAIN }
             if isBusy { continue }
             if try call(job, { _ in libssh2_channel_eof(channel) }) != 0 { break }
             pause(job, until: Date(timeIntervalSinceNow: 60))

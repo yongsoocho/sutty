@@ -41,7 +41,7 @@ final class MultiCommand: ObservableObject {
     }
 
     static func isProduction(_ session: TerminalSession) -> Bool {
-        session.ssh?.request.tags.contains { tag in
+        session.ssh?.request.environment == .production || session.ssh?.request.tags.contains { tag in
             let tag = tag.trimmed.lowercased()
             return tag == "prod" || tag == "production" || tag.hasPrefix("prod-") || tag.hasPrefix("prod_")
         } == true
@@ -178,7 +178,7 @@ final class MultiCommand: ObservableObject {
     }
 
     /// On a server on a channel of its own. In another terminal by typing, with marks around the output.
-    private static func execute(_ command: String, on session: TerminalSession) async throws -> CommandResult {
+    static func execute(_ command: String, on session: TerminalSession) async throws -> CommandResult {
         if let ssh = session.ssh {
             guard let connection = ssh.connection, ssh.isConnected else { throw InvalidValue(T("연결되어 있지 않습니다.", "Not connected.")) }
             return try await connection.execute(command)

@@ -128,12 +128,16 @@ final class AppModel: ObservableObject {
 
     /// Multi Command shows its cards over the terminals. They run on, but take no keys and no clicks.
     var coversTerminals: Bool { page == .multi }
+    /// These pages take the place of the tabs, so nothing may happen to a tab that the user does not see.
+    var hidesTabs: Bool { page == .multi || page == .settings }
 
     /// The button in the rail. On an open page it closes the page.
     func toggle(_ page: Page) { if self.page == page { closePage() } else { open(page) } }
 
     func open(_ page: Page) {
         guard self.page != page else { return }
+        // The syllable that is being composed goes to the terminal before a field of the page takes the keyboard.
+        workspace.activeSession?.view.commitComposition()
         leavePage()
         self.page = page
         // A page and the tools of a session use the same place.
@@ -340,7 +344,8 @@ final class AppModel: ObservableObject {
         if workspace.sessions.isEmpty, !isQuitting { await openLocalKeepingPage() }
     }
 
-    func closeActive() async { if let id = workspace.layout.active.selected { await close(id) } else { workspace.closeActive() } }
+    /// ⌘W. On a page that hides the tabs it closes the page.
+    func closeActive() async { if hidesTabs { closePage() } else if let id = workspace.layout.active.selected { await close(id) } else { workspace.closeActive() } }
 
     private func openLocalKeepingPage() async {
         let was = isReady
@@ -362,6 +367,7 @@ final class AppModel: ObservableObject {
 
     /// A reconnected tab takes the place of the old one. Whoever waits for the old one now waits for the new one.
     func replace(_ old: UUID, with new: TerminalSession) {
+        if let pane = workspace.layout.pane(of: old), let index = pane.tabs.firstIndex(of: old) { workspace.move(new.id, to: pane.id, at: index) }
         workspace.close(old)
         if let run = launches.removeValue(forKey: old), workspace.sessions[new.id] != nil {
             run.move(to: new)
@@ -378,13 +384,13 @@ final class AppModel: ObservableObject {
     // MARK: Panes
 
     func split(_ direction: SplitDirection) {
-        guard page != .multi, page != .settings else { return }
+        guard !hidesTabs else { return }
         let check = workspace.splitCheck(direction)
         guard check == .allowed else { return Notices.shared.show(Self.describe(check), seconds: 3) }
         workspace.split(direction)
     }
 
-    func mergePanes() { if page != .multi, page != .settings { workspace.merge() } }
+    func mergePanes() { if !hidesTabs { workspace.merge() } }
 
     static func describe(_ check: PaneLayout.SplitCheck) -> String {
         switch check {
@@ -428,7 +434,11 @@ final class AppModel: ObservableObject {
                 T("로컬 탭 \(snapshot.tabs.count - hosts)개와 SSH 탭 \(hosts)개를 복원할까요?\n\nSSH 탭은 저장 호스트로 새 셸을 엽니다. 이전 명령을 재실행하거나 터널을 시작하지 않습니다.",
                   "Restore \(snapshot.tabs.count - hosts) local tab(s) and \(hosts) SSH tab(s)?\n\nSSH tabs open a new shell from the saved host. Earlier commands are not run again and tunnels are not started."),
                 primary: T("복원", "Restore"), close: T("새로 시작", "Start fresh"))
-            guard answer == .primary else { return WorkspaceSnapshot().save() }
+            guard answer == .primary else {
+                // Quitting closes the question too, but that is no answer.
+                if !isQuitting { WorkspaceSnapshot().save() }
+                return
+            }
         }
         isRestoring = true
         defer { isRestoring = false }

@@ -114,15 +114,29 @@ struct CommandTests {
     @Test func theCaptureReadsBetweenTheMarksOnly() async {
         let capture = BroadcastCapture(id: "x")
         let input = capture.input("uptime\n")
-        #expect(input == "echo __SUTTY_BROADCAST_BEGIN_x__\ruptime\recho __SUTTY_BROADCAST_END_x__\r")
+        #expect(input == "echo __SUTTY_BROADCAST_''BEGIN_x__; eval 'uptime'; echo __SUTTY_BROADCAST_''END_x__\r")
         // The terminal echoes what is typed before it shows any result.
-        let screen = "$ echo __SUTTY_BROADCAST_BEGIN_x__\r\n__SUTTY_BROADCAST_BEGIN_x__\r\n$ uptime\r\n\u{1B}[32m한글 up\u{1B}[0m\r\n$ echo __SUTTY_BROADCAST_END_x__\r\n__SUTTY_BROADCAST_END_x__\r\n$ "
+        let screen = "$ \(input)\n__SUTTY_BROADCAST_BEGIN_x__\r\n\u{1B}[32m한글 up\u{1B}[0m\r\nno newline__SUTTY_BROADCAST_END_x__\r\n$ "
         for byte in screen.utf8 { capture.feed([byte]) }
         #expect(capture.isDone)
-        #expect(await capture.wait() == "$ uptime\n한글 up")
+        #expect(await capture.wait() == "한글 up\nno newline")
         let ended = BroadcastCapture()
         ended.finish(nil)
         #expect(await ended.wait() == nil)
+    }
+
+    /// Neither the prompt nor what was typed is part of the result, in the shells of a Mac.
+    @Test(.timeLimit(.minutes(1)), arguments: [TerminalSession.Kind.local, .bash])
+    func aTerminalGivesOnlyTheOutput(_ kind: TerminalSession.Kind) async throws {
+        let session = TerminalSession(kind)
+        session.start()
+        while session.view.visibleText.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(try await MultiCommand.execute("echo result-$((6*7))", on: session).output == "result-42")
+        #expect(try await MultiCommand.execute("for name in a b; do\n  echo \"it's $name\" # note\ndone\nprintf end", on: session).output == "it's a\nit's b\nend")
+        // It runs in the shell itself, as if typed.
+        _ = try await MultiCommand.execute("cd /usr/lib", on: session)
+        #expect(try await MultiCommand.execute("pwd", on: session).output == "/usr/lib")
+        await session.close()
     }
 
     @Test func builtInCommandsQuoteTheirValues() throws {
