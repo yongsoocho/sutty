@@ -284,7 +284,7 @@ struct TransferTests {
     }
 
     /// Some USB sticks and network disks cannot refuse a taken name while they rename.
-    @Test func aDiskThatCannotProtectFilesNeedsAChoice() async throws {
+    @Test(arguments: [true, false]) func aDiskThatCannotProtectFilesNeedsAChoice(resumes: Bool) async throws {
         var engine = try await engine()
         engine.renameToNew = { _, _ in
             errno = ENOTSUP
@@ -292,12 +292,17 @@ struct TransferTests {
         }
         let content = data(1_000_000), target = local.path + "/a.bin"
         try write(content, remote + "/a.bin")
-        // Nothing gets the final name, not even in part. What was copied stays.
-        let refused = await #expect(throws: TransferError.self) { try await engine.download(remote + "/a.bin", to: target, options: TransferOptions(), report: { _ in }) }
+        // Nothing gets the final name, not even in part. What was copied stays, and the message says where.
+        let refused = await #expect(throws: TransferError.self) {
+            try await engine.download(remote + "/a.bin", to: target, options: TransferOptions(resumes: resumes), report: { _ in })
+        }
         #expect(refused?.kind == .conflict && !files.fileExists(atPath: target))
-        #expect(try leftovers(local.path).count == 1)
-        let saved = try await engine.download(remote + "/a.bin", to: target, options: TransferOptions(policy: .overwrite), report: { _ in })
-        #expect(saved.files == 1 && saved.resumed == 1_000_000)
+        let kept = try leftovers(local.path)
+        #expect(kept.count == 1)
+        let partial = local.path + "/" + (kept.first ?? "")
+        #expect(try Data(contentsOf: URL(fileURLWithPath: partial)) == content && refused?.errorDescription?.hasSuffix(partial) == true)
+        let saved = try await engine.download(remote + "/a.bin", to: target, options: TransferOptions(policy: .overwrite, resumes: resumes), report: { _ in })
+        #expect(saved.files == 1 && saved.resumed == (resumes ? 1_000_000 : 0))
         #expect(try Data(contentsOf: URL(fileURLWithPath: target)) == content && leftovers(local.path).isEmpty)
     }
 

@@ -471,6 +471,7 @@ struct TransferEngine: Sendable {
         if offset == 0 { try? files.removeItem(at: partial) }
         PartialFiles.shared.remember(id, record)
         report(TransferProgress(phase: .transferring, bytes: offset, total: size))
+        var keepsPartial = options.resumes
         do {
             // Others must not read a private file while it arrives.
             if offset == 0 {
@@ -514,11 +515,12 @@ struct TransferEngine: Sendable {
             let name = Self.newPath(destination)
             var code = (replaces ? Darwin.rename(partial.path, name) : renameToNew(partial.path, name)) == 0 ? 0 : errno
             // A USB stick or a network disk cannot refuse a taken name while it renames. Only who has chosen to replace files
-            // may then risk one that has just appeared. For the others the complete partial file stays, and the next try goes on with it.
+            // may then risk one that has just appeared. For the others the complete partial file stays, even if transfers do not resume.
             if code == ENOTSUP {
                 guard options.policy == .overwrite else {
-                    throw TransferError(.conflict, "이 디스크에서는 기존 파일을 보호하며 저장할 수 없습니다. 받은 데이터는 보존했습니다. '다른 이름으로 다운로드'를 쓰거나 설정의 같은 이름 파일 처리를 '안전하게 덮어쓰기'로 바꾼 뒤 다시 받으세요: \(destination.path)",
-                                        "This disk cannot save a file without the risk of replacing another. The received data was kept. Use Download / Save as, or set the file conflict policy in Settings to Safely overwrite, and download again: \(destination.path)")
+                    keepsPartial = true
+                    throw TransferError(.conflict, "이 디스크에서는 기존 파일을 보호하며 저장할 수 없습니다. '다른 이름으로 다운로드'를 쓰거나 설정의 같은 이름 파일 처리를 '안전하게 덮어쓰기'로 바꾼 뒤 다시 받으세요. 받은 데이터는 이 파일에 보존했습니다: \(partial.path)",
+                                        "This disk cannot save a file without the risk of replacing another. Use Download / Save as, or set the file conflict policy in Settings to Safely overwrite, and download again. The received data was kept in this file: \(partial.path)")
                 }
                 code = Darwin.rename(partial.path, name) == 0 ? 0 : errno
             }
@@ -532,7 +534,7 @@ struct TransferEngine: Sendable {
             PartialFiles.shared.forget(id)
             return TransferResult(files: 1, bytes: size, resumed: offset, sha256: hash, destination: destination.path)
         } catch {
-            if !options.resumes || (error as? TransferError)?.kind == .mismatch || (error as? TransferError)?.kind == .changed {
+            if !keepsPartial || (error as? TransferError)?.kind == .mismatch || (error as? TransferError)?.kind == .changed {
                 try? files.removeItem(at: partial)
                 PartialFiles.shared.forget(id)
             }
