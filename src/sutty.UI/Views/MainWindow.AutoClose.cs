@@ -133,6 +133,15 @@ public sealed partial class MainWindow
                 await RequestWindowCloseAsync(userInitiated: !automatic);
                 return;
             }
+            // The user chose to leave with the last session. The window's own prompt and
+            // bounded shutdown apply, and declining the prompt keeps the tab.
+            if (LastSessionClosePolicy.ShouldCloseApplication(
+                    SettingsService.Current.CloseApplicationWithLastSession, OpenTabs.Count,
+                    _waitingLaunches + (_openingRun is null ? 0 : 1)))
+            {
+                await RequestWindowCloseAsync(userInitiated: !automatic);
+                return;
+            }
             if (tab.DataContext is SessionView pendingSession &&
                 _sessionWorkspaces.TryGetValue(pendingSession, out var pendingWorkspace) &&
                 !await ConfirmWorkspacesCloseAsync([pendingWorkspace]))
