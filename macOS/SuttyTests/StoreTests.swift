@@ -356,14 +356,22 @@ struct SettingsTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
         let store = SettingsStore(file: file)
         #expect(store.isUnread && store.current == AppSettings().normalized)
+        #expect(store.status == .failed(isDenied: true), "The settings page says so at once")
         store.change { $0.terminalFontSize = 20 }
         #expect(!store.save() && store.status == .failed(isDenied: true))
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         #expect(try String(contentsOf: file, encoding: .utf8) == text)
-        #expect(SettingsStore(file: file).current.defaultSshPort == 2222)
 
-        // Resetting is the user's own decision to replace it.
-        #expect(store.reset() && !store.isUnread)
+        // Once it can be read, the next save takes it in and adds only what was changed here.
+        #expect(store.save() && !store.isUnread && store.status == .saved)
+        #expect(store.current.defaultSshPort == 2222 && store.current.terminalFontSize == 20)
+        let saved = SettingsStore(file: file).current
+        #expect(saved.defaultSshPort == 2222 && saved.terminalFontSize == 20)
+
+        // Resetting is the user's own decision to replace a file that still cannot be read.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        let other = SettingsStore(file: file)
+        #expect(other.isUnread && other.reset() && !other.isUnread)
         #expect(SettingsStore(file: file).current == AppSettings().normalized)
         // A file that is not there is not one that could not be read.
         try FileManager.default.removeItem(at: file)

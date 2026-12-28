@@ -237,6 +237,13 @@ struct TransferTests {
         first.remember("free", record)
         #expect(PartialFiles(file).record("first") == record && PartialFiles(file).record("free") == record)
 
+        // A damaged file is set aside, not overwritten.
+        try Data("{ damaged".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(atPath: file.path + ".damaged") }
+        first.remember("first", record)
+        #expect(try String(contentsOfFile: file.path + ".damaged", encoding: .utf8) == "{ damaged")
+        #expect(PartialFiles(file).record("first") == record)
+
         // A file that cannot be read keeps its records. The superuser reads every file.
         guard getuid() != 0 else { return }
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)

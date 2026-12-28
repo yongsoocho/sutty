@@ -82,7 +82,8 @@ final class SettingsStore: ObservableObject {
     private var pending: DispatchWorkItem?
     /// What this process last read from the file or wrote to it. Only what differs from it was changed here.
     private var unchanged: AppSettings
-    /// The file was there at the start but could not be read. It may be sound, so the defaults do not replace it.
+    /// The file was there at the start but could not be read. It may be sound, so the defaults do not replace it:
+    /// every save tries to read it first, and fails as long as that is not possible.
     private(set) var isUnread = false
 
     init(file: URL = SettingsStore.file) {
@@ -92,6 +93,7 @@ final class SettingsStore: ObservableObject {
         current = loaded
         unchanged = loaded
         self.isUnread = isUnread
+        if isUnread { status = .failed(isDenied: true) }
     }
 
     /// A missing or damaged file gives the defaults. A file that cannot be read does too, but is reported.
@@ -130,7 +132,6 @@ final class SettingsStore: ObservableObject {
         pending?.cancel()
         pending = nil
         do {
-            if isUnread, !replacesUnread { throw CocoaError(.fileReadNoPermission) }
             let lock = try AppFolder.lock(file)
             defer { AppFolder.unlock(lock) }
             let merged = try replacesUnread ? current : keepingOtherChanges()
@@ -151,6 +152,7 @@ final class SettingsStore: ObservableObject {
     }
 
     /// The settings to write: those in the file, with every value that was changed here since it was last read.
+    /// This also takes in a file that could not be read at the start, once it can be.
     private func keepingOtherChanges() throws -> AppSettings {
         let data: Data
         do { data = try Data(contentsOf: file) } catch {
