@@ -14,13 +14,14 @@ internal static class LoopbackLaunchTests
     // fixture separately checks the interactive PTY and process lifetime.
     public static async Task RunOpenSshAsync(string root, string username, int port, string pin)
     {
+        // First: recent sshd versions refuse a client for a while after several failed logins, as below.
+        await OpenSshSftpTests.RunAsync(root, username, port, pin);
         await ProbeAsync("테스트 키.pem", pin, null);
         await ProbeAsync("ubuntu", pin, null);
         await ProbeAsync("rsa-v2.ppk", pin, null);
         await ProbeAsync("rsa-v3.ppk", pin, null);
         await ProbeAsync("rejected", pin, ConnectionDiagnosticErrorCodes.AuthenticationFailed);
         await ProbeAsync("ubuntu", "SHA256:" + new string('A', 43), ConnectionDiagnosticErrorCodes.HostKeyRejected);
-        await OpenSshSftpTests.RunAsync(root, username, port, pin);
 
         async Task ProbeAsync(string identity, string requiredPin, string? expectedError)
         {
