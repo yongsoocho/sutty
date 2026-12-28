@@ -25,7 +25,7 @@ private struct AppCommands: Commands {
     init(model: AppModel) { (self.model, workspace) = (model, model.workspace) }
 
     private var isBlocked: Bool { dialogs.current != nil }
-    private var canArrange: Bool { !isBlocked && model.page != .multi && model.page != .settings }
+    private var canArrange: Bool { !isBlocked && !model.hidesTabs }
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) { Button(T("Sutty 정보", "About Sutty")) { model.openSettings(.about) }.disabled(isBlocked) }
@@ -34,7 +34,7 @@ private struct AppCommands: Commands {
         }
         CommandGroup(replacing: .newItem) {
             Button(T("새 탭…", "New Tab…")) {
-                if model.page == .settings || model.page == .multi { model.closePage() }
+                if model.hidesTabs { model.closePage() }
                 model.showsNewTabMenu = true
             }
             .keyboardShortcut("t").disabled(isBlocked)
@@ -50,7 +50,7 @@ private struct AppCommands: Commands {
         }
         CommandGroup(replacing: .saveItem) {
             Button(T("탭 닫기", "Close Tab")) { Task { await model.closeActive() } }.keyboardShortcut("w")
-                .disabled(isBlocked || (workspace.sessions.isEmpty && workspace.layout.panes.count == 1))
+                .disabled(isBlocked || (workspace.sessions.isEmpty && workspace.layout.panes.count == 1 && !model.hidesTabs))
         }
         CommandGroup(after: .pasteboard) {
             Divider()

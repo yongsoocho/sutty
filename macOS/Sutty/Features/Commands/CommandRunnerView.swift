@@ -35,7 +35,10 @@ struct CommandRunnerView: View {
                     Text(verbatim: "❯").fontWeight(.bold).foregroundStyle(palette[.accentTeal])
                     Text(verbatim: "[\(cell.number)]").foregroundStyle(palette[.accentTeal])
                     HighlightedText(text: command).fontWeight(.semibold).foregroundStyle(palette[.textPrimary]).frame(maxWidth: .infinity, alignment: .leading)
-                    if cell.isRunning { ProgressView().controlSize(.mini) }
+                    if cell.isRunning {
+                        ProgressView().controlSize(.mini)
+                        IconButton("stop.fill", T("명령 중지", "Stop command"), size: 20, fontSize: 9, isPlain: true) { runner.stop() }
+                    }
                     if !cell.time.isEmpty { Text(verbatim: cell.time).font(.system(size: 10.5)).foregroundStyle(palette[.textFaint]).lineLimit(1) }
                     if let status = cell.status {
                         Text(verbatim: "exit \(status)").font(.system(size: 9.5)).foregroundStyle(palette[.textMuted]).lineLimit(1)

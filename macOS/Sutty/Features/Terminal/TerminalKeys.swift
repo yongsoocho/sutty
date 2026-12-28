@@ -7,6 +7,8 @@ extension TerminalSurface {
     func prepare(_ event: NSEvent) -> NSEvent? {
         let flags = event.modifierFlags
         guard event.type == .keyDown, !flags.contains(.command) else { return event }
+        // An input method ends a syllable without telling SwiftTerm, which then drops keys such as Shift and an arrow.
+        if !hasMarkedText() { unmarkText() }
         let isModified = !flags.isDisjoint(with: [.control, .option])
         let isFunction = event.charactersIgnoringModifiers?.unicodeScalars.first.map { (0xF700...0xF8FF).contains($0.value) } == true
 

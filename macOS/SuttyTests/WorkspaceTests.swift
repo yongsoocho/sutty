@@ -30,6 +30,63 @@ import Testing
         }
     }
 
+    /// The mark is before the tab that is there now, also when the dragged one comes from its left.
+    @Test func aDroppedTabGoesToTheMark() {
+        let tabs = (0..<4).map { _ in UUID() }
+        for tab in tabs {
+            for mark in 0...4 {
+                var layout = PaneLayout()
+                tabs.forEach { layout.add($0) }
+                layout.move(tab, to: layout.activePane, at: mark)
+                #expect(layout.tabs == tabs[..<mark].filter { $0 != tab } + [tab] + tabs[mark...].filter { $0 != tab })
+            }
+        }
+    }
+
+    /// The rest of what is typed into a field must not go to a shell because another tab ended.
+    @MainActor @Test func aTabThatEndsLeavesTheKeyboardInAField() async throws {
+        let workspace = Workspace()
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: PaneArea(workspace: workspace, model: .shared))
+        window.makeKeyAndOrderFront(nil)
+        SettingsStore.shared.change { $0.autoCloseDisconnectedTabs = true }
+        let tabs = (0..<3).map { _ in workspace.add(.local) }
+        for tab in tabs { tab.start() }
+        try await eventually("the terminal has the keyboard") { window.firstResponder === tabs[2].view && !tabs[2].view.visibleText.isEmpty }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        window.contentView?.addSubview(field)
+        #expect(window.makeFirstResponder(field) && window.firstResponder is NSTextView)
+        // First one behind, then the very tab in front, whose place another terminal takes.
+        for (tab, text) in [(tabs[0], "one"), (tabs[2], "two")] {
+            tab.type("exit\r")
+            try await eventually("the tab has closed") { workspace.sessions[tab.id] == nil }
+            try await Task.sleep(for: .milliseconds(300))
+            (window.firstResponder as? NSTextInputClient)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        #expect(field.currentEditor()?.string == "onetwo")
+        #expect(workspace.activeSession === tabs[1] && !tabs[1].view.visibleText.contains("two"))
+        // Another tab in front of the user is what the user asked for.
+        let new = workspace.add(.local)
+        try await eventually("the new terminal has the keyboard") { window.firstResponder === new.view }
+        await workspace.closeAll()
+        window.close()
+    }
+
+    /// Why a program failed can only be read while its tab is there.
+    @MainActor @Test func aFailedProgramStaysOnTheScreen() async throws {
+        SettingsStore.shared.change { $0.autoCloseDisconnectedTabs = true }
+        let workspace = Workspace()
+        for (line, stays) in [("ls /not-there", true), ("ls /", false)] {
+            let session = workspace.add(.command(try LaunchCommand(line), name: "test"))
+            session.start()
+            try await eventually("\(line) has ended") { session.state == .closed && (stays || workspace.sessions[session.id] == nil) }
+            try await Task.sleep(for: .milliseconds(300))
+            #expect((workspace.sessions[session.id] != nil) == stays)
+        }
+        await workspace.closeAll()
+    }
+
     @Test func movingFoldingAndJoiningKeepEveryTab() {
         var layout = PaneLayout()
         let tabs = (0..<4).map { _ in UUID() }
@@ -139,6 +196,44 @@ import Testing
         type("exit\r")
         try await eventually("the tab closed itself") { workspace.sessions.count == 1 }
         await workspace.closeAll()
+        window.close()
+    }
+
+    /// A question takes the keyboard from the terminal. After the last answer the terminal has it again without a click.
+    @MainActor @Test func theTerminalTypesAgainAfterAQuestion() async throws {
+        let workspace = Workspace()
+        workspace.area = size
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: PaneArea(workspace: workspace, model: .shared, leadingInset: 0))
+        window.makeKeyAndOrderFront(nil)
+        let session = workspace.add(.local)
+        session.start()
+        try await eventually("the terminal is in the window") { session.view.window === window }
+        workspace.focusActive()
+        try await eventually("the terminal has the keyboard") { window.firstResponder === session.view }
+
+        let dialogs = DialogCenter()
+        dialogs.window = { window }
+        let first = Task { await dialogs.ask("First", "Text", primary: "OK") }
+        let second = Task { await dialogs.ask("Second", "Text", primary: "OK") }
+        try await eventually("both questions wait") { dialogs.requests.count == 2 }
+        #expect(!(window.firstResponder === session.view))
+        dialogs.reply(.close)
+        #expect(!(window.firstResponder === session.view), "Another question is still open")
+        dialogs.reply(.primary)
+        #expect(window.firstResponder === session.view)
+        #expect(await first.value == .close)
+        #expect(await second.value == .primary)
+
+        // A terminal that has gone in the meantime is left alone.
+        let last = Task { await dialogs.ask("Last", "Text") }
+        try await eventually("the question is open") { dialogs.current != nil }
+        await workspace.closeAll()
+        try await eventually("the terminal has left the window") { session.view.window == nil }
+        dialogs.reply(.close)
+        #expect(await last.value == .close)
+        #expect(!(window.firstResponder is TerminalSurface))
         window.close()
     }
 

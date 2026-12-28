@@ -5,12 +5,6 @@
       <stop stop-color="#104E8C"/>
       <stop offset="1" stop-color="#11949A"/>
     </linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop stop-color="#fff" stop-opacity=".40"/>
-      <stop offset=".3" stop-color="#fff" stop-opacity=".12"/>
-      <stop offset=".75" stop-color="#fff" stop-opacity=".05"/>
-      <stop offset="1" stop-color="#fff" stop-opacity=".22"/>
-    </linearGradient>
     <mask id="cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
       <rect width="256" height="256" fill="white"/>
       <path fill="black" stroke="black" stroke-width="2.2" stroke-linejoin="round" transform="translate(128 128) scale(1.23) translate(-128 -128)" d="
@@ -30,5 +24,4 @@
     </mask>
   </defs>
   <rect width="256" height="256" rx="24" fill="url(#tile)" mask="url(#cutout)"/>
-  <rect x="1" y="1" width="254" height="254" rx="23" fill="none" stroke="url(#rim)" stroke-width="2"/>
 </svg>

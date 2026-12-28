@@ -14,6 +14,8 @@ final class Workspace: ObservableObject {
     var onChange: () -> Void = {}
     /// A tab closed because its program ended.
     var onAutoClose: (UUID) -> Void = { _ in }
+    /// The program of a tab ended, but transfers or edited files still use its connection.
+    var onEndedInUse: (UUID) -> Void = { _ in }
     /// The space the panes share. The window tells it.
     var area = CGSize.zero
 
@@ -33,7 +35,8 @@ final class Workspace: ObservableObject {
         let session = TerminalSession(kind)
         session.onEnded = { [weak self, weak session] in
             guard let self, let session, sessions[session.id] != nil, SettingsStore.shared.current.autoCloseDisconnectedTabs else { return }
-            close(session.id)
+            if session.hasOpenFiles { return onEndedInUse(session.id) }
+            close(session.id, byItself: true)
             onAutoClose(session.id)
         }
         session.view.onFocus = { [weak self, weak session] in
@@ -43,12 +46,16 @@ final class Workspace: ObservableObject {
             sessions[session.id] = session
             layout.add(session.id)
         }
+        // The shell starts before its pane is drawn. With more columns than there will be, zsh leaves its mark for a missing line end.
+        if let place = layout.arrange(in: area).panes[layout.activePane], place.width >= PaneLayout.smallest.width {
+            session.view.setFrameSize(NSSize(width: place.width - 12, height: max(place.height - 84, 60)))
+        }
         return session
     }
 
-    func close(_ id: UUID) {
+    func close(_ id: UUID, byItself: Bool = false) {
         guard let session = sessions[id] else { return }
-        change {
+        change(byItself: byItself) {
             sessions[id] = nil
             layout.remove(id)
         }
@@ -96,8 +103,11 @@ final class Workspace: ObservableObject {
 
     /// Every change that can move the keyboard goes through here. Text that is still being
     /// composed is finished first, in the terminal it was typed in.
-    private func change(_ body: () -> Void) {
+    /// - Parameter byItself: The user did nothing: a tab ended. The next terminal then takes the keyboard only from
+    ///   another terminal. Taken from a field, the rest of what is typed there would run in a shell.
+    private func change(byItself: Bool = false, _ body: () -> Void) {
         let previous = activeSession?.view
+        let keyboard = previous?.window?.firstResponder
         previous?.commitComposition()
         let before = layout.panes, open = sessions.compactMapValues(\.section)
         body()
@@ -107,7 +117,9 @@ final class Workspace: ObservableObject {
            window.firstResponder === previous {
             window.makeFirstResponder(nil)
         }
-        focusActive()
+        let keepsKeyboard = byItself ? keyboard is NSView && !(keyboard is TerminalSurface)
+            : keyboard is NSTextView && previous === activeSession?.view
+        if !keepsKeyboard { focusActive() }
         onChange()
     }
 
