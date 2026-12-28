@@ -2587,7 +2587,7 @@ namespace sutty.UI.Views
                         !_tabDrag.IsActive && revision == _navigation.Revision ? ActiveTerminal() : null);
                 return;
             }
-            HandleTerminalAppShortcut(request);
+            if (request.AppliesTo(sender, SelectedTab?.DataContext)) HandleTerminalAppShortcut(request);
         }
 
         private void HandleTerminalAppShortcut(TerminalAppShortcutRequest request)

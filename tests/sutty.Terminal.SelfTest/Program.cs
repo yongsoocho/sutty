@@ -1,3 +1,4 @@
+using sutty.UI.Controls;
 using sutty.UI.Helpers;
 using sutty.Core.Plugins;
 using sutty.Core.Terminal;
@@ -364,6 +365,24 @@ static async Task VerifyDelayedPasteAsync()
     await Paste(42, Task.FromResult(true));
     Assert(approved.Count == 2 && sentTo.SequenceEqual([destination]),
         "changing panes during approval cancels paste without falling back to the source");
+
+    foreach (var action in new[] { TerminalAppShortcutAction.CloseTab, TerminalAppShortcutAction.Reconnect })
+    {
+        object tabA = new(), tabB = new();
+        var handled = new List<object>();
+        void Deliver(object? sender, object? activeTab)
+        {
+            if (new TerminalAppShortcutRequest(action).AppliesTo(sender, activeTab)) handled.Add(activeTab!);
+        }
+        Deliver(tabA, tabB);
+        Deliver(tabA, null);
+        Deliver(null, null);
+        Assert(handled.Count == 0, $"a late {action} from tab A never reaches tab B or a closed tab");
+        Deliver(tabA, tabA);
+        Assert(handled.SequenceEqual([tabA]), $"{action} acts once while tab A stays active");
+    }
+    Assert(new TerminalAppShortcutRequest(TerminalAppShortcutAction.NewTab).AppliesTo(new object(), new object()),
+        "window-wide shortcuts do not depend on the tab that sent them");
 
     var first = new TerminalPaste();
     var second = new TerminalPaste();
