@@ -101,3 +101,15 @@ final class SettingsStore: ObservableObject {
 func T(_ korean: String, _ english: String) -> String {
     SettingsStore.shared.current.language == "en" ? english : korean
 }
+
+extension SettingsStore {
+    /// The menus and panels that macOS adds speak the language chosen in Sutty, not that of the Mac. A new choice shows after a
+    /// restart. Nothing is stored, and new shells keep the language of the Mac. The first look into the bundle settles the
+    /// language, so this has to come before it.
+    func useLanguageForMenus() {
+        _ = ShellConfiguration.systemLanguage
+        var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        arguments["AppleLanguages"] = [current.language]
+        UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+    }
+}
