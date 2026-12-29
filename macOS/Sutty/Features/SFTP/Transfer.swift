@@ -741,7 +741,7 @@ struct TransferEngine: Sendable {
     }
 
     /// Everything below a folder, folders before what is in them. Links are not followed.
-    /// - Parameter skipsDenied: Leaves out what is in folders that this account may not read, or that are gone by then.
+    /// - Parameter skipsDenied: Leaves out what is in folders that this account may not read.
     static func tree(_ root: String, _ sftp: SFTPSession, skipsDenied: Bool = false) throws -> [Entry] {
         var entries: [Entry] = []
         // Always the same, also for names that differ only in case or in how Hangul is written.
@@ -753,8 +753,7 @@ struct TransferEngine: Sendable {
                 throw TransferError(.other, "폴더가 너무 깊습니다.", "Remote tree exceeds the maximum depth of \(maximumDepth).")
             }
             let items: [RemoteItem]
-            // Under /proc, folders go away while they are read.
-            do { items = try sftp.list(folder) } catch let error as SFTPError where [.denied, .missing].contains(error.code) && skipsDenied && depth > 0 { return }
+            do { items = try sftp.list(folder) } catch let error as SFTPError where error.code == .denied && skipsDenied && depth > 0 { return }
             for item in items.sorted(by: { order($0) < order($1) }) {
                 try sftp.checkCancelled()
                 guard entries.count < maximumEntries else {
