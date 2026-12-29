@@ -98,6 +98,8 @@ struct Field: View {
         .foregroundStyle(palette[.textPrimary])
         .focused($isFocused)
         .onSubmit(onSubmit)
+        // Pasted text can bring line breaks, which the one line cannot show.
+        .onChange(of: text) { if $1.contains(where: \.isNewline) { text = String($1.filter { !$0.isNewline }) } }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(minHeight: size > 13 ? 40 : 34)

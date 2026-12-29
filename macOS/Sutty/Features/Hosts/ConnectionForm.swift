@@ -71,6 +71,8 @@ final class ConnectionForm: ObservableObject {
 
     private(set) var hostID: String?
     private(set) var credentialID: String?
+    /// The sign-in of the saved host could not be read. That nothing is ticked to be saved is then not the user's choice.
+    private var isSecretUnread = false
     /// The server of the saved host that fills the form.
     private var savedServer: (host: String, port: String, user: String)?
 
@@ -126,7 +128,8 @@ final class ConnectionForm: ObservableObject {
     }
 
     func moveFocus(to input: Input) {
-        focus = input
+        // The route is a menu and takes no keyboard. It would stay in the terminal, and so would what is typed next.
+        focus = input == .route ? .host : input
         focusCount += 1
     }
 
@@ -212,7 +215,7 @@ final class ConnectionForm: ObservableObject {
         }
     }
 
-    func chooseBastion(_ id: String?) {
+    func chooseBastion(_ id: String?) async {
         guard let id else { return clearRouteSecrets() }
         guard let profile = try? hosts.host(id), profile.canBeBastion else {
             fill { (routeHost, routePort, routeUser, jumpMethod, jumpKey) = ("", "22", "", .password, "") }
@@ -220,11 +223,11 @@ final class ConnectionForm: ObservableObject {
             return note("선택한 경유 서버가 삭제되었거나 사용할 수 없습니다. 다시 선택하거나 직접 입력하세요.",
                         "The selected bastion was deleted or is unavailable. Select another or enter it manually.")
         }
-        var secret = CredentialSecret()
-        var isMissing = false
-        if let id = profile.credentialID {
-            do { secret = try vault.read(id) ?? { isMissing = true; return CredentialSecret() }() } catch { isMissing = true }
-        }
+        bastion = id
+        // macOS may ask the user first. The terminals go on meanwhile, and another choice made by then counts.
+        let stored = await Task.detached { [vault] in profile.credentialID.flatMap { try? vault.read($0) } }.value
+        guard bastion == id else { return }
+        let secret = stored ?? CredentialSecret(), isMissing = profile.credentialID != nil && stored == nil
         fill {
             route = .jump
             (routeHost, routePort, routeUser) = (profile.host, String(profile.port), profile.username)
@@ -391,6 +394,7 @@ final class ConnectionForm: ObservableObject {
         if hostID != nil { savedServer = (host.trimmed, port, user.trimmed) }
         savesHost = draft.savesHost || hostID != nil
         remembersSecrets = draft.remembersSecrets && credentialID != nil
+        isSecretUnread = draft.isSecretMissing && credentialID != nil
         (group, isFavorite, environment) = (draft.group.trimmed, draft.isFavorite, draft.environment)
         tags = HostProfile.tags(draft.tags)
         isOrganizing = draft.savesHost || hostID != nil || !displayName.isEmpty || !group.isEmpty || !tags.isEmpty || isFavorite
@@ -444,6 +448,7 @@ final class ConnectionForm: ObservableObject {
         request.savesHost = savesHost && !isOneTimeBastion
         request.remembersSecrets = request.savesHost && remembersSecrets
         (request.hostID, request.credentialID) = (hostID, credentialID)
+        request.isSecretMissing = isSecretUnread && credentialID != nil
         if request.savesHost || isOneTimeBastion {
             (request.group, request.environment, request.isFavorite) = (group.trimmed, environment, isFavorite)
         }

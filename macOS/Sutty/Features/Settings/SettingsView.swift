@@ -320,10 +320,10 @@ private struct WindowSettings: View {
             VStack(alignment: .leading, spacing: 10) {
                 Note(T("입력값과 드래그 변경 모두 자동 저장되며 즉시 적용됩니다.", "Typed and dragged size changes save automatically and apply immediately."), size: 10.5)
                 HStack(alignment: .top, spacing: 8) {
-                    SettingNumber("MAIN WINDOW WIDTH", \.mainWindowWidth, 720...7680)
-                    SettingNumber("MAIN WINDOW HEIGHT", \.mainWindowHeight, 480...4320)
+                    SettingNumber(T("창 너비", "MAIN WINDOW WIDTH"), \.mainWindowWidth, 720...7680)
+                    SettingNumber(T("창 높이", "MAIN WINDOW HEIGHT"), \.mainWindowHeight, 480...4320)
                 }
-                SettingNumber("RIGHT PANEL WIDTH (PT, 300~800)", \.rightPanelWidth, 300...800)
+                SettingNumber(T("오른쪽 패널 너비 (pt, 300~800)", "RIGHT PANEL WIDTH (PT, 300~800)"), \.rightPanelWidth, 300...800)
             }
             .card(radius: 8)
         }

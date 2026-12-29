@@ -146,7 +146,7 @@ final class TerminalSession: ObservableObject, Identifiable {
                 state = .open
             } catch { state = .failed(error.localizedDescription) }
         } else if case .telnet(let endpoint) = kind {
-            backend = TelnetConnection(endpoint, size: size, onOutput: output) { [weak self] in self?.receive($0) }
+            backend = TelnetConnection(endpoint, size: size, keepAlive: SettingsStore.shared.current.defaultKeepAliveSeconds, onOutput: output) { [weak self] in self?.receive($0) }
         }
     }
 
@@ -176,7 +176,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         measure()
         return await withCheckedContinuation { continuation in
             opening = continuation
-            backend = SSHShell(connection, size: size, onOutput: output) { [weak self] in self?.receive($0) }
+            backend = SSHShell(connection, size: size, erase: view.backspaceSendsControlH ? 0x08 : 0x7F, onOutput: output) { [weak self] in self?.receive($0) }
         }
     }
 

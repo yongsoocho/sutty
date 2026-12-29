@@ -209,7 +209,7 @@ struct LocalSessionView: View {
             CloseToolsRow(session: session, model: model)
             switch section {
             case .files: LocalBrowserView(files: model.localFiles(for: session), shellFolder: session.localFolder.isEmpty ? nil : session.localFolder)
-            case .commands: CommandPanel(run: { await model.run($0, in: session) }).padding(14)
+            case .commands: CommandPanel(target: session, model: model).padding(14)
             case .tunnels: Note(T("터널은 SSH 탭에서만 사용할 수 있습니다.", "Tunnels are available only in SSH tabs."), size: 12).padding(14)
             }
         }
@@ -359,7 +359,7 @@ struct SSHSessionView: View {
                 if let runner = session.runner {
                     GeometryReader { space in
                         VStack(spacing: 0) {
-                            CommandPanel(run: { await model.run($0, in: session) }).padding(14).frame(height: space.size.height * 0.4)
+                            CommandPanel(target: session, model: model).padding(14).frame(height: space.size.height * 0.4)
                                 .overlay(alignment: .bottom) { Line() }
                             CommandRunnerView(runner: runner, ssh: ssh, session: session, model: model)
                         }
