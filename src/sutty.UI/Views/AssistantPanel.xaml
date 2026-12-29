@@ -16,6 +16,31 @@
             <Setter Property="FontSize" Value="13" />
             <Setter Property="LineHeight" Value="20" />
         </Style>
+        <Style x:Key="RichProse" TargetType="RichTextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextPrimary}" />
+            <Setter Property="LineHeight" Value="22" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+        </Style>
+        <Style x:Key="ReplyRule" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Margin" Value="0,4" />
+            <Setter Property="Background" Value="{ThemeResource CardBorder}" />
+        </Style>
+        <Style x:Key="Quote" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{ThemeResource AccentTeal}" />
+            <Setter Property="BorderThickness" Value="2,0,0,0" />
+            <Setter Property="Padding" Value="12,0,0,0" />
+        </Style>
+        <Style x:Key="TableFrame" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style x:Key="TableCell" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
         <Style x:Key="CodeLanguage" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{ThemeResource TextMuted}" />
             <Setter Property="FontSize" Value="11" />
@@ -26,7 +51,23 @@
             <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="12,8" />
+        </Style>
+        <Style x:Key="CodeHeader" TargetType="Grid">
+            <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="12,2,4,2" />
+            <Setter Property="ColumnSpacing" Value="8" />
+        </Style>
+        <Style x:Key="CopyButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style x:Key="CopyIcon" TargetType="FontIcon">
+            <Setter Property="Glyph" Value="&#xE8C8;" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{ThemeResource TextMuted}" />
         </Style>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -55,13 +96,17 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
         </Style>
+        <Style x:Key="SentFile" TargetType="Border" BasedOn="{StaticResource AttachmentChip}">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
         <Style x:Key="ChipButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
         </Style>
         <DataTemplate x:Key="PromptTemplate">
             <Border HorizontalAlignment="Right" Background="{ThemeResource SelectionBg}"
-                    CornerRadius="12" Margin="32,0,0,0" Padding="12,8">
+                    CornerRadius="14" Margin="32,0,0,0" Padding="14,9">
                 <TextBlock Text="{Binding}" Style="{StaticResource ProseText}" />
             </Border>
         </DataTemplate>
@@ -71,13 +116,12 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Button Width="32" Height="30" Padding="0" Margin="-8,0,0,0" CornerRadius="8"
-                        Style="{StaticResource SubtleButtonStyle}" Click="CopyAnswer_Click"
+                <Button Margin="-8,0,0,0" Style="{StaticResource CopyButton}" Click="CopyAnswer_Click"
                         AutomationProperties.Name="{Binding CopyLabel}" ToolTipService.ToolTip="{Binding CopyLabel}">
-                    <FontIcon Glyph="&#xE8C8;" FontSize="14" Foreground="{ThemeResource TextMuted}" />
+                    <FontIcon Style="{StaticResource CopyIcon}" />
                 </Button>
                 <TextBlock Grid.Column="1" Text="{Binding Details}" ToolTipService.ToolTip="{Binding Details}"
-                           FontSize="12" Foreground="{ThemeResource TextMuted}" VerticalAlignment="Center"
+                           FontSize="11" Foreground="{ThemeResource TextFaint}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
             </Grid>
         </DataTemplate>
@@ -111,7 +155,7 @@
             </StackPanel>
             <ScrollViewer x:Name="Timeline" VerticalScrollBarVisibility="Auto">
                 <StackPanel Padding="4,8,12,8" Spacing="12" MaxWidth="760">
-                    <StackPanel x:Name="Messages" Spacing="24" />
+                    <StackPanel x:Name="Messages" Spacing="28" />
                     <Border x:Name="Typing" HorizontalAlignment="Left" Visibility="Collapsed"
                             AutomationProperties.LiveSetting="Polite"
                             AutomationProperties.Name="{x:Bind h:Loc.T('AI가 답변을 작성하고 있습니다.', 'AI is typing.')}">
@@ -141,7 +185,7 @@
                                Style="{StaticResource StatusInfo}" AutomationProperties.LiveSetting="Polite" />
                 </Grid>
                 <Border x:Name="ComposerFrame" Style="{StaticResource ComposerIdle}" BorderThickness="1"
-                        Background="{ThemeResource InputBg}" Padding="8" CornerRadius="12">
+                        Background="{ThemeResource InputBg}" Padding="8" CornerRadius="16">
                     <StackPanel Spacing="7">
                         <ScrollViewer x:Name="Attachment" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto"
                                       HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
@@ -151,6 +195,7 @@
                                  Background="Transparent" BorderThickness="0" Padding="6,4" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
                                  PlaceholderForeground="{ThemeResource TextMuted}"
                                  AutomationProperties.Name="{x:Bind h:Loc.T('질문', 'Question')}"
+                                 TextChanged="Question_TextChanged"
                                  GotFocus="Question_FocusChanged" LostFocus="Question_FocusChanged"
                                  PreviewKeyDown="Question_PreviewKeyDown">
                             <TextBox.Resources>
@@ -198,14 +243,14 @@
                                     <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="10" />
                                 </Grid>
                             </Button>
-                            <Button x:Name="Send" Grid.Column="2" Width="32" Height="32" CornerRadius="8"
+                            <Button x:Name="Send" Grid.Column="2" Width="32" Height="32" CornerRadius="16" IsEnabled="False"
                                     Padding="0" Style="{StaticResource AccentButtonStyle}"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('전송', 'Send')}"
                                     ToolTipService.ToolTip="{x:Bind h:Loc.T('전송 (Enter)', 'Send (Enter)')}"
                                     Click="Send_Click">
                                 <FontIcon Glyph="&#xE74A;" FontSize="15" />
                             </Button>
-                            <Button x:Name="Cancel" Grid.Column="2" Width="32" Height="32" Padding="0" CornerRadius="8"
+                            <Button x:Name="Cancel" Grid.Column="2" Width="32" Height="32" Padding="0" CornerRadius="16"
                                     Visibility="Collapsed" Click="Cancel_Click"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('취소', 'Cancel')}"
                                     ToolTipService.ToolTip="{x:Bind h:Loc.T('취소', 'Cancel')}">

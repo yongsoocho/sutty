@@ -10,20 +10,34 @@ namespace sutty.UI.Views;
 
 public sealed partial class SessionView
 {
+    private bool _transcriptAvailable = true;
+    private bool _recording;
+    private bool _hasTranscript;
+
     private void SetTranscriptState(bool recording, bool hasText)
     {
-        StartTranscript.IsEnabled = !recording && !hasText;
-        StopTranscript.IsEnabled = recording;
-        SaveTranscript.IsEnabled = hasText && !recording;
-        ClearTranscript.IsEnabled = hasText || recording;
-        TranscriptButton.Content = recording ? Loc.T("● 기록 중", "● Recording")
-            : hasText ? Loc.T("기록 중지됨", "Recording stopped") : Loc.T("작업 기록", "Transcript");
+        _recording = recording;
+        _hasTranscript = hasText;
+        UpdateTranscriptItems();
+    }
+
+    private void UpdateTranscriptItems()
+    {
+        StartTranscript.IsEnabled = _transcriptAvailable && !_recording && !_hasTranscript;
+        StopTranscript.IsEnabled = _transcriptAvailable && _recording;
+        SaveTranscript.IsEnabled = _transcriptAvailable && _hasTranscript && !_recording;
+        SaveSelection.IsEnabled = _transcriptAvailable;
+        ClearTranscript.IsEnabled = _transcriptAvailable && (_hasTranscript || _recording);
+        TranscriptStatusText.Text = _recording ? Loc.T("● 기록 중", "● Recording")
+            : Loc.T("기록 중지됨", "Recording stopped");
+        TranscriptStatusText.Visibility = _recording || _hasTranscript ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void Transcript_Click(object sender, RoutedEventArgs e)
     {
         if (IsDetached || sender is not MenuFlyoutItem { Tag: string action }) return;
-        TranscriptButton.IsEnabled = false;
+        _transcriptAvailable = false;
+        UpdateTranscriptItems();
         try
         {
             if (action is "start" or "saved" or "selection")
@@ -61,7 +75,11 @@ public sealed partial class SessionView
         }
         finally
         {
-            if (!IsDetached) TranscriptButton.IsEnabled = TerminalSurface.IsRendererReady;
+            if (!IsDetached)
+            {
+                _transcriptAvailable = TerminalSurface.IsRendererReady;
+                UpdateTranscriptItems();
+            }
         }
     }
 

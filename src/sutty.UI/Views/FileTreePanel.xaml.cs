@@ -147,12 +147,15 @@ public sealed partial class FileTreePanel : UserControl
         }
 
         var identity = $"{session.Info.Username}@{session.Info.Host}:{session.Info.Port}";
-        RemoteTargetText.Text = $"SFTP · {identity}";
+        // A lost connection looks like a ready one until the next request, so the line says it.
+        var target = $"SFTP · {identity}" + (session.IsSftpConnectionLost
+            ? Loc.T(" · 끊김, 다음 요청 때 재연결", " · disconnected, reconnects on next use") : "");
+        RemoteTargetText.Text = target;
         ToolTipService.SetToolTip(RemoteTargetText, new TextBlock
         {
             MaxWidth = 380,
             TextWrapping = TextWrapping.Wrap,
-            Text = $"SFTP · {identity}\n\n" + Loc.T(
+            Text = target + "\n\n" + Loc.T(
                 "터미널 안에서 실행한 ssh는 Files 대상을 바꾸지 않습니다. 다른 서버의 파일은 새 연결에서 목적지 서버를 입력한 뒤, 고급 연결 옵션 → 연결 경로 → SSH Jump에 현재 서버를 경유 서버로 지정하세요.",
                 "Running ssh inside the terminal does not change the Files target. For another server's files, enter that destination in a new connection, then choose Advanced connection options → Connection route → SSH Jump and use the current server as the relay."),
         });
@@ -346,7 +349,9 @@ public sealed partial class FileTreePanel : UserControl
         if (sender is not ISshSession session || !ReferenceEquals(session, _session)) return;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (ReferenceEquals(session, _session)) _ = LoadAsync(session);
+            if (!ReferenceEquals(session, _session)) return;
+            RefreshRemoteTargetIdentity();
+            _ = LoadAsync(session);
         });
     }
 
