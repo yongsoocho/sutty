@@ -1,0 +1,25 @@
+# 공통 UI 표준 화면 / Common UI references
+
+통합 제품 기획 [PRODUCT_SPEC.md](../PRODUCT_SPEC.md) §10 R23의 시각적 보조 자료다. Windows와 macOS는 동일 화면 구조/동작을 기준으로 개발하되 플랫폼 고유 네이티브 표현은 허용한다. 독립된 제품 기획이나 지원 여부의 증거가 아니다.
+
+**현재 상태:** v0.8.0 QA 기준을 담을 문서 뼈대만 확정. 모든 화면의 승인된 스크린샷은 아직 없다. 실제 소유자 QA 후 기준 이미지를 채운다. 기존 기획과 구현/정식 출시 승인 여부는 별개다.
+
+- [표준 관리 규칙](standards.md)
+- [화면별 작성 템플릿](screen-template.md)
+
+| 화면 | 관련 명세 | 스크린샷 상태 |
+| --- | --- | --- |
+| [기본 터미널](screens/main-terminal/README.md) | §3~5 · R05/R06/R13/R16/R25 | 승인 대기 |
+| [Home](screens/home/README.md) | §3~4, §6 · R04/R14/R26 | 승인 대기 |
+| [Hosts / 저장 호스트](screens/session-manager/README.md) | §4, §6 · R14/R26 | 승인 대기 |
+| [연결 양식 및 대화상자](screens/connection-dialog/README.md) | §6 · R14 | 승인 대기 |
+| [SFTP / 활성 셸 Files](screens/sftp/README.md) | §3~4, §7 · R05/R13/R15/R19~R22 | 승인 대기 |
+| [Transfers / 전송](screens/transfer-queue/README.md) | §4, §7 · R02/R03/R12/R15/R19~R22 | 승인 대기 |
+| [Commands](screens/commands/README.md) | §4, §8 | 승인 대기 |
+| [AI Chat](screens/ai-assistant/README.md) | §4, §9 · R07/R24 | 승인 대기 |
+| [Multi Command](screens/multi-command/README.md) | §4, §7~8 · R11 | 승인 대기 |
+| [터미널 분할](screens/split-view/README.md) | §3~4 · R05/R13 | 승인 대기 |
+| [Settings](screens/settings/README.md) | §2, §4~5, §10 · R04/R07/R16 | 승인 대기 |
+| [포트 포워딩](screens/tunnels/README.md) | §3, §6 · R13 | 승인 대기 |
+
+이 목록은 현재 기획의 화면/작업 흐름을 찾아보기 위한 초기 분류다. 새 버튼·메뉴·화면이나 기능의 구현 지시가 아니다. 기존 동작과 다르거나 화면이 불필요하게 분리된 경우 새 기획을 추정하지 말고 소유자와 확인한다.

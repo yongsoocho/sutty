@@ -39,6 +39,7 @@ if (args.Length == 3 && args[0] == "--vault-worker")
 }
 
 await AiAssistantSelfTests.RunAsync();
+AiReplyMarkdownSelfTests.Run();
 await AssistantTests.RunAsync();
 AssertSshNet2026PublicApi();
 await TunnelAndDirectoryTests.RunAsync();
