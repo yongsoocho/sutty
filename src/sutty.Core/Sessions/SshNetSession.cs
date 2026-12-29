@@ -331,21 +331,27 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     }
 
     public async Task<CommandExecutionResult> ExecuteCommandAsync(
-        string command, CancellationToken ct = default)
+        string command, CancellationToken ct = default, string? encoding = null)
     {
         if (_primary is not SshClient { IsConnected: true } ssh)
             throw new InvalidOperationException("SSH is not connected.");
+        encoding = TerminalTextEncoding.Normalize(encoding);
+        if (!new TerminalTextEncoding(encoding).TryEncode(command, out var bytes))
+            throw new InvalidOperationException(
+                $"{encoding} 인코딩으로 쓸 수 없는 문자가 있어 보내지 않았습니다. / Not sent: it has characters that {encoding} cannot write.");
 
         var startedAt = DateTimeOffset.UtcNow;
         var started = Stopwatch.GetTimestamp();
-        using var cmd = ssh.CreateCommand(command);
+        using var cmd = ssh.CreateCommand(
+            encoding != TerminalTextEncoding.Utf8 && ssh.ConnectionInfo.Encoding is CommandTextEncoding text
+                ? text.Prepare(command, bytes) : command);
         try
         {
             await cmd.ExecuteAsync(ct);
             return new CommandExecutionResult(
                 command,
-                cmd.Result ?? "",
-                cmd.Error ?? "",
+                ReadOutput(cmd.OutputStream),
+                ReadOutput(cmd.ExtendedOutputStream),
                 cmd.ExitStatus,
                 cmd.ExitSignal,
                 startedAt,
@@ -356,6 +362,14 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
             // SSH.NET sends a termination signal when supported. Never relabel a cancelled
             // command as a successful result or replay it after reconnect.
             throw;
+        }
+
+        // The whole output is there, so no character is cut between two pieces.
+        string ReadOutput(Stream stream)
+        {
+            using var bytes = new MemoryStream();
+            stream.CopyTo(bytes);
+            return TerminalTextEncoding.DecodeWhole(encoding, bytes.GetBuffer().AsSpan(0, (int)bytes.Length));
         }
     }
 
@@ -1408,6 +1422,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
         connectionInfo.Timeout = TimeSpan.FromSeconds(15);
         connectionInfo.LoggerFactory = _diagnosticLoggerFactory;
+        connectionInfo.Encoding = new CommandTextEncoding();
         return connectionInfo;
     }
 

@@ -65,9 +65,13 @@ public interface ISshSession : IInteractiveTerminal
 
     Task ConnectAsync(CancellationToken ct = default);
 
-    /// <summary>Run one non-interactive command and preserve stdout, stderr and exit status.</summary>
+    /// <summary>
+    /// Run one non-interactive command and preserve stdout, stderr and exit status. The command is written
+    /// and its output read in <paramref name="encoding"/>, one of <see cref="Terminal.TerminalTextEncoding.Names"/>;
+    /// null is UTF-8. A command that this encoding cannot write is not sent.
+    /// </summary>
     Task<CommandExecutionResult> ExecuteCommandAsync(
-        string command, CancellationToken ct = default);
+        string command, CancellationToken ct = default, string? encoding = null);
 
     /// <summary>Compatibility helper that combines stdout and stderr for simple callers.</summary>
     Task<string> RunCommandAsync(string command, CancellationToken ct = default);
