@@ -1,0 +1,140 @@
+name: QA prerelease
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Immutable QA tag (for example v0.8.0-pre.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-prerelease-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: version
+        name: Require protected main and matching version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-pre\.[1-9][0-9]*$ ]]
+          version="${BASH_REMATCH[1]}"
+          python3 - "$version" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          assert ET.parse('Directory.Build.props').findtext('.//VersionPrefix') == sys.argv[1]
+          PY
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: validate
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Restore locked dependencies
+        run: >-
+          dotnet restore .\sutty.slnx --locked-mode
+          -p:Platform=x64 -p:Configuration=Release
+          -p:PublishReadyToRun=false -p:PublishTrimmed=false
+      - name: Build and verify the existing x64 single-file package
+        shell: pwsh
+        run: |
+          .\.github\scripts\Publish-SingleFile.ps1
+          $exe = Get-Item .\artifacts\single-win-x64\sutty.exe
+          if ($exe.VersionInfo.FileVersion -ne "$env:VERSION.0") { throw 'Unexpected file version' }
+          New-Item -ItemType Directory -Path release | Out-Null
+          Compress-Archive -LiteralPath $exe.FullName -DestinationPath "release/Sutty-$env:TAG-single-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-windows-x64
+          path: release/*.zip
+          if-no-files-found: error
+
+  macos:
+    needs: validate
+    uses: ./.github/workflows/macos-qa-build.yml
+    with:
+      tag: ${{ inputs.tag }}
+      version: ${{ needs.validate.outputs.version }}
+
+  publish:
+    needs: [validate, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-windows-x64
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-macos-arm64
+          path: release
+      - name: Check ZIPs, hash and publish as prerelease only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          win="Sutty-$TAG-single-win-x64.zip"
+          mac="sutty-$TAG-macos-arm64.zip"
+          [[ "$(find . -maxdepth 1 -type f | wc -l)" -eq 2 ]]
+          unzip -t "$win"
+          unzip -t "$mac"
+          sha256sum "$win" "$mac" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          # Refuse to reuse an existing tag or release, including on a retry.
+          if response=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" 2>&1); then
+            echo 'Tag already exists'; exit 1
+          elif [[ "$response" != *"(HTTP 404)"* ]]; then
+            echo "$response"; exit 1
+          fi
+          if response=$(gh api "repos/$GH_REPO/releases/tags/$TAG" 2>&1); then
+            echo 'Release already exists'; exit 1
+          elif [[ "$response" != *"(HTTP 404)"* ]]; then
+            echo "$response"; exit 1
+          fi
+          cat > notes.md <<EOF
+          ## QA 시험판 / QA prerelease
+
+          사용자 실기 QA 전용입니다. 정식 출시(Stable)가 아닙니다.
+
+          - Windows x64: 단일 EXE ZIP (서명되지 않음).
+          - macOS Apple Silicon arm64 (M1 이상), macOS 14 이상: .app ZIP. Developer ID 서명 및 공증 없음. 첫 실행이 제한될 수 있습니다.
+          - 두 ZIP의 SHA-256을 SHA256SUMS.txt와 대조한 뒤 압축을 풀어 사용하십시오.
+          - 소스 커밋: $GITHUB_SHA
+          - 해당 산출물의 빌드, 번들 및 ZIP 검사를 통과했습니다. 전체 테스트 및 실제 GUI/실서버 QA는 미검증(NOT TESTED)이며 정식 출시 전 소유자 확인이 필요합니다.
+          - 변경·QA 기록: #286, #287, #312. macOS 잔여 구현 항목은 #287에 추적합니다.
+
+          Unsigned test packages only; no stable-release or live-validation claim. Apple Silicon only (macOS 14+). Verify both ZIP hashes before use.
+          EOF
+          gh release create "$TAG" "$win" "$mac" SHA256SUMS.txt --target "$GITHUB_SHA" \
+            --title "Sutty $TAG — Windows x64 / macOS arm64 (QA)" --prerelease --latest=false --notes-file notes.md
+          gh release view "$TAG" --json tagName,isPrerelease,assets,url
