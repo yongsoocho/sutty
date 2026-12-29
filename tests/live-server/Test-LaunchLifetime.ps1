@@ -325,7 +325,8 @@ function Set-Expanded($Control, [bool]$Expanded) {
 function Show-FolderTree($Child, [string]$Side, [string]$TreeId) {
     $names = if ($Side -eq 'remote') { @('원격', 'Remote') } else { @('로컬', 'Local') }
     $more = Wait-FixtureControl $Child ([System.Windows.Automation.ControlType]::Button) "^($($names[0]) 더 보기|$($names[1]) more actions)$"
-    Set-Expanded $more $true
+    # A button that opens a menu offers only Invoke to UI Automation.
+    $more.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     $condition = New-Object System.Windows.Automation.AndCondition(
         (New-Object System.Windows.Automation.PropertyCondition(
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty, (Get-WindowOwner $Child).Id)),
