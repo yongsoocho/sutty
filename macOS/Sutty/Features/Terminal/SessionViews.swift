@@ -219,13 +219,23 @@ struct LocalSessionView: View {
     private func content(_ width: CGFloat) -> some View {
         VStack(spacing: 0) {
             SessionRow(session: session, width: width, symbol: session.isTelnet ? "network" : "terminal", subtitle: subtitle, explanation: explanation,
-                       state: state, status: status, failure: failure) { EmptyView() }
+                       state: state, status: status, failure: failure) {
+                if model.canReconnect(session) || session.isReconnecting {
+                    Button(session.isReconnecting ? T("재연결 중…", "Reconnecting…") : T("재연결", "Reconnect")) { Task { await model.reconnect(session) } }
+                        .buttonStyle(.sutty(.standard, height: 26)).disabled(session.isReconnecting).help(T("새 Telnet 연결로 재연결", "Reconnect with a new Telnet connection"))
+                }
+            }
             if let failure { Note(failure, .statusRed, size: 12).padding(12) }
             TerminalHost(view: session.view).padding(.leading, 6).background(Color(nsColor: session.view.nativeBackgroundColor))
         }
     }
 
-    private var failure: String? { if case .failed(let reason) = session.state { reason } else { nil } }
+    private var failure: String? {
+        switch session.state {
+        case .failed(let reason), .disconnected(let reason): reason
+        default: nil
+        }
+    }
 
     private var status: String {
         let transport = session.isTelnet ? "TELNET" : "PTY"
@@ -233,6 +243,7 @@ struct LocalSessionView: View {
         case .opening: T("\(transport) · 시작 중", "\(transport) · starting")
         case .open: "\(transport) \(session.size.columns)×\(session.size.rows)"
         case .failed: T("\(transport) · 오류", "\(transport) · error")
+        case .disconnected: T("\(transport) · 연결 끊김", "\(transport) · disconnected")
         case .closed: T("\(transport) · 닫힘", "\(transport) · closed")
         }
     }
@@ -261,6 +272,7 @@ struct LocalSessionView: View {
         case .opening: ("STARTING", .amber)
         case .open: ("RUNNING", .green)
         case .failed: ("FAILED", .red)
+        case .disconnected: ("DISCONNECTED", .red)
         case .closed: ("CLOSED", .idle)
         }
     }
@@ -326,10 +338,16 @@ struct SSHSessionView: View {
         let starting = ("STARTING", Pill.Tone.amber, T("\(transport) · 시작 중", "\(transport) · starting"), nil as String?)
         let closed = ("CLOSED", Pill.Tone.idle, T("\(transport) · 닫힘", "\(transport) · closed"), nil as String?)
         func failed(_ reason: String?) -> (String, Pill.Tone, String, String?) { ("FAILED", .red, T("\(transport) · 오류", "\(transport) · error"), reason) }
+        func lost(_ reason: String?) -> (String, Pill.Tone, String, String?) {
+            ("DISCONNECTED", .red, T("\(transport) · 연결 끊김", "\(transport) · disconnected"), reason)
+        }
         switch ssh.state {
         case .connecting: return starting
-        case .failed: return failed(ssh.failure?.localizedDescription)
-        case .disconnecting, .disconnected: return closed
+        // One that had worked did not fail to connect.
+        case .failed: return ssh.connected == nil ? failed(ssh.failure?.localizedDescription) : lost(ssh.failure?.localizedDescription)
+        case .disconnecting, .disconnected:
+            if case .disconnected(let reason) = session.state { return lost(reason) }
+            return closed
         case .connected:
             if ssh.request.mode == .filesOnly {
                 return switch ssh.files {
@@ -342,6 +360,7 @@ struct SSHSessionView: View {
             case .opening: starting
             case .open: ("RUNNING", .green, "PTY \(session.size.columns)×\(session.size.rows)", nil)
             case .failed(let reason): failed(reason)
+            case .disconnected(let reason): lost(reason)
             case .closed: closed
             }
         }

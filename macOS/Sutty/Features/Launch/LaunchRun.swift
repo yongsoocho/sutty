@@ -18,6 +18,8 @@ final class LaunchRun {
     private var isComplete = false
     private var waiting: [CheckedContinuation<Exit, Never>] = []
     private var watch: AnyCancellable?
+    /// The tab whose shell ends this start.
+    private weak var session: TerminalSession?
 
     init(isLocal: Bool = false) {
         self.isLocal = isLocal
@@ -29,10 +31,10 @@ final class LaunchRun {
         self.exit = exit
     }
 
-    /// The tab of this start. The start ends when the tab closes.
+    /// The tab of this start. The start ends when its shell on the server ends or when the tab closes. The tab can stay longer.
     func adopt(_ session: TerminalSession) {
         guard sessionID == nil else { return }
-        sessionID = session.id
+        follow(session)
         AppModel.shared.adopt(self, for: session)
         finish(.cancelled)
         watch = session.$state.sink { [weak self] state in
@@ -50,8 +52,14 @@ final class LaunchRun {
         isSettled = true
     }
 
-    /// The tab was reconnected in a new one.
-    func move(to session: TerminalSession) { sessionID = session.id }
+    /// The tab was reconnected in a new one. From now on the shell of that one counts, and the old one no more.
+    func move(to session: TerminalSession) { follow(session) }
+
+    private func follow(_ new: TerminalSession) {
+        session?.onRemoteEnd = {}
+        (session, sessionID) = (new, new.id)
+        new.onRemoteEnd = { [weak self] in self?.complete() }
+    }
 
     func complete() {
         guard !isComplete else { return }

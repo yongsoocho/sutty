@@ -14,8 +14,6 @@ final class Workspace: ObservableObject {
     var onChange: () -> Void = {}
     /// A tab closed because its program ended.
     var onAutoClose: (UUID) -> Void = { _ in }
-    /// The program of a tab ended, but transfers or edited files still use its connection.
-    var onEndedInUse: (UUID) -> Void = { _ in }
     /// The space the panes share. The window tells it.
     var area = CGSize.zero
 
@@ -35,7 +33,6 @@ final class Workspace: ObservableObject {
         let session = TerminalSession(kind)
         session.onEnded = { [weak self, weak session] in
             guard let self, let session, sessions[session.id] != nil, SettingsStore.shared.current.autoCloseDisconnectedTabs else { return }
-            if session.hasOpenFiles { return onEndedInUse(session.id) }
             close(session.id, byItself: true)
             onAutoClose(session.id)
         }

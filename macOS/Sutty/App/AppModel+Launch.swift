@@ -109,7 +109,7 @@ extension AppModel {
         case .standard, .help, .version, .invalid: return
         case .telnet(let endpoint):
             run.finish(.cancelled)
-            await openTelnet(endpoint, launch: run)
+            await openTelnet(TelnetRequest(endpoint: endpoint), launch: run)
             await waitForTelnet(run)
         case .server(let server): await open(server, run)
         case .profile(let name, let changes): await openProfile(name, changes, run)
@@ -124,7 +124,7 @@ extension AppModel {
             switch state {
             case .opening: continue
             case .open: return
-            case .closed, .failed:
+            case .closed, .failed, .disconnected:
                 run.finish(session.opened == nil && state != .closed ? .connection : .cancelled)
                 return run.complete()
             }
@@ -180,6 +180,10 @@ extension AppModel {
             hasLaunchedHost = !host.isCommand
             if host.isCommand {
                 await openHost(host.id)
+            } else if host.isTelnet {
+                run.finish(.connection)
+                await openHost(host.id, purpose: .launch(run))
+                await waitForTelnet(run)
             } else {
                 run.finish(.connection)
                 await openHost(host.id, purpose: .launch(run))
@@ -209,7 +213,7 @@ extension AppModel {
                 run.finish(.invalid)
                 return await missing(name, isAmbiguous)
             }
-            guard !host.isCommand else {
+            guard host.isSSH else {
                 run.finish(.invalid)
                 return await tell("Sutty", T("SSH 저장 Host만 사용할 수 있습니다.", "Only saved SSH profiles can be loaded."))
             }
@@ -258,7 +262,7 @@ extension AppModel {
             try await session.connect(questions)
             guard let connection = session.connection else { throw ConnectionFailure.cancelled }
             run.finish(.remote)
-            return try await connection.execute(command)
+            return try await connection.execute(command, encoding: .standard)
         }
         launchedCommand = work
         let limit = Task {
