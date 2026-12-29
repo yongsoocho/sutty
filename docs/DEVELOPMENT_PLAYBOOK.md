@@ -1,5 +1,8 @@
 # Development Playbook / 개발 실행 Playbook
 
+> **기획 우선순위 / Specification precedence (2026-12-29):** [PRODUCT_SPEC.md](PRODUCT_SPEC.md)가 현재 제품/UX/최소 CI·QA 기획의 단일 기준이다. 이 문서의 과거 단계, 세부 구현/검증 기록은 참고용이며, 최신 동작·지원 범위의 근거로 단독 사용하지 않는다. 현재 적용되는 기술적 안전성 및 실제 검증 결과는 유지한다.
+
+
 This playbook turns [Product Scope](PRODUCT_SCOPE.md) into an implementation and review contract. It applies to Core, storage, UI, tests, packaging, and documentation.
 
 이 문서는 [제품 범위](PRODUCT_SCOPE.md)를 구현·리뷰 계약으로 바꿉니다. Core, 저장소, UI, 테스트, 패키징, 문서에 모두 적용합니다.

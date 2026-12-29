@@ -246,6 +246,25 @@ import Testing
         window.close()
     }
 
+    /// A field that had the keyboard already when the tab was opened does not keep it.
+    @MainActor @Test func aTerminalPlacedLateTakesTheKeyboardFromAnOlderField() async throws {
+        let workspace = Workspace()
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 24))
+        content.addSubview(field)
+        content.addSubview(workspace.add(.local).view)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(window.makeFirstResponder(field) && window.firstResponder is NSTextView)
+        let new = workspace.add(.local).view
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!(window.firstResponder is NSTextView))
+        content.addSubview(new)
+        try await eventually("the new terminal has the keyboard") { window.firstResponder === new }
+        await workspace.closeAll()
+        window.close()
+    }
+
     /// A question takes the keyboard from the terminal. After the last answer the terminal has it again without a click.
     @MainActor @Test func theTerminalTypesAgainAfterAQuestion() async throws {
         let workspace = Workspace()

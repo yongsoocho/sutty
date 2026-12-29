@@ -121,7 +121,15 @@ extension AppModel {
     private func succeeded(_ session: TerminalSession, _ original: SSHRequest) async {
         var request = original
         if !request.isOneTimeBastion, !request.savesHost, request.hostID == nil, request.target.requiredHostKey == nil {
-            await offerSaving(&request)
+            // A server that is saved already is not offered again. The same way in is the saved host, with its name and environment.
+            let profile = request.profile, known = ((try? HostStore.shared.all()) ?? []).filter { !$0.isCommand && $0.identity == profile.identity }
+            if let host = known.first(where: { ($0.route, $0.authMethod, $0.privateKeyPath) == (profile.route, profile.authMethod, profile.privateKeyPath) }) {
+                session.displayName = host.displayName
+                savedHost(host, for: session)
+                try? HostStore.shared.markConnected(host.id)
+                return
+            }
+            if known.isEmpty { await offerSaving(&request) }
         }
         if request.savesHost, !request.isOneTimeBastion, let host = await persist(request) {
             session.displayName = host.displayName
