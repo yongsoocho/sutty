@@ -121,7 +121,7 @@ struct TransferEngine: Sendable {
     var decisions: TransferDecisions?
     /// The user goes on with an earlier run. Then nothing starts from its beginning unless the user says so.
     var continues = false
-    /// The earlier run had copied some of this one file.
+    /// The earlier run had copied some of this one file. For a folder it tells nothing about any single file, and does not count.
     var expectsPartial = false
     /// Where the earlier run has put the folder, which can be a new name.
     var folder: String?
@@ -163,14 +163,14 @@ struct TransferEngine: Sendable {
         }
         let root = destination
         return try await copy(files, links, options, report) { file, options, permits, report in
-            let target = places[Data(file.path.utf8)] ?? root
+            let target = places[Data(file.path.utf8)] ?? root, promotion = Promotion()
             return try await retrying(channel, options, report) { sftp, report in
                 let source = file.path.isEmpty ? source : source.appendingPathComponent(file.path)
                 return try once(file.path, options, of: { try Self.localStamp(source.path) }, copied: { try Self.remoteStamp($0, sftp) }, compared: {
                     report(TransferProgress(phase: .verifying, total: file.size))
                     return try Self.sameContent(source, $0, sftp)
                 }) {
-                    try uploadFile(source, to: target, options, permits, sftp, report)
+                    try uploadFile(source, to: target, options, permits, promotion, sftp, report)
                 }
             }
         }
@@ -219,11 +219,16 @@ struct TransferEngine: Sendable {
     // MARK: Decisions
 
     /// What the user has allowed for one file. A copy that starts over can still go on after a lost channel.
-    private struct Permits: Sendable { var exposes = false, startsOver = false }
+    /// An earlier run had copied some of the file if `expectsPartial` is set.
+    private struct Permits: Sendable { var exposes = false, startsOver = false, expectsPartial = false }
+
+    /// Whether this very run has begun to give a file its final name. If the answer of the server is lost, the next try finds
+    /// its own file there, which is no conflict. Only the tries of one file share it, one after the other.
+    private final class Promotion: @unchecked Sendable { var hasBegun = false }
 
     /// Asks when a file meets something that only the user can decide, and then tries that file once more with the answer.
-    private func deciding(_ options: TransferOptions, _ body: (TransferOptions, Permits) async throws -> TransferResult) async throws -> TransferResult {
-        var options = options, permits = Permits()
+    private func deciding(_ options: TransferOptions, expectsPartial: Bool, _ body: (TransferOptions, Permits) async throws -> TransferResult) async throws -> TransferResult {
+        var options = options, permits = Permits(expectsPartial: expectsPartial)
         while true {
             do { return try await body(options, permits) } catch let error as TransferError {
                 guard let decisions else { throw error }
@@ -277,7 +282,7 @@ struct TransferEngine: Sendable {
     }
 
     /// Why an earlier run cannot be gone on with, or nil if there is none or nothing of it was copied.
-    private func doubt(_ known: PartialFiles.Record?, _ now: PartialFiles.Record, hasPartial: Bool, _ name: String) -> TransferError? {
+    private func doubt(_ known: PartialFiles.Record?, _ now: PartialFiles.Record, hasPartial: Bool, expectsPartial: Bool, _ name: String) -> TransferError? {
         guard continues else { return nil }
         func error(_ korean: String, _ english: String) -> TransferError {
             TransferError(.unresumable, "'\(name)'을(를) 이어받을 수 없습니다. \(korean) 처음부터 다시 전송해야 합니다.",
@@ -292,11 +297,14 @@ struct TransferEngine: Sendable {
     }
 
     /// Whether a file that is there already, with the same size and time, may be the one to copy. It is then compared.
-    private func mayBeDone(_ options: TransferOptions) -> Bool {
+    /// - Parameter hasPromoted: An earlier try of this run may have put it there.
+    private func mayBeDone(_ options: TransferOptions, hasPromoted: Bool = false) -> Bool {
         // An earlier run that ended without notice did not say which files it had finished.
-        guard options.verifies || continues else { return false }
+        guard options.verifies || continues || hasPromoted else { return false }
         return switch options.policy {
-        case .ask, .overwrite: true
+        case .overwrite: true
+        // For a new transfer a taken name is a conflict, also with the same content. What to do is up to the user.
+        case .ask: continues || hasPromoted
         case .rename: continues && folder != nil
         case .skip, .newerOnly: false
         }
@@ -313,7 +321,7 @@ struct TransferEngine: Sendable {
         for file in files {
             try Task.checkCancellation()
             let before = done
-            let copied = try await deciding(options) { options, permits in
+            let copied = try await deciding(options, expectsPartial: expectsPartial && file.path.isEmpty) { options, permits in
                 try await one(file, options, permits) { progress in
                     report(TransferProgress(phase: progress.phase, bytes: min(total, before + progress.bytes), total: total))
                 }
@@ -420,8 +428,8 @@ struct TransferEngine: Sendable {
 
     // MARK: One file
 
-    private func uploadFile(_ source: URL, to requested: String, _ options: TransferOptions, _ permits: Permits, _ sftp: SFTPSession,
-                            _ report: Report) throws -> TransferResult {
+    private func uploadFile(_ source: URL, to requested: String, _ options: TransferOptions, _ permits: Permits, _ promotion: Promotion,
+                            _ sftp: SFTPSession, _ report: Report) throws -> TransferResult {
         var destination = requested
         let (size, modified) = try Self.stamp(source)
         try Self.makeFolder(RemotePath.parent(destination), sftp)
@@ -433,7 +441,7 @@ struct TransferEngine: Sendable {
             guard !attributes.isDirectory || options.policy == .skip || options.policy == .rename else {
                 throw TransferError(.conflict, "같은 이름의 원격 폴더가 있습니다: \(destination)", "A remote directory already exists: \(destination)", path: destination)
             }
-            if mayBeDone(options), attributes.isFile,
+            if mayBeDone(options, hasPromoted: promotion.hasBegun), attributes.isFile,
                attributes.size == UInt64(size), attributes.modified == modified,
                let hash = try Self.sameContent(source, destination, sftp) {
                 try? sftp.removeFile(partial)
@@ -472,7 +480,7 @@ struct TransferEngine: Sendable {
             if let known, known.isSame(record), let left, left.isFile, left.size <= UInt64(size) {
                 offset = Int64(left.size)
                 record.mode = known.mode
-            } else if !permits.startsOver, let doubt = doubt(known, record, hasPartial: left != nil, source.lastPathComponent) { throw doubt }
+            } else if !permits.startsOver, let doubt = doubt(known, record, hasPartial: left != nil, expectsPartial: permits.expectsPartial, source.lastPathComponent) { throw doubt }
         }
         if offset == 0 { try? sftp.removeFile(partial) }
         PartialFiles.shared.remember(id, record)
@@ -482,7 +490,7 @@ struct TransferEngine: Sendable {
             try sftp.withFile(partial, offset > 0 ? .append : .create, mode: existing == nil ? mode : 0o600) { remote in
                 // As with `sftp put`, a new file has the mode of its source, less what the server takes away. That shows
                 // only now, while it is empty.
-                if existing == nil, record.mode == nil, let given = try sftp.attributes(partial).mode, given & UInt32(mode) != 0 {
+                if existing == nil, record.mode == nil, let given = try Self.told(partial, sftp)?.mode, given & UInt32(mode) != 0 {
                     record.mode = given & UInt32(mode)
                 }
                 do { try Self.makePrivate(partial, sftp, new: existing == nil ? UInt32(mode) : nil, permits, destination) } catch {
@@ -504,7 +512,13 @@ struct TransferEngine: Sendable {
                 }
                 try? remote.synchronize()
             }
-            guard try Self.stamp(source) == (size, modified), try sftp.attributes(partial).size == UInt64(size) else {
+            let arrived: RemoteAttributes? = try existing == nil ? Self.told(partial, sftp) : sftp.attributes(partial)
+            // Without its size only the comparison below proves that all of it has arrived.
+            guard arrived != nil || options.verifies else {
+                throw TransferError(.other, "서버가 올린 파일의 크기를 알려 주지 않아 완료를 확인할 수 없습니다. 설정에서 SHA-256 검증을 켠 뒤 다시 시도하세요: \(destination)",
+                                    "The server does not tell the size of the uploaded file, so it is not known to be complete. Turn on SHA-256 verification in Settings and try again: \(destination)")
+            }
+            guard try Self.stamp(source) == (size, modified), arrived.map({ $0.size == UInt64(size) }) ?? true else {
                 throw TransferError(.changed, "전송 중 원본 파일이 바뀌었습니다.", "Staged file size does not match the source.")
             }
             var hash: String?
@@ -517,6 +531,7 @@ struct TransferEngine: Sendable {
             }
             try sftp.checkCancelled()
             report(TransferProgress(phase: .promoting, bytes: size, total: size))
+            promotion.hasBegun = true
             try promote(partial, to: destination, replacing: existing, mode: record.mode, modified: modified, sftp)
             PartialFiles.shared.forget(id)
             return TransferResult(files: 1, bytes: size, resumed: offset, sha256: hash, destination: destination)
@@ -535,7 +550,7 @@ struct TransferEngine: Sendable {
     private static func makePrivate(_ partial: String, _ sftp: SFTPSession, new source: UInt32?, _ permits: Permits, _ destination: String) throws {
         // A server may refuse this and still show a file that only its owner can read.
         do { try sftp.setPermissions(0o600, of: partial) } catch let error as SFTPError where error.code != .lost {}
-        let given = try sftp.attributes(partial).mode
+        let given = try told(partial, sftp)?.mode
         if let given, given & 0o077 == 0 { return }
         if let source {
             // Who can read it there but not here. Without a mode that can be anyone.
@@ -547,6 +562,12 @@ struct TransferEngine: Sendable {
         guard given != nil else { throw unknownMode(partial) }
         throw TransferError(.other, "서버가 임시 파일을 비공개로 만들지 못해 업로드를 중단했습니다: \(partial)",
                             "The server could not make the temporary file private, so nothing was uploaded: \(partial)")
+    }
+
+    /// What the server tells about a file that this transfer has just made there, or nil if it refuses to tell. Any other problem
+    /// is an error. Nil proves nothing: the mode is then unknown, and so is the size.
+    private static func told(_ path: String, _ sftp: SFTPSession) throws -> RemoteAttributes? {
+        do { return try sftp.attributes(path) } catch let error as SFTPError where error.code == .denied || error.code == .unsupported { return nil }
     }
 
     /// A file whose mode the server does not tell may be open to all.
@@ -633,7 +654,7 @@ struct TransferEngine: Sendable {
         if options.resumes {
             let known = PartialFiles.shared.record(id), length = try? Self.stamp(partial).size
             if known?.isSame(record) == true, let length, length <= size { offset = length }
-            else if !permits.startsOver, let doubt = doubt(known, record, hasPartial: length != nil, RemotePath.name(source)) { throw doubt }
+            else if !permits.startsOver, let doubt = doubt(known, record, hasPartial: length != nil, expectsPartial: permits.expectsPartial, RemotePath.name(source)) { throw doubt }
         }
         if offset == 0 { try? files.removeItem(at: partial) }
         PartialFiles.shared.remember(id, record)

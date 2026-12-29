@@ -183,6 +183,40 @@ struct TransferTests {
         #expect(try Data(contentsOf: URL(fileURLWithPath: to + "/big")) == data(60_000_000) && leftovers(to).isEmpty)
     }
 
+    /// How far a folder had come tells nothing about a file in it. Only a single file is known to have been begun.
+    @Test(arguments: [TransferDirection.upload, .download])
+    func aFileThatNobodyHasBegunNeedsNoYes(_ direction: TransferDirection) async throws {
+        var engine = try await engine()
+        let (from, to) = direction == .upload ? (local.path, remote) : (remote, local.path)
+        try files.createDirectory(atPath: from + "/tree", withIntermediateDirectories: true)
+        for name in ["tree/a", "tree/b", "single"] { try write(Data(name.utf8), from + "/" + name) }
+        let reasons = Collector<String>()
+        (engine.continues, engine.expectsPartial) = (true, true)
+        engine.decisions = TransferDecisions(exposure: { _ in false }, restart: { reasons.add($0.english); return false })
+        func run(_ name: String) async throws -> TransferResult {
+            direction == .upload ? try await engine.upload(from + "/" + name, to: to + "/" + name, options: TransferOptions()) { _ in }
+                : try await engine.download(from + "/" + name, to: to + "/" + name, options: TransferOptions()) { _ in }
+        }
+        #expect(try await run("tree").files == 2 && reasons.values.isEmpty)
+        let refused = await #expect(throws: TransferError.self) { try await run("single") }
+        #expect(refused?.kind == .unresumable && reasons.values.count == 1 && !files.fileExists(atPath: to + "/single"))
+    }
+
+    /// A yes for one server is none for another, also if both have the same name.
+    @MainActor @Test func eachServerIsAskedAboutPrivateFiles() async {
+        let asked = Collector<String>(), answer = Box(true)
+        let questions = TransferQuestions(askExposure: { path, server in
+            asked.add("\(server):\(path)")
+            return answer.value
+        })
+        let one = questions.decisions(for: "web", id: "1"), two = questions.decisions(for: "web", id: "2")
+        #expect(await one.exposure("/a"))
+        #expect(await one.exposure("/b"), "The same server is asked about once")
+        answer.value = false
+        #expect(await !two.exposure("/a") && asked.values == ["web:/a", "web:/a"])
+        #expect(await one.exposure("/c") && asked.values.count == 2)
+    }
+
     /// Only a name that is really taken is asked about, and a folder gets its new name as a whole.
     @MainActor @Test(arguments: [TransferDirection.upload, .download])
     func onlyATakenNameIsAskedAbout(_ direction: TransferDirection) async throws {
@@ -214,7 +248,7 @@ struct TransferTests {
         // Into the same folder: each file that differs is a question of its own, or one for all.
         asked.reset()
         #expect(try await run((.overwrite, false)).files == 3)
-        #expect(asked.values.sorted() == ["a", "c", "v1.2/"])
+        #expect(asked.values.sorted() == ["a", "b", "c", "v1.2/"], "Also one with the same content, as this is a new transfer")
         for name in ["a", "in/c"] { try write(Data("old".utf8), to + "/v1.2/" + name, modified: 1_500_000_000) }
         asked.reset()
         #expect(try await run((.overwrite, true)).files == 3 && asked.values == ["v1.2/"])
@@ -610,6 +644,38 @@ struct TransferTests {
         #expect(asked.values.count == 2 && files.fileExists(atPath: folder + "/plain"))
         // Downloads do not need it.
         #expect(try await engine.download(folder + "/there", to: local.path + "/back", options: TransferOptions(), report: { _ in }).files == 1)
+        await connection.close()
+    }
+
+    /// The server takes a new file but tells nothing about it. That is no reason to refuse a file that is not private. Whether it is
+    /// complete then has to be shown by its content.
+    @Test func aServerThatTellsNothingAboutANewFileStillGetsIt() async throws {
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/sftp-without-modes.py").path
+        let log = local.path + "/log"
+        let silent = try SSHServer(extra: "ForceCommand /usr/bin/python3 '\(script)' '\(log)' --refuse-stat"), folder = silent.folder.path
+        let connection = try await connect(SSHTarget(login: silent.login()), Answers().make())
+        connection.watch { _ in }
+        var engine = TransferEngine(connection: connection, scope: UUID().uuidString)
+        let asked = Collector<String>()
+        engine.decisions = TransferDecisions(exposure: { asked.add($0); return false }, restart: { _ in false })
+        try write(Data("text".utf8), local.path + "/a")
+        try write(Data("old".utf8), folder + "/there")
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: local.path + "/a")
+        func upload(_ name: String, _ options: TransferOptions = TransferOptions(policy: .overwrite, retries: 0)) async throws -> TransferResult {
+            try await engine.upload(local.path + "/a", to: folder + "/" + name, options: options, report: { _ in })
+        }
+        let declined = await #expect(throws: TransferError.self) { try await upload("private") }
+        #expect(declined?.kind == .declined && asked.values == [folder + "/private"])
+        // What takes the place of another file still needs its mode.
+        await #expect(throws: TransferError.self) { try await upload("there") }
+        #expect(try String(contentsOfFile: log, encoding: .utf8).isEmpty, "No byte was sent")
+
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: local.path + "/a")
+        #expect(try await upload("open").files == 1 && asked.values.count == 1)
+        #expect(try String(contentsOfFile: folder + "/open", encoding: .utf8) == "text")
+        await #expect(throws: TransferError.self) { try await upload("unproven", TransferOptions(resumes: false, verifies: false, retries: 0)) }
+        #expect(!files.fileExists(atPath: folder + "/unproven") && !files.fileExists(atPath: folder + "/private"))
+        #expect(try String(contentsOfFile: folder + "/there", encoding: .utf8) == "old")
         await connection.close()
     }
 

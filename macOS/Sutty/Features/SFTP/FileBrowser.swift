@@ -114,12 +114,18 @@ final class TransferRow: ObservableObject, Identifiable {
 @MainActor
 final class TransferQuestions {
     private var rest: ConflictPolicy?
-    private var allowsExposure = false
+    /// The servers whose other users may read private files. A yes is for the one server that the question names.
+    private var exposed: Set<String> = []
     private var last: Task<Void, Never>?
     /// Asks the user about one name. Nil gives up the transfer.
     private let ask: @MainActor (_ path: String, _ isFolder: Bool, _ server: String?) async -> (policy: ConflictPolicy, appliesToRest: Bool)?
 
-    init(ask: (@MainActor (String, Bool, String?) async -> (policy: ConflictPolicy, appliesToRest: Bool)?)? = nil) { self.ask = ask ?? Self.askUser }
+    private let askExposure: @MainActor (_ path: String, _ server: String) async -> Bool
+
+    init(ask: (@MainActor (String, Bool, String?) async -> (policy: ConflictPolicy, appliesToRest: Bool)?)? = nil,
+         askExposure: (@MainActor (String, String) async -> Bool)? = nil) {
+        (self.ask, self.askExposure) = (ask ?? Self.askUser, askExposure ?? Self.askUserAboutExposure)
+    }
 
     private func inTurn<Answer: Sendable>(_ body: @escaping @MainActor () async -> Answer) async -> Answer {
         let previous = last
@@ -152,15 +158,21 @@ final class TransferQuestions {
         return answer == .primary ? (choice.value, appliesToRest.value) : nil
     }
 
-    func exposure(_ path: String, on server: String) async -> Bool {
+    /// - Parameter id: Tells the servers apart, also two with the same name.
+    func exposure(_ path: String, on server: String, id: String) async -> Bool {
         await inTurn { [self] in
-            if allowsExposure { return true }
-            allowsExposure = await DialogCenter.shared.ask(T("비공개 파일 업로드 확인", "Confirm uploading a private file"),
-                "\(server)\n\(path)\n\n" + T("이 파일은 이 Mac에서 비공개지만, 서버에서 같은 권한을 적용하거나 확인할 수 없습니다. 서버의 다른 사용자가 내용을 읽을 수 있습니다. 아직 내용을 보내지 않았습니다.\n\n계속하면 이 전송의 다른 비공개 파일도 서버의 기본 권한으로 업로드합니다.",
-                                                  "This file is private on this Mac, but the server does not take or tell the same permissions. Other users of the server may be able to read it. Nothing of it has been sent yet.\n\nIf you continue, the other private files of this transfer are uploaded with the server's own permissions too."),
-                primary: T("계속 업로드", "Upload anyway")) == .primary
-            return allowsExposure
+            if exposed.contains(id) { return true }
+            guard await askExposure(path, server) else { return false }
+            exposed.insert(id)
+            return true
         }
+    }
+
+    private static func askUserAboutExposure(_ path: String, _ server: String) async -> Bool {
+        await DialogCenter.shared.ask(T("비공개 파일 업로드 확인", "Confirm uploading a private file"),
+                "\(server)\n\(path)\n\n" + T("이 파일은 이 Mac에서 비공개지만, 서버에서 같은 권한을 적용하거나 확인할 수 없습니다. 서버의 다른 사용자가 내용을 읽을 수 있습니다. 아직 내용을 보내지 않았습니다.\n\n계속하면 이 전송에서 이 서버로 보내는 다른 비공개 파일도 서버의 기본 권한으로 업로드합니다. 다른 서버는 따로 확인합니다.",
+                                                  "This file is private on this Mac, but the server does not take or tell the same permissions. Other users of the server may be able to read it. Nothing of it has been sent yet.\n\nIf you continue, the other private files that this transfer sends to this server are uploaded with the server's own permissions too. Other servers are asked about separately."),
+                primary: T("계속 업로드", "Upload anyway")) == .primary
     }
 
     func restart(_ reason: Bilingual) async -> Bool {
@@ -170,8 +182,9 @@ final class TransferQuestions {
     }
 
     /// - Parameter resolvesConflicts: Not for an edited file, whose place on the server has been looked at already.
-    nonisolated func decisions(for server: String, isOneOfSeveral: Bool = false, resolvesConflicts: Bool = true) -> TransferDecisions {
-        var decisions = TransferDecisions(exposure: { path in await self.exposure(path, on: server) }, restart: { reason in await self.restart(reason) })
+    /// - Parameter id: What tells this server from the others, if its name may not.
+    nonisolated func decisions(for server: String, id: String? = nil, isOneOfSeveral: Bool = false, resolvesConflicts: Bool = true) -> TransferDecisions {
+        var decisions = TransferDecisions(exposure: { path in await self.exposure(path, on: server, id: id ?? server) }, restart: { reason in await self.restart(reason) })
         if resolvesConflicts { decisions.conflict = { path, isFolder in await self.conflict(path, isFolder: isFolder, on: isOneOfSeveral ? server : nil) } }
         return decisions
     }
@@ -488,9 +501,9 @@ final class FileBrowser: ObservableObject, TransferWorker {
             row.start()
             queue.update(job.id, target, .running)
             var engine = TransferEngine(connection: connection, scope: identity, finished: finished)
-            engine.decisions = questions.decisions(for: server, resolvesConflicts: !job.needsEditReview)
+            engine.decisions = questions.decisions(for: server, id: identity, resolvesConflicts: !job.needsEditReview)
             (engine.continues, engine.folder) = (continues, left.folder)
-            engine.expectsPartial = left.bytes > 0 && (left.state == .paused || left.state == .interrupted)
+            engine.expectsPartial = continues && left.bytes > 0 && left.state != .completed
             engine.onFolder = { queue.place(job.id, target, in: $0) }
             let report: TransferEngine.Report = { progress in
                 let (shows, saves) = meter.accept(progress)

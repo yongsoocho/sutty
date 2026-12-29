@@ -163,7 +163,7 @@ final class MultiTransfers: ObservableObject {
             await withTaskGroup(of: Void.self) { group in
                 for (index, item) in work.enumerated() {
                     if index >= Self.parallel { await group.next() }
-                    group.addTask { await self.copy(job, item.0, item.1, questions.decisions(for: item.0.name, isOneOfSeveral: isOneOfSeveral), continues: retries) }
+                    group.addTask { await self.copy(job, item.0, item.1, questions.decisions(for: item.0.name, id: item.0.identity, isOneOfSeveral: isOneOfSeveral), continues: retries) }
                 }
             }
         }
@@ -197,7 +197,7 @@ final class MultiTransfers: ObservableObject {
             queue.update(job.id, target, .running)
             var engine = TransferEngine(connection: server.connection, scope: target, finished: finished)
             (engine.decisions, engine.continues, engine.folder) = (decisions, continues, left.folder)
-            engine.expectsPartial = left.bytes > 0 && (left.state == .paused || left.state == .interrupted)
+            engine.expectsPartial = continues && left.bytes > 0 && left.state != .completed
             engine.onFolder = { queue.place(job.id, target, in: $0) }
             let report: TransferEngine.Report = { progress in
                 let (shows, saves) = meter.accept(progress)
