@@ -240,6 +240,29 @@
     };
   }
 
+  // The cursor cell, where a paste would have gone. A scrolled-back cursor stays at the edge.
+  function cursorAnchor() {
+    const root = terminalRoot.getBoundingClientRect();
+    const screenElement = terminalElement.querySelector('.xterm-screen');
+    if (!screenElement) return { x: root.width / 2, y: root.height / 2 };
+    const screen = screenElement.getBoundingClientRect();
+    const buffer = terminal.buffer.active;
+    const row = Math.max(0, Math.min(terminal.rows - 1,
+      buffer.baseY + buffer.cursorY - buffer.viewportY));
+    return {
+      x: screen.left - root.left + (buffer.cursorX + 0.5) * screen.width / terminal.cols,
+      y: screen.top - root.top + row * screen.height / terminal.rows,
+      height: screen.height / terminal.rows
+    };
+  }
+
+  function showPasteLimit() {
+    hideCopyToast();
+    showCopyToast(cursorAnchor(), korean
+      ? '붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.'
+      : 'Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent.', 4000);
+  }
+
   // Copies the current selection once. An empty selection leaves the clipboard alone.
   function copySelection(anchor) {
     const text = terminal.hasSelection() ? terminal.getSelection() : '';
@@ -904,6 +927,10 @@
           post({ type: 'outputCopyEnd', id: message.id });
           break;
         }
+        case 'pasteTooLarge':
+          // The host rejected a paste, or confirms the rejection reported below.
+          showPasteLimit();
+          break;
         case 'moveStay':
           if (composition?.id === message.id && message.id === move) composition.id = 0;
           if (message.id === move) endMove();
