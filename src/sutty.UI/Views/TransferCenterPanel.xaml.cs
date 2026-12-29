@@ -107,7 +107,18 @@ public sealed partial class TransferCenterPanel : UserControl
             $"업데이트 {DateTimeOffset.Now:g}",
             $"Updated {DateTimeOffset.Now:g}");
         ApplyFilter();
+        if (SftpTransferQueueStore.Default.DamagedCopyPath is { } damaged && damaged != _shownDamagedQueue)
+        {
+            _shownDamagedQueue = damaged;
+            ShowStatus(DescribeDamagedQueue(damaged));
+        }
     }
+
+    private string? _shownDamagedQueue;
+
+    internal static string DescribeDamagedQueue(string copy) => Loc.T(
+        $"이전 전송 기록이 손상되어 읽을 수 없습니다. 원본은 아래에 보관했으며 새 전송은 계속할 수 있습니다. 중단된 전송은 이어받지 않으니 다시 시작하세요.\n{copy}",
+        $"The earlier transfer records are damaged and cannot be read. The file is kept below, and new transfers go on. Interrupted ones are not resumed. Start them again.\n{copy}");
 
     private void Refresh_Click(object sender, RoutedEventArgs e)
     {

@@ -5,7 +5,13 @@ namespace sutty.UI.Helpers;
 /// <summary>Phase labels never turn byte completion into a completed transfer.</summary>
 internal static class TransferPhaseLabels
 {
-    public static string Result(int transferred, int skipped, long resumedBytes)
+    /// <param name="links">Links in a folder are left out. Without their number it looks as if all of it had arrived.</param>
+    public static string Result(int transferred, int skipped, long resumedBytes, int links = 0) => links > 0
+        ? Loc.T($"{Result(transferred, skipped, resumedBytes)} · 링크 {links:N0}개 제외",
+            $"{Result(transferred, skipped, resumedBytes)} · {links:N0} link(s) left out")
+        : Result(transferred, skipped, resumedBytes);
+
+    private static string Result(int transferred, int skipped, long resumedBytes)
     {
         if (skipped > 0 && transferred == 0) return Loc.T("건너뜀", "Skipped");
         var status = skipped > 0

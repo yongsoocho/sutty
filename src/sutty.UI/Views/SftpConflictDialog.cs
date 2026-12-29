@@ -28,6 +28,35 @@ internal static class SftpConflictDialog
         (conflict, ct) => AskAsync(dispatcher, root, conflict, ct),
         always: Configured == SftpConflictPolicy.Rename ? SftpConflictPolicy.Rename : null);
 
+    /// <summary>Asks whether to transfer a file from its beginning that cannot be resumed. The reason names the file.</summary>
+    public static Func<string, CancellationToken, Task<bool>> CreateRestartQuestion(DispatcherQueue dispatcher, Func<XamlRoot?> root) =>
+        (reason, ct) =>
+        {
+            var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!dispatcher.TryEnqueue(async () =>
+                {
+                    try { answer.TrySetResult(await ShowRestartAsync(root(), reason, ct)); }
+                    catch (Exception error) { answer.TrySetException(error); }
+                }))
+                answer.TrySetResult(false); // The window is gone.
+            return answer.Task;
+        };
+
+    private static async Task<bool> ShowRestartAsync(XamlRoot? root, string reason, CancellationToken ct)
+    {
+        if (root is null) return false;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = Loc.T("이어받을 수 없습니다", "Cannot resume"),
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Text = reason },
+            PrimaryButtonText = Loc.T("처음부터 다시 전송", "Transfer from the beginning"),
+            CloseButtonText = Loc.T("취소", "Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowThemedInTurnAsync(() => !ct.IsCancellationRequested, ct) == ContentDialogResult.Primary;
+    }
+
     private static Task<SftpConflictAnswer?> AskAsync(
         DispatcherQueue dispatcher, Func<XamlRoot?> root, SftpConflict conflict, CancellationToken ct)
     {

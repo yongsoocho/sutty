@@ -116,7 +116,7 @@ public sealed class SftpTransferItemVm : ObservableObject, IDisposable
         SftpTransferState.Pausing => Loc.T("일시 정지 중", "Pausing"),
         SftpTransferState.Paused => Loc.T("일시 정지됨", "Paused"),
         SftpTransferState.Cancelling => Loc.T("취소 중", "Cancelling"),
-        SftpTransferState.Completed => TransferPhaseLabels.Result(_filesTransferred, _filesSkipped, _resumedBytes),
+        SftpTransferState.Completed => TransferPhaseLabels.Result(_filesTransferred, _filesSkipped, _resumedBytes, _linksExcluded),
         SftpTransferState.Cancelled => Loc.T("취소됨", "Cancelled"),
         SftpTransferState.Failed => Loc.T("실패", "Failed"),
         _ => "",
@@ -162,12 +162,14 @@ public sealed class SftpTransferItemVm : ObservableObject, IDisposable
     }
 
     private int _filesSkipped;
+    private int _linksExcluded;
     private int _filesTransferred;
     private long _resumedBytes;
 
     public void Complete(sutty.Core.Sftp.SftpTransferResult? result = null)
     {
         _filesSkipped = result?.FilesSkipped ?? 0;
+        _linksExcluded = result?.LinksExcluded ?? 0;
         _filesTransferred = result?.FilesTransferred ?? 0;
         _resumedBytes = result?.ResumedBytes ?? 0;
         PauseRequested = false;

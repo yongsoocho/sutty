@@ -1564,7 +1564,14 @@ public sealed partial class FileTreePanel : UserControl
         ReconcileRestoredTransferRows(jobs);
         if (jobs.Count > 0)
             TransfersPanel.Visibility = Visibility.Visible;
+        if (_transferQueue.DamagedCopyPath is { } damaged && damaged != _shownDamagedQueue)
+        {
+            _shownDamagedQueue = damaged;
+            ShowStatus(TransferCenterPanel.DescribeDamagedQueue(damaged));
+        }
     }
+
+    private string? _shownDamagedQueue;
 
     private void ResumeRestoredTransfers_Click(object sender, RoutedEventArgs e)
     {
@@ -1674,6 +1681,8 @@ public sealed partial class FileTreePanel : UserControl
         bool batch = false)
     {
         var workerAcquired = false;
+        // Only a job that the user goes on with has its lease already.
+        var continues = targetLease is not null;
         IDisposable? admission = null;
         _liveWorkerJobIds.Add(job.Id);
         try
@@ -1711,7 +1720,13 @@ public sealed partial class FileTreePanel : UserControl
             // A job that is resumed after a restart belongs to no open request, so it asks for itself.
             if (!_conflictAnswers.TryGetValue(job.Id, out var answers))
                 _conflictAnswers[job.Id] = answers = CreateConflictAnswers();
-            var options = job.Options with { JobId = job.Id, AskConflict = answers.DecideAsync };
+            var options = job.Options with
+            {
+                JobId = job.Id,
+                AskConflict = answers.DecideAsync,
+                AskRestart = continues ? SftpConflictDialog.CreateRestartQuestion(DispatcherQueue, () => XamlRoot ?? _dialogRoot) : null,
+                ExpectsPartial = continues && SftpTransferQueueStore.HasEarlierProgress(job.Targets[0]),
+            };
             Task<SftpTransferResult> TransferAsync(ISftpService service, CancellationToken cancellation) =>
                 job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
                     ? service.UploadPathAsync(job.SourcePath, job.DestinationPath, options, progress, cancellation)
