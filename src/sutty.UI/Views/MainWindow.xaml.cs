@@ -375,7 +375,7 @@ namespace sutty.UI.Views
                     {
                         try
                         {
-                            if (sutty.Command.HostProfileStore.GetById(tab.SavedHostId) is { IsExternalCommand: false } profile)
+                            if (sutty.Command.HostProfileStore.GetById(tab.SavedHostId) is { IsExternalCommand: false, IsTelnet: false } profile)
                                 await OpenHistoryDraftAsync(CreateHostInfo(profile), restore: restore);
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
@@ -576,11 +576,16 @@ namespace sutty.UI.Views
                     return;
                 }
 
-                if (sshOnly && profile.IsExternalCommand)
+                if (sshOnly && (profile.IsExternalCommand || profile.IsTelnet))
                 {
                     LaunchExitCode = LaunchExit.Invalid;
                     await ShowLaunchDialogAsync("Sutty", Helpers.Loc.T(
                         "SSH 저장 Host만 사용할 수 있습니다.", "Only saved SSH profiles can be loaded."));
+                    return;
+                }
+                if (profile.IsTelnet)
+                {
+                    await OpenTelnetLaunchAsync(new sutty.Command.TelnetLaunchTarget(profile.Host, profile.Port, ""));
                     return;
                 }
                 _launchedSavedSsh = !profile.IsExternalCommand;
@@ -1108,9 +1113,25 @@ namespace sutty.UI.Views
         {
             var panel = new HostListPanel { OwnerWindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this) };
             panel.RouteRequested += async (_, host) => await ChoosePersonalRouteAsync(host);
-            panel.ConnectRequested += async (_, host) => await OpenHistoryDraftAsync(host);
+            panel.ConnectRequested += async (_, host) =>
+                await (host.IsRouteKnown ? OpenHistoryDraftAsync(host) : panel.ShowUnknownRouteAsync(host));
+            panel.EditRequested += async (_, host) => await EditSavedHostAsync(host);
             _hostPanels.Add(panel);
             return panel;
+        }
+
+        // The connection form edits a saved host too. It is changed after connecting, never by opening it here.
+        private async Task EditSavedHostAsync(ViewModels.HostInfoModel host)
+        {
+            var loaded = _connectionWorkflow.LoadSavedHostDraft(host);
+            if (!loaded.RouteProfile.CanConnect)
+            {
+                await ShowSavedRouteIssueAsync(loaded.RouteProfile, loaded.Draft);
+                return;
+            }
+            SelectNavigationItem("Home");
+            _homeDashboard?.ApplyConnectionDraft(loaded.Draft, editSaved: true);
+            DispatcherQueue.TryEnqueue(FocusQuickConnect);
         }
 
         private async Task OpenHistoryDraftAsync(
@@ -1181,6 +1202,12 @@ namespace sutty.UI.Views
             }
             var loaded = _connectionWorkflow.LoadSavedHostDraft(host);
             var draft = loaded.Draft;
+            if (draft.IsTelnet)
+            {
+                draft.SaveProfile = false;
+                await OpenTelnetTabAsync(draft);
+                return;
+            }
             if (restore is not null) draft.StartForwardingsOnConnect = false;
 
             if (!loaded.RouteProfile.CanConnect)
@@ -1257,6 +1284,8 @@ namespace sutty.UI.Views
                     return;
 
                 SelectNavigationItem("Home");
+                // Completing a host saves it, as the notice says. A password that could not be read is only used.
+                draft.SaveProfile = incomplete;
                 _homeDashboard?.ApplyConnectionDraft(loaded.Draft);
                 DispatcherQueue.TryEnqueue(FocusQuickConnect);
                 return;
@@ -2633,7 +2662,9 @@ namespace sutty.UI.Views
                     break;
                 case TerminalAppShortcutAction.Reconnect:
                     // Settings or Multi Command covers the tab: leave a hidden session alone.
-                    if (_shellState.IsSessionContentVisible) ActiveSessionView?.RequestReconnect();
+                    if (!_shellState.IsSessionContentVisible) break;
+                    if (SelectedTab?.DataContext is LocalTerminalView telnet) telnet.RequestReconnect();
+                    else ActiveSessionView?.RequestReconnect();
                     break;
             }
         }
@@ -2815,6 +2846,7 @@ namespace sutty.UI.Views
                 ? new LocalTerminalView(shellKind)
                 : new LocalTerminalView(launchPlan);
             view.AppShortcutRequested += TerminalView_AppShortcutRequested;
+            if (view.IsTelnet) view.ReconnectRequested += async (_, _) => await ReconnectTelnetAsync(view);
             if (commandHistoryId is > 0)
                 TrackCommandLaunchLifecycle(view, commandHistoryId.Value);
             var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
@@ -2872,7 +2904,8 @@ namespace sutty.UI.Views
             };
             tab.Tapped += SessionTab_Tapped;
             if (view.IsTelnet)
-                FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle, () => null);
+                FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle,
+                    () => Helpers.TerminalPathText.CustomName(view.TelnetConnection?.DisplayName, "", view.TelnetConnection?.Host ?? ""));
             else
             {
                 ToolTipService.SetToolTip(tab, view.DisplayTitle);
@@ -2946,6 +2979,11 @@ namespace sutty.UI.Views
             SshConnectionInfo info, bool launchOwned = false, WorkspaceRestore<TabViewItem>? restore = null,
             SessionView? reconnectOf = null)
         {
+            if (info.IsTelnet)
+            {
+                await OpenTelnetTabAsync(info);
+                return;
+            }
             if (launchOwned) LaunchExitCode = LaunchExit.Connection;
             // 세션 개수 제한 (Multi 그리드 4×4와 맞춤)
             if (OpenTabs.Count >= MaxSessions)
@@ -3114,7 +3152,9 @@ namespace sutty.UI.Views
                         info.Tags,
                         outcome.ToString(),
                         errorCode,
-                        timer.ElapsedMilliseconds);
+                        timer.ElapsedMilliseconds,
+                        info.SavedHostId,
+                        info.Route.Type.ToString());
                 }
                 catch (Exception historyError) when (historyError is System.IO.IOException or
                                                      Microsoft.Data.Sqlite.SqliteException or
@@ -3717,6 +3757,8 @@ namespace sutty.UI.Views
             if (info.IsOneTimeBastion || !info.SaveProfile) return null;
 
             var originalCredentialId = info.CredentialId;
+            // An edited host can name another target now. Its old credential is not used there, only removed.
+            var supersededCredentialId = originalCredentialId;
             string? credentialId = null;
             string? createdCredentialId = null;
 
@@ -3741,7 +3783,10 @@ namespace sutty.UI.Views
 
                     if (secret.IsEmpty)
                     {
-                        credentialId = null;
+                        // The password was not typed into the form but asked for by the server.
+                        // That is no reason to forget the saved one.
+                        credentialId = info.AuthMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
+                            ? originalCredentialId : null;
                     }
                     else
                     {
@@ -3753,6 +3798,8 @@ namespace sutty.UI.Views
                     }
                 }
 
+                if (supersededCredentialId is null && !string.IsNullOrWhiteSpace(info.SavedHostId))
+                    supersededCredentialId = sutty.Command.HostProfileStore.GetById(info.SavedHostId)?.CredentialId;
                 var profile = sutty.Command.HostProfileStore.Save(new sutty.Command.HostProfileDraft
                 {
                     DisplayName = info.Title,
@@ -3773,10 +3820,10 @@ namespace sutty.UI.Views
                 info.SavedHostId = profile.Id;
                 info.CredentialId = profile.CredentialId;
 
-                if (!string.IsNullOrWhiteSpace(originalCredentialId) &&
-                    !string.Equals(originalCredentialId, credentialId, StringComparison.Ordinal))
+                if (!string.IsNullOrWhiteSpace(supersededCredentialId) &&
+                    !string.Equals(supersededCredentialId, credentialId, StringComparison.Ordinal))
                 {
-                    try { LocalCredentialVault.Default.Delete(originalCredentialId); }
+                    try { LocalCredentialVault.Default.Delete(supersededCredentialId); }
                     catch (Exception cleanupError) when (cleanupError is System.IO.IOException or
                                                          UnauthorizedAccessException or
                                                          System.Security.Cryptography.CryptographicException or

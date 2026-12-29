@@ -206,7 +206,7 @@ Scope status **In scope** means approved product direction, not an implemented o
 | Team Vault, RBAC, SSO, collaboration / Team Vault, RBAC, SSO, 협업 | Drop | Requires a separate server product and security model.<br>별도 서버 제품과 보안 모델이 필요합니다. |
 | Terminal multiplayer / 터미널 공동 작업 | Drop | Session relay and authorization are outside scope.<br>세션 중계와 권한 부여는 범위 밖입니다. |
 | FTP and FTPS | Drop | File operations use SFTP; FTP/FTPS are outside scope.<br>파일 작업은 SFTP이며 FTP/FTPS는 범위 밖. |
-| Telnet | In scope | Existing legacy-device connection flow with plaintext warning; UI extension proposal is not approved.<br>기존 평문 경고 및 레거시 연결 동작 유지, UI 확장은 미승인. |
+| Telnet | In scope | Opened, saved and reconnected from the same connection form as SSH, with the plaintext warning; no SFTP, port forwarding or screen of its own (R14).<br>SSH와 같은 연결 양식에서 열고 저장하고 수동으로 재연결하며 평문 경고를 유지합니다. SFTP·포트 포워딩·별도 화면은 없습니다(R14). |
 | Serial, RDP, VNC | Drop | Outside product scope.<br>제품 범위 밖. |
 | X11 forwarding / X11 포워딩 | Drop | Windows X-server dependency and low core value; dormant planned UI must not be treated as support.<br>Windows X server 의존과 낮은 핵심 가치 때문에 제외하며 비활성 계획 UI를 지원 기능으로 보면 안 됩니다. |
 | Built-in IDE / 내장 IDE | Drop | External editors remain the integration boundary.<br>외부 editor를 연동 경계로 유지합니다. |
