@@ -27,6 +27,8 @@ struct TransferJob: Codable, Identifiable, Equatable, Sendable {
         var updated = Date()
         /// The files that were copied before a job stopped which keeps both of two files.
         var finished: [FinishedFiles.File]?
+        /// The Sutty that copies it or has it waiting. Another one leaves it alone for as long as that one runs.
+        var owner: String?
     }
 
     var id = UUID().uuidString
@@ -78,27 +80,41 @@ final class TransferQueue: @unchecked Sendable {
     private let file: URL
     private let lock = NSLock()
     private var loaded: [TransferJob]?
+    /// What the file was like when it was read or written last. Another Sutty may have written it since.
+    private var stamp: [Int64] = []
     /// The targets that a worker of this process has.
     private var claims: Set<String> = []
+    /// This Sutty among those that share the file. While it runs it holds a lock on a file of this name, which macOS
+    /// releases when it ends, also in a crash. So the others can tell without being told again and again.
+    private let instance = UUID().uuidString
+    private var presence: Int32 = -1
 
     init(_ file: URL) { self.file = file }
+
+    deinit {
+        guard presence >= 0 else { return }
+        unlink(owners.appendingPathComponent(instance).path)
+        close(presence)
+    }
 
     func all() throws -> [TransferJob] { try lock.withLock { try load() } }
     func job(_ id: String) throws -> TransferJob? { try all().first { $0.id == id } }
 
-    /// The unfinished ones. What was running when Sutty ended is marked as interrupted.
+    /// The unfinished ones that can go on here. What was running when its Sutty ended is marked as interrupted.
+    /// What another Sutty that still runs has is its own, and is left out.
     func unfinished() throws -> [TransferJob] {
         try change { jobs in
             for job in jobs.indices {
                 for target in jobs[job].targets.indices where jobs[job].targets[target].state == .running
-                    && !claims.contains(Self.key(jobs[job].id, jobs[job].targets[target].id)) {
+                    && !claims.contains(Self.key(jobs[job].id, jobs[job].targets[target].id)) && !isElsewhere(jobs[job].targets[target]) {
                     jobs[job].targets[target].state = .interrupted
+                    jobs[job].targets[target].owner = nil
                     jobs[job].targets[target].updated = .now
                     jobs[job].updated = .now
                 }
             }
         }
-        return try all().filter { !$0.state.isOver }.sorted { $0.created < $1.created }
+        return try all().filter { !$0.state.isOver && !$0.targets.contains(where: isElsewhere) }.sorted { $0.created < $1.created }
     }
 
     /// Adds all of them or none.
@@ -109,7 +125,12 @@ final class TransferQueue: @unchecked Sendable {
             guard jobs.count + new.count <= Self.maximumJobs else {
                 throw InvalidValue("The selection needs \(new.count) queue slots; \(Self.maximumJobs - jobs.count) are available.")
             }
-            jobs += new
+            appear()
+            jobs += new.map { job in
+                var job = job
+                for target in job.targets.indices { job.targets[target].owner = instance }
+                return job
+            }
         }
     }
 
@@ -121,6 +142,9 @@ final class TransferQueue: @unchecked Sendable {
             // Progress that arrives late must not revive a transfer that has ended.
             if phase != nil, state == .running, item.state != .running, item.state != .pending { return }
             item.state = state
+            // Only what is copied or waits to be has an owner. Anything else is free to go on in whichever Sutty the user chooses.
+            item.owner = state == .running || state == .pending ? instance : nil
+            if item.owner != nil { appear() }
             item.bytes = max(item.bytes, bytes)
             item.total = max(item.total, total)
             item.phase = state == .completed ? .completed : state == .running ? phase ?? .preparing : item.phase
@@ -157,15 +181,22 @@ final class TransferQueue: @unchecked Sendable {
         return isRemoved
     }
 
-    /// Makes sure that only one worker has a target.
+    /// Makes sure that only one worker has a target, in this Sutty and in every other one that shares the file.
     func claim(_ id: String, _ target: String, pendingOnly: Bool = false) -> Bool {
-        lock.withLock {
-            let key = Self.key(id, target)
-            guard !claims.contains(key), let item = (try? load())?.first(where: { $0.id == id })?.targets.first(where: { $0.id == target }),
-                  item.state != .completed, !pendingOnly || item.state == .pending else { return false }
+        let key = Self.key(id, target)
+        var isMine = false
+        // With the file locked, so that two cannot take it at the same moment.
+        _ = try? change { jobs in
+            guard !claims.contains(key), let job = jobs.firstIndex(where: { $0.id == id }),
+                  let index = jobs[job].targets.firstIndex(where: { $0.id == target }) else { return }
+            let item = jobs[job].targets[index]
+            guard item.state != .completed, !pendingOnly || item.state == .pending, !isElsewhere(item) else { return }
+            appear()
+            jobs[job].targets[index].owner = instance
             claims.insert(key)
-            return true
+            isMine = true
         }
+        return isMine
     }
 
     func isClaimed(_ id: String, _ target: String) -> Bool { lock.withLock { claims.contains(Self.key(id, target)) } }
@@ -182,18 +213,66 @@ final class TransferQueue: @unchecked Sendable {
 
     private static func key(_ id: String, _ target: String) -> String { "\(id)\n\(target)" }
 
+    // MARK: Other Suttys
+
+    /// One file for each Sutty that runs, beside the queue.
+    private var owners: URL { URL(fileURLWithPath: file.path + ".owners", isDirectory: true) }
+
+    /// Shows the others that this Sutty runs. Call it with the lock held.
+    private func appear() {
+        guard presence < 0 else { return }
+        try? FileManager.default.createDirectory(at: owners, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // One that ended without cleaning up left its file.
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: owners.path)) ?? [] { _ = isRunning(name, removes: true) }
+        presence = open(owners.appendingPathComponent(instance).path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        if presence >= 0 { _ = flock(presence, LOCK_EX | LOCK_NB) }
+    }
+
+    /// Whether the Sutty of this name still runs. The name comes from a file, so only one that this code can have written counts.
+    /// - Parameter removes: Removes the file of one that has ended. Only with the queue locked: a Sutty that just starts has
+    ///   made its file by then, but may not hold it yet.
+    private func isRunning(_ name: String, removes: Bool = false) -> Bool {
+        guard UUID(uuidString: name) != nil else { return false }
+        let path = owners.appendingPathComponent(name).path, descriptor = open(path, O_RDWR | O_CLOEXEC)
+        guard descriptor >= 0 else { return false }
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { return true }
+        if removes { unlink(path) }
+        return false
+    }
+
+    /// Whether another Sutty that still runs copies this or has it waiting.
+    private func isElsewhere(_ target: TransferJob.Target) -> Bool {
+        guard let owner = target.owner, owner != instance else { return false }
+        return isRunning(owner)
+    }
+
+    // MARK: The file
+
+    /// The file's number, time and size. Saving replaces the file, so a new one has another number.
+    private static func mark(_ file: URL) -> [Int64] {
+        var info = stat()
+        guard stat(file.path, &info) == 0 else { return [] }
+        return [Int64(truncatingIfNeeded: info.st_ino), Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec), Int64(info.st_size)]
+    }
+
     private func load() throws -> [TransferJob] {
-        if let loaded { return loaded }
-        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        // Another Sutty may have saved since. Its jobs and what became of them count.
+        let now = Self.mark(file)
+        if let loaded, now == stamp { return loaded }
+        guard !now.isEmpty else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
         let jobs = try decoder.decode(Document.self, from: Data(contentsOf: file)).jobs
-        loaded = jobs
+        (loaded, stamp) = (jobs, now)
         return jobs
     }
 
     private func change(_ body: (inout [TransferJob]) throws -> Void) throws {
         try lock.withLock {
+            // No other Sutty reads and saves meanwhile, so neither writes over what the other has just saved.
+            let descriptor = try AppFolder.lock(file)
+            defer { AppFolder.unlock(descriptor) }
             let old = try load()
             var jobs = old
             try body(&jobs)
@@ -201,7 +280,7 @@ final class TransferQueue: @unchecked Sendable {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .millisecondsSince1970
             try AppFolder.write(encoder.encode(Document(jobs: jobs)), to: file)
-            loaded = jobs
+            (loaded, stamp) = (jobs, Self.mark(file))
         }
         NotificationCenter.default.post(name: Self.changed, object: self)
     }
