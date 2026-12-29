@@ -17,6 +17,7 @@ internal static class FolderJobTests
                      ("keep both, the same job and another one", CheckKeepBothAsync),
                      ("keep both never takes another file for its own", CheckOthersAsync),
                      ("a name taken before the file was complete", CheckTakenNameAsync),
+                     ("only real conflicts are asked", CheckQuestionsAsync),
                  })
         {
             await check(new Place(sftp, server, remote, local, records), ct);
@@ -154,6 +155,74 @@ internal static class FolderJobTests
             catch (IOException) when (!retry) { await run("job", null, ct); }
             Same(Tree(target), ["a (1).txt=theirs", "a (2).txt=new a", "a.txt=old", "b.txt=new b", "c.txt=new c"],
                 $"the other file stays, and no partial file is left ({id})");
+        }
+    }
+
+    private static async Task CheckQuestionsAsync(Place place, CancellationToken ct)
+    {
+        foreach (var upload in new[] { true, false })
+        foreach (var verify in new[] { true, false })
+        {
+            var id = $"ask-{upload}-{verify}";
+            string there = Path.Combine(place.Server, id), here = Path.Combine(place.Local, id);
+            var (source, target) = upload ? (here, there) : (there, here);
+            foreach (var name in new[] { "a", "b", "c" }) Write(source, name + ".txt", "new " + name);
+
+            var asked = new List<string>();
+            Task Run(string job, SftpConflictAnswers answers, IProgress<SftpTransferProgress>? progress = null, CancellationToken token = default)
+            {
+                var options = SftpTransferOptions.Default with
+                {
+                    ConflictPolicy = SftpConflictPolicy.Ask, VerifyChecksum = verify, JobId = job, AskConflict = answers.DecideAsync,
+                };
+                return upload
+                    ? place.Sftp.UploadPathAsync(here, $"{place.Remote}/{id}", options, progress, token)
+                    : place.Sftp.DownloadPathAsync($"{place.Remote}/{id}", here, options, progress, token);
+            }
+            SftpConflictAnswers Answer(params SftpConflictAnswer?[] answers)
+            {
+                asked.Clear();
+                var next = new Queue<SftpConflictAnswer?>(answers);
+                return new SftpConflictAnswers((conflict, _) =>
+                {
+                    asked.Add(conflict.IsDirectory ? "folder" : Path.GetFileName(conflict.DestinationPath));
+                    return Task.FromResult(next.Dequeue());
+                });
+            }
+            static SftpConflictAnswer One(SftpConflictPolicy policy) => new(policy, ApplyToRest: false);
+            static SftpConflictAnswer Rest(SftpConflictPolicy policy) => new(policy, ApplyToRest: true);
+
+            await Run("fresh", Answer(), token: ct);
+            Check(asked.Count == 0 && Tree(target).Length == 3, $"nothing is asked without a conflict ({id})");
+
+            void Old() { foreach (var name in new[] { "a", "b" }) Write(target, name + ".txt", "old"); File.Delete(Path.Combine(target, "c.txt")); }
+            Old();
+            await Run("each", Answer(One(SftpConflictPolicy.Overwrite), One(SftpConflictPolicy.Skip), One(SftpConflictPolicy.Overwrite)), token: ct);
+            Same([.. asked], ["folder", "a.txt", "b.txt"], $"each conflict is a question of its own ({id})");
+            Same(Tree(target), ["a.txt=old", "b.txt=new b", "c.txt=new c"], $"each answer counts for its own file ({id})");
+
+            Old();
+            await Run("rest", Answer(Rest(SftpConflictPolicy.Overwrite)), token: ct);
+            Check(asked is ["folder"], $"an answer for the rest is not asked again ({id})");
+            Same(Tree(target), ["a.txt=new a", "b.txt=new b", "c.txt=new c"], $"it replaces the files that were there ({id})");
+
+            Old();
+            await Run("skip", Answer(One(SftpConflictPolicy.Skip)), token: ct);
+            Same(Tree(target), ["a.txt=old", "b.txt=old"], $"a skipped folder stays as it was ({id})");
+
+            try { await Run("cancel", Answer([null]), token: ct); throw new InvalidOperationException("A dismissed question must end the transfer."); }
+            catch (SftpTransferConflictException) { }
+            Same(Tree(target), ["a.txt=old", "b.txt=old"], $"a dismissed question changes nothing ({id})");
+
+            // One new name for the folder, the same after an interruption, and the names inside stay.
+            var renamed = Answer(One(SftpConflictPolicy.Rename));
+            await InterruptAsync(1, (progress, token) => Run("renamed", renamed, progress, token), ct);
+            await Run("renamed", Answer(), token: ct);
+            Check(asked.Count == 0, $"a folder that was named before is not asked about again ({id})");
+            Same(Tree(target + " (1)"), ["a.txt=new a", "b.txt=new b", "c.txt=new c"], $"the new folder keeps the names inside ({id})");
+            Same(Tree(target), ["a.txt=old", "b.txt=old"], $"the folder that was there is untouched ({id})");
+            Check(!Directory.Exists(target + " (2)"), $"one job makes one folder ({id})");
+            await Run("cancel", Answer(One(SftpConflictPolicy.Skip)), token: ct); // Its record leaves with it.
         }
     }
 

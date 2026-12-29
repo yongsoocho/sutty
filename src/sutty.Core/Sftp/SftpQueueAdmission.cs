@@ -1,15 +1,17 @@
 namespace sutty.Core.Sftp;
 
-/// <summary>FIFO admission for persistent Files jobs, shared by all panels and hosts.</summary>
-public sealed class SftpQueueAdmission(string directory)
+/// <summary>
+/// FIFO admission for persistent Files jobs, shared by all panels and hosts of this app instance.
+/// Another instance runs its own queue. One job still runs only once: its target lease and the claim
+/// on its partial file hold across instances.
+/// </summary>
+public sealed class SftpQueueAdmission
 {
-    public static SftpQueueAdmission Default { get; } = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sutty"));
+    public static SftpQueueAdmission Default { get; } = new();
 
     private readonly SemaphoreSlim _entry = new(1, 1);
     private readonly List<Lease> _active = [];
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private FileStream? _owner;
 
     public async Task<IDisposable> EnterAsync(SftpQueuedJob job, int limit, CancellationToken ct)
     {
@@ -27,34 +29,20 @@ public sealed class SftpQueueAdmission(string directory)
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                Task? wait = null;
+                Task wait;
                 lock (_active)
                 {
-                    if (_active.Count >= Math.Clamp(limit, 1, 4) || _active.Any(lease.Conflicts))
-                        wait = _changed.Task;
-                    else if (_owner != null || TryOwnQueue())
+                    if (_active.Count < Math.Clamp(limit, 1, 4) && !_active.Any(lease.Conflicts))
                     {
                         _active.Add(lease);
                         return lease;
                     }
+                    wait = _changed.Task;
                 }
-                if (wait != null) await wait.WaitAsync(ct).ConfigureAwait(false);
-                else await Task.Delay(150, ct).ConfigureAwait(false);
+                await wait.WaitAsync(ct).ConfigureAwait(false);
             }
         }
         finally { _entry.Release(); }
-    }
-
-    private bool TryOwnQueue()
-    {
-        Directory.CreateDirectory(directory);
-        try
-        {
-            _owner = new FileStream(Path.Combine(directory, "files-workers.lock"), FileMode.OpenOrCreate,
-                FileAccess.ReadWrite, FileShare.None);
-            return true;
-        }
-        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 or 11) { return false; }
     }
 
     private sealed record Lease(SftpQueueAdmission Owner, string Local, string Remote, bool Download, bool Exclusive) : IDisposable
@@ -75,11 +63,6 @@ public sealed class SftpQueueAdmission(string directory)
                 var index = Owner._active.FindIndex(lease => ReferenceEquals(lease, this));
                 if (index < 0) return;
                 Owner._active.RemoveAt(index);
-                if (Owner._active.Count == 0)
-                {
-                    Owner._owner?.Dispose();
-                    Owner._owner = null;
-                }
                 Owner._changed.TrySetResult();
                 Owner._changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }

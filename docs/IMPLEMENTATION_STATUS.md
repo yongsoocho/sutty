@@ -84,7 +84,7 @@ changes. This is Alpha 4 development work, not an exact published or signed cand
   Sutty SSH. Every run previews all endpoints, off-page/type counts and the exact command,
   followed by extra PROD confirmation. Canceled/invalid requests retain drafts; the approved
   set uses independent SSH exec without inheriting the visible PTY's directory/environment/sudo.
-  Waits are bounded to 60 seconds, including synchronous channel startup. Cancellation requests,
+  A command has no time limit; only the user or a lost connection ends the wait. Cancellation requests,
   unknown outcomes, missing exit codes and truncated output remain explicit; no automatic replay.
 - Remote edits compare bounded remote SHA-256 content before confirmation and queued execution,
   detecting same-size/time changes without a server shell utility. Read errors stop automatic

@@ -64,15 +64,21 @@ namespace sutty.UI.Views
         /// </summary>
         public bool HasOpenInteractiveTerminal => Session.TerminalState == TerminalState.Open;
 
+        /// <summary>A shell was open in this tab, so it can hold output worth keeping.</summary>
+        internal bool HadShell => !_shellLifetime.CanStartAutomatically;
+
+        /// <summary>
+        /// The state to show. A server can end the shell, for example after an idle limit, and leave the
+        /// SSH connection open. For the user this tab is disconnected then.
+        /// </summary>
+        internal SessionState ShownState => Session.State == SessionState.Connected && _shellLifetime.HasEnded
+            ? SessionState.Disconnected : Session.State;
+
         /// <summary>Set by the tab owner. Call it after the connection got a saved name.</summary>
         internal Action? RefreshTabIdentity { get; set; }
 
         private readonly string _prompt;
-        private const int MaxTerminalBacklogBytes = 4 * 1024 * 1024;
-        private const int MaxTerminalDrainBytes = 256 * 1024;
         private static readonly TimeSpan TerminalOpenWaitTimeout = TimeSpan.FromSeconds(30);
-        private readonly object _terminalOutputGate = new();
-        private readonly Queue<byte[]> _terminalOutputQueue = new();
         private readonly SemaphoreSlim _commandGate = new(1, 1);
         private readonly CancellationTokenSource _lifetimeCancellation = new();
         private readonly CancellationToken _lifetimeToken;
@@ -81,12 +87,8 @@ namespace sutty.UI.Views
         private readonly List<string> _commandHistory = [];
         private IReadOnlyList<string> _savedCommandSuggestions = [];
         private string? _activeSuggestion;
-        private int _terminalQueuedBytes;
-        private long _terminalDroppedBytes;
-        private bool _terminalBacklogResetPending;
         private int _cellIndex;
         private string _cwd = "~"; // 현재 원격 작업 디렉터리 (cd로 갱신)
-        private int _terminalDrainQueued;
         private int _detached;
         private bool IsDetached => Volatile.Read(ref _detached) != 0;
         private bool _terminalResizeInProgress;
@@ -127,6 +129,7 @@ namespace sutty.UI.Views
             Session.StateChanged += OnStateChanged;
             Session.SftpStateChanged += OnSftpStateChanged;
             Session.TerminalStateChanged += OnTerminalStateChanged;
+            Session.TerminalDataArriving += OnTerminalDataArriving;
             Session.TerminalDataReceived += OnTerminalDataReceived;
             TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
             TerminalSurface.AppShortcutRequested += (_, request) =>
@@ -171,6 +174,7 @@ namespace sutty.UI.Views
             Session.StateChanged -= OnStateChanged;
             Session.SftpStateChanged -= OnSftpStateChanged;
             Session.TerminalStateChanged -= OnTerminalStateChanged;
+            Session.TerminalDataArriving -= OnTerminalDataArriving;
             Session.TerminalDataReceived -= OnTerminalDataReceived;
             _uptimeTimer.Stop();
             _uptimeTimer.Tick -= UptimeTimer_Tick;
@@ -178,7 +182,6 @@ namespace sutty.UI.Views
             TerminalSurface.Loaded -= TerminalSurface_Loaded;
             TerminalSurface.TerminalSizeChanged -= TerminalSurface_TerminalSizeChanged;
             Interlocked.Increment(ref _workingDirectoryRequestVersion);
-            ClearTerminalBacklog();
             WorkingDirectoryChanged = null;
             AppShortcutRequested = null;
             ReconnectRequested = null;
@@ -193,13 +196,13 @@ namespace sutty.UI.Views
 
         private void UptimeTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
         {
-            if (!IsDetached) UpdateStatusPill(Session.State);
+            if (!IsDetached) UpdateStatusPill(ShownState);
         }
 
         private void SessionView_ActualThemeChanged(FrameworkElement sender, object args)
         {
             if (IsDetached) return;
-            UpdateStatusPill(Session.State);
+            UpdateStatusPill(ShownState);
             UpdateSftpPill(Session.SftpState);
         }
 
@@ -297,120 +300,21 @@ namespace sutty.UI.Views
                 {
                     // Retire output queued by the previous PTY generation before the new
                     // stream can publish its startup prompt.
-                    ClearTerminalBacklog();
                     TerminalSurface.Reset();
                 }
                 UpdateTerminalStatus(state);
+                UpdateStatusPill(ShownState);
+                UpdateReconnectAction(ShownState);
                 if (state == TerminalState.Open)
                     TerminalSurface.FocusOnReady();
             });
         }
 
+        private void OnTerminalDataArriving(object? sender, EventArgs e) => TerminalSurface.WaitForRoom();
+
         private void OnTerminalDataReceived(object? sender, TerminalDataReceivedEventArgs e)
         {
-            if (IsDetached) return;
-            var data = e.Data.ToArray();
-            lock (_terminalOutputGate)
-            {
-                if (IsDetached) return;
-                if (data.Length > MaxTerminalBacklogBytes)
-                {
-                    _terminalDroppedBytes += _terminalQueuedBytes + data.LongLength;
-                    _terminalOutputQueue.Clear();
-                    _terminalQueuedBytes = 0;
-                    _terminalBacklogResetPending = true;
-                }
-                else
-                {
-                    if (_terminalQueuedBytes + data.Length > MaxTerminalBacklogBytes)
-                    {
-                        // A partial VT stream can leave UTF-8/escape parser state invalid.
-                        // Drop the whole pending generation and request an explicit screen
-                        // reset instead of silently trimming arbitrary leading bytes.
-                        _terminalDroppedBytes += _terminalQueuedBytes;
-                        _terminalOutputQueue.Clear();
-                        _terminalQueuedBytes = 0;
-                        _terminalBacklogResetPending = true;
-                    }
-
-                    _terminalOutputQueue.Enqueue(data);
-                    _terminalQueuedBytes += data.Length;
-                }
-            }
-            QueueTerminalDrain();
-        }
-
-        private void QueueTerminalDrain()
-        {
-            if (IsDetached || Interlocked.Exchange(ref _terminalDrainQueued, 1) != 0)
-                return;
-
-            if (!DispatcherQueue.TryEnqueue(DrainTerminalOutput))
-            {
-                Interlocked.Exchange(ref _terminalDrainQueued, 0);
-                ClearTerminalBacklog();
-            }
-        }
-
-        private void DrainTerminalOutput()
-        {
-            if (IsDetached)
-            {
-                Interlocked.Exchange(ref _terminalDrainQueued, 0);
-                ClearTerminalBacklog();
-                return;
-            }
-            List<byte[]> batch = [];
-            long droppedBytes;
-            bool resetScreen;
-            lock (_terminalOutputGate)
-            {
-                var batchBytes = 0;
-                while (_terminalOutputQueue.Count > 0 && batchBytes < MaxTerminalDrainBytes)
-                {
-                    var data = _terminalOutputQueue.Dequeue();
-                    _terminalQueuedBytes -= data.Length;
-                    batchBytes += data.Length;
-                    batch.Add(data);
-                }
-
-                droppedBytes = _terminalDroppedBytes;
-                resetScreen = _terminalBacklogResetPending;
-                _terminalDroppedBytes = 0;
-                _terminalBacklogResetPending = false;
-            }
-
-            if (resetScreen)
-            {
-                var warning = Loc.T(
-                    $"\r\n[sutty: 터미널 출력이 너무 빨라 {droppedBytes:N0}바이트를 버리고 화면을 재설정했습니다.]\r\n",
-                    $"\r\n[sutty: terminal output exceeded the 4 MiB backlog; dropped {droppedBytes:N0} bytes and reset the screen.]\r\n");
-                TerminalSurface.Reset(warning);
-            }
-
-            foreach (var data in batch)
-                TerminalSurface.Write(data);
-
-            Interlocked.Exchange(ref _terminalDrainQueued, 0);
-            if (HasTerminalBacklog())
-                QueueTerminalDrain();
-        }
-
-        private bool HasTerminalBacklog()
-        {
-            lock (_terminalOutputGate)
-                return _terminalOutputQueue.Count > 0 || _terminalBacklogResetPending;
-        }
-
-        private void ClearTerminalBacklog()
-        {
-            lock (_terminalOutputGate)
-            {
-                _terminalOutputQueue.Clear();
-                _terminalQueuedBytes = 0;
-                _terminalDroppedBytes = 0;
-                _terminalBacklogResetPending = false;
-            }
+            if (!IsDetached) TerminalSurface.Write(e.Data);
         }
 
         private void UpdateTerminalStatus(TerminalState state)
@@ -457,7 +361,8 @@ namespace sutty.UI.Views
                 SessionState.Connecting => "CONNECTING",
                 SessionState.Connected => $"CONNECTED {DateTime.Now - _connectedAt:hh\\:mm\\:ss}",
                 SessionState.Disconnecting => "DISCONNECTING",
-                SessionState.Disconnected => "DISCONNECTED",
+                SessionState.Disconnected => Loc.T("연결 끊김", "DISCONNECTED"),
+                SessionState.Failed when HadShell => Loc.T("연결 끊김", "DISCONNECTED"),
                 SessionState.Failed => "FAILED",
                 _ => "READY",
             };
@@ -465,7 +370,8 @@ namespace sutty.UI.Views
             var foreground = ThemeResources.Brush(this, resourceKey);
 
             StatusPillText.Text = label;
-            ToolTipService.SetToolTip(StatusPill, label);
+            ToolTipService.SetToolTip(StatusPill, state == SessionState.Failed && !string.IsNullOrWhiteSpace(Session.LastError)
+                ? $"{label} · {Session.LastError}" : label);
             StatusPillText.Foreground = foreground;
             StatusPill.Background = ThemeResources.Brush(this, resourceKey + "Bg");
         }
@@ -481,6 +387,8 @@ namespace sutty.UI.Views
             SftpPill.Visibility = Visibility.Visible;
             var (label, resourceKey) = state switch
             {
+                SftpConnectionState.Ready when Session.IsSftpConnectionLost =>
+                    (Loc.T("SFTP 끊김 · 다음 요청 때 재연결", "SFTP disconnected · reconnects on next use"), "StatusAmber"),
                 SftpConnectionState.Ready => (Loc.T("SFTP 준비됨", "SFTP ready"), "AccentTeal"),
                 SftpConnectionState.Unavailable => (Loc.T("SFTP 사용 불가", "SFTP unavailable"), "StatusRed"),
                 _ => (Loc.T("SFTP 연결 중", "SFTP connecting"), "StatusAmber"),
@@ -615,15 +523,16 @@ namespace sutty.UI.Views
                 _uptimeTimer.Stop();
             }
 
-            UpdateStatusPill(state);
+            UpdateStatusPill(ShownState);
             UpdateSftpPill(Session.SftpState);
             UpdateConnectionInfo(state);
-            UpdateReconnectAction(state);
+            UpdateReconnectAction(ShownState);
 
             var connected = state == SessionState.Connected;
             CommandBox.IsEnabled = connected;
             RunButton.IsEnabled = connected;
-            TerminalSurface.IsEnabled = connected;
+            // An ended shell takes no input, but its output can still be read, searched and copied.
+            TerminalSurface.IsEnabled = connected || _connectedAt != default;
 
             if (initial) return;
 
@@ -649,6 +558,10 @@ namespace sutty.UI.Views
 
                 case SessionState.Failed:
                     AddSystemCell($"Connection failed: {Session.LastError ?? "unknown error"}");
+                    if (_connectedAt != default)
+                        TerminalSurface.Write(Encoding.UTF8.GetBytes(Loc.T(
+                            "\r\n\x1b[0m[sutty: 서버와의 연결이 끊겼습니다. 재연결을 누르면 새 셸을 엽니다.]\r\n",
+                            "\r\n\x1b[0m[sutty: The connection to the server was lost. Reconnect opens a new shell.]\r\n")));
                     break;
             }
         }
@@ -659,7 +572,7 @@ namespace sutty.UI.Views
             ReconnectButton.Content = pending
                 ? Loc.T("재연결 중…", "Reconnecting…")
                 : Loc.T("재연결", "Reconnect");
-            UpdateReconnectAction(Session.State);
+            UpdateReconnectAction(ShownState);
         }
 
         private void UpdateReconnectAction(SessionState state)
@@ -676,7 +589,7 @@ namespace sutty.UI.Views
         internal void RequestReconnect()
         {
             if (_reconnectPending ||
-                ReconnectPolicy.GetDisposition(Session.State, Session.Info) ==
+                ReconnectPolicy.GetDisposition(ShownState, Session.Info) ==
                 ReconnectDisposition.Unavailable)
             {
                 return;
@@ -712,74 +625,12 @@ namespace sutty.UI.Views
             => InputPrompt.Text = $"{_cwd} ❯";
 
         /// <summary>
-        /// Validate and change Sutty's explicit REPL working directory. This does not infer
-        /// cwd from arbitrary PTY output and does not silently inject input into the PTY.
-        /// </summary>
-        public async Task<bool> ChangeWorkingDirectoryAsync(string remotePath)
-            => await ResolveWorkingDirectoryAsync(remotePath) is not null;
-
-        /// <summary>
         /// Prepares a safely quoted POSIX cd command without opening a shell, probing a
         /// directory, writing terminal input, changing Commands cwd, or running a command.
         /// The workspace shows/copies this text; the user chooses when to paste and execute.
         /// </summary>
         public string PrepareDirectoryCommand(string remotePath)
             => TerminalDirectoryCommand.Prepare(remotePath);
-
-        private async Task<string?> ResolveWorkingDirectoryAsync(
-            string remotePath,
-            long? expectedRequestVersion = null)
-        {
-            if (IsDetached) return null;
-            try { await _commandGate.WaitAsync(_lifetimeToken); }
-            catch (OperationCanceledException) when (IsDetached) { return null; }
-            try
-            {
-                return await ResolveWorkingDirectoryCoreAsync(
-                    remotePath, expectedRequestVersion, cancellationToken: _lifetimeToken);
-            }
-            catch (OperationCanceledException) when (IsDetached) { return null; }
-            finally
-            {
-                _commandGate.Release();
-            }
-        }
-
-        private async Task<string?> ResolveWorkingDirectoryCoreAsync(
-            string remotePath,
-            long? expectedRequestVersion = null,
-            Action<CommandExecutionResult>? resultCaptured = null,
-            CancellationToken cancellationToken = default)
-        {
-            if (IsDetached || Session.State != SessionState.Connected || string.IsNullOrWhiteSpace(remotePath))
-                return null;
-
-            var requestVersion = expectedRequestVersion ??
-                Interlocked.Increment(ref _workingDirectoryRequestVersion);
-            if (expectedRequestVersion.HasValue &&
-                Volatile.Read(ref _workingDirectoryRequestVersion) != requestVersion)
-                return null;
-
-            var target = remotePath.Trim();
-            var result = await Session.ExecuteCommandAsync(
-                $"cd {ShellDirectoryArgument(_cwd)} 2>/dev/null || exit $?; " +
-                $"cd {ShellDirectoryArgument(target)} 2>/dev/null && pwd",
-                cancellationToken);
-            resultCaptured?.Invoke(result);
-            var output = result.StandardOutput.Trim();
-            var resolved = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .LastOrDefault()?.Trim();
-
-            if (resolved is null || !resolved.StartsWith('/'))
-                return null;
-            if (IsDetached || Volatile.Read(ref _workingDirectoryRequestVersion) != requestVersion)
-                return null;
-
-            _cwd = resolved;
-            UpdatePrompt();
-            WorkingDirectoryChanged?.Invoke(this, _cwd);
-            return resolved;
-        }
 
         private static string ShellDirectoryArgument(string value)
             => value is "~" or "$HOME" ? value : QuotePosix(value);
@@ -1100,7 +951,6 @@ namespace sutty.UI.Views
             if (!_shellLifetime.CanStartAutomatically) return;
 
             _requestedTerminalSize = TerminalSurface.ViewportSize;
-            ClearTerminalBacklog();
             TerminalSurface.Reset();
 
             try

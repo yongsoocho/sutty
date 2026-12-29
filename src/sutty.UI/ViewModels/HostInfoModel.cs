@@ -12,10 +12,11 @@ public class HostInfoModel
 {
     public string LaunchKind { get; set; } = "SuttySsh";
     public string LaunchCommand { get; set; } = "";
-    public bool IsExternalCommand => !string.Equals(LaunchKind, "SuttySsh", StringComparison.Ordinal);
+    public bool IsTelnet => LaunchKind == HostProfileStore.TelnetKind;
+    public bool IsExternalCommand => LaunchKind != "SuttySsh" && !IsTelnet;
     public string ConnectionLabel => IsExternalCommand
         ? Helpers.Loc.T($"외부 터미널 · {LaunchCommand}", $"External terminal · {LaunchCommand}")
-        : Hostname;
+        : IsTelnet ? $"Telnet · {Hostname}:{Port}" : Hostname;
     public long Id { get; set; }
     /// <summary>The exact connection_log row; independent of an optional matching saved profile.</summary>
     public long? HistoryEntryId { get; set; }
@@ -40,6 +41,8 @@ public class HostInfoModel
     public string Outcome { get; set; } = "Unknown";
     public string? ErrorCode { get; set; }
     public HostRouteProfile Route { get; set; } = new();
+    /// <summary>False for a history entry that does not tell which route it used.</summary>
+    public bool IsRouteKnown { get; set; } = true;
     public List<HostTunnelProfile> Tunnels { get; set; } = [];
 
     /// <summary>상단 고정(TOP) 카드일 때만 채워지는 총 접속 횟수.</summary>

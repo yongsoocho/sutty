@@ -153,6 +153,7 @@ final class HostList: ObservableObject {
                     "Delete the saved host '\(item.alias)'? Connection history will be kept."),
             primary: T("삭제", "Delete"))
         guard answer == .primary else { return }
+        var isSecretLeft = false
         await attempt {
             switch item {
             case .visit(let entry, _): try history.delete(entry.id)
@@ -160,8 +161,13 @@ final class HostList: ObservableObject {
                 // Another window may have saved a new password since the list was read.
                 let credential = try hosts.host(host.id)?.credentialID
                 _ = try hosts.delete(host.id)
-                try? hosts.discardCredential(credential)
+                do { try hosts.discardCredential(credential) } catch { isSecretLeft = true }
             }
+        }
+        if isSecretLeft {
+            await DialogCenter.shared.tell(T("저장된 비밀번호가 남았습니다", "The saved password is still there"),
+                T("호스트는 삭제했지만 키체인에 저장된 비밀번호는 지우지 못했습니다. 이전 버전의 Sutty가 저장한 항목일 수 있습니다. 키체인 접근 앱에서 'Sutty' 항목을 삭제하세요.",
+                  "The host was deleted, but its password in the Keychain was not. An earlier version of Sutty may have stored it. Delete the 'Sutty' item in Keychain Access."))
         }
     }
 
@@ -182,7 +188,7 @@ final class HostList: ObservableObject {
                 throw InvalidValue("The host changed in the meantime.")
             }
         }
-        AppModel.shared.renamed(host.id)
+        AppModel.shared.organized(host.id)
     }
 
     func duplicate(_ host: HostProfile, alias: String) async {

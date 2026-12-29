@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using sutty.Core.Commands;
+using sutty.Core.Models;
 using sutty.Core.Terminal;
 using sutty.Setting;
 using sutty.UI.Controls;
@@ -23,24 +24,15 @@ namespace sutty.UI.Views;
 /// </summary>
 public sealed partial class LocalTerminalView : UserControl
 {
-    private const int MaxTerminalBacklogBytes = 4 * 1024 * 1024;
-    private const int MaxTerminalDrainBytes = 256 * 1024;
-
-    private readonly object _terminalOutputGate = new();
     private readonly LocalTerminalLaunchPlan? _launchPlan;
     private readonly string? _telnetEndpoint;
     private readonly ILocalWorkingDirectoryTerminal? _workingDirectorySource;
     private string _lastNotifiedWorkingDirectory = string.Empty;
-    private readonly Queue<byte[]> _terminalOutputQueue = new();
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly ShellTabLifetimePolicy _shellLifetime = new();
     private readonly SemaphoreSlim _broadcastCommandGate = new(1, 1);
     private readonly object _broadcastCaptureGate = new();
     private TerminalBroadcastCapture? _broadcastCapture;
-    private int _terminalQueuedBytes;
-    private long _terminalDroppedBytes;
-    private bool _terminalBacklogResetPending;
-    private int _terminalDrainQueued;
     private bool _terminalResizeInProgress;
     private int _directLaunchAttempted;
     private int _closed;
@@ -56,10 +48,7 @@ public sealed partial class LocalTerminalView : UserControl
 
     public LocalTerminalView(LocalShellKind shellKind)
         : this(new WindowsConPtyTerminal(shellKind,
-            loadProfile: SettingsService.Current.LoadLocalShellProfile)
-        {
-            KeepsStartedPrograms = KeepsLocalPrograms,
-        }, null, shellKind)
+            loadProfile: SettingsService.Current.LoadLocalShellProfile), null, shellKind)
     {
     }
 
@@ -74,9 +63,6 @@ public sealed partial class LocalTerminalView : UserControl
     {
     }
 
-    // Read when a tab closes, so a changed setting also applies to tabs that are already open.
-    private static bool KeepsLocalPrograms() => SettingsService.Current.KeepLocalProgramsOnTabClose;
-
     public LocalTerminalView(IInteractiveTerminal terminal)
         : this(terminal, null)
     {
@@ -84,13 +70,34 @@ public sealed partial class LocalTerminalView : UserControl
 
     /// <summary>
     /// One plaintext Telnet connection shown with the same renderer. The endpoint is
-    /// display text only. Like a direct command tab it is opened once, never
-    /// restored and never reconnected.
+    /// display text only. Like a direct command tab it is opened once and never
+    /// restored. Only the user reconnects it, which opens a new tab.
     /// </summary>
-    public LocalTerminalView(TelnetTerminal terminal, string endpoint)
+    public LocalTerminalView(TelnetTerminal terminal, string endpoint, SshConnectionInfo connection)
         : this(terminal, null, LocalShellKind.PowerShell, endpoint)
     {
+        TelnetConnection = connection;
     }
+
+    /// <summary>What a Telnet tab connects to, and the saved host it belongs to. Holds no secret.</summary>
+    internal SshConnectionInfo? TelnetConnection { get; }
+
+    /// <summary>The user asks for a new connection to the same Telnet server.</summary>
+    public event EventHandler? ReconnectRequested;
+
+    /// <summary>A Telnet connection that ended or was never made.</summary>
+    internal bool CanReconnect => IsTelnet && Volatile.Read(ref _closed) == 0 &&
+        (Terminal.TerminalState == TerminalState.Failed || _shellLifetime.HasEnded);
+
+    /// <summary>The connection was open once, so this tab can hold output worth keeping.</summary>
+    internal bool WasConnected => !_shellLifetime.CanStartAutomatically;
+
+    internal void RequestReconnect()
+    {
+        if (CanReconnect) ReconnectRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ReconnectButton_Click(object sender, RoutedEventArgs e) => RequestReconnect();
 
     private LocalTerminalView(
         IInteractiveTerminal terminal,
@@ -155,6 +162,9 @@ public sealed partial class LocalTerminalView : UserControl
     /// <summary>A plaintext Telnet connection. It has no SFTP, tunnels or batch commands.</summary>
     public bool IsTelnet => _telnetEndpoint is not null;
 
+    /// <summary>The shell in this terminal runs on a server, so its end can also be a lost connection.</summary>
+    public bool IsRemoteShell => IsTelnet || _launchPlan?.Kind == LocalTerminalLaunchKind.OpenSsh;
+
     /// <summary>
     /// This terminal is not a local shell and not a Sutty SSH session: an external
     /// program or a Telnet connection owns it.
@@ -205,6 +215,7 @@ public sealed partial class LocalTerminalView : UserControl
     {
         var copyLabel = Loc.T("현재 화면 텍스트 복사", "Copy visible screen text");
         AutomationProperties.SetName(CopyScreenButton, copyLabel);
+        ReconnectButton.Content = Loc.T("재연결", "Reconnect");
         ToolTipService.SetToolTip(CopyScreenButton, copyLabel);
         if (!IsExternalCommand)
         {
@@ -235,7 +246,7 @@ public sealed partial class LocalTerminalView : UserControl
         UpdateTerminalStatus(Terminal.TerminalState);
     }
 
-    /// <summary>Close the ConPTY process tree. Unloading alone intentionally does not close it.</summary>
+    /// <summary>End this tab's shell and console. Unloading alone intentionally does not close it.</summary>
     public async Task CloseAsync()
     {
         if (Interlocked.Exchange(ref _closed, 1) != 0)
@@ -246,11 +257,11 @@ public sealed partial class LocalTerminalView : UserControl
         Terminal.TerminalDataReceived -= OnTerminalDataReceived;
         if (_workingDirectorySource is not null)
             _workingDirectorySource.WorkingDirectoryChanged -= OnWorkingDirectoryChanged;
-        ClearTerminalBacklog();
         TerminalSurface.Loaded -= TerminalSurface_Loaded;
         TerminalSurface.TerminalSizeChanged -= TerminalSurface_TerminalSizeChanged;
         AppShortcutRequested = null;
         WorkingDirectoryChanged = null;
+        ReconnectRequested = null;
         TerminalSurface.Close();
 
         try
@@ -313,11 +324,13 @@ public sealed partial class LocalTerminalView : UserControl
 
             if (state == TerminalState.Opening)
             {
-                ClearTerminalBacklog();
                 TerminalSurface.Reset();
             }
 
             UpdateTerminalStatus(state);
+            // Say why, in the tab. A tooltip on the status alone is easy to miss.
+            if (IsTelnet && state == TerminalState.Failed)
+                TerminalSurface.Write(Encoding.UTF8.GetBytes($"\r\n[sutty: {TelnetFailure()}]\r\n"));
             if (state == TerminalState.Open)
                 TerminalSurface.FocusOnReady();
         });
@@ -330,110 +343,9 @@ public sealed partial class LocalTerminalView : UserControl
 
         var data = args.Data.ToArray();
         CaptureBroadcastOutput(data);
-        lock (_terminalOutputGate)
-        {
-            if (Volatile.Read(ref _closed) != 0) return;
-            if (data.Length > MaxTerminalBacklogBytes)
-            {
-                _terminalDroppedBytes += _terminalQueuedBytes + data.LongLength;
-                _terminalOutputQueue.Clear();
-                _terminalQueuedBytes = 0;
-                _terminalBacklogResetPending = true;
-            }
-            else
-            {
-                if (_terminalQueuedBytes + data.Length > MaxTerminalBacklogBytes)
-                {
-                    // Arbitrarily trimming a VT stream can split UTF-8 or an escape sequence.
-                    // Reset the pending generation instead and show an explicit warning.
-                    _terminalDroppedBytes += _terminalQueuedBytes;
-                    _terminalOutputQueue.Clear();
-                    _terminalQueuedBytes = 0;
-                    _terminalBacklogResetPending = true;
-                }
-
-                _terminalOutputQueue.Enqueue(data);
-                _terminalQueuedBytes += data.Length;
-            }
-        }
-
-        QueueTerminalDrain();
-    }
-
-    private void QueueTerminalDrain()
-    {
-        if (Volatile.Read(ref _closed) != 0 ||
-            Interlocked.Exchange(ref _terminalDrainQueued, 1) != 0)
-        {
-            return;
-        }
-
-        if (!DispatcherQueue.TryEnqueue(DrainTerminalOutput))
-        {
-            Interlocked.Exchange(ref _terminalDrainQueued, 0);
-            ClearTerminalBacklog();
-        }
-    }
-
-    private void DrainTerminalOutput()
-    {
-        if (Volatile.Read(ref _closed) != 0)
-        {
-            Interlocked.Exchange(ref _terminalDrainQueued, 0);
-            ClearTerminalBacklog();
-            return;
-        }
-        List<byte[]> batch = [];
-        long droppedBytes;
-        bool resetScreen;
-        lock (_terminalOutputGate)
-        {
-            var batchBytes = 0;
-            while (_terminalOutputQueue.Count > 0 && batchBytes < MaxTerminalDrainBytes)
-            {
-                var data = _terminalOutputQueue.Dequeue();
-                _terminalQueuedBytes -= data.Length;
-                batchBytes += data.Length;
-                batch.Add(data);
-            }
-
-            droppedBytes = _terminalDroppedBytes;
-            resetScreen = _terminalBacklogResetPending;
-            _terminalDroppedBytes = 0;
-            _terminalBacklogResetPending = false;
-        }
-
-        if (resetScreen)
-        {
-            var warning = Loc.T(
-                $"[sutty: 터미널 출력이 4 MiB 대기 한도를 초과하여 {droppedBytes:N0}바이트를 버리고 화면을 재설정했습니다.]\r\n",
-                $"[sutty: terminal output exceeded the 4 MiB backlog; dropped {droppedBytes:N0} bytes and reset the screen.]\r\n");
-            TerminalSurface.Reset(warning);
-        }
-
-        foreach (var data in batch)
-            TerminalSurface.Write(data);
-
-        Interlocked.Exchange(ref _terminalDrainQueued, 0);
-        if (HasTerminalBacklog())
-            QueueTerminalDrain();
-    }
-
-    private bool HasTerminalBacklog()
-    {
-        lock (_terminalOutputGate)
-            return _terminalOutputQueue.Count > 0 || _terminalBacklogResetPending;
-    }
-
-    private void ClearTerminalBacklog()
-    {
-        lock (_terminalOutputGate)
-        {
-            _terminalOutputQueue.Clear();
-            _terminalQueuedBytes = 0;
-            _terminalDroppedBytes = 0;
-            _terminalBacklogResetPending = false;
-        }
+        // Raised by the reader without a lock, so it can wait here for the page.
+        TerminalSurface.WaitForRoom();
+        TerminalSurface.Write(data);
     }
 
     /// <summary>Start the tab even while the Multi Command grid covers its renderer.</summary>
@@ -455,7 +367,6 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _requestedTerminalSize = TerminalSurface.ViewportSize;
-        ClearTerminalBacklog();
         TerminalSurface.Reset();
 
         try
@@ -587,8 +498,8 @@ public sealed partial class LocalTerminalView : UserControl
                     command,
                     partialOutput,
                     Loc.T(
-                        "브로드캐스트 명령이 취소되었거나 시간 제한을 초과했습니다.",
-                        "The broadcast command was cancelled or timed out."),
+                        "브로드캐스트 명령을 취소했습니다.",
+                        "The broadcast command was cancelled."),
                     null,
                     "CANCELLED",
                     startedAt,
@@ -732,9 +643,19 @@ public sealed partial class LocalTerminalView : UserControl
         }
     }
 
+    private string TelnetFailure() => WasConnected
+        ? Loc.T("서버와의 연결이 끊겼습니다. 재연결을 누르면 새로 연결합니다.",
+            "The connection to the server was lost. Reconnect opens a new one.")
+        : Terminal.LastTerminalError?.Contains("timed out", StringComparison.Ordinal) == true
+            ? Loc.T("서버가 응답하지 않아 연결하지 못했습니다. 주소, 포트와 방화벽을 확인하세요.",
+                "The server did not answer in time. Check the address, port and firewall.")
+            : Loc.T("서버에 연결하지 못했습니다. 주소와 포트, 서버의 Telnet 서비스를 확인하세요.",
+                "Could not connect to the server. Check the address, the port and its Telnet service.");
+
     private void UpdateTerminalStatus(TerminalState state)
     {
         if (Volatile.Read(ref _closed) != 0) return;
+        ReconnectButton.Visibility = CanReconnect ? Visibility.Visible : Visibility.Collapsed;
         if (state != TerminalState.Open) ShowTerminalPath("");
         else if (!IsTelnet) ShowTerminalPath(WorkingDirectory);
         var transport = IsTelnet ? "TELNET" : "CONPTY";
@@ -744,6 +665,8 @@ public sealed partial class LocalTerminalView : UserControl
                 ("STARTING", Loc.T($"{transport} · 시작 중", $"{transport} · starting"), "StatusAmber"),
             TerminalState.Open =>
                 ("RUNNING", $"{transport} {_requestedTerminalSize.Columns}\u00D7{_requestedTerminalSize.Rows}", "StatusGreen"),
+            TerminalState.Closed or TerminalState.Failed when IsRemoteShell && _shellLifetime.HasEnded =>
+                (Loc.T("연결 끊김", "DISCONNECTED"), Loc.T($"{transport} · 연결 끊김", $"{transport} · disconnected"), "StatusRed"),
             TerminalState.Failed =>
                 ("FAILED", Loc.T($"{transport} · 오류", $"{transport} · error"), "StatusRed"),
             _ =>

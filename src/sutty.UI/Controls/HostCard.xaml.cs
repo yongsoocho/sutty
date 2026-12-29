@@ -30,6 +30,7 @@ public sealed partial class HostCard : UserControl
 
     public event EventHandler<HostInfoModel>? OrganizeRequested;
     public event EventHandler<HostInfoModel>? RouteRequested;
+    public event EventHandler<HostInfoModel>? EditRequested;
     public event EventHandler<HostInfoModel>? Clicked;
     public event EventHandler<HostInfoModel>? PrimaryActionRequested;
     public event EventHandler<HostInfoModel>? DeleteRequested;
@@ -73,7 +74,12 @@ public sealed partial class HostCard : UserControl
 
     private void RouteMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (Host is { IsSavedProfile: true, IsExternalCommand: false }) RouteRequested?.Invoke(this, Host);
+        if (Host is { IsSavedProfile: true, IsExternalCommand: false, IsTelnet: false }) RouteRequested?.Invoke(this, Host);
+    }
+
+    private void EditMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (Host is { IsSavedProfile: true, IsExternalCommand: false }) EditRequested?.Invoke(this, Host);
     }
 
     private void OrganizeMenuItem_Click(object sender, RoutedEventArgs e)
@@ -122,11 +128,14 @@ public sealed partial class HostCard : UserControl
         ToolTipService.SetToolTip(DeleteButton, deleteTargetLabel);
         AutomationProperties.SetName(DeleteButton, deleteTargetLabel);
         DuplicateMenuItem.Visibility = Host.IsSavedProfile && !Host.IsExternalCommand ? Visibility.Visible : Visibility.Collapsed;
-        OrganizeMenuItem.Visibility = RouteMenuItem.Visibility = DuplicateMenuItem.Visibility;
+        EditMenuItem.Visibility = OrganizeMenuItem.Visibility = DuplicateMenuItem.Visibility;
+        EditMenuItem.Text = Helpers.Loc.T("연결 정보 편집…", "Edit connection…");
+        // A personal route and an authentication alias are about signing in with SSH.
+        RouteMenuItem.Visibility = Host.IsTelnet ? Visibility.Collapsed : DuplicateMenuItem.Visibility;
         OrganizeMenuItem.Text = Helpers.Loc.T("이름·그룹·태그 편집…", "Edit name, group and tags…");
         RouteMenuItem.Text = Helpers.Loc.T("내 접속 경로…", "My connection route…");
         DuplicateMenuItem.Text = Helpers.Loc.T("저장 호스트 복제", "Duplicate saved host");
-        AuthenticationAliasMenuItem.Visibility = Host.IsSavedProfile && !Host.IsExternalCommand ? Visibility.Visible : Visibility.Collapsed;
+        AuthenticationAliasMenuItem.Visibility = Host.IsSavedProfile && !Host.IsExternalCommand && !Host.IsTelnet ? Visibility.Visible : Visibility.Collapsed;
         AuthenticationAliasMenuItem.Text = Helpers.Loc.T("인증 별칭 설정", "Set authentication alias");
 
         OutcomeDot.Visibility = Host.HasOutcome ? Visibility.Visible : Visibility.Collapsed;
