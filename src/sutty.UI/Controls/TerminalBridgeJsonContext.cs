@@ -19,6 +19,9 @@ internal sealed class TerminalBridgeMessage
     public int Number { get; set; }
     public string? Action { get; set; }
     public string? FontFamily { get; set; }
+    public string? GradientStart { get; set; }
+    public string? GradientEnd { get; set; }
+    public string? AccentForeground { get; set; }
     public int FontSize { get; set; }
     public string? CursorStyle { get; set; }
     public bool CursorBlink { get; set; }

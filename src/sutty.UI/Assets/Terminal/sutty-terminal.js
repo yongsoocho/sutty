@@ -209,6 +209,7 @@
     if (below) top = anchor.y + (anchor.height || 0) + 14;
     copyToast.classList.toggle('below', below);
     const left = Math.round(Math.max(4, Math.min(maxLeft, anchor.x - width / 2)));
+    copyToast.style.setProperty("--bubble-width", copyToast.offsetWidth + "px");
     copyToast.style.left = left + 'px';
     // Near an edge the bubble shifts while its tail keeps pointing at the selection.
     const tail = Math.max(Math.min(24, width / 2), Math.min(width - Math.min(24, width / 2), anchor.x - left));
@@ -839,8 +840,13 @@
     terminal.options.fontSize = Number.isInteger(message.fontSize)
       ? Math.max(8, Math.min(32, message.fontSize))
       : terminal.options.fontSize;
-    // The copy bubble always stays two sizes below the terminal text.
-    if (copyToast) copyToast.style.fontSize = (terminal.options.fontSize - 2) + 'px';
+    // Keep the font offset in sync with CopyBubble.cs.
+    if (copyToast) {
+      copyToast.style.fontSize = (terminal.options.fontSize - 4) + "px";
+      copyToast.style.setProperty("--copy-start", message.gradientStart || "#2e7cd6");
+      copyToast.style.setProperty("--copy-end", message.gradientEnd || "#14a79c");
+      copyToast.style.color = message.accentForeground || "#000";
+    }
     terminal.options.cursorStyle = ['block', 'bar', 'underline'].includes(message.cursorStyle)
       ? message.cursorStyle
       : 'bar';
