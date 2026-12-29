@@ -138,6 +138,14 @@ public sealed class TerminalTextEncoding
         return [.. output];
     }
 
+    /// <summary>All of a text that has arrived whole. Half a character at its end is none.</summary>
+    public static string DecodeWhole(string? name, ReadOnlySpan<byte> bytes)
+    {
+        var encoding = new TerminalTextEncoding(name);
+        var text = Encoding.UTF8.GetString(encoding.Decode(bytes));
+        return encoding._half is null ? text : text + "\uFFFD";
+    }
+
     /// <summary>
     /// Typed or pasted text as the remote side reads it. False when a character has no place in
     /// this encoding: another character in its place would make another command of it.
