@@ -1,5 +1,8 @@
 # Keyboard shortcuts / 키보드 단축키
 
+> **공통 기획 / Common specification:** [PRODUCT_SPEC.md §4](PRODUCT_SPEC.md#4-단축키입력--keyboard-contract). 아래 Windows 상세 매핑과 [macOS 대응표](../macOS/FEATURE_PARITY.md)는 같은 사용자 동작의 플랫폼 구현을 설명한다.
+
+
 | Shortcut | 한국어 | English |
 | --- | --- | --- |
 | `Ctrl+1` … `Ctrl+9` | 창 전체에서 왼쪽부터 센 탭으로 전환. `Ctrl+9`는 마지막 탭 | Switch to a tab counted from the left across all panes; `Ctrl+9` is the last tab |
@@ -181,7 +184,7 @@ The clipboard icon beside `CONPTY` / `PTY` dimensions is **Copy visible screen t
 what the active terminal shows right now as plain text, including prompts and typed commands. Spaces replace SGR 8 hidden cells at their displayed width.
 Scrollback outside the view is left out, and a scrolled-back view copies the rows being read. A
 blank screen only shows a notice and leaves the clipboard unchanged. `Ctrl+Insert` continues to copy
-the selection. Choose among [36 palettes](THEMES.md) in Settings → Appearance.
+the selection. Choose among [96 palettes](THEMES.md) in Settings → Appearance.
 
 `Alt+1` … `Alt+9`는 문자 키 위의 상단 숫자열을 사용합니다. 숫자 키패드의 숫자는 이
 단축키에 포함되지 않습니다. `Alt+9`는 SSH에서는 같은 세션의 Files, PowerShell/CMD에서는

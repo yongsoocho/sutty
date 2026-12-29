@@ -1,5 +1,7 @@
 # Sutty for macOS
 
+> 제품 기획은 [docs/PRODUCT_SPEC.md](../docs/PRODUCT_SPEC.md) (Windows/macOS 공통). 이 문서는 macOS 빌드 및 구현 정보만 다룬다.
+
 Windows용 Sutty v0.7.1을 Swift, SwiftUI, AppKit으로 옮긴 네이티브 앱입니다. SSH, SFTP, 터널, Telnet, 로컬 셸, 분할 화면, 명령, Multi Command, AI 채팅을 같은 화면 구성과 문구로 제공합니다. **[v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1)은 서명·공증하지 않은 시험판입니다.** 항목별 상태와 확인하지 못한 것은 [기능 비교](FEATURE_PARITY.md)에 있습니다.
 
 Sutty v0.7.1 for Windows, ported to a native app in Swift, SwiftUI and AppKit. **[v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1) is a test build that is not signed with a Developer ID or notarized.** The [feature comparison](FEATURE_PARITY.md) lists the state of each feature and what has not been tested.
@@ -31,7 +33,7 @@ UI 테스트는 화면을 직접 조작하고 클립보드의 텍스트를 바�
 | 경로 | 내용 |
 |---|---|
 | `Sutty/App` | 시작, 창, 메뉴, 화면 전환, 연결 흐름 |
-| `Sutty/Design` | 테마 66종, 색, 버튼·입력칸·확인창 |
+| `Sutty/Design` | 테마 96종, 색, 버튼·입력칸·확인창 |
 | `Sutty/Settings`, `Sutty/Storage` | 설정 파일, SQLite, 키체인 |
 | `Sutty/Features/Terminal`, `Workspace` | 셸 프로세스, 터미널 화면, 탭과 분할 |
 | `Sutty/Features/Connections`, `SFTP` | SSH, 프록시, 터널, Telnet, 파일과 전송 |

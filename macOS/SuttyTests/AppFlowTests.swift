@@ -244,6 +244,7 @@ struct AppFlowTests {
             _ = await answering([:]) { await model.open(.visit(entry, nil)) }
             #expect(model.workspace.sessions.count == before && model.page == .home)
             #expect(model.home.problem?.input == .route && model.home.isStrict == (route != nil))
+            #expect(model.home.focus == .host, "The route is a menu and takes no keyboard")
         }
         model.closePage()
     }
