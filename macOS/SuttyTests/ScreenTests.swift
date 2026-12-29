@@ -173,6 +173,27 @@ struct ScreenTests {
         await workspace.closeAll()
     }
 
+    /// The command library can be open while its tab turns out to be a saved production server, or while that is changed.
+    @Test func theCommandLibraryNamesItsTargetAsItIsNow() async throws {
+        let workspace = Workspace(), endpoint = try #require(Endpoint(host: "127.0.0.1", port: 1))
+        let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: endpoint, user: "u", method: .agent)))))
+        let window = show(CommandPanel(target: session, model: .shared))
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        var before = try picture(window)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try picture(window) == before, "Nothing changes by itself")
+
+        session.displayName = "Main server"
+        try await eventually("the new name is shown") { try picture(window) != before }
+        before = try picture(window)
+        var host = HostProfile()
+        host.environment = .production
+        session.ssh?.organized(as: host)
+        try await eventually("the production mark is shown") { try picture(window) != before }
+        await workspace.closeAll()
+    }
+
     @Test func theCardsFollowTheSelectionAndTheResult() async throws {
         let server = try SSHServer(), workspace = Workspace(), multi = MultiCommand(workspace)
         let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: server.login()))))
