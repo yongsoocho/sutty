@@ -28,7 +28,7 @@ internal static class ShellTabLifetimeSelfTests
         Check(!remote.TryRequestClose(true), "initial PTY failure can be inspected while transport is connected");
         remote.ObserveTerminal(TerminalState.Open);
         remote.ObserveTerminal(TerminalState.Closed);
-        Check(remote.TryRequestClose(true), "SSH logout closes its tab even when the SSH transport remains connected");
+        Check(remote.TryRequestClose(true), "a program that exits closes its tab even when its session remains connected");
         remote.ObserveSession(SessionState.Disconnected);
         Check(!remote.TryRequestClose(true), "transport and PTY end events request closure only once");
 
@@ -46,7 +46,6 @@ internal static class ShellTabLifetimeSelfTests
         Check(lost.HasEnded && !lost.TryRequestClose(true), "a shell that ended with its connection keeps its tab");
         lost.ObserveSession(SessionState.Failed);
         Check(!lost.TryRequestClose(true) && !lost.CanStartAutomatically, "a lost SSH connection keeps its tab");
-        Check(!lost.TryRequestClose(true, callerWaits: true), "a lost connection keeps its tab for an external caller too");
         RemoteShellEnds();
         var failedTerminal = new ShellTabLifetimePolicy();
         failedTerminal.ObserveTerminal(TerminalState.Open);
@@ -77,57 +76,32 @@ internal static class ShellTabLifetimeSelfTests
             if (restarted.TryRequestClose(true)) Interlocked.Increment(ref requests);
         });
         Check(requests == 1, "concurrent end callbacks coalesce into one close request");
-        Console.WriteLine("Shell tab logout, disconnect, retention and lifecycle self-tests passed.");
+        Console.WriteLine("Shell tab exit, disconnect, retention and lifecycle self-tests passed.");
     }
 
-    // A server that logs an idle user out (TMOUT) closes the shell just as after "exit".
+    // A server that logs an idle user out (TMOUT) closes the shell just as after "exit". Nothing tells
+    // them apart, so the tab stays, and HasEnded lets a caller have its result all the same.
     private static void RemoteShellEnds()
     {
-        ShellTabLifetimePolicy Opened(ManualClock clock)
+        foreach (var isTelnet in new[] { false, true })
         {
-            var tab = new ShellTabLifetimePolicy(remote: true, clock);
-            tab.ObserveSession(SessionState.Connected);
-            tab.ObserveTerminal(TerminalState.Open);
-            return tab;
+            var tab = new ShellTabLifetimePolicy(remote: true);
+            if (!isTelnet) tab.ObserveSession(SessionState.Connected);
+            for (var shell = 0; shell < 2; shell++)
+            {
+                tab.ObserveTerminal(TerminalState.Open);
+                Check(!tab.HasEnded, "a caller waits while the shell runs");
+                tab.ObserveTerminal(TerminalState.Closed);
+                Check(tab.HasEnded && !tab.TryRequestClose(true), "a shell that ended on a server keeps its tab with its output");
+            }
         }
 
-        foreach (var typed in new[] { "exit\r", "\u0004" })
-        {
-            var clock = new ManualClock();
-            var tab = Opened(clock);
-            tab.ObserveInput(System.Text.Encoding.UTF8.GetBytes(typed));
-            clock.Seconds += 2;
-            tab.ObserveTerminal(TerminalState.Closed);
-            Check(tab.TryRequestClose(true), "a shell the user just left closes its tab");
-        }
-
-        var idle = new ManualClock();
-        var timedOut = Opened(idle);
-        timedOut.ObserveInput("make\r"u8);
-        idle.Seconds += 300;
-        timedOut.ObserveInput("half a line"u8);
-        timedOut.ObserveTerminal(TerminalState.Closed);
-        Check(timedOut.HasEnded && !timedOut.TryRequestClose(true) && !timedOut.TryRequestClose(true, callerWaits: true),
-            "an idle logout keeps the tab with its output");
-
-        var untouched = Opened(new ManualClock());
-        untouched.ObserveTerminal(TerminalState.Closed);
-        Check(!untouched.TryRequestClose(true), "a shell that ended without any input keeps its tab");
-        Check(untouched.TryRequestClose(true, callerWaits: true), "an external caller gets its result when the server ends the session");
-
-        var reopened = Opened(new ManualClock());
-        reopened.ObserveInput("exit\r"u8);
-        reopened.ObserveTerminal(TerminalState.Closed);
-        reopened.ObserveTerminal(TerminalState.Open);
-        reopened.ObserveTerminal(TerminalState.Closed);
-        Check(!reopened.TryRequestClose(true), "input of an earlier shell says nothing about the next one");
-    }
-
-    private sealed class ManualClock : TimeProvider
-    {
-        public long Seconds { get; set; }
-        public override long TimestampFrequency => 1;
-        public override long GetTimestamp() => Seconds;
+        var requested = new ShellTabLifetimePolicy(remote: true);
+        requested.ObserveSession(SessionState.Connected);
+        requested.ObserveTerminal(TerminalState.Open);
+        requested.ObserveTerminal(TerminalState.Closed);
+        requested.ObserveSession(SessionState.Disconnected);
+        Check(requested.TryRequestClose(true), "a disconnect that Sutty was asked for still closes the tab");
     }
 
     private static void Check(bool condition, string message)

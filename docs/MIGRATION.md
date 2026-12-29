@@ -77,7 +77,7 @@ The registry subset requires SSH, an explicit port and proxy method, a valid hos
 
 ### Process lifetime and exit codes / 프로세스 종료 규칙
 
-An explicit SSH launch skips the Quick Connect save offer. Its last tab closes the process on logout, manual close or initial connection failure, even when ordinary disconnected tabs are retained. Other open tabs and transfer or edit recovery prompts take precedence. Cancelling a close keeps the window open. The command-file result dialog remains until dismissed.
+An explicit SSH launch skips the Quick Connect save offer. The calling process ends with its result when the remote shell ends, the tab is closed or the first connection fails. The tab of an ended shell stays with its output until you close it. Other open tabs and transfer or edit recovery prompts take precedence. Cancelling a close keeps the window open. The command-file result dialog remains until dismissed.
 
 These are Sutty GUI outcomes. They do not reproduce PuTTY or Plink exit codes. In particular, the remote command's numeric status is shown in the result dialog and is not forwarded as the process code.
 
@@ -94,7 +94,7 @@ These are Sutty GUI outcomes. They do not reproduce PuTTY or Plink exit codes. I
 
 An open shell followed immediately by logout keeps status 0 even if SFTP is still pending. Closing before startup completes returns 3. Ordinary workspace sessions keep SSH, SFTP and shell restart behavior independent.
 
-외부 SSH 실행에서는 저장 제안이 뜨지 않습니다. 마지막 SSH 탭에서 로그아웃하거나 탭을 닫거나 연결이 실패하면 로컬 셸을 열지 않고 종료합니다. 다른 탭이나 전송·편집 복구 확인이 남아 있으면 창을 유지합니다. `-m`의 실제 원격 종료 값은 결과 창에 표시하며, 창을 닫으면 호출자에게 위 코드를 반환합니다.
+외부 SSH 실행에서는 저장 제안이 뜨지 않습니다. 원격 셸이 끝나거나 탭을 닫거나 첫 연결이 실패하면 호출한 프로세스가 결과 코드와 함께 끝납니다. 끝난 셸의 탭은 직접 닫을 때까지 출력과 함께 남으며, 로컬 셸을 대신 열지 않습니다. 다른 탭이나 전송·편집 복구 확인이 남아 있으면 창을 유지합니다. `-m`의 실제 원격 종료 값은 결과 창에 표시하며, 창을 닫으면 호출자에게 위 코드를 반환합니다.
 
 ### Direct SSH checks / 직접 접속 검증
 
@@ -102,7 +102,7 @@ An open shell followed immediately by logout keeps status 0 even if SFTP is stil
 |---|---|
 | `dotnet run --project tests/sutty.Command.SelfTest` on Windows | Both executable names parse the same DNS/default-port and IP/custom-port targets. A parsed PPK path does not prove PPK authentication. |
 | `python3 tests/live-server/direct_openssh.py` on Linux after `dotnet build tests/sutty.LiveServer.SelfTest` | An unprivileged user with OpenSSH server, client and PuTTYgen installed runs a temporary loopback sshd. Sutty Core verifies the host fingerprint, authenticates with unencrypted RSA PEM, RSA PPK v2/v3 and OpenSSH Ed25519 keys, checks a fixed exec reply, and rejects an unregistered key and a mismatched pin. |
-| Windows desktop command below, using the x64 single file | Sutty and its byte-identical `putty.exe` copy without a role file connect to AsyncSSH with the same RSA PEM path containing spaces and Hangul. Each must open a PTY shell and exit on logout. A different key must fail. |
+| Windows desktop command below, using the x64 single file | Sutty and its byte-identical `putty.exe` copy without a role file connect to AsyncSSH with the same RSA PEM path containing spaces and Hangul. Each must open a PTY shell, and the calling process must exit on logout while the tab stays. A different key must fail. |
 
 실제 Windows에서 Quick Connect와 저장 호스트 재접속은 별도로 확인합니다. 승인된 EC2 또는 일반 Linux 서버에서 지문을 대조하고 사용자·포트, `whoami`, `tty`, 리사이즈, 입력과 로그아웃을 확인하세요. 원본 PuTTY와 비교할 때는 같은 경로와 인자를 유지하세요. 위 자동화만으로 인터넷 연결, 실제 EC2, 원본 PuTTY의 모든 옵션이나 키 형식을 보장하지 않습니다. See [#95](https://github.com/yongsoocho/sutty/issues/95) for the live acceptance checklist.
 
