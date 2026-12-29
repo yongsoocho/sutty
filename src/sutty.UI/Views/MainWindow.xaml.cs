@@ -1717,7 +1717,11 @@ namespace sutty.UI.Views
                 _lastMultiSftpOperation = job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
                     ? MultiSftpOperation.Upload
                     : MultiSftpOperation.Download;
-                var options = _lastMultiSftpOptions = job.Options with { JobId = job.Id };
+                var options = _lastMultiSftpOptions = job.Options with
+                {
+                    JobId = job.Id,
+                    AskConflict = SftpConflictDialog.CreateAnswers(DispatcherQueue, () => Content.XamlRoot).DecideAsync,
+                };
                 var progress = CreateMultiSftpProgress(panel, job.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
                     job.Id,
@@ -1976,8 +1980,8 @@ namespace sutty.UI.Views
             content.Children.Add(new TextBlock
             {
                 Text = Helpers.Loc.T(
-                    $"{targets.Count}개 서버에 {(isUpload ? "업로드" : "다운로드")}합니다. 대상과 충돌 처리 정책을 확인하세요.",
-                    $"{(isUpload ? "Upload to" : "Download from")} {targets.Count} server(s). Review the targets and conflict policy."),
+                    $"{targets.Count}개 서버에 {(isUpload ? "업로드" : "다운로드")}합니다. 대상을 확인하세요.",
+                    $"{(isUpload ? "Upload to" : "Download from")} {targets.Count} server(s). Review the targets."),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -2008,51 +2012,18 @@ namespace sutty.UI.Views
                 TextWrapping = TextWrapping.Wrap,
             });
 
-            ComboBox? policyChoices = null;
-            if (configuredPolicy == SftpConflictPolicy.Ask)
+            content.Children.Add(new TextBlock
             {
-                content.Children.Add(new TextBlock
-                {
-                    Text = Helpers.Loc.T("같은 이름 파일 처리", "File conflict policy"),
-                    FontSize = 11,
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextMuted"),
-                });
-                policyChoices = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-                policyChoices.Items.Add(new ComboBoxItem
-                {
-                    Content = Helpers.Loc.T("기존 파일 건너뛰기", "Skip existing files"),
-                    Tag = SftpConflictPolicy.Skip,
-                });
-                policyChoices.Items.Add(new ComboBoxItem
-                {
-                    Content = Helpers.Loc.T("안전하게 덮어쓰기", "Safely overwrite"),
-                    Tag = SftpConflictPolicy.Overwrite,
-                });
-                policyChoices.Items.Add(new ComboBoxItem
-                {
-                    Content = Helpers.Loc.T("새 이름으로 저장", "Keep both with a new name"),
-                    Tag = SftpConflictPolicy.Rename,
-                });
-                policyChoices.Items.Add(new ComboBoxItem
-                {
-                    Content = Helpers.Loc.T("새 파일일 때만 교체", "Replace only when source is newer"),
-                    Tag = SftpConflictPolicy.NewerOnly,
-                });
-                policyChoices.SelectedIndex = 0;
-                content.Children.Add(policyChoices);
-            }
-            else
-            {
-                content.Children.Add(new TextBlock
-                {
-                    Text = Helpers.Loc.T(
+                Text = configuredPolicy == SftpConflictPolicy.Ask
+                    ? Helpers.Loc.T("같은 이름이 이미 있는 서버에서만 처리 방법을 묻습니다.",
+                        "You are asked only where the name already exists.")
+                    : Helpers.Loc.T(
                         $"충돌 정책: {DescribeConflictPolicy(configuredPolicy, korean: true)}",
                         $"Conflict policy: {DescribeConflictPolicy(configuredPolicy, korean: false)}"),
-                    FontSize = 11,
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextMuted"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-            }
+                FontSize = 11,
+                Foreground = Helpers.ThemeResources.Brush(Root, "TextMuted"),
+                TextWrapping = TextWrapping.Wrap,
+            });
 
             var dialog = new ContentDialog
             {
@@ -2068,10 +2039,10 @@ namespace sutty.UI.Views
             if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                 return null;
 
-            var policy = policyChoices?.SelectedItem is ComboBoxItem { Tag: SftpConflictPolicy selected }
-                ? selected
-                : configuredPolicy;
-            return CreateSftpTransferOptions(policy);
+            return CreateSftpTransferOptions(SftpConflictDialog.RequestPolicy) with
+            {
+                AskConflict = SftpConflictDialog.CreateAnswers(DispatcherQueue, () => Content.XamlRoot).DecideAsync,
+            };
         }
 
         private static string DescribeConflictPolicy(SftpConflictPolicy policy, bool korean) => policy switch

@@ -98,6 +98,7 @@ public sealed partial class FileTreePanel : UserControl
         Loaded += (_, _) =>
         {
             _isAvailable = true;
+            _dialogRoot = XamlRoot;
             _ = EnsureLocalBrowserAsync();
             _ = LoadAsync(_session);
         };
@@ -848,10 +849,9 @@ public sealed partial class FileTreePanel : UserControl
 
         // A navigation or collision dialog must never redirect an already requested batch.
         var remoteDirectory = targetDirectory ?? _currentPath;
-        IReadOnlyList<RemoteFileEntry> destinationEntries;
         try
         {
-            destinationEntries = await sftp.ListDirectoryAsync(remoteDirectory, _sessionCts.Token);
+            _ = await sftp.ListDirectoryAsync(remoteDirectory, _sessionCts.Token);
         }
         catch (OperationCanceledException) { return; }
         catch (Exception error)
@@ -863,6 +863,7 @@ public sealed partial class FileTreePanel : UserControl
         if (!_isAvailable || !ReferenceEquals(_sftp, sftp) || sessionVersion != _sessionVersion) return;
 
         var jobs = new List<SftpQueuedJob>();
+        var answers = CreateConflictAnswers();
         var candidates = selected
             .GroupBy(item => item.FullPath, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
@@ -887,21 +888,10 @@ public sealed partial class FileTreePanel : UserControl
             }
 
             var destination = RemotePath.Combine(remoteDirectory, item.Name);
-            var collision = destinationEntries.Any(remote =>
-                    remote.Name.Equals(item.Name, StringComparison.Ordinal)) ||
-                Transfers.Any(transfer => transfer.CanCancel &&
-                    transfer.DestinationPath.Equals(destination, StringComparison.Ordinal));
-            var conflictPolicy = await ResolveConflictPolicyAsync(item.Name, collision);
-            if (conflictPolicy is null || !_isAvailable || !ReferenceEquals(_sftp, sftp) ||
-                sessionVersion != _sessionVersion)
-            {
-                continue;
-            }
-
             jobs.Add(CreateSingleQueuedJob(sutty.Core.Sftp.SftpTransferDirection.Upload,
-                item.FullPath, destination, item.Name, item.Size, CreateTransferOptions(conflictPolicy.Value)));
+                item.FullPath, destination, item.Name, item.Size, CreateTransferOptions(RequestPolicy())));
         }
-        await EnqueueTransfersAsync(jobs, sftp, sessionVersion);
+        await EnqueueTransfersAsync(jobs, sftp, sessionVersion, answers);
     }
 
     private async void DownloadSelected_Click(object sender, RoutedEventArgs e) =>
@@ -925,7 +915,7 @@ public sealed partial class FileTreePanel : UserControl
         }
 
         var jobs = new List<SftpQueuedJob>();
-        var reservedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var answers = CreateConflictAnswers();
         var candidates = selected
             .Where(IsNodeCurrent)
             .GroupBy(node => node.FullPath, StringComparer.Ordinal)
@@ -947,20 +937,10 @@ public sealed partial class FileTreePanel : UserControl
                 continue;
             }
 
-            var collision = !reservedPaths.Add(localPath) || File.Exists(localPath) || Directory.Exists(localPath) ||
-                Transfers.Any(transfer => transfer.CanCancel &&
-                    transfer.DestinationPath.Equals(localPath, StringComparison.OrdinalIgnoreCase));
-            var conflictPolicy = await ResolveConflictPolicyAsync(node.Name, collision);
-            if (conflictPolicy is null || !_isAvailable || !ReferenceEquals(_sftp, sftp) ||
-                sessionVersion != _sessionVersion)
-            {
-                continue;
-            }
-
             jobs.Add(CreateSingleQueuedJob(sutty.Core.Sftp.SftpTransferDirection.Download,
-                node.FullPath, localPath, node.Name, node.Entry.Size, CreateTransferOptions(conflictPolicy.Value)));
+                node.FullPath, localPath, node.Name, node.Entry.Size, CreateTransferOptions(RequestPolicy())));
         }
-        await EnqueueTransfersAsync(jobs, sftp, sessionVersion);
+        await EnqueueTransfersAsync(jobs, sftp, sessionVersion, answers);
     }
 
     private static bool IsDirectChildPath(string directory, string path)
@@ -1135,21 +1115,16 @@ public sealed partial class FileTreePanel : UserControl
                 "This location does not provide a direct file path for downloads."));
             return;
         }
-        var localCollision = File.Exists(localPath) || Directory.Exists(localPath);
-        var conflictPolicy = await ResolveConflictPolicyAsync(node.Name, localCollision);
-        if (conflictPolicy is null || !_isAvailable || !ReferenceEquals(_sftp, sftp) ||
-            sessionVersion != _sessionVersion)
-        {
-            return;
-        }
         var job = CreateSingleQueuedJob(sutty.Core.Sftp.SftpTransferDirection.Download,
-            node.FullPath, localPath, node.Name, node.Entry.Size, CreateTransferOptions(conflictPolicy.Value));
-        await EnqueueTransfersAsync([job], sftp, sessionVersion);
+            node.FullPath, localPath, node.Name, node.Entry.Size, CreateTransferOptions(RequestPolicy()));
+        await EnqueueTransfersAsync([job], sftp, sessionVersion, CreateConflictAnswers());
     }
 
-    private async Task EnqueueTransfersAsync(IReadOnlyList<SftpQueuedJob> jobs, ISftpService sftp, int version)
+    private async Task EnqueueTransfersAsync(
+        IReadOnlyList<SftpQueuedJob> jobs, ISftpService sftp, int version, SftpConflictAnswers answers)
     {
         if (jobs.Count == 0 || !ReferenceEquals(sftp, _sftp) || version != _sessionVersion) return;
+        foreach (var job in jobs) _conflictAnswers[job.Id] = answers;
         try { await Task.Run(() => _transferQueue.EnqueueBatch(jobs)); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
@@ -1724,7 +1699,10 @@ public sealed partial class FileTreePanel : UserControl
             UpdateQueuedTransfer(job, SftpQueueTargetState.Running);
             var durableProgress = new DurableProgressState();
             var progress = CreateQueuedTransferProgress(job, transfer, durableProgress);
-            var options = job.Options with { JobId = job.Id };
+            // A job that is resumed after a restart belongs to no open request, so it asks for itself.
+            if (!_conflictAnswers.TryGetValue(job.Id, out var answers))
+                _conflictAnswers[job.Id] = answers = CreateConflictAnswers();
+            var options = job.Options with { JobId = job.Id, AskConflict = answers.DecideAsync };
             Task<SftpTransferResult> TransferAsync(ISftpService service, CancellationToken cancellation) =>
                 job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
                     ? service.UploadPathAsync(job.SourcePath, job.DestinationPath, options, progress, cancellation)
@@ -1733,6 +1711,7 @@ public sealed partial class FileTreePanel : UserControl
                 ? await TransferAsync(sftp, token)
                 : await ((SshNetSftpService)sftp).RunIndependentTransferAsync(TransferAsync, token);
             transfer.Complete(result);
+            _conflictAnswers.Remove(job.Id);
             UpdateQueuedTransfer(job, SftpQueueTargetState.Succeeded,
                 bytesTransferred: result.BytesTransferred, totalBytes: durableProgress.TotalBytes, result: result);
             if (batch) return;
@@ -1770,6 +1749,12 @@ public sealed partial class FileTreePanel : UserControl
                         ? SftpQueueTargetState.Cancelled
                         : SftpQueueTargetState.Interrupted);
             }
+        }
+        catch (SftpTransferConflictException) when (targetLease is not null)
+        {
+            // The user dismissed the question about a taken name.
+            transfer.MarkCancelled();
+            UpdateQueuedTransfer(job, SftpQueueTargetState.Cancelled);
         }
         catch (Exception error)
         {
@@ -1907,62 +1892,16 @@ public sealed partial class FileTreePanel : UserControl
         };
     }
 
-    private async Task<SftpConflictPolicy?> ResolveConflictPolicyAsync(string name, bool collision)
-    {
-        var configured = SftpTransferOptions.ParseConflictPolicy(
-            SettingsService.Current.SftpConflictPolicy);
-        if (configured != SftpConflictPolicy.Ask)
-            return configured;
+    // The answers of each transfer request, by its jobs. In memory only.
+    private readonly Dictionary<string, SftpConflictAnswers> _conflictAnswers = new(StringComparer.Ordinal);
 
-        var choices = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        choices.Items.Add(new ComboBoxItem
-        {
-            Content = Loc.T("기존 파일 건너뛰기", "Skip existing files"),
-            Tag = SftpConflictPolicy.Skip,
-        });
-        choices.Items.Add(new ComboBoxItem
-        {
-            Content = Loc.T("안전하게 덮어쓰기", "Safely overwrite"),
-            Tag = SftpConflictPolicy.Overwrite,
-        });
-        choices.Items.Add(new ComboBoxItem
-        {
-            Content = Loc.T("새 이름으로 저장", "Keep both with a new name"),
-            Tag = SftpConflictPolicy.Rename,
-        });
-        choices.Items.Add(new ComboBoxItem
-        {
-            Content = Loc.T("새 파일일 때만 교체", "Replace only when source is newer"),
-            Tag = SftpConflictPolicy.NewerOnly,
-        });
-        choices.SelectedIndex = 0;
-        var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(new TextBlock
-        {
-            Text = collision
-                ? Loc.T($"'{name}'과(와) 같은 이름의 항목이 이미 있습니다.",
-                    $"An item named '{name}' already exists.")
-                : Loc.T($"'{name}' 전송 중 같은 이름의 항목이 발견될 경우 적용할 방법을 선택하세요.",
-                    $"Choose what to do if a name conflict is found while transferring '{name}'."),
-            TextWrapping = TextWrapping.Wrap,
-        });
-        content.Children.Add(choices);
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = Loc.T("같은 이름 파일 처리", "File conflict policy"),
-            Content = content,
-            PrimaryButtonText = Loc.T("이 정책으로 전송", "Transfer with this policy"),
-            CloseButtonText = Loc.T("취소", "Cancel"),
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await ShowDialogSafelyAsync(dialog) != ContentDialogResult.Primary ||
-            choices.SelectedItem is not ComboBoxItem { Tag: SftpConflictPolicy policy })
-        {
-            return null;
-        }
-        return policy;
-    }
+    // The panel can be out of sight when a running transfer has a question.
+    private XamlRoot? _dialogRoot;
+
+    private SftpConflictAnswers CreateConflictAnswers() => SftpConflictDialog.CreateAnswers(
+        DispatcherQueue, () => XamlRoot ?? _dialogRoot);
+
+    private static SftpConflictPolicy RequestPolicy() => SftpConflictDialog.RequestPolicy;
 
     private async Task<bool> ConfirmRecursiveDeleteAsync(
         FileNode node,
