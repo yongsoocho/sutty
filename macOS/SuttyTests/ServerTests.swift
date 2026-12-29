@@ -8,8 +8,6 @@ struct ScriptedServers {
     struct Ports: Decodable {
         let ssh: Int?
         let telnet: Int
-        /// Telnet to a real shell.
-        let shell: Int
         let silent: Int
         let proxy: Int
         let fingerprint: String?

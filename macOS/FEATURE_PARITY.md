@@ -34,7 +34,7 @@
 | 로컬 PowerShell, CMD | macOS Specific. 계정의 로그인 셸과 bash |
 | 탭 최대 16개, 분할 최대 4열 × 2행, 이동, 접기, 합치기 | Implemented. 탭을 마우스로 끄는 동작은 Not Tested |
 | ANSI 16·256·TrueColor, 대체 화면, 크기 변경 전달 | Implemented |
-| Vim, nano, less, top, tmux, htop | Implemented. 로컬 셸, SSH, Telnet에서 열고 나와서 셸로 돌아온다. tmux와 htop은 설치된 경우에만 검사한다 |
+| Vim, nano, less, top, tmux, htop | Implemented. 열고 나와서 셸로 돌아온다. tmux와 htop은 설치된 경우에만 검사한다 |
 | 한글 출력, 붙여넣기 | Implemented |
 | 한글 입력기 조합, 조합 중 영역 이동과 다른 키, 한글 자판의 Ctrl·Option 조합 | 조합 신호와 한글 자판의 키 값을 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
 | 스크롤백, 글꼴, 커서, Ctrl+H, Home/End 코드 설정 | Implemented |
