@@ -260,10 +260,12 @@ public sealed partial class MainWindow
             if (await ShowConnectionDialogAsync(dialog) != ContentDialogResult.Primary || confirm.Text != info.Host ||
                 !await ConfirmRouteCredentialsAsync(info) || _windowClosing) return;
 
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            // The time limit covers connecting only. The command runs until it ends, the
+            // connection is lost or the window is closed (R11).
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             LaunchExitCode = LaunchExit.Connection;
-            _launchCancellation = timeout;
-            var execution = ExecuteLaunchCommandAsync(info, command, timeout.Token);
+            _launchCancellation = cancellation;
+            var execution = ExecuteLaunchCommandAsync(info, command, cancellation);
             _launchExecution = execution;
             var (title, output, succeeded) = await execution;
             if (_windowClosing) return;
@@ -289,8 +291,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task<(string Title, string Output, bool Succeeded)> ExecuteLaunchCommandAsync(SshConnectionInfo info, string command, CancellationToken ct)
+    private async Task<(string Title, string Output, bool Succeeded)> ExecuteLaunchCommandAsync(SshConnectionInfo info, string command, CancellationTokenSource cancellation)
     {
+        var ct = cancellation.Token;
         ConfigureSshPrompts(info, launchOwned: true);
         var session = _sessions.Create(info);
         string output, title;
@@ -298,6 +301,7 @@ public sealed partial class MainWindow
         try
         {
             await session.ConnectAsync(ct);
+            cancellation.CancelAfter(Timeout.InfiniteTimeSpan);
             ct.ThrowIfCancellationRequested();
             if (session.State != SessionState.Connected)
                 throw new InvalidOperationException("SSH connection failed.");
