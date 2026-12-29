@@ -1,5 +1,14 @@
 # Windows 서버 팀의 전환 기준
 
+> 과거 전환 검토 자료. 현재 공통 제품 기획은 [PRODUCT_SPEC.md](PRODUCT_SPEC.md)를 따른다.
+
+## SFTP workflow comparison / 전환·호환성 검토
+
+The owner selected WinSCP, FileZilla and MobaXterm as workflow comparison references for the future Alt+3 SFTP design ([#272](https://github.com/yongsoocho/sutty/issues/272)). Compare file navigation, transfer queues and SSH-linked workflows; do not copy assets or UI. The scope is a future design discussion only; no implementation approval.
+
+R03 이어받기 전환 참고: [FileZilla 공식 문서](https://filezillapro.com/docs/v3/advanced/change-default-file-exists-behaviour/)에서 사용자가 기존 대상과 충돌 시 Resume을 선택하는 흐름을, [WinSCP 공식 문서](https://winscp.net/eng/docs/resume)에서 SFTP 임시 파일과 최종 이름 승격, 재개 전 동일 원본 버전 요구를 참고했다. Sutty의 공통 확정 정책은 [PRODUCT_SPEC §7](PRODUCT_SPEC.md#7-sftp-및-파일-관리--file-transfers)의 R03이며, 이 비교는 별도 기획 또는 구현 승인으로 해석하지 않는다.
+
+
 Windows 11 24H2 이상에서 1~20명이 SSH로 서버를 관리하는 경우를 대상으로 합니다. 2026-11-24 기준 공개 Alpha ZIP과 현재 소스의 기능 범위는 다릅니다. 검증할 설치본의 버전과 해시를 먼저 기록합니다.
 
 | 현재 도구 | Sutty에서 수행하는 업무 | 전환 결정에 필요한 확인 |
