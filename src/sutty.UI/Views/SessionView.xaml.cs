@@ -712,74 +712,12 @@ namespace sutty.UI.Views
             => InputPrompt.Text = $"{_cwd} ❯";
 
         /// <summary>
-        /// Validate and change Sutty's explicit REPL working directory. This does not infer
-        /// cwd from arbitrary PTY output and does not silently inject input into the PTY.
-        /// </summary>
-        public async Task<bool> ChangeWorkingDirectoryAsync(string remotePath)
-            => await ResolveWorkingDirectoryAsync(remotePath) is not null;
-
-        /// <summary>
         /// Prepares a safely quoted POSIX cd command without opening a shell, probing a
         /// directory, writing terminal input, changing Commands cwd, or running a command.
         /// The workspace shows/copies this text; the user chooses when to paste and execute.
         /// </summary>
         public string PrepareDirectoryCommand(string remotePath)
             => TerminalDirectoryCommand.Prepare(remotePath);
-
-        private async Task<string?> ResolveWorkingDirectoryAsync(
-            string remotePath,
-            long? expectedRequestVersion = null)
-        {
-            if (IsDetached) return null;
-            try { await _commandGate.WaitAsync(_lifetimeToken); }
-            catch (OperationCanceledException) when (IsDetached) { return null; }
-            try
-            {
-                return await ResolveWorkingDirectoryCoreAsync(
-                    remotePath, expectedRequestVersion, cancellationToken: _lifetimeToken);
-            }
-            catch (OperationCanceledException) when (IsDetached) { return null; }
-            finally
-            {
-                _commandGate.Release();
-            }
-        }
-
-        private async Task<string?> ResolveWorkingDirectoryCoreAsync(
-            string remotePath,
-            long? expectedRequestVersion = null,
-            Action<CommandExecutionResult>? resultCaptured = null,
-            CancellationToken cancellationToken = default)
-        {
-            if (IsDetached || Session.State != SessionState.Connected || string.IsNullOrWhiteSpace(remotePath))
-                return null;
-
-            var requestVersion = expectedRequestVersion ??
-                Interlocked.Increment(ref _workingDirectoryRequestVersion);
-            if (expectedRequestVersion.HasValue &&
-                Volatile.Read(ref _workingDirectoryRequestVersion) != requestVersion)
-                return null;
-
-            var target = remotePath.Trim();
-            var result = await Session.ExecuteCommandAsync(
-                $"cd {ShellDirectoryArgument(_cwd)} 2>/dev/null || exit $?; " +
-                $"cd {ShellDirectoryArgument(target)} 2>/dev/null && pwd",
-                cancellationToken);
-            resultCaptured?.Invoke(result);
-            var output = result.StandardOutput.Trim();
-            var resolved = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .LastOrDefault()?.Trim();
-
-            if (resolved is null || !resolved.StartsWith('/'))
-                return null;
-            if (IsDetached || Volatile.Read(ref _workingDirectoryRequestVersion) != requestVersion)
-                return null;
-
-            _cwd = resolved;
-            UpdatePrompt();
-            WorkingDirectoryChanged?.Invoke(this, _cwd);
-            return resolved;
-        }
 
         private static string ShellDirectoryArgument(string value)
             => value is "~" or "$HOME" ? value : QuotePosix(value);
