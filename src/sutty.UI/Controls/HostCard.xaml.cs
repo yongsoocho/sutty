@@ -22,6 +22,34 @@ public sealed partial class HostCard : UserControl
         set => SetValue(HostProperty, value);
     }
 
+    /// <summary>Full-width row with the user, port, group and environment.</summary>
+    public bool IsRow
+    {
+        get => _isRow;
+        set
+        {
+            if (_isRow == value) return;
+            _isRow = value;
+            UpdateVisuals();
+        }
+    }
+
+    private bool _isRow;
+
+    /// <summary>A card keeps room for one line of tags because another card of its section has tags.</summary>
+    public bool ReserveTagLine
+    {
+        get => _reserveTagLine;
+        set
+        {
+            if (_reserveTagLine == value) return;
+            _reserveTagLine = value;
+            UpdateVisuals();
+        }
+    }
+
+    private bool _reserveTagLine;
+
     public HostCard()
     {
         InitializeComponent();
@@ -100,6 +128,17 @@ public sealed partial class HostCard : UserControl
     private void UpdateVisuals()
     {
         if (PrimaryActionIcon is null || PrimaryActionButton is null || Host is null) return;
+
+        AliasText.FontSize = _isRow ? 13.5 : 12.5;
+        ConnectionText.FontSize = _isRow ? 12 : 11;
+        DetailText.FontSize = _isRow ? 11 : 10;
+        TagArea.OneLine = !_isRow;
+        TagArea.Visibility = Host.HasTags || !_isRow && _reserveTagLine ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(TagList, Host.HasTags ? string.Join(", ", Host.Tags) : null);
+        ConnectionText.Text = _isRow ? Host.FullConnectionLabel : Host.ConnectionLabel;
+        ToolTipService.SetToolTip(ConnectionText, Host.FullConnectionLabel);
+        ToolTipService.SetToolTip(DetailText, Host.DetailLabel);
+        DetailText.Text = _isRow ? Host.DetailLabel : Host.LastConnectedText;
 
         // A reused card, or one from before a theme change, does not keep the color of a pointer that is gone.
         CardRoot.Background = Helpers.ThemeResources.Brush(this, "CardBg");
