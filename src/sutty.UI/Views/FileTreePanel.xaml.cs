@@ -1720,7 +1720,7 @@ public sealed partial class FileTreePanel : UserControl
                 JobId = job.Id,
                 AskConflict = answers.DecideAsync,
                 AskRestart = continues ? SftpConflictDialog.CreateRestartQuestion(DispatcherQueue, () => XamlRoot ?? _dialogRoot) : null,
-                ExpectsPartial = job.Targets[0] is { BytesTransferred: > 0, State: SftpQueueTargetState.Paused or SftpQueueTargetState.Interrupted },
+                ExpectsPartial = continues && SftpTransferQueueStore.HasEarlierProgress(job.Targets[0]),
             };
             Task<SftpTransferResult> TransferAsync(ISftpService service, CancellationToken cancellation) =>
                 job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload

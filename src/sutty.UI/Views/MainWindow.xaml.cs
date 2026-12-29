@@ -1657,13 +1657,9 @@ namespace sutty.UI.Views
                     return;
                 }
 
-                var leasedTargetIds = leasedTargets.Targets
-                    .Select(target => target.PersistenceId)
-                    .ToHashSet(StringComparer.Ordinal);
-                var leasedFailures = new MultiSftpBatchResult(
-                    _lastMultiSftpBatch.Failed
-                        .Where(status => leasedTargetIds.Contains(status.Target.PersistenceId))
-                        .ToArray());
+                var leasedFailures = new MultiSftpBatchResult(leasedTargets.Targets
+                    .Select(target => new MultiSftpTargetStatus(target, MultiSftpTargetState.Failed))
+                    .ToArray());
                 var progress = CreateMultiSftpProgress(panel, _lastMultiSftpQueueJobId);
                 _lastMultiSftpBatch = _lastMultiSftpOperation == MultiSftpOperation.Upload
                     ? await _multiSftpCoordinator.RetryFailedAsync(
@@ -1853,8 +1849,13 @@ namespace sutty.UI.Views
                     if (!acquired || lease is null)
                         continue;
 
-                    claimedTargets.Add(target);
                     leases.Add(lease);
+                    var earlier = retryOnly
+                        ? _sftpTransferQueue.Get(jobId)?.Targets.FirstOrDefault(item => item.Id == target.PersistenceId) : null;
+                    claimedTargets.Add(target with
+                    {
+                        ExpectsPartial = earlier is not null && SftpTransferQueueStore.HasEarlierProgress(earlier),
+                    });
                     // Establish the attempt synchronously under its execution lease.
                     // Posted Progress<T> callbacks are observations, never retry authority.
                     _sftpTransferQueue.UpdateTarget(jobId, target.PersistenceId, SftpQueueTargetState.Running);

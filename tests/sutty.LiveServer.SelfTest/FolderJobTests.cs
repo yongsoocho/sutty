@@ -19,6 +19,7 @@ internal static class FolderJobTests
                      ("a name taken before the file was complete", CheckTakenNameAsync),
                      ("only real conflicts are asked", CheckQuestionsAsync),
                      ("nothing starts over unseen", CheckRestartAsync),
+                     ("each server of several is asked about its own loss", CheckSeveralRestartAsync),
                      ("links are left out and counted", CheckLinksAsync),
                  })
         {
@@ -279,6 +280,47 @@ internal static class FolderJobTests
             File.Delete(Path.Combine(target, "big"));
             await Run(true, null, ct);
             Check(reasons.Count == 2, $"a file that nobody has begun needs no question ({id})");
+        }
+    }
+
+    // Record and partial file are both gone. Only what the queue knows of each server tells that something was copied.
+    private static async Task CheckSeveralRestartAsync(Place place, CancellationToken ct)
+    {
+        var coordinator = new MultiSftpTransferCoordinator();
+        foreach (var upload in new[] { true, false })
+        foreach (var isFolder in new[] { false, true })
+        {
+            var id = $"several-{upload}-{isFolder}";
+            string there = Path.Combine(place.Server, id), here = Path.Combine(place.Local, id);
+            var item = isFolder ? "folder" : "file";
+            Write(upload ? here : there, isFolder ? "folder/file" : "file", "content");
+            Directory.CreateDirectory(there);
+            var reasons = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            Task<MultiSftpBatchResult> Run(bool answer)
+            {
+                var options = SftpTransferOptions.Default with
+                {
+                    JobId = id, AskRestart = (reason, _) => { reasons.Enqueue(reason); return Task.FromResult(answer); },
+                };
+                MultiSftpTarget[] targets =
+                [
+                    new("begun", "begun-server", place.Sftp, $"{place.Remote}/{id}/one") { ExpectsPartial = true },
+                    new("new", "new-server", place.Sftp, $"{place.Remote}/{id}/two"),
+                ];
+                return upload
+                    ? coordinator.UploadAsync(Path.Combine(here, item), targets, options, ct: ct)
+                    : coordinator.DownloadAsync($"{place.Remote}/{id}/{item}", here, targets, options, ct: ct);
+            }
+
+            var batch = await Run(false);
+            if (isFolder)
+            {
+                Check(batch.IsSuccessful && reasons.IsEmpty, $"a file of a folder that nobody has begun needs no question ({id})");
+                continue;
+            }
+            Check(batch.Failed.Count == 1 && batch.Failed[0].Target.Id == "begun" && reasons.Count == 1 &&
+                  reasons.TryPeek(out var reason) && reason.StartsWith("begun-server\n"), $"only the server that had begun is asked about ({id})");
+            Check((await Run(true)).IsSuccessful && reasons.Count == 2, $"with a yes the file is copied from its beginning ({id})");
         }
     }
 
