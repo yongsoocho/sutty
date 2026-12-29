@@ -787,16 +787,22 @@ struct TransferTests {
 
     @Test func keepsTheQueueOnDisk() throws {
         let file = local.appendingPathComponent("queue.json")
-        let queue = TransferQueue(file)
         let job = TransferJob(direction: .upload, source: "/a/b", destination: "/c/b", options: TransferOptions(), targets: [
             .init(id: "one", source: "/a/b", destination: "/c/b"), .init(id: "two", source: "/a/b", destination: "/c/b"),
         ])
-        try queue.add([job])
-        #expect(queue.claim(job.id, "one") && !queue.claim(job.id, "one"))
-        queue.update(job.id, "one", .running, bytes: 5, total: 10)
-        #expect(try queue.job(job.id)?.state == .running)
-        // After a restart nobody works on it.
         let next = TransferQueue(file)
+        do {
+            let queue = TransferQueue(file)
+            try queue.add([job])
+            #expect(queue.claim(job.id, "one") && !queue.claim(job.id, "one"))
+            queue.update(job.id, "one", .running, bytes: 5, total: 10)
+            #expect(try queue.job(job.id)?.state == .running)
+            // Another Sutty that runs at the same time leaves alone what this one copies or has waiting.
+            #expect(try next.unfinished().isEmpty && !next.claim(job.id, "one") && !next.claim(job.id, "two"))
+            #expect(try next.job(job.id)?.targets.map(\.state) == [.running, .pending])
+            #expect(queue.isClaimed(job.id, "one"))
+        }
+        // After that one has ended nobody works on it.
         #expect(try next.unfinished().first?.targets.map(\.state) == [.interrupted, .pending])
         next.update(job.id, "one", .completed, result: TransferResult(files: 1))
         next.update(job.id, "one", .running, bytes: 1, phase: .transferring)
@@ -820,6 +826,25 @@ struct TransferTests {
         try Data("not json".utf8).write(to: file)
         #expect(throws: (any Error).self) { try TransferQueue(file).add([job]) }
         #expect(try String(contentsOf: file, encoding: .utf8) == "not json")
+    }
+
+    /// Two Suttys share the file. Neither writes over what the other has saved since, and what one has paused the other can take.
+    @Test func twoSuttysKeepWhatTheOtherSaved() throws {
+        let file = local.appendingPathComponent("shared-queue.json"), one = TransferQueue(file), two = TransferQueue(file)
+        func job(_ name: String) -> TransferJob {
+            TransferJob(direction: .upload, source: "/a/\(name)", destination: "/c/\(name)", options: TransferOptions(),
+                        targets: [.init(id: "server", source: "/a/\(name)", destination: "/c/\(name)")])
+        }
+        let first = job("first"), second = job("second")
+        try one.add([first])
+        #expect(try two.all().map(\.id) == [first.id] && one.claim(first.id, "server"))
+        one.update(first.id, "server", .running, bytes: 1, total: 2)
+        try two.add([second])
+        #expect(try two.job(first.id)?.state == .running && one.all().map(\.id) == [first.id, second.id])
+        one.update(first.id, "server", .paused)
+        one.release(first.id, "server")
+        #expect(two.claim(first.id, "server") && !one.claim(first.id, "server"))
+        two.release(first.id, "server")
     }
 
     /// The server of a transfer that waits can be gone for good. It is given up without a connection, and only then forgotten.
