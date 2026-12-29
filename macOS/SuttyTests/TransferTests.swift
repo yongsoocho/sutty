@@ -696,15 +696,39 @@ struct TransferTests {
         let queue = first.queue, identity = try #require(first.identity)
         let job = first.job(.upload, local.path + "/a", remote + "/a", 3, .skip)
         try queue.add([job])
-        queue.update(job.id, identity, .interrupted)
+        queue.update(job.id, identity, .interrupted, bytes: 2, total: 4)
         let second = try await browser("two")
         let row = try #require(second.rows.first { $0.job.id == job.id })
+        #expect(row.fraction == 0.5, "It goes on from there, so it shows that")
         #expect(row.state == .interrupted && !row.canPause && row.canResume && !row.isActive)
         second.cancel(row)
         #expect(row.state == .cancelled && !second.canResumeRestored)
         #expect(try queue.job(job.id)?.state == .cancelled && !queue.unfinished().contains { $0.id == job.id })
         first.close()
         second.close()
+    }
+
+    /// What was left out used to vanish behind the news about the rest.
+    @MainActor @Test func aProblemStaysOnShow() async throws {
+        let browser = try await browser("one")
+        SettingsStore.shared.change { $0.sftpConflictPolicy = "Skip" }
+        try write(Data("a".utf8), local.path + "/a")
+        await browser.upload([local.path + "/a"], to: remote)
+        #expect(browser.rows.last?.state == .completed && (browser.status == nil || browser.isNotice))
+        await browser.upload([local.path + "/missing", local.path + "/a"], to: remote)
+        #expect(browser.status?.contains("missing") == true && !browser.isNotice)
+        await browser.refresh()
+        #expect(browser.status == nil)
+        browser.close()
+    }
+
+    /// TextEdit saves its own markup in place of the source.
+    @MainActor @Test func theStandardEditorGetsNoMarkup() {
+        for name in ["index.html", "A.HTM", "note.rtf"] {
+            #expect(ExternalEditor.rewrites(name, program: "") && ExternalEditor.rewrites(name, program: "/System/Applications/TextEdit.app"))
+            #expect(!ExternalEditor.rewrites(name, program: "/Applications/Visual Studio Code.app"))
+        }
+        for name in ["nginx.conf", "run.sh", "html"] { #expect(!ExternalEditor.rewrites(name, program: "")) }
     }
 
     /// What failed for good must not come back with every connection.

@@ -246,6 +246,25 @@ import Testing
         window.close()
     }
 
+    /// A field that had the keyboard already when the tab was opened does not keep it.
+    @MainActor @Test func aTerminalPlacedLateTakesTheKeyboardFromAnOlderField() async throws {
+        let workspace = Workspace()
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 24))
+        content.addSubview(field)
+        content.addSubview(workspace.add(.local).view)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(window.makeFirstResponder(field) && window.firstResponder is NSTextView)
+        let new = workspace.add(.local).view
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!(window.firstResponder is NSTextView))
+        content.addSubview(new)
+        try await eventually("the new terminal has the keyboard") { window.firstResponder === new }
+        await workspace.closeAll()
+        window.close()
+    }
+
     /// A question takes the keyboard from the terminal. After the last answer the terminal has it again without a click.
     @MainActor @Test func theTerminalTypesAgainAfterAQuestion() async throws {
         let workspace = Workspace()
@@ -375,7 +394,7 @@ struct PanelTests {
         let window = try #require(NSApp.windows.first { $0.identifier == AppModel.windowID })
         let width = model.panelWidth
         defer { model.closePage() }
-        for page in [AppModel.Page.home, .hosts, .transfers, .commands, .assistant, .multi] {
+        for page in [AppModel.Page.home, .hosts, .transfers, .commands, .assistant] {
             model.open(page)
             let session = try #require(await model.openLocal(.bash))
             #expect(model.page == page && model.panelWidth == width)
@@ -394,13 +413,20 @@ struct PanelTests {
         #expect(model.page == .home && window.firstResponder === typed.view)
         await model.close(typed.id)
 
-        // The settings hide the tabs, so a new tab still leaves them.
-        model.open(.settings)
-        let shown = try #require(await model.openLocal(.bash))
-        #expect(model.page == nil)
-        let closed = try #require(await model.openLocal(.bash))
-        #expect(model.page == nil, "A closed panel stays closed")
-        for tab in [shown, closed] { await model.close(tab.id) }
+        // These hide the tabs, so a new tab leaves them, and it has the keyboard.
+        model.multi.draft = "not sent"
+        for page in [AppModel.Page.settings, .multi] {
+            model.open(page)
+            let shown = try #require(await model.openLocal(.bash))
+            #expect(model.page == nil)
+            for _ in 0..<100 where window.firstResponder !== shown.view { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(window.firstResponder === shown.view && !shown.view.isHiddenOrHasHiddenAncestor)
+            let closed = try #require(await model.openLocal(.bash))
+            #expect(model.page == nil, "A closed panel stays closed")
+            for tab in [shown, closed] { await model.close(tab.id) }
+        }
+        #expect(model.multi.draft == "not sent", "What was typed there stays there")
+        model.multi.draft = ""
     }
 
     /// An SSH tab opens beside the page too, before and after its connection.

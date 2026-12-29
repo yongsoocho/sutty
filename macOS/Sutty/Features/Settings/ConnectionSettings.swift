@@ -12,7 +12,7 @@ struct ConnectionSettings: View {
             Title(T("연결 기본값", "Connection defaults"), size: 15)
             VStack(alignment: .leading, spacing: 10) {
                 SettingNumber(T("기본 SSH 포트", "DEFAULT SSH PORT"), \.defaultSshPort, 1...65_535)
-                SettingNumber("KEEP-ALIVE INTERVAL (SECONDS)", \.defaultKeepAliveSeconds, 0...3600)
+                SettingNumber(T("연결 유지 간격 (초)", "KEEP-ALIVE INTERVAL (SECONDS)"), \.defaultKeepAliveSeconds, 0...3600)
             }
             .card(radius: 8)
             imports.card(radius: 8)
