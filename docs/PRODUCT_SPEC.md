@@ -21,7 +21,7 @@
 
 | 구분 | Windows | macOS |
 | --- | --- | --- |
-| 지원 CPU/OS | Windows x64, 기존 Windows 지원 기준. ARM64 별도 정식 지원은 승인 전 주장하지 않음 | **Apple Silicon arm64 (M1 이상)만 지원. Intel x64/Universal 빌드·지원·테스트는 범위 제외.** 현재 빌드 문서 기준 macOS 14 이상; 실환경 확인 범위는 별도 기록 |
+| 지원 CPU/OS | Windows x64, 기존 Windows 지원 기준. ARM64 별도 정식 지원은 승인 전 주장하지 않음 | **Apple Silicon M 시리즈(M1 및 이후 세대, arm64)만 지원. Intel 기반 Mac(x86_64)은 현재와 향후 모두 지원하지 않는다. Universal 빌드·x86_64 대상 구현/테스트/배포 및 호환성 지원은 제품 로드맵에서 영구 제외한다.** 현재 빌드 문서 기준 macOS 14 이상; 실환경 확인 범위는 별도 기록 |
 | 구현 | 기존 C#/.NET, WinUI 3, WebView2/xterm.js, ConPTY, SSH.NET | Swift/SwiftUI/AppKit, SwiftTerm, Unix PTY, libssh2 — 네이티브 독립 앱 |
 | 코드·프로젝트 | `src/`, `tests/`, `extensions/`, `sutty.slnx` | `macOS/` 독립 Xcode 프로젝트, macOS 전용 스크립트/워크플로 |
 | 로컬 셸 | PowerShell/CMD | 계정 로그인 셸(zsh 등) 및 bash |
@@ -182,4 +182,4 @@
 4. [요구사항 추적표](REQUIREMENTS.md)의 안정적 ID와 증거/실제 지원 상태는 유지한다. 제품 동작이 변하면 연관 안내/README/플랫폼 비교/사이트의 오류를 정정하되, 오래된 릴리스·증거·ADR 기록의 당시 사실은 보존한다.
 5. 미확정·검증되지 않은 부분은 명시적으로 남기고, 다른 대화에서 추측으로 확정하지 않는다. 대화 원문 전체나 비밀정보를 공개 저장소에 저장하지 않고 업무상 확정된 기획만 요약한다.
 
-**English summary:** Sutty is one free, local-first SSH/Telnet/SFTP desktop product for individuals and small teams, with a common product/UX contract and independent native implementations. Windows is the reference; macOS supports Apple Silicon arm64 only. Preserve the agreed keyboard, workspace, terminal, file-transfer, connection and optional AI behaviors. Prefer simple designs and focused platform checks; keep real safety boundaries. #286/#287 are review queues, not permission to implement. The latest owner decision and this specification govern; issues/PRs remain historical evidence and work records, not competing specifications.
+**English summary:** Sutty is one free, local-first SSH/Telnet/SFTP desktop product for individuals and small teams, with a common product/UX contract and independent native implementations. Windows is the reference; macOS supports Apple Silicon M-series arm64 only; Intel-based Macs and universal/x86_64 builds are permanently out of scope. Preserve the agreed keyboard, workspace, terminal, file-transfer, connection and optional AI behaviors. Prefer simple designs and focused platform checks; keep real safety boundaries. #286/#287 are review queues, not permission to implement. The latest owner decision and this specification govern; issues/PRs remain historical evidence and work records, not competing specifications.
