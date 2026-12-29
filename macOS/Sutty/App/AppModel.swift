@@ -305,10 +305,13 @@ final class AppModel: ObservableObject {
         workspaceChanged()
     }
 
-    /// A host got another name while it is open.
-    func renamed(_ id: String) {
+    /// A host got another name, group, tags or environment while it is open.
+    func organized(_ id: String) {
         guard let host = try? HostStore.shared.host(id) else { return }
-        for session in workspace.sessions.values where session.ssh?.request.hostID == id { session.displayName = host.displayName }
+        for session in workspace.sessions.values where session.ssh?.request.hostID == id {
+            session.displayName = host.displayName
+            session.ssh?.organized(as: host)
+        }
     }
 
     func adopt(_ run: LaunchRun, for session: TerminalSession) { launches[session.id] = run }
@@ -561,9 +564,9 @@ struct WorkspaceSnapshot: Codable, Equatable {
 // MARK: - Commands
 
 extension AppModel {
-    /// Runs a command of the library in the selected tab: on a server on a channel of its own, else in the shell.
-    func run(_ command: String, in session: TerminalSession? = nil) async {
-        guard let session = session ?? workspace.activeSession else {
+    /// Runs a command of the library in this tab: on a server on a channel of its own, else in the shell.
+    func run(_ command: String, in session: TerminalSession?) async {
+        guard let session else {
             return await DialogCenter.shared.tell(T("활성 세션 없음", "No active session"),
                 T("명령을 실행할 세션이 없습니다. 먼저 서버에 연결하세요.", "There is no session to run the command in. Connect to a server first."))
         }
