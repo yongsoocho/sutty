@@ -197,7 +197,7 @@
                     TextWrapping="Wrap" />
                 <StackPanel Grid.Row="1" Spacing="6">
                 <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                    Text="{x:Bind h:Loc.T('Sutty SSH는 독립 exec로 실행합니다. 로컬·외부 터미널 입력은 실행 전 별도 승인이 필요합니다. 응답은 최대 60초 기다립니다.', 'Sutty SSH runs independent exec. Local/external terminal input requires separate approval before execution. Waits up to 60 seconds.')}" />
+                    Text="{x:Bind h:Loc.T('Sutty SSH는 독립 exec로 실행합니다. 로컬·외부 터미널 입력은 실행 전 별도 승인이 필요합니다. 명령이 끝나거나 취소할 때까지 기다립니다.', 'Sutty SSH runs independent exec. Local/external terminal input requires separate approval before execution. Waits until the command ends or you cancel.')}" />
                 <Button
                     x:Name="RunBroadcastButton"
                     MinHeight="32"

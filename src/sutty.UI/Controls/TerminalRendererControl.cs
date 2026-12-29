@@ -30,7 +30,6 @@ namespace sutty.UI.Controls;
 public sealed class TerminalRendererControl : UserControl
 {
     private const int ProtocolVersion = 1;
-    private const int MaxQueuedOutputBytes = 4 * 1024 * 1024;
     // Each input unit can occupy six JSON characters (\uXXXX), plus the envelope.
     private const int MaxBridgeJsonCharacters = 6 * TerminalPaste.MaxInputLength + 1024;
     private const string VirtualHost = "sutty-terminal.local";
@@ -45,12 +44,10 @@ public sealed class TerminalRendererControl : UserControl
     private Storyboard? _loadingPulse;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _startupTimer;
     private bool _started;
-    private readonly Queue<byte[]> _pendingWrites = [];
-    private int _queuedOutputBytes;
-    private int _inFlightBytes;
+    private readonly TerminalOutputQueue _output = new();
+    private int _sendQueued;
     private long _inFlightId;
     private long _nextWriteId;
-    private long _droppedOutputBytes;
     private bool _resetPending;
     private string? _resetText;
     private bool _rendererReady;
@@ -303,10 +300,8 @@ public sealed class TerminalRendererControl : UserControl
         StopStartupTimer();
         RemoveLoadingLogo();
         _screenCopy.Cancel();
-        _pendingWrites.Clear();
-        _queuedOutputBytes = 0;
+        _output.Close();
         _inFlightId = 0;
-        _inFlightBytes = 0;
         _pendingOptions = null;
         _resetPending = false;
         _resetText = null;
@@ -352,19 +347,29 @@ public sealed class TerminalRendererControl : UserControl
     private void TerminalRendererControl_ActualThemeChanged(FrameworkElement sender, object args) =>
         ApplyCurrentSettings();
 
+    /// <summary>Shows output in the order of the calls. Any thread may call it.</summary>
     public void Write(ReadOnlyMemory<byte> data)
     {
-        if (data.IsEmpty || _failed || IsClosed)
-            return;
+        if (IsClosed) return;
+        _output.Add(data.ToArray());
+        if (DispatcherQueue.HasThreadAccess)
+            SendNextWrite();
+        else if (Interlocked.Exchange(ref _sendQueued, 1) == 0 && !DispatcherQueue.TryEnqueue(() =>
+                 {
+                     // First, so that output added from here on asks again.
+                     Interlocked.Exchange(ref _sendQueued, 0);
+                     SendNextWrite();
+                 }))
+            _output.Close(); // The window is gone.
+    }
 
-        var copy = data.ToArray();
-        if (!DispatcherQueue.HasThreadAccess)
-        {
-            DispatcherQueue.TryEnqueue(() => QueueWrite(copy));
-            return;
-        }
-
-        QueueWrite(copy);
+    /// <summary>
+    /// Holds the thread that reads the shell while the page is behind. The UI thread never waits:
+    /// it is the one that moves the output on.
+    /// </summary>
+    internal void WaitForRoom()
+    {
+        if (!DispatcherQueue.HasThreadAccess) _output.WaitForRoom();
     }
 
     public void Reset(string? notice = null)
@@ -376,8 +381,7 @@ public sealed class TerminalRendererControl : UserControl
             return;
         }
 
-        _pendingWrites.Clear();
-        _queuedOutputBytes = 0;
+        _output.Clear();
         _screenCopy.Cancel();
         InvalidatePaste(); // A paste still reading the clipboard belongs to the old shell.
         _resetPending = true;
@@ -674,6 +678,7 @@ public sealed class TerminalRendererControl : UserControl
             {
                 case "ready":
                     _rendererReady = true;
+                    _output.PageReady();
                     ApplyCurrentSettings();
                     SendNextWrite();
                     RendererReady?.Invoke(this, EventArgs.Empty);
@@ -692,7 +697,7 @@ public sealed class TerminalRendererControl : UserControl
                     if (message.Id != 0 && message.Id == _inFlightId)
                     {
                         _inFlightId = 0;
-                        _inFlightBytes = 0;
+                        _output.Confirm();
                         SendNextWrite();
                     }
                     break;
@@ -843,60 +848,30 @@ public sealed class TerminalRendererControl : UserControl
         }
     }
 
-    private void QueueWrite(byte[] data)
-    {
-        if (_failed || IsClosed || data.Length == 0)
-            return;
-
-        if (data.Length > MaxQueuedOutputBytes)
-        {
-            _droppedOutputBytes += _queuedOutputBytes + data.LongLength;
-            _pendingWrites.Clear();
-            _queuedOutputBytes = 0;
-            RequestOverflowReset();
-            return;
-        }
-
-        if (_queuedOutputBytes + _inFlightBytes + data.Length > MaxQueuedOutputBytes)
-        {
-            _droppedOutputBytes += _queuedOutputBytes;
-            _pendingWrites.Clear();
-            _queuedOutputBytes = 0;
-            RequestOverflowReset();
-        }
-
-        _pendingWrites.Enqueue(data);
-        _queuedOutputBytes += data.Length;
-        SendNextWrite();
-    }
-
-    private void RequestOverflowReset()
-    {
-        _screenCopy.Cancel();
-        _resetPending = true;
-        _resetText = Loc.T(
-            $"\r\n[sutty: 터미널 출력 대기열 한도를 초과하여 {_droppedOutputBytes:N0}바이트를 버리고 화면을 재설정했습니다.]\r\n",
-            $"\r\n[sutty: terminal output exceeded the bounded queue; dropped {_droppedOutputBytes:N0} bytes and reset the screen.]\r\n");
-    }
-
     private void SendNextWrite()
     {
         if (!_rendererReady || _failed || IsClosed || _inFlightId != 0)
             return;
 
+        var data = _output.Take(out var dropped);
+        if (dropped > 0)
+        {
+            _screenCopy.Cancel();
+            _resetPending = true;
+            _resetText = Loc.T(
+                $"\r\n[sutty: 터미널 화면이 응답하지 않아 출력 {dropped:N0}바이트를 버리고 화면을 재설정했습니다.]\r\n",
+                $"\r\n[sutty: the terminal view did not respond; dropped {dropped:N0} bytes of output and reset the screen.]\r\n");
+        }
         if (_resetPending)
         {
             Post(new TerminalBridgeMessage { Type = "reset", Text = _resetText });
             _resetPending = false;
             _resetText = null;
-            _droppedOutputBytes = 0;
         }
 
-        if (!_pendingWrites.TryDequeue(out var data))
+        if (data is null)
             return;
 
-        _queuedOutputBytes -= data.Length;
-        _inFlightBytes = data.Length;
         _inFlightId = ++_nextWriteId;
         Post(new TerminalBridgeMessage
         {
@@ -928,8 +903,7 @@ public sealed class TerminalRendererControl : UserControl
         StopStartupTimer();
         RemoveLoadingLogo();
         _screenCopy.Cancel();
-        _pendingWrites.Clear();
-        _queuedOutputBytes = 0;
+        _output.Close();
         CaptureAvailabilityChanged?.Invoke();
         RendererFailed?.Invoke(this, message);
     }
