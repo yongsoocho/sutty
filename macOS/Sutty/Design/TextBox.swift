@@ -38,6 +38,19 @@ struct TextBox: NSViewRepresentable {
                 if left { onBlur() }
                 return left
             }
+
+            /// The box is to get the keyboard. It may not be in the window yet: macOS 26 sometimes places it late.
+            var awaitsKeyboard = false
+            func takeKeyboard() {
+                guard awaitsKeyboard, let window else { return }
+                awaitsKeyboard = false
+                window.makeFirstResponder(self)
+                setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+            }
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                if awaitsKeyboard { Task { @MainActor in takeKeyboard() } }
+            }
         }
 
         var fittingHeight: CGFloat {
@@ -127,11 +140,8 @@ struct TextBox: NSViewRepresentable {
         }
         if coordinator.focusRequest != focusRequest {
             coordinator.focusRequest = focusRequest
-            Task { @MainActor in
-                guard let window = box.window else { return }
-                window.makeFirstResponder(box)
-                box.setSelectedRange(NSRange(location: (box.string as NSString).length, length: 0))
-            }
+            box.awaitsKeyboard = true
+            Task { @MainActor in box.takeKeyboard() }
         }
     }
 
