@@ -1142,6 +1142,9 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         {
             ct.ThrowIfCancellationRequested();
             var client = new SftpClient(BuildConnectionInfo(ct));
+            // SFTP has a connection of its own, which a firewall drops when it is idle.
+            if (Info.KeepAliveSeconds > 0)
+                client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
             var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RequiredHostKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 

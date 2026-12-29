@@ -244,6 +244,11 @@ public sealed class TelnetTerminal : IInteractiveTerminal, IAsyncDisposable
         var client = new TcpClient { NoDelay = true };
         try
         {
+            // Telnet has no keepalive of its own. Without one a firewall forgets an idle connection, and
+            // a peer that vanished is noticed only at the next key. 30 seconds, as for SSH.
+            client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+            client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 30);
+            client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 10);
             await client.ConnectAsync(host, port, ct);
             return client.GetStream();
         }

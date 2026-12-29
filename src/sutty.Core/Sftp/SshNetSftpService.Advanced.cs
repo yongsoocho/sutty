@@ -944,6 +944,7 @@ public sealed partial class SshNetSftpService
         EndOfStreamException => true,
         ObjectDisposedException => true,
         IOException => true,
+        InvalidOperationException { Message: NotConnected } => true,
         InvalidOperationException invalid when invalid.Message.Contains(
             "not connected", StringComparison.OrdinalIgnoreCase) => true,
         _ => false,

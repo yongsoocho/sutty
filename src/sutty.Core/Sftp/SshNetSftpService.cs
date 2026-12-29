@@ -66,18 +66,21 @@ public sealed partial class SshNetSftpService : ISftpService
         _checkpointStore = checkpointStore ?? SftpTransferCheckpointStore.Default;
     }
 
+    private const string NotConnected = "SFTP 채널이 연결되어 있지 않습니다.";
+
     private SftpClient Client =>
         _clientProvider() is { IsConnected: true } client
             ? client
-            : throw new InvalidOperationException("SFTP 채널이 연결되어 있지 않습니다.");
+            : throw new InvalidOperationException(NotConnected);
 
     public async Task<IReadOnlyList<RemoteFileEntry>> ListDirectoryAsync(
         string path, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        // Ordinary navigation needs no additional SSH authentication. On contention,
-        // only listing uses the auxiliary connection; it never writes or retries a job.
-        if (_openBrowseClient is null || _operationGate.Wait(0, ct))
+        // Ordinary navigation needs no additional SSH authentication. On contention, or when the
+        // main connection was lost, only listing uses the auxiliary connection; it never writes or
+        // retries a job.
+        if (_openBrowseClient is null || (_clientProvider() is { IsConnected: true } && _operationGate.Wait(0, ct)))
         {
             if (_openBrowseClient is null) await _operationGate.WaitAsync(ct).ConfigureAwait(false);
             try { return await ReadDirectoryAsync(Client, path, ct).ConfigureAwait(false); }
