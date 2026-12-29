@@ -25,8 +25,8 @@ public sealed record BroadcastCommandResult(
     string? Error = null);
 
 /// <summary>
-/// Bounds the user's wait independently of transport cooperation. An interrupted wait
-/// never proves that the server stopped executing, and this runner never retries.
+/// Waits as long as the command runs, and lets the user stop waiting even if the transport does not
+/// cooperate. A stopped wait never proves that the server stopped executing, and nothing is retried.
 /// </summary>
 public static class BroadcastCommandExecution
 {
@@ -37,7 +37,6 @@ public static class BroadcastCommandExecution
     /// <summary>Terminal input requires a fresh explicit approval in addition to target selection.</summary>
     public static Task<BroadcastCommandResult> RunApprovedAsync(
         Func<CancellationToken, Task<CommandExecutionResult>> execute,
-        TimeSpan timeout,
         BroadcastCommandMode mode,
         bool terminalInputApproved,
         CancellationToken cancellationToken = default)
@@ -45,22 +44,19 @@ public static class BroadcastCommandExecution
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         if (mode == BroadcastCommandMode.TerminalInput && !terminalInputApproved)
             return Task.FromResult(new BroadcastCommandResult(BroadcastCommandOutcome.NotStarted));
-        return RunAsync(execute, timeout, cancellationToken);
+        return RunAsync(execute, cancellationToken);
     }
 
     public static async Task<BroadcastCommandResult> RunAsync(
         Func<CancellationToken, Task<CommandExecutionResult>> execute,
-        TimeSpan timeout,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(execute);
-        if (timeout <= TimeSpan.Zero || timeout == Timeout.InfiniteTimeSpan)
-            throw new ArgumentOutOfRangeException(nameof(timeout));
         if (cancellationToken.IsCancellationRequested)
             return new(BroadcastCommandOutcome.NotStarted);
 
         // Transport callbacks may block while sending an SSH signal. Never link them
-        // to the token/timer that completes the user's wait.
+        // to the token that completes the user's wait.
         var transportCancellation = new CancellationTokenSource();
         var executionToken = transportCancellation.Token;
         Task cancellationCallbacks = Task.CompletedTask;
@@ -78,7 +74,7 @@ public static class BroadcastCommandExecution
                 executionToken.ThrowIfCancellationRequested();
                 return await execute(executionToken).ConfigureAwait(false);
             }, executionToken);
-            var result = await pending.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            var result = await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
             if (string.Equals(result.ExitSignal, "CANCELLED", StringComparison.OrdinalIgnoreCase))
                 return new(cancellationToken.IsCancellationRequested
                     ? BroadcastCommandOutcome.CancellationRequested
@@ -97,13 +93,6 @@ public static class BroadcastCommandExecution
             cancellationCallbacks = transportCancellation.CancelAsync();
             return new(notStarted ? BroadcastCommandOutcome.NotStarted
                 : BroadcastCommandOutcome.CancellationRequested);
-        }
-        catch (TimeoutException)
-        {
-            var notStarted = Interlocked.CompareExchange(ref dispatchState, 2, 0) == 0;
-            cancellationCallbacks = transportCancellation.CancelAsync();
-            return new(notStarted ? BroadcastCommandOutcome.NotStarted
-                : BroadcastCommandOutcome.ResponseUnknown);
         }
         catch (Exception error)
         {

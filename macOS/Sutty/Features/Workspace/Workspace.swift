@@ -50,11 +50,15 @@ final class Workspace: ObservableObject {
             sessions[session.id] = session
             layout.add(session.id)
         }
-        // The shell starts before its pane is drawn. With more columns than there will be, zsh leaves its mark for a missing line end.
-        if let place = layout.arrange(in: area).panes[layout.activePane], place.width >= PaneLayout.smallest.width {
-            session.view.setFrameSize(NSSize(width: place.width - 12, height: max(place.height - 84, 60)))
-        }
+        fit(session)
         return session
+    }
+
+    /// A shell starts before its pane is drawn. With more columns than there will be, zsh leaves its mark for a missing line end.
+    func fit(_ session: TerminalSession) {
+        guard session.view.window == nil, let pane = layout.pane(of: session.id), let place = layout.arrange(in: area).panes[pane.id],
+              place.width >= PaneLayout.smallest.width else { return }
+        session.view.setFrameSize(NSSize(width: place.width - 12, height: max(place.height - 84, 60)))
     }
 
     func close(_ id: UUID, byItself: Bool = false) {
@@ -176,7 +180,13 @@ final class Workspace: ObservableObject {
             awaited = nil
             return
         }
-        guard let window = view.window else { return }
+        guard let window = view.window else {
+            // A field that has the keyboard now is left for the terminal. One that has it later was chosen since.
+            if let window = sessions.values.lazy.compactMap({ $0.view.window }).first, window.firstResponder is NSTextView {
+                window.makeFirstResponder(nil)
+            }
+            return
+        }
         awaited = nil
         window.makeFirstResponder(view)
     }

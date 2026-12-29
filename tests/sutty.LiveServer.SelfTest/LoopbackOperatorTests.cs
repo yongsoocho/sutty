@@ -318,11 +318,19 @@ internal static class LoopbackOperatorTests
                 });
                 try
                 {
+                    // The shell of a tab, which has to outlive its lost connection either way.
+                    var tab = new sutty.Core.Terminal.ShellTabLifetimePolicy();
+                    tab.ObserveSession(first.State);
+                    first.StateChanged += (_, state) => tab.ObserveSession(state);
+                    first.TerminalStateChanged += (_, state) => tab.ObserveTerminal(state);
+                    await first.OpenTerminalAsync(new sutty.Core.Terminal.TerminalSize(80, 24), ct);
+                    Check(first.TerminalState == sutty.Core.Terminal.TerminalState.Open, "The fixture shell must open.");
                     // The fixture closes only this client's loopback SSH transport, once without a
                     // word and once with a disconnect message, which SSH.NET does not report.
                     try { await first.ExecuteCommandAsync(persist ? "sutty-test-goodbye" : "sutty-test-disconnect", ct); }
                     catch (Exception) when (!ct.IsCancellationRequested) { }
                     while (first.State != SessionState.Failed) await Task.Delay(25, ct);
+                    Check(tab.HasEnded && !tab.TryRequestClose(true), "A lost connection must not close its tab.");
                     var fresh = new SshNetSession(draft, known);
                     try
                     {

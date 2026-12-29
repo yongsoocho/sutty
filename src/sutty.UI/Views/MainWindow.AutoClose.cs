@@ -26,7 +26,9 @@ public sealed partial class MainWindow
 
     private void TrackShellTabLifetime(TabViewItem tab)
     {
-        var policy = new ShellTabLifetimePolicy();
+        var policy = new ShellTabLifetimePolicy(
+            remote: tab.DataContext is SessionView or LocalTerminalView { IsRemoteShell: true });
+        EventHandler<byte[]> inputReceived = (_, data) => policy.ObserveInput(data);
         EventHandler<TerminalState> terminalChanged = (_, state) =>
         {
             policy.ObserveTerminal(state);
@@ -49,15 +51,21 @@ public sealed partial class MainWindow
             {
                 session.TerminalStateChanged -= terminalChanged;
                 session.StateChanged -= sessionChanged;
+                view.ChatTerminal.InputReceived -= inputReceived;
             }));
+            view.ChatTerminal.InputReceived += inputReceived;
             session.TerminalStateChanged += terminalChanged;
             session.StateChanged += sessionChanged;
         }
         else if (tab.DataContext is LocalTerminalView local)
         {
             policy.ObserveTerminal(local.Terminal.TerminalState);
-            _shellTabLifetimes.Add(tab, new(policy,
-                () => local.Terminal.TerminalStateChanged -= terminalChanged));
+            _shellTabLifetimes.Add(tab, new(policy, () =>
+            {
+                local.Terminal.TerminalStateChanged -= terminalChanged;
+                local.ChatTerminal.InputReceived -= inputReceived;
+            }));
+            local.ChatTerminal.InputReceived += inputReceived;
             local.Terminal.TerminalStateChanged += terminalChanged;
         }
     }
@@ -86,8 +94,18 @@ public sealed partial class MainWindow
                 _pendingShellAutoCloses.Remove(tab);
                 if (!_panes.Contains(tab) ||
                     !_shellTabLifetimes.TryGetValue(tab, out var registration) ||
-                    !ReferenceEquals(registration.Policy, policy) ||
-                    !policy.TryRequestClose(ShouldAutoClose(tab))) continue;
+                    !ReferenceEquals(registration.Policy, policy)) continue;
+                var callerWaits = _launchRuns.TryGetValue(tab, out var run);
+                if (!policy.TryRequestClose(ShouldAutoClose(tab), callerWaits))
+                {
+                    // The tab stays with its output, but whoever opened it need not wait for that.
+                    if (callerWaits && policy.HasEnded)
+                    {
+                        EndInteractiveLaunch(run!);
+                        run!.Complete();
+                    }
+                    continue;
+                }
                 // A concurrent manual close already owns the owner's recovery decision.
                 if (!_closingShellTabs.Contains(tab)) await CloseShellTabAsync(tab, automatic: true);
             }

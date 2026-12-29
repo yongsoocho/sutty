@@ -8,8 +8,8 @@ using System.Text;
 namespace sutty.Core.Terminal;
 
 /// <summary>
-/// Windows-local shell terminal backed by the public ConPTY API. The child is
-/// assigned to a kill-on-close job so an app crash cannot leave the shell tree behind.
+/// Windows-local shell terminal backed by the public ConPTY API. Sutty ends the shell it started and
+/// its console. What the user started from that shell lives or ends as Windows and the shell decide.
 /// </summary>
 [SupportedOSPlatform("windows10.0.17763")]
 public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingDirectoryTerminal
@@ -46,14 +46,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
         _launchPlan = launchPlan ?? throw new ArgumentNullException(nameof(launchPlan));
     }
 
-    /// <summary>
-    /// Asked each time the shell ends: whether programs with a window of their own that were
-    /// started from it go on running. The shell, its commands, every console program and background
-    /// programs always end with it. A tab that runs one program directly, such as an external connection, owns all of
-    /// its processes and never asks.
-    /// </summary>
-    public Func<bool> KeepsStartedPrograms { get; init; } = () => false;
-
     public TerminalState TerminalState { get; private set; } = TerminalState.Closed;
     public string? LastTerminalError { get; private set; }
     public bool SupportsTerminalResize => true;
@@ -84,7 +76,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
                     ? new LocalWorkingDirectoryTracker(directoryNonce, SetWorkingDirectory)
                     : null;
                 host = ConPtyHost.Create(size.Clamp(), _shellKind, _loadProfile, _launchPlan, directoryNonce);
-                if (_launchPlan is null) host.KeepsStartedPrograms = KeepsStartedPrograms;
                 host.DataReceived += (_, data) =>
                 {
                     if (ReferenceEquals(Volatile.Read(ref _host), host))
@@ -245,7 +236,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
         private readonly FileStream _input;
         private readonly FileStream _output;
         private readonly Process _process;
-        private readonly SafeFileHandle _job;
         private readonly object _nativeGate = new();
         private readonly object _disposeGate = new();
         private IntPtr _pseudoConsole;
@@ -259,17 +249,13 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
             IntPtr pseudoConsole,
             FileStream input,
             FileStream output,
-            Process process,
-            SafeFileHandle job)
+            Process process)
         {
             _pseudoConsole = pseudoConsole;
             _input = input;
             _output = output;
             _process = process;
-            _job = job;
         }
-
-        public Func<bool> KeepsStartedPrograms { get; set; } = () => false;
 
         public event EventHandler<ReadOnlyMemory<byte>>? DataReceived;
         public event EventHandler<Exception?>? Ended;
@@ -289,13 +275,11 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
             IntPtr attributeList = IntPtr.Zero;
             IntPtr processHandle = IntPtr.Zero;
             IntPtr threadHandle = IntPtr.Zero;
-            IntPtr jobHandle = IntPtr.Zero;
             IntPtr environmentBlock = IntPtr.Zero;
             var attributeListInitialized = false;
             FileStream? input = null;
             FileStream? output = null;
             Process? process = null;
-            SafeFileHandle? job = null;
 
             try
             {
@@ -362,18 +346,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
                 CloseRawHandle(ref inputRead);
                 CloseRawHandle(ref outputWrite);
 
-                jobHandle = CreateJobObject(IntPtr.Zero, null);
-                if (jobHandle == IntPtr.Zero)
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
-                var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-                limits.BasicLimitInformation.LimitFlags = JobObjectLimitKillOnJobClose;
-                ThrowIfFalse(SetInformationJobObject(
-                    jobHandle,
-                    JobObjectExtendedLimitInformation,
-                    ref limits,
-                    (uint)Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()));
-                ThrowIfFalse(AssignProcessToJobObject(jobHandle, processHandle));
-
                 process = Process.GetProcessById(unchecked((int)processInfo.ProcessId));
                 input = new FileStream(
                     new SafeFileHandle(inputWrite, ownsHandle: true),
@@ -387,15 +359,12 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
                     4096,
                     isAsync: false);
                 outputRead = IntPtr.Zero;
-                job = new SafeFileHandle(jobHandle, ownsHandle: true);
-                jobHandle = IntPtr.Zero;
 
-                var host = new ConPtyHost(pseudoConsole, input, output, process, job);
+                var host = new ConPtyHost(pseudoConsole, input, output, process);
                 pseudoConsole = IntPtr.Zero;
                 input = null;
                 output = null;
                 process = null;
-                job = null;
                 return host;
             }
             finally
@@ -412,14 +381,11 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
                 CloseRawHandle(ref inputWrite);
                 CloseRawHandle(ref outputRead);
                 CloseRawHandle(ref outputWrite);
-                if (jobHandle != IntPtr.Zero)
-                    CloseHandle(jobHandle);
                 if (pseudoConsole != IntPtr.Zero)
                     ClosePseudoConsole(pseudoConsole);
                 input?.Dispose();
                 output?.Dispose();
                 process?.Dispose();
-                job?.Dispose();
             }
         }
 
@@ -509,20 +475,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
 
             _process.Exited -= Process_Exited;
             try { _input.Dispose(); } catch { }
-            try
-            {
-                // Can take a moment, and the caller is usually the UI thread.
-                if (KeepsStartedPrograms())
-                    await Task.Run(() => LocalProgramRelease.TryRelease(_job, _process.Id)).ConfigureAwait(false);
-            }
-            catch (Exception error)
-            {
-                // Whatever happens there, the job, the console and the pipes below are still closed.
-                Debug.WriteLine($"Local programs end with their tab: {error.GetType().Name}");
-            }
-            // Ends everything that is still tied to the job.
-            try { _job.Dispose(); } catch { }
-
             IntPtr pseudoConsole;
             lock (_nativeGate)
             {
@@ -531,10 +483,26 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
             }
             if (pseudoConsole != IntPtr.Zero)
             {
-                // ClosePseudoConsole can wait for the hosted process to finish writing.
-                // Keep ReadLoop alive and move the blocking native close off the caller's
-                // (usually UI) thread so the output pipe is drained through teardown.
-                try { await Task.Run(() => ClosePseudoConsole(pseudoConsole)); } catch { }
+                // Tells every program of this console to end, as closing a console window does. It can
+                // wait for them to finish writing. Keep ReadLoop alive and move the blocking native
+                // close off the caller's (usually UI) thread so the output pipe is drained meanwhile.
+                var closing = Task.Run(() => ClosePseudoConsole(pseudoConsole));
+                // The shell belongs to Sutty. If it does not end by itself, it alone is ended.
+                try
+                {
+                    using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    await _process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { _process.Kill(); }
+                    catch (Exception error) when (error is InvalidOperationException or Win32Exception)
+                    {
+                        Debug.WriteLine($"The local shell was not ended: {error.GetType().Name}");
+                    }
+                }
+                try { await closing.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false); }
+                catch (TimeoutException) { Debug.WriteLine("The console of a local tab is still closing."); }
             }
 
             var readTask = Volatile.Read(ref _readTask);
@@ -603,8 +571,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
         private const uint CreateUnicodeEnvironment = 0x00000400;
         private const int StartfUseStdHandles = 0x00000100;
         private const int ProcThreadAttributePseudoConsole = 0x00020016;
-        private const int JobObjectExtendedLimitInformation = 9;
-        private const uint JobObjectLimitKillOnJobClose = 0x00002000;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct COORD
@@ -658,42 +624,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
             public IntPtr Thread;
             public uint ProcessId;
             public uint ThreadId;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct JOBOBJECT_BASIC_LIMIT_INFORMATION
-        {
-            public long PerProcessUserTimeLimit;
-            public long PerJobUserTimeLimit;
-            public uint LimitFlags;
-            public UIntPtr MinimumWorkingSetSize;
-            public UIntPtr MaximumWorkingSetSize;
-            public uint ActiveProcessLimit;
-            public UIntPtr Affinity;
-            public uint PriorityClass;
-            public uint SchedulingClass;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct IO_COUNTERS
-        {
-            public ulong ReadOperationCount;
-            public ulong WriteOperationCount;
-            public ulong OtherOperationCount;
-            public ulong ReadTransferCount;
-            public ulong WriteTransferCount;
-            public ulong OtherTransferCount;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-        {
-            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
-            public IO_COUNTERS IoInfo;
-            public UIntPtr ProcessMemoryLimit;
-            public UIntPtr JobMemoryLimit;
-            public UIntPtr PeakProcessMemoryUsed;
-            public UIntPtr PeakJobMemoryUsed;
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -757,21 +687,6 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
             string currentDirectory,
             ref STARTUPINFOEX startupInfo,
             out PROCESS_INFORMATION processInformation);
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr CreateJobObject(IntPtr jobAttributes, string? name);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetInformationJobObject(
-            IntPtr job,
-            int informationClass,
-            ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION information,
-            uint informationLength);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

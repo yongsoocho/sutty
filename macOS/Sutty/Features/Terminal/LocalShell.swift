@@ -61,18 +61,13 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
             }
         }
         var window = Self.windowSize(size)
-        // SwiftTerm allocates everything before the fork. The child only changes its folder and execs.
-        guard let child = PseudoTerminalHelpers.fork(
-            andExec: configuration.path, args: configuration.arguments,
-            env: configuration.environment.map { "\($0)=\($1)" },
-            currentDirectory: NSHomeDirectory(), desiredWindowSize: &window
-        ) else {
+        guard let child = Self.fork(configuration, &window) else {
             let error = POSIXError(.init(rawValue: errno) ?? .EAGAIN)
             pipes.forEach { Darwin.close($0) }
             throw error
         }
         processID = child.pid
-        terminal = child.masterFd
+        terminal = child.terminal
         wakeReader = pipes[0]
         wakeWriter = pipes[1]
 
@@ -216,6 +211,34 @@ final class LocalShell: TerminalBackend, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return body()
+    }
+
+    /// Like the helper of SwiftTerm, but tells the terminal before the program starts that its text is UTF-8. At a plain
+    /// prompt, as of `read`, Backspace then erases a whole Korean syllable and not only its last byte.
+    private static func fork(_ configuration: ShellConfiguration, _ window: inout winsize) -> (pid: pid_t, terminal: Int32)? {
+        var settings = termios()
+        // Everything is allocated before the fork. The child only sets its terminal and folder, and execs.
+        guard let path = strdup(configuration.path), let home = strdup(NSHomeDirectory()) else { return nil }
+        var arguments = configuration.arguments.map { strdup($0) } + [nil]
+        var environment = configuration.environment.map { strdup("\($0)=\($1)") } + [nil]
+        defer { ([path, home] + arguments + environment).forEach { free($0) } }
+        var terminal: Int32 = -1
+        let child = arguments.withUnsafeMutableBufferPointer { arguments in
+            environment.withUnsafeMutableBufferPointer { environment in
+                let child = forkpty(&terminal, nil, nil, &window)
+                if child == 0 {
+                    if tcgetattr(STDIN_FILENO, &settings) == 0 {
+                        settings.c_iflag |= tcflag_t(IUTF8)
+                        _ = tcsetattr(STDIN_FILENO, TCSANOW, &settings)
+                    }
+                    _ = chdir(home)
+                    _ = execve(path, arguments.baseAddress, environment.baseAddress)
+                    _exit(127)
+                }
+                return child
+            }
+        }
+        return child > 0 ? (child, terminal) : nil
     }
 
     private static func windowSize(_ size: TerminalSize) -> winsize {

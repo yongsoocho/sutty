@@ -57,6 +57,12 @@ public interface ISshSession : IInteractiveTerminal
     event EventHandler<SessionState>? StateChanged;
     event EventHandler<SftpConnectionState>? SftpStateChanged;
 
+    /// <summary>
+    /// Raised on the connection's reader before it takes in more terminal output. A handler that falls
+    /// behind can wait here to slow the server down. No lock that typing, resizing or closing needs is held.
+    /// </summary>
+    event EventHandler? TerminalDataArriving;
+
     Task ConnectAsync(CancellationToken ct = default);
 
     /// <summary>Run one non-interactive command and preserve stdout, stderr and exit status.</summary>

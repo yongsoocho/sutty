@@ -75,6 +75,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     public event EventHandler<SessionState>? StateChanged;
     public event EventHandler<SftpConnectionState>? SftpStateChanged;
     public event EventHandler<TerminalState>? TerminalStateChanged;
+    public event EventHandler? TerminalDataArriving;
     public event EventHandler<TerminalDataReceivedEventArgs>? TerminalDataReceived;
 
     public SshNetSession(SshConnectionInfo info) : this(info, null) { }
@@ -705,8 +706,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
     private void TerminalStream_DataReceived(object? sender, ShellDataEventArgs e)
     {
-        if (sender is ShellStream stream && IsCurrentTerminalStream(stream))
-            DrainTerminalOutput(stream);
+        if (sender is not ShellStream stream || !IsCurrentTerminalStream(stream)) return;
+        // Outside _terminalReadGate: a handler can wait here for the UI thread, which needs that lock to type.
+        TerminalDataArriving?.Invoke(this, EventArgs.Empty);
+        DrainTerminalOutput(stream);
     }
 
     private void DrainTerminalOutput(ShellStream stream)

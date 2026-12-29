@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using sutty.Command;
 using sutty.Core.Commands;
 using sutty.Core.Sessions;
 using sutty.Core.Sftp;
@@ -180,9 +181,24 @@ public sealed class MultiSlotVm : ObservableObject
         : Task.FromException<CommandExecutionResult>(
             new InvalidOperationException("Broadcast requires a connected SSH session or running terminal."));
 
-    public bool IsProduction => View?.Session.Info.Tags.Any(tag =>
-        tag.Trim().Equals("prod", StringComparison.OrdinalIgnoreCase) ||
-        tag.Trim().Equals("production", StringComparison.OrdinalIgnoreCase) ||
-        tag.Trim().StartsWith("prod-", StringComparison.OrdinalIgnoreCase) ||
-        tag.Trim().StartsWith("prod_", StringComparison.OrdinalIgnoreCase)) == true;
+    /// <summary>Also true when the saved host was marked as production after this tab was opened.</summary>
+    public bool IsProduction
+    {
+        get
+        {
+            if (View?.Session.Info is not { } info) return false;
+            if (HostEnvironments.IsProduction(info.Environment, info.Tags)) return true;
+            if (string.IsNullOrWhiteSpace(info.SavedHostId)) return false;
+            try
+            {
+                return HostProfileStore.GetById(info.SavedHostId) is { } saved &&
+                    HostEnvironments.IsProduction(saved.Environment, saved.Tags);
+            }
+            catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or
+                System.IO.IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
 }
