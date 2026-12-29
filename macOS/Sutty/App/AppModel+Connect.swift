@@ -172,7 +172,10 @@ extension AppModel {
 
     private func persist(_ request: SSHRequest) async -> HostProfile? {
         do {
-            let saved = try HostStore.shared.save(request.profile, id: request.hostID, secret: request.remembersSecrets ? secret(of: request) : nil)
+            // A sign-in that could not be read was not unticked by the user. What was typed instead is used for this connection only,
+            // and the stored one stays until the user saves another: an empty one keeps it.
+            let credential: CredentialSecret? = request.remembersSecrets ? secret(of: request) : request.isSecretMissing ? CredentialSecret() : nil
+            let saved = try HostStore.shared.save(request.profile, id: request.hostID, secret: credential)
             hosts.reload()
             return saved
         } catch {
@@ -270,7 +273,8 @@ extension AppModel {
         var request: SSHRequest
         do {
             let choice = try once ?? HostStore.shared.personalRoute(host.id)
-            request = try host.request(route: choice, hosts: .shared, vault: .hosts)
+            request = try await host.request(route: choice, hosts: .shared)
+            guard !isQuitting else { return nil }
         } catch {
             await routeError(error.localizedDescription)
             return nil
@@ -347,7 +351,7 @@ extension AppModel {
                                             primary: T("Host 편집", "Edit host")) == .primary else { return }
         var clean = host
         clean.route = HostRoute()
-        guard var request = try? clean.request(route: .profile, hosts: .shared, vault: .hosts) else { return }
+        guard var request = try? await clean.request(route: .profile, hosts: .shared) else { return }
         (request.target.requiresRoute, request.savesHost) = (true, true)
         edit(request)
     }
@@ -573,10 +577,29 @@ extension SSHRequest {
 
 extension HostProfile {
     /// The connection to this host, with what is stored for it, over the given route.
+    ///
+    /// After an update macOS asks the user before it gives a secret that an earlier version stored. So they are read off the
+    /// main thread, and the terminals go on meanwhile.
+    @MainActor
+    func request(route choice: HostStore.PersonalRoute, hosts: HostStore,
+                 read: @escaping @Sendable (String) throws -> CredentialSecret? = { try CredentialVault.hosts.read($0) }) async throws -> SSHRequest {
+        var ids = [credentialID]
+        if case .bastion(let id) = choice { ids.append(try hosts.host(id)?.credentialID) }
+        let wanted = ids.compactMap { $0 }
+        let found = await Task.detached { wanted.reduce(into: [String: CredentialSecret]()) { $0[$1] = try? read($1) } }.value
+        return try request(route: choice, hosts: hosts, secrets: { found[$0] })
+    }
+
+    /// The same for a host whose secrets are at hand or not needed.
     @MainActor
     func request(route choice: HostStore.PersonalRoute, hosts: HostStore, vault: CredentialVault) throws -> SSHRequest {
+        try request(route: choice, hosts: hosts, secrets: { try? vault.read($0) })
+    }
+
+    @MainActor
+    private func request(route choice: HostStore.PersonalRoute, hosts: HostStore, secrets: (String) -> CredentialSecret?) throws -> SSHRequest {
         guard let endpoint = Endpoint(host: host, port: port) else { throw InvalidValue(T("서버 주소를 확인하세요.", "Check the server address.")) }
-        let stored = credentialID.flatMap { try? vault.read($0) }, secret = stored ?? CredentialSecret()
+        let stored = credentialID.flatMap(secrets), secret = stored ?? CredentialSecret()
         func method(_ kind: AuthMethod, _ path: String, _ password: String, _ passphrase: String) -> SSHMethod {
             switch kind {
             case .password: .password(password)
@@ -594,7 +617,7 @@ extension HostProfile {
             guard let bastion = try hosts.host(id), bastion.canBeBastion, let endpoint = Endpoint(host: bastion.host, port: bastion.port) else {
                 throw InvalidValue(T("경유 서버가 삭제되었거나 변경되었습니다.", "The bastion was deleted or changed."))
             }
-            let secret = bastion.credentialID.flatMap { try? vault.read($0) } ?? CredentialSecret()
+            let secret = bastion.credentialID.flatMap(secrets) ?? CredentialSecret()
             target.route = .jump(SSHLogin(endpoint: endpoint, user: bastion.username,
                                           method: method(bastion.authMethod, bastion.privateKeyPath, secret.password, secret.privateKeyPassphrase)))
             target.requiresRoute = true
