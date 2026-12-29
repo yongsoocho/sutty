@@ -108,6 +108,7 @@
 | **12-29 P06 / R20** | 손상된 전송 기록은 보존·안내하고 정상 기록과 신규 전송을 보호; 불확실한 중단 작업 자동 복구 금지. | 소유자 확정 · [#287 N10](https://github.com/yongsoocho/sutty/issues/287) |
 | **12-29 P07 / R21** | 기존 폴더 전송 링크 제외 동작 유지; 결과에 제외 개수 표시. 링크 전송 엔진 확대 금지. | 소유자 확정 · [#287 N11](https://github.com/yongsoocho/sutty/issues/287) |
 | **12-29 P08 / R22** | 외부 편집기 저장 동작은 사용자 선택에 맡기고 별도 경고/형식별 열기 차단 없음. 기존 명시적 서버 반영 및 원본 보호 유지, 실제 Sutty 자체 내용 변형만 수정. #295 차단 정책 대체. | 소유자 결정 · [#295](https://github.com/yongsoocho/sutty/pull/295) · [#287 N4](https://github.com/yongsoocho/sutty/issues/287) |
+| **12-29 · v0.8.1 AI 답변 표시** | Standard Windows. 답변 서식 표시와 코드 블록별 복사, 첨부 이름 분리, 입력창 정리. 기호가 그대로 보여 읽기 어렵고 명령만 복사할 수 없던 문제를 해결한다. 원문 복사·공급자·전송 동작 유지, 스트리밍 제외, macOS 미구현. 새 정책 ID 없이 기존 §9 표시 개선 범위를 구체화. v0.8.1 태그·배포는 별도 승인. | 소유자 확정 · [#115](https://github.com/yongsoocho/sutty/issues/115) · [PRODUCT_SPEC §9](PRODUCT_SPEC.md#9-ai-채팅--ai-chat) |
 
 후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 
