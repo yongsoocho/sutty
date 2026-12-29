@@ -384,6 +384,7 @@ public sealed partial class AssistantPanel : UserControl
         _images.Clear();
         Files.Children.Clear();
         Attachment.Visibility = Visibility.Collapsed;
+        UpdateSend();
     }
 
     private void ShowStatus(string text, bool error = false)
@@ -410,6 +411,11 @@ public sealed partial class AssistantPanel : UserControl
         Capture.IsEnabled = !_closed && _active is null && available;
     }
 
+    private void Question_TextChanged(object sender, TextChangedEventArgs e) => UpdateSend();
+
+    private void UpdateSend() =>
+        Send.IsEnabled = _active is null && (_files.Count > 0 || !string.IsNullOrWhiteSpace(Question.Text));
+
     private void SetBusy(CancellationTokenSource? operation)
     {
         _active = operation;
@@ -420,6 +426,7 @@ public sealed partial class AssistantPanel : UserControl
             Effort.IsEnabled = Server.IsEnabled = Key.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
         SetCaptureAvailable(_captureAvailable);
         Question.IsReadOnly = !ready;
+        UpdateSend();
         Send.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
         Cancel.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -525,6 +532,7 @@ public sealed partial class AssistantPanel : UserControl
             _images.Remove(file);
             Files.Children.Remove(chip);
             if (_files.Count == 0) { Attachment.Visibility = Visibility.Collapsed; ShowStatus(""); }
+            UpdateSend();
         };
         row.Children.Add(preview);
         row.Children.Add(remove);
@@ -590,7 +598,8 @@ public sealed partial class AssistantPanel : UserControl
         Welcome.Visibility = Attachment.Visibility = Visibility.Collapsed;
         Question.Text = "";
         ShowStatus("");
-        block.Children.Add(Bubble("PromptTemplate", string.Join("\n", _files.Select(f => f.Name).Append(question))));
+        foreach (var file in _files) block.Children.Add(SentFile(file));
+        block.Children.Add(Bubble("PromptTemplate", question));
         Typing.Visibility = Visibility.Visible;
         UpdateTypingAnimation();
         block.Loaded += RevealTyping;
@@ -611,17 +620,6 @@ public sealed partial class AssistantPanel : UserControl
         answer.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
     }
 
-    private FrameworkElement ReplySegment(AiReplySegment segment)
-    {
-        var text = new TextBlock { Text = segment.Text, Style = (Style)Resources[segment.IsCode ? "CodeText" : "ProseText"] };
-        if (!segment.IsCode) return text;
-        var content = new StackPanel { Spacing = 4 };
-        if (segment.Language.Length > 0)
-            content.Children.Add(new TextBlock { Text = segment.Language, Style = (Style)Resources["CodeLanguage"] });
-        content.Children.Add(text);
-        return new Border { Style = (Style)Resources["CodeBlock"], Child = content };
-    }
-
     private void CompleteTurn(StackPanel block, string question, string model, AiReply reply)
     {
         string details = DisplayModel(model);
@@ -635,7 +633,7 @@ public sealed partial class AssistantPanel : UserControl
                 : T("콘텐츠 필터로 인해 응답이 제한되었습니다. 아래는 부분 응답입니다.",
                     "The response was restricted by the content filter. Partial answer follows.")));
         foreach (var segment in AiReplyText.Split(reply.Text))
-            answer.Children.Add(ReplySegment(segment));
+            AddReplySegment(answer, segment);
         answer.Children.Add(Bubble("ReplyFooterTemplate", new ChatReply(reply.Text, details)));
         answer.Loaded += RevealAnswer;
         block.Children.Add(answer);
@@ -754,11 +752,16 @@ public sealed partial class AssistantPanel : UserControl
 
     private async void CopyAnswer_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: ChatReply reply, Content: FontIcon icon } || _closed) return;
+        if (sender is Button { DataContext: ChatReply reply, Content: FontIcon icon }) await CopyAsync(reply.Answer, icon);
+    }
+
+    private async Task CopyAsync(string text, FontIcon icon)
+    {
+        if (_closed) return;
         try
         {
             var data = new DataPackage();
-            data.SetText(reply.Answer);
+            data.SetText(text);
             if (Clipboard.SetContentWithOptions(data, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false }))
             {
                 if (icon.Glyph == "\uE73E") return;
