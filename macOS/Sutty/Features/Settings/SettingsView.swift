@@ -217,6 +217,12 @@ private struct TerminalSettings: View {
                     }
                     SettingNumber(T("스크롤백 줄 수", "SCROLLBACK LINES"), \.terminalScrollbackLines, 100...50_000)
                 }
+                Labeled(T("터미널 인코딩 (새 SSH·Telnet 세션)", "TERMINAL ENCODING (NEW SSH AND TELNET SESSIONS)")) {
+                    Choice(selection: settings.binding(\.terminalEncoding), options: TerminalEncoding.allCases.map { ($0.rawValue, $0.rawValue) },
+                           label: T("터미널 인코딩", "Terminal encoding"))
+                }
+                Note(T("열려 있는 탭은 바뀌지 않습니다. 탭마다 터미널 위의 메뉴에서 바꿀 수 있습니다.",
+                       "Open tabs keep theirs. Each tab can change its own in the menu above its terminal."))
                 SettingSwitch(T("흐린 터미널 글자색 보정", "Correct faint terminal text colors"), \.terminalContrastCorrection,
                               on: T("읽기 쉽게 보정 (기본)", "Readable colors (default)"), off: T("원본 색상 그대로 표시", "Show original colors"),
                               tip: T("배경과 비슷해 읽기 어려운 글자만 화면에서 조정합니다. 복사한 내용은 바뀌지 않습니다.",
@@ -314,10 +320,10 @@ private struct WindowSettings: View {
             VStack(alignment: .leading, spacing: 10) {
                 Note(T("입력값과 드래그 변경 모두 자동 저장되며 즉시 적용됩니다.", "Typed and dragged size changes save automatically and apply immediately."), size: 10.5)
                 HStack(alignment: .top, spacing: 8) {
-                    SettingNumber("MAIN WINDOW WIDTH", \.mainWindowWidth, 720...7680)
-                    SettingNumber("MAIN WINDOW HEIGHT", \.mainWindowHeight, 480...4320)
+                    SettingNumber(T("창 너비", "MAIN WINDOW WIDTH"), \.mainWindowWidth, 720...7680)
+                    SettingNumber(T("창 높이", "MAIN WINDOW HEIGHT"), \.mainWindowHeight, 480...4320)
                 }
-                SettingNumber("RIGHT PANEL WIDTH (PT, 300~800)", \.rightPanelWidth, 300...800)
+                SettingNumber(T("오른쪽 패널 너비 (pt, 300~800)", "RIGHT PANEL WIDTH (PT, 300~800)"), \.rightPanelWidth, 300...800)
             }
             .card(radius: 8)
         }
