@@ -840,9 +840,9 @@
     terminal.options.fontSize = Number.isInteger(message.fontSize)
       ? Math.max(8, Math.min(32, message.fontSize))
       : terminal.options.fontSize;
-    // Keep the font offset in sync with CopyBubble.cs.
+    // Keep the font offset and floor in sync with CopyBubble.cs.
     if (copyToast) {
-      copyToast.style.fontSize = (terminal.options.fontSize - 4) + "px";
+      copyToast.style.fontSize = Math.max(6, terminal.options.fontSize - 4) + "px";
       copyToast.style.setProperty("--copy-start", message.gradientStart || "#2e7cd6");
       copyToast.style.setProperty("--copy-end", message.gradientEnd || "#14a79c");
       copyToast.style.color = message.accentForeground || "#000";
