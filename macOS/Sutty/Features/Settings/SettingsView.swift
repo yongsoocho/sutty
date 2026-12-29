@@ -264,10 +264,10 @@ private struct TerminalSettings: View {
                                   on: T("새 로컬 탭에 적용", "Enabled for new local tabs"), off: T("새 로컬 탭에 미적용", "Disabled for new local tabs"))
                     Note(T("가운데 화면은 항상 셸입니다. + 메뉴에서 기본 셸 또는 bash를 열고, 명령 도구는 옆 패널에서 사용하세요.",
                            "The center always shows the shell. Open the default shell or bash from the + menu and use command tools in the side panel."))
-                    SettingSwitch(T("셸 종료·연결 해제 시 해당 탭 자동 닫기", "Automatically close the tab when its shell exits or disconnects"), \.autoCloseDisconnectedTabs,
+                    SettingSwitch(T("로컬 셸·프로그램 종료 시 해당 탭 자동 닫기", "Automatically close the tab when its local shell or program exits"), \.autoCloseDisconnectedTabs,
                                   on: T("자동 닫기 (기본)", "Close automatically (default)"), off: T("종료된 탭 유지", "Keep ended tabs open"))
-                    Note(T("SSH 로그아웃, 연결 종료, 로컬·외부 프로그램 종료에 적용됩니다. 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있는 탭을 직접 닫을 때는 복구 위치를 안내하고 먼저 확인합니다.",
-                           "Applies to SSH logout, disconnects, and local or external program exits. Initial connection failures stay open. Closing a tab yourself asks first if it has transfers or editor copies, and shows where they are kept."))
+                    Note(T("로컬 셸과 외부 프로그램 종료에 적용됩니다. SSH·Telnet은 로그아웃과 시간 초과를 확실히 구별할 수 없어 탭과 출력을 유지합니다. 전송이나 편집본이 있는 탭을 직접 닫을 때는 복구 위치를 안내하고 먼저 확인합니다.",
+                           "Applies to local shells and external programs. SSH and Telnet tabs stay with their output, as a logout cannot be told from a timeout for certain. Closing a tab yourself asks first if it has transfers or editor copies, and shows where they are kept."))
                     SettingSwitch(T("마지막 세션을 닫으면 Sutty 종료", "Close Sutty when the last session is closed"), \.closeApplicationWithLastSession,
                                   on: T("Sutty 종료", "Close Sutty"), off: T("창 유지 (기본)", "Keep the window open (default)"))
                     Note(T("켜면 마지막 탭을 직접 닫거나 자동으로 닫힐 때 Sutty도 종료합니다. 다른 탭이나 분할 화면에 세션이 남아 있으면 종료하지 않습니다. 전송이나 편집본이 있으면 종료 전에 확인합니다.",

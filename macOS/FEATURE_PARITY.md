@@ -50,7 +50,7 @@
 | 출력 검색 | Not Tested. SwiftTerm 검색 막대를 쓴다 |
 | 출력이 너무 많으면 버리고 안내 | macOS Specific. 버리지 않고 읽는 속도를 늦춘다 |
 | 화면 낭독 모드 | Not Tested |
-| 셸이 끝나면 탭 자동 닫기, 끄기 | Implemented |
+| 셸이 끝나면 탭 자동 닫기, 끄기 | Implemented. 로컬 셸과 프로그램에만 적용한다 |
 | 마지막 탭을 닫으면 새 셸 없이 Home, 설정을 켜면 Sutty 종료 | Implemented. 종료 여부 판단과 설정 저장은 자동 테스트가 통과했다. 직접 닫는 조작은 Not Tested |
 | 확인창에 답한 뒤 터미널로 입력 복귀 | Implemented. 자동 테스트가 통과했다 |
 | 닫을 때 프로세스 트리 종료(Job Object) | macOS Specific. 셸과 작업에 종료를 알리고 1초 뒤 강제로 끝낸다. tmux 서버와 nohup 프로세스는 남는다 |
@@ -84,7 +84,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | SSH Jump, HTTP CONNECT, SOCKS4·5, ProxyCommand | Implemented |
 | 경로를 강제하고 직접 연결 차단 | Implemented |
 | 로컬·원격·동적 터널, 터널별 오류 | Implemented |
-| 끊김 감지, 재연결 | Implemented. 서버가 종료 코드 0을 알려 주고 Enter나 Ctrl+D 뒤 3초 안에 끝난 SSH 셸만 로그아웃으로 본다. 0이 아닌 코드, 코드 미수신, Telnet 종료를 포함한 그 밖의 종료는 탭과 출력을 남긴다. Windows는 아직 Enter나 Ctrl+D 뒤 10초 안의 종료를 종료 코드 확인 없이 로그아웃으로 본다(`ShellTabLifetimePolicy`). 재연결하면 출력이 있는 이전 탭은 그대로 두고 옆에 새 탭을 연다 |
+| 끊김 감지, 재연결 | Implemented. 원격 셸의 종료는 종료 코드나 직전 입력과 관계없이 로그아웃으로 추정하지 않고 탭과 출력을 남긴다(R06 B안). 다른 프로그램이 연 탭은 셸이 끝나면 호출자에게 결과를 돌려주고 탭은 남긴다. Windows는 #338에서 맞춘다. 재연결하면 출력이 있는 이전 탭은 그대로 두고 옆에 새 탭을 연다 |
 | 연결 진단 9단계, 오류 코드, 연결 정보 | Implemented |
 | Telnet, 평문 경고, Home 양식의 SSH/Telnet 선택, 저장·기록·재연결 | Implemented. 공유 JSON과 작업공간 복원에서는 제외한다 |
 | 한 줄 연결(`ssh worker1`, `multipass …`) | Implemented |

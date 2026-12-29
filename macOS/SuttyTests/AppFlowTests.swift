@@ -55,6 +55,20 @@ struct AppFlowTests {
         #expect(model.workspace.sessions[session.id] == nil)
     }
 
+    /// Whoever waits for the shell gets its result when the shell ends, however it ends. The tab stays for the user.
+    @Test(arguments: ["exit 0\r", "exit 3\r", "kill -9 $$\r"]) func anEndedShellAnswersItsCallerAndKeepsItsTab(_ typed: String) async throws {
+        SettingsStore.shared.change { $0.autoCloseDisconnectedTabs = true }
+        let server = try trusted()
+        let (run, _) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")], [:])
+        let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        async let result = run.result
+        session.type(typed)
+        #expect(await result == .success, "A shell that has opened is a success")
+        for _ in 0..<200 where session.ssh?.state != .disconnected { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.workspace.sessions[session.id] === session && model.canReconnect(session))
+        await model.close(session.id)
+    }
+
     /// Asking again used to save the same server twice, and its tab did not know that the server is a production one.
     @Test func aSavedServerIsNotOfferedAgain() async throws {
         let server = try trusted(), arguments = ["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")]
@@ -296,7 +310,10 @@ struct AppFlowTests {
         while browser.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
         let titles = await answering([question: .primary]) {
             session.type("exit\r")
-            for _ in 0..<500 where model.workspace.sessions[session.id] != nil { try? await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<500 where session.state == .open { try? await Task.sleep(for: .milliseconds(20)) }
+            // Only the user closes the tab of a server, and only that breaks the transfer off.
+            #expect(model.workspace.sessions[session.id] === session && model.canReconnect(session) && session.ssh?.isConnected == true)
+            await model.close(session.id)
         }
         #expect(titles == [question] && model.workspace.sessions[session.id] == nil)
         await upload.value

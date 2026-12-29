@@ -51,65 +51,39 @@ struct SessionEndTests {
         return (session, workspace)
     }
 
-    /// A tab that the user left closes. One whose shell was killed or ended with an error stays, also right after Return.
-    @Test func onlyALogoutEndsAnSSHTab() async throws {
+    /// Nothing tells a logout from a server that ends the shell, neither status 0 nor what was typed last. So the tab always stays
+    /// with its output. Whoever waits for the shell is told all the same.
+    @Test func noEndOfAnSSHShellClosesItsTab() async throws {
         let server = try SSHServer()
-        for (typed, isLogout) in [("exit 0\r", true), ("\u{4}", true), ("exit 3\r", false), ("kill -9 $$\r", false)] {
+        for typed in ["exit 0\r", "\u{4}", "exit 3\r", "kill -9 $$\r"] {
             let (session, workspace) = try await shell(server)
-            // At the prompt. What is typed while the shell still starts is read late.
             try await eventually("the shell is ready") { !session.view.visibleText.isEmpty }
-            var hasEnded = false
-            session.onEnded = { hasEnded = true }
-            session.type(typed)
-            try await eventually("the shell ends") { session.state != .open && session.ssh?.state == .disconnected }
-            #expect(isDisconnected(session) != isLogout && (session.state == .closed) == isLogout, "\(typed)")
-            try await Task.sleep(for: .milliseconds(100))
-            #expect(hasEnded == isLogout, "\(typed)")
+            try await expectStays(session, typed) { session.type(typed) }
             await workspace.closeAll()
         }
     }
 
-    /// As with TMOUT: the shell ends in good order, and nobody typed anything.
-    @Test(arguments: [false, true]) func aShellThatEndsByItselfStaysUnlessSomeoneWaits(_ hasCaller: Bool) async throws {
-        let (session, workspace) = try await shell(SSHServer(extra: "ForceCommand echo last-words; sleep 0.3"))
-        var hasEnded = false
-        session.onEnded = { hasEnded = true }
-        session.hasCaller = hasCaller
-        try await eventually("the shell ends") { session.state != .open && session.ssh?.state == .disconnected }
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(isDisconnected(session) != hasCaller && hasEnded == hasCaller)
+    /// As with TMOUT, on its own or a moment after Return: the shell ends in good order, with status 0.
+    @Test(arguments: [false, true]) func aShellThatTheServerEndsStays(_ hasTyped: Bool) async throws {
+        // The command would take the place of SFTP too and wait there for a line.
+        let command = (hasTyped ? "read line; " : "") + "echo last-words; sleep 1; exit 0"
+        let (session, workspace) = try await shell(SSHServer(extra: "ForceCommand \(command)"), mode: .terminalOnly)
+        try await expectStays(session, command) { if hasTyped { session.type("ls\r") } }
         #expect(session.view.visibleText.contains("last-words"))
         await workspace.closeAll()
     }
 
-    /// As with TMOUT=5 after a command: the shell ends well, and Return was pressed a short while ago.
-    @Test func aShellThatEndsAWhileAfterReturnStays() async throws {
-        // The command would take the place of SFTP too and wait there for a line.
-        let (session, workspace) = try await shell(SSHServer(extra: "ForceCommand read line; echo last-words; sleep 4; exit 0"), mode: .terminalOnly)
-        var hasEnded = false
-        session.onEnded = { hasEnded = true }
-        session.type("ls\r")
-        try await Task.sleep(for: .seconds(4))
-        try await eventually("the shell ends") { session.state != .open && session.ssh?.state == .disconnected }
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(isDisconnected(session) && !hasEnded && session.view.visibleText.contains("last-words"))
-        await workspace.closeAll()
-    }
-
-    /// Telnet has no way to say how a session ended. So its tab always stays, whatever was typed before.
-    @Test func noEndOfTelnetIsTakenForALogout() async throws {
+    /// Telnet has no way to say how a session ended.
+    @Test func noEndOfTelnetClosesItsTab() async throws {
         let server = try PlainServer()
-        for typed in ["exit\r", "exit", ""] {
+        for typed in ["exit\r", "\u{4}", "exit", ""] {
             let session = TerminalSession(.telnet(server.endpoint))
-            var hasEnded = false
-            session.onEnded = { hasEnded = true }
             session.start()
             try await eventually("the connection opens") { session.state == .open && server.count == 1 && session.view.visibleText.contains("ready") }
-            session.type(typed)
-            server.hangUp()
-            try await eventually("the connection ends") { session.state != .open }
-            try await Task.sleep(for: .milliseconds(100))
-            #expect(!hasEnded && isDisconnected(session), "\(typed)")
+            try await expectStays(session, typed) {
+                session.type(typed)
+                server.hangUp()
+            }
             #expect(session.view.visibleText.contains("ready"))
             await session.close()
         }
@@ -117,6 +91,15 @@ struct SessionEndTests {
         let refused = TerminalSession(.telnet(try #require(Endpoint(host: "127.0.0.1", port: SSHServer.freePort()))))
         refused.start()
         try await eventually("the connection is refused") { if case .failed = refused.state { true } else { false } }
+    }
+
+    private func expectStays(_ session: TerminalSession, _ what: String, when end: () -> Void) async throws {
+        var mayClose = false, ends = 0
+        (session.onEnded, session.onRemoteEnd) = ({ mayClose = true }, { ends += 1 })
+        end()
+        try await eventually("the shell ends") { session.state != .open && session.ssh?.state ?? .disconnected == .disconnected }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(isDisconnected(session) && !mayClose && ends == 1, "\(what)")
     }
 
     // MARK: Commands

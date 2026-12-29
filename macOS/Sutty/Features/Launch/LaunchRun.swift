@@ -29,11 +29,11 @@ final class LaunchRun {
         self.exit = exit
     }
 
-    /// The tab of this start. The start ends when the tab closes.
+    /// The tab of this start. The start ends when its shell on the server ends or when the tab closes. The tab can stay longer.
     func adopt(_ session: TerminalSession) {
         guard sessionID == nil else { return }
         sessionID = session.id
-        session.hasCaller = true
+        session.onRemoteEnd = { [weak self] in self?.complete() }
         AppModel.shared.adopt(self, for: session)
         finish(.cancelled)
         watch = session.$state.sink { [weak self] state in

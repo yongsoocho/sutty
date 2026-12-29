@@ -49,15 +49,10 @@ final class TerminalSession: ObservableObject, Identifiable {
 
     /// The saved host of a Telnet tab. An SSH tab has it in its request.
     var telnetHostID: String?
-    /// Another program opened the tab and waits for it.
-    var hasCaller = false
-    /// When Return or Control-D last went to the shell. Nothing else about what is typed is kept.
-    private var submitted: Date?
-    /// Shorter than any idle limit in use, such as TMOUT=5. A shell that takes longer to end only leaves its tab open.
-    private static let logoutWindow: TimeInterval = 3
-
-    /// The program ended by itself. The value tells if the tab may close: the shell had been open.
+    /// A program of this Mac ended by itself, so its tab may close.
     var onEnded: () -> Void = {}
+    /// The shell on the server ended. The tab stays, but whoever waits for the shell need not wait for the tab.
+    var onRemoteEnd: () -> Void = {}
     /// The name in the saved hosts can change while the tab is open.
     @Published var displayName = ""
 
@@ -270,18 +265,19 @@ final class TerminalSession: ObservableObject, Identifiable {
             state = opened == nil ? .failed(reason.text) : .disconnected(reason.text)
             answerOpening(false)
         case .ended(.exited(let code)):
-            let wasOpen = state == .open, isLogout = isLogout(code)
-            state = !wasOpen || isLogout ? .closed : .disconnected(Self.reason(code))
+            let wasOpen = state == .open, isRemote = hasEncoding
+            state = wasOpen && isRemote ? .disconnected(Self.reason(code)) : .closed
             title = TerminalTitle()
             answerOpening(false)
             guard wasOpen else { return }
+            if isRemote { onRemoteEnd() }
             Task {
                 // The shell was what the user wanted from the server.
                 await backend?.close()
                 backend = nil
                 // Files go on without the shell. Breaking them off is up to the user.
                 if !hasOpenFiles { await ssh?.close() }
-                guard isLogout else { return }
+                guard !isRemote else { return }
                 // What a program of the user says about its failure stays on the screen. `ssh` ends with 255 when it could not connect.
                 if case .command(let command, _) = kind, let code, code == 255 || code != 0 && command.kind != .ssh { return }
                 onEnded()
@@ -289,23 +285,14 @@ final class TerminalSession: ObservableObject, Identifiable {
         }
     }
 
-    /// What is known about an end that is no certain logout. Nothing is guessed.
+    /// What is known about the end of a shell on a server. A server ends an idle one exactly as it ends one that the user left,
+    /// also with status 0 and right after Return. So no such end is taken for a logout: only the user closes the tab.
     private static func reason(_ code: Int32?) -> String {
         if let code, code != 0 {
             return T("셸이 종료 코드 \(code)(으)로 끝났습니다. 탭과 출력을 유지합니다.", "The shell ended with exit code \(code). The tab and its output stay.")
         }
         return T("서버가 세션을 끝냈습니다. 로그아웃인지 시간 초과인지 확인할 수 없어 탭과 출력을 유지합니다.",
                  "The server ended the session. It is not known whether this was a logout or a timeout, so the tab and its output stay.")
-    }
-
-    /// Only a shell whose server says that it ended well, with status 0, can have been left by the user. Telnet never says so.
-    /// An idle shell can end in the same way, so the end also has to follow Return or Control-D at once. Neither is enough alone.
-    private func isLogout(_ code: Int32?) -> Bool {
-        guard hasEncoding else { return true }
-        // Whoever waits for a tab that nobody typed into gets its end.
-        if hasCaller, submitted == nil { return true }
-        guard code == 0, let submitted else { return false }
-        return Date.now.timeIntervalSince(submitted) <= Self.logoutWindow
     }
 
     /// Whether transfers or edited files need the connection. Closing the tab then asks first.
@@ -358,10 +345,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         guard let sent = encoding.encode(data) else {
             return Notices.shared.show(encoding.refusal)
         }
-        guard let backend else { return }
-        backend.write(sent)
-        // What was refused never reached the shell and cannot have ended it.
-        if data.contains(where: { [0x0D, 0x0A, 0x04].contains($0) }) { submitted = .now }
+        backend?.write(sent)
     }
 
     func copyScreen() {
