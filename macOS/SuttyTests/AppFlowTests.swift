@@ -208,8 +208,8 @@ struct AppFlowTests {
         if let id = run.sessionID { await model.close(id) }
     }
 
-    /// Whoever started the tab waits for the reconnected one, not for a tab that has gone.
-    @Test func areconnectedTabKeepsItsCaller() async throws {
+    /// Whoever started the tab waits for the reconnected one, not for a tab that has gone. The end of its shell is enough.
+    @Test(arguments: [false, true]) func areconnectedTabKeepsItsCaller(_ endsShell: Bool) async throws {
         let server = try trusted()
         var host = HostProfile()
         (host.displayName, host.host, host.port, host.username) = ("Again", "127.0.0.1", server.port, SSHServer.user)
@@ -227,8 +227,10 @@ struct AppFlowTests {
         let new = try #require(run.sessionID)
         #expect(new != old.id && model.workspace.sessions[new]?.ssh?.isConnected == true && model.workspace.activeSession?.id == new)
         #expect(model.workspace.sessions[old.id] === old, "What the lost tab shows stays")
-        await model.close(new)
+        if endsShell { model.workspace.sessions[new]?.type("exit 3\r") } else { await model.close(new) }
         #expect(await result == .success)
+        #expect(model.workspace.sessions[old.id] === old && (model.workspace.sessions[new] != nil) == endsShell, "Both tabs keep their output")
+        await model.close(new)
         await model.close(old.id)
     }
 
