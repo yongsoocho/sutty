@@ -18,6 +18,7 @@ final class ConnectionForm: ObservableObject {
     static let maximumKeyPaths = 12
     static let maximumRecentTags = 20
 
+    @Published var isTelnet = false { didSet { if isTelnet != oldValue { protocolChanged() } } }
     @Published var host = "" { didSet { edited(host != oldValue); serverEdited() } }
     @Published var user = "" { didSet { edited(user != oldValue); serverEdited() } }
     @Published var port = "22" { didSet { digits(\.port, oldValue); serverEdited() } }
@@ -74,7 +75,13 @@ final class ConnectionForm: ObservableObject {
     /// The sign-in of the saved host could not be read. That nothing is ticked to be saved is then not the user's choice.
     private var isSecretUnread = false
     /// The server of the saved host that fills the form.
-    private var savedServer: (host: String, port: String, user: String)?
+    private var savedServer: (host: String, port: String, user: String, isTelnet: Bool)?
+    /// The user chose to edit the saved host. Another address then changes that host and does not make a new one.
+    private var isEditing = false
+    /// What it is edited to is another server, which must not get what signed in to the last one.
+    private var hasNewServer = false
+    /// The tab that this connection replaces had this encoding.
+    private var carried: (host: String, port: String, user: String, encoding: TerminalEncoding)?
 
     /// What the route was before the one-time bastion was chosen.
     private struct Baseline {
@@ -97,10 +104,21 @@ final class ConnectionForm: ObservableObject {
 
     var isOneTimeBastion: Bool { baseline != nil }
     var keyPaths: [String] { settings.current.recentPrivateKeyPaths }
-    var canRememberSecrets: Bool { savesHost && method != .agent && !isOneTimeBastion }
+    var canRememberSecrets: Bool { savesHost && !isTelnet && method != .agent && !isOneTimeBastion }
+
+    private func standardPort(isTelnet: Bool) -> String { String(isTelnet ? HostProfile.telnetPort : settings.current.defaultSshPort) }
+
+    /// Only the usual port of the other protocol makes way. One that was typed or saved stays.
+    private func protocolChanged() {
+        problem = nil
+        guard !isFilling else { return }
+        if port.isEmpty || port == standardPort(isTelnet: !isTelnet) { port = standardPort(isTelnet: isTelnet) }
+        if isTelnet { setOneTimeBastion(false) }
+        serverEdited()
+    }
 
     func applyDefaults(port: Bool, keepAlive: Bool) {
-        if port { self.port = String(settings.current.defaultSshPort) }
+        if port, !isTelnet { self.port = String(settings.current.defaultSshPort) }
         if keepAlive { self.keepAlive = String(settings.current.defaultKeepAliveSeconds) }
     }
 
@@ -109,13 +127,16 @@ final class ConnectionForm: ObservableObject {
     /// Another address, port or user is another server. Nothing of the saved host may reach that one: not its place
     /// in the list, not its sign-in and not its tunnels. A user that was missing is only filled in.
     private func serverEdited() {
-        guard let saved = savedServer, host.trimmed != saved.host || port != saved.port || !saved.user.isEmpty && user.trimmed != saved.user else { return }
+        guard let saved = savedServer, host.trimmed != saved.host || port != saved.port || isTelnet != saved.isTelnet
+            || !isTelnet && !saved.user.isEmpty && user.trimmed != saved.user else { return }
         clearSecrets()
-        forgetHost()
+        guard isEditing, savesHost else { return forgetHost() }
+        (savedServer, credentialID, remembersSecrets, isSecretUnread, hasNewServer) = (nil, nil, false, false, true)
     }
 
     private func forgetHost() {
         (savedServer, hostID, credentialID, savesHost, isOrganizing) = (nil, nil, nil, false, false)
+        (isEditing, hasNewServer, carried) = (false, false, nil)
         (displayName, group, environment, isFavorite, tags) = ("", "", .unclassified, false, [])
         (tunnel, otherTunnels) = (nil, [])
     }
@@ -351,10 +372,27 @@ final class ConnectionForm: ObservableObject {
 
     // MARK: Draft
 
+    /// Fills the form with a Telnet host the user wants to change.
+    func fill(_ telnet: TelnetRequest) {
+        clearSecrets()
+        forgetHost()
+        fill { isTelnet = true }
+        (host, port, user) = (telnet.endpoint.host, String(telnet.endpoint.port), "")
+        (displayName, group, environment, isFavorite) = (telnet.displayName, telnet.group, telnet.environment, telnet.isFavorite)
+        tags = HostProfile.tags(telnet.tags)
+        hostID = telnet.hostID
+        (savesHost, isEditing, isOrganizing) = (hostID != nil, hostID != nil, true)
+        if hostID != nil { savedServer = (host.trimmed, port, "", true) }
+        problem = nil
+        moveFocus(to: .host)
+    }
+
     /// Fills the form with a connection the user wants to look at first.
-    func fill(_ draft: SSHRequest) {
+    /// - Parameter editing: The saved host is to become what the form says, also at another address.
+    func fill(_ draft: SSHRequest, editing: Bool = false) {
         endOneTimeBastion()
         savedServer = nil
+        fill { isTelnet = false }
         let login = draft.target.login
         (host, port, user, displayName) = (login.endpoint.host, String(login.endpoint.port), login.user, draft.displayName.trimmed)
         (password, passphrase, keyPath) = ("", "", "")
@@ -391,7 +429,9 @@ final class ConnectionForm: ObservableObject {
             (destinationHost, destinationPort) = (rule.destinationHost, rule.destinationPort > 0 ? String(rule.destinationPort) : "")
         }
         (hostID, credentialID) = (draft.hostID, draft.credentialID)
-        if hostID != nil { savedServer = (host.trimmed, port, user.trimmed) }
+        if hostID != nil { savedServer = (host.trimmed, port, user.trimmed, false) }
+        (isEditing, hasNewServer) = (editing && hostID != nil, false)
+        carried = draft.encoding.map { (host.trimmed, port, user.trimmed, $0) }
         savesHost = draft.savesHost || hostID != nil
         remembersSecrets = draft.remembersSecrets && credentialID != nil
         isSecretUnread = draft.isSecretMissing && credentialID != nil
@@ -419,17 +459,33 @@ final class ConnectionForm: ObservableObject {
         moveFocus(to: input)
     }
 
-    /// The connection the form describes.
-    func request() throws -> SSHRequest {
-        func port(_ text: String) -> Int? { Int(text).flatMap { (1...65535).contains($0) ? $0 : nil } }
+    private func port(_ text: String) -> Int? { Int(text).flatMap { (1...65535).contains($0) ? $0 : nil } }
+
+    private func endpoint() throws -> Endpoint {
         guard !host.trimmed.isEmpty else { throw Problem(input: .host, text: T("서버 주소를 입력하세요.", "Enter a server address.")) }
-        guard !user.trimmed.isEmpty else { throw Problem(input: .user, text: T("사용자 이름을 입력하세요.", "Enter a user name.")) }
-        guard let number = port(self.port) else {
-            throw Problem(input: .port, text: T("SSH 포트는 1~65535 사이여야 합니다.", "SSH port must be between 1 and 65535."))
+        guard let number = port(port) else {
+            throw Problem(input: .port, text: T("포트는 1~65535 사이여야 합니다.", "The port must be between 1 and 65535."))
         }
         guard let endpoint = Endpoint(host: host, port: number) else {
             throw Problem(input: .host, text: T("서버 주소를 확인하세요.", "Check the server address."))
         }
+        return endpoint
+    }
+
+    /// The Telnet connection the form describes. The server asks for a sign-in itself, in the terminal.
+    func telnetRequest() throws -> TelnetRequest {
+        var request = TelnetRequest(endpoint: try endpoint(), displayName: displayName.trimmed, tags: tags)
+        request.savesHost = savesHost
+        request.hostID = hasNewServer && !savesHost ? nil : hostID
+        if savesHost { (request.group, request.environment, request.isFavorite) = (group.trimmed, environment, isFavorite) }
+        return request
+    }
+
+    /// The connection the form describes.
+    func request() throws -> SSHRequest {
+        guard !host.trimmed.isEmpty else { throw Problem(input: .host, text: T("서버 주소를 입력하세요.", "Enter a server address.")) }
+        guard !user.trimmed.isEmpty else { throw Problem(input: .user, text: T("사용자 이름을 입력하세요.", "Enter a user name.")) }
+        let endpoint = try endpoint()
         if method == .key, keyPath.trimmed.isEmpty {
             throw Problem(input: .keyPath, text: T("개인 키 파일을 선택하세요.", "Choose a private-key file."))
         }
@@ -447,7 +503,9 @@ final class ConnectionForm: ObservableObject {
         request.isOneTimeBastion = isOneTimeBastion
         request.savesHost = savesHost && !isOneTimeBastion
         request.remembersSecrets = request.savesHost && remembersSecrets
-        (request.hostID, request.credentialID) = (hostID, credentialID)
+        // Without being saved, another server is just another one, also while a host is edited.
+        (request.hostID, request.credentialID) = (hasNewServer && !request.savesHost ? nil : hostID, credentialID)
+        if let carried, (carried.host, carried.port, carried.user) == (host.trimmed, self.port, user.trimmed) { request.encoding = carried.encoding }
         request.isSecretMissing = isSecretUnread && credentialID != nil
         if request.savesHost || isOneTimeBastion {
             (request.group, request.environment, request.isFavorite) = (group.trimmed, environment, isFavorite)
@@ -507,6 +565,11 @@ final class ConnectionForm: ObservableObject {
     func submit() async {
         guard !isConnecting else { return }
         problem = nil
+        if isTelnet { return await submitTelnet() }
+        if hasNewServer, method == .password, password.isEmpty {
+            return fail(.password, T("연결 대상이 바뀌어 저장된 비밀번호를 비웠습니다. 새 대상의 비밀번호를 입력하세요. 연결에 성공하면 저장된 호스트를 갱신합니다.",
+                                     "The target changed, so the saved password was cleared. Enter the password for the new target. The saved host is updated once connected."))
+        }
         let request: SSHRequest
         do { request = try self.request() } catch {
             if let problem = error as? Problem { fail(problem.input, problem.text) }
@@ -528,5 +591,19 @@ final class ConnectionForm: ObservableObject {
         guard (host, port, user) == server else { return }
         // The next one typed here is not this host, and must not take its place in the list.
         if session?.ssh?.isConnected == true { forgetHost() }
+    }
+
+    private func submitTelnet() async {
+        let request: TelnetRequest
+        do { request = try telnetRequest() } catch {
+            if let problem = error as? Problem { fail(problem.input, problem.text) }
+            return
+        }
+        rememberTags()
+        isConnecting = true
+        let server = (host, port)
+        let session = await AppModel.shared.openTelnet(request)
+        isConnecting = false
+        if isTelnet, (host, port) == server, session?.opened != nil { forgetHost() }
     }
 }

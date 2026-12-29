@@ -121,7 +121,7 @@ struct HostStore {
         guard HostProfile.tags(labels, limit: .max).count <= 16 else { throw InvalidValue("Choose at most 16 tags.") }
         let changed = try database.run("""
         UPDATE host_profiles SET display_name = ?, group_name = ?, tags_json = ?, environment = ?, updated_at_utc = ?
-        WHERE id = ? AND launch_kind = 'SuttySsh' AND updated_at_utc = ?
+        WHERE id = ? AND launch_kind IN ('SuttySsh', 'Telnet') AND updated_at_utc = ?
         """, [.text(name), .text(group.clean(64, "group name")), .text(Self.encode(HostProfile.tags(labels))), .text(environment.rawValue),
               .text(Database.text(.now)), .text(original.id), .text(Database.text(original.updated))])
         guard changed == 1 else { return false }
@@ -141,7 +141,7 @@ struct HostStore {
     /// window can take the sign-in for an unused one before the host refers to it.
     /// - Parameter secret: Nil forgets what is stored. An empty one, for which nothing was typed, keeps it.
     func save(_ draft: HostProfile, id: String?, secret: CredentialSecret?, in vault: CredentialVault = .hosts) throws -> HostProfile {
-        var created: String?
+        var created: String?, keepsOld = false
         do {
             let (old, saved) = try database.transaction {
                 var draft = draft
@@ -149,14 +149,22 @@ struct HostStore {
                 draft.authenticationAlias = old?.authenticationAlias
                 draft.credentialID = nil
                 if let secret {
-                    if secret.isEmpty { draft.credentialID = old?.credentialID } else {
-                        created = try vault.store(secret)
+                    var kept = secret
+                    if secret.isEmpty, let old, let id = old.credentialID {
+                        if old.route.hasSameServer(as: draft.route) { draft.credentialID = id } else if let stored = try? vault.read(id) {
+                            // The way there leads over another server now, which must not get the password of the last one.
+                            (kept.password, kept.privateKeyPassphrase) = (stored.password, stored.privateKeyPassphrase)
+                        } else { keepsOld = true }
+                    }
+                    if !kept.isEmpty {
+                        created = try vault.store(kept)
                         draft.credentialID = created
                     }
                 }
                 return (old, try save(draft, id: id))
             }
-            if old?.credentialID != saved.credentialID { try? discardCredential(old?.credentialID, in: vault) }
+            // One that could not be read is not deleted unseen.
+            if old?.credentialID != saved.credentialID, !keepsOld { try? discardCredential(old?.credentialID, in: vault) }
             return saved
         } catch {
             if let created { try? vault.delete(created) }
@@ -242,7 +250,7 @@ struct HostStore {
     }
 
     static func check(_ route: PersonalRoute, for host: HostProfile) throws {
-        guard !host.isCommand, host.route.canConnect else { throw InvalidValue("Review the saved SSH route before connecting.") }
+        guard host.isSSH, host.route.canConnect else { throw InvalidValue("Review the saved SSH route before connecting.") }
         if route == .direct, host.route.disableDirect { throw InvalidValue("This host requires an indirect route.") }
         if case .bastion(let id) = route, id.isEmpty || id == host.id { throw InvalidValue("Choose a different saved gateway.") }
     }
@@ -256,7 +264,7 @@ struct HostStore {
 extension HostProfile {
     /// A direct SSH host with a complete sign-in. A bastion behind another route is not supported.
     var canBeBastion: Bool {
-        !isCommand && !username.isEmpty && !host.isEmpty && !host.contains(where: \.isWhitespace) && route.canConnect
+        isSSH && !username.isEmpty && !host.isEmpty && !host.contains(where: \.isWhitespace) && route.canConnect
             && !route.disableDirect && route.kind == .direct && authMethod != .interactive && (authMethod != .key || !privateKeyPath.isEmpty)
     }
 

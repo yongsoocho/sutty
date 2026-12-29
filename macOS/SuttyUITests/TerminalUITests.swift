@@ -240,7 +240,8 @@ final class TerminalUITests: XCTestCase {
         expectScreen("the remote shell answers", after: "printf 'ssh=%s,%s\\n' $((7*7)) \"${SSH_CONNECTION%% *}\"\r", "ssh=49,127.0.0.1")
         keepPicture("Connected")
         app.typeText("exit\r")
-        XCTAssertTrue(wait { self.app.descendants(matching: .any).matching(identifier: "tab").count == 1 }, "Logging out closes the tab")
+        XCTAssertTrue(app.buttons["Reconnect"].waitForExistence(timeout: 15), "The end of the shell is shown")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tab").count, 2, "The tab stays with its output")
     }
 
     func testLaunchPerformance() {

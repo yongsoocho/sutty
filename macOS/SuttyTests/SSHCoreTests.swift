@@ -229,12 +229,13 @@ struct SSHCoreTests {
         try await session.connect(Answers().make())
         SettingsStore.shared.change { $0.sftpConflictPolicy = "Skip" }
         var hasEnded = false
-        session.onEnded = { hasEnded = true }
+        session.onRemoteEnd = { hasEnded = true }
         let upload = Task { await browser.upload([source], to: folder) }
         while browser.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
         session.type("exit\r")
         while !hasEnded { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(session.state == .closed && session.ssh?.isConnected == true)
+        if case .disconnected = session.state {} else { Issue.record("The tab stays and says that the shell has ended") }
+        #expect(session.ssh?.isConnected == true)
         await upload.value
         #expect(browser.rows.first?.state == .completed)
         #expect(try FileManager.default.attributesOfItem(atPath: folder + "/big")[.size] as? Int == size)

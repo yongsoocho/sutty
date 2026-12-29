@@ -40,7 +40,7 @@
 | 한글 출력, 붙여넣기 | Implemented |
 | 한글 입력기 조합, 조합 중 영역 이동과 다른 키, 한글 자판의 Ctrl·Option 조합 | 조합 신호와 한글 자판의 키 값을 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
 | 스크롤백, 글꼴, 커서, Ctrl+H, Home/End 코드 설정 | Implemented |
-| 원격 세션별 문자 인코딩(R16): UTF-8, EUC-KR, CP949, ISO-8859-1 | Implemented(설정의 기본값, 탭별 메뉴, 받는 글자와 보내는 글자의 변환). `read`처럼 서버가 줄을 편집하는 곳의 Backspace는 SSH 탭이 연결될 때의 인코딩을 따른다. 실제 EUC-KR 서버와 화면은 Not Tested. 명령 패널과 Multi Command의 SSH exec 출력에는 적용하지 않는다 |
+| 원격 세션별 문자 인코딩(R16): UTF-8, EUC-KR, CP949, ISO-8859-1 | Implemented(설정의 기본값, 탭별 메뉴, 받는 글자와 보내는 글자의 변환). `read`처럼 서버가 줄을 편집하는 곳의 Backspace는 SSH 탭이 연결될 때의 인코딩을 따른다. 재연결한 탭은 이전 탭의 인코딩을 이어받는다. 명령 패널과 Multi Command의 SSH exec는 대상 탭의 인코딩으로 명령을 보내고 결과를 읽으며, 쓸 수 없는 문자가 있으면 그 대상에는 보내지 않는다. 실제 EUC-KR 서버와 화면은 Not Tested |
 | 놓으면 복사, 더블클릭 단어, 세 번 클릭 줄 | Not Tested |
 | Alt+드래그 사각형 선택 | Implemented. ⌥+드래그 |
 | 우클릭 붙여넣기 | Not Tested |
@@ -50,7 +50,7 @@
 | 출력 검색 | Not Tested. SwiftTerm 검색 막대를 쓴다 |
 | 출력이 너무 많으면 버리고 안내 | macOS Specific. 버리지 않고 읽는 속도를 늦춘다 |
 | 화면 낭독 모드 | Not Tested |
-| 셸이 끝나면 탭 자동 닫기, 끄기 | Implemented |
+| 셸이 끝나면 탭 자동 닫기, 끄기 | Implemented. 로컬 셸과 프로그램에만 적용한다 |
 | 마지막 탭을 닫으면 새 셸 없이 Home, 설정을 켜면 Sutty 종료 | Implemented. 종료 여부 판단과 설정 저장은 자동 테스트가 통과했다. 직접 닫는 조작은 Not Tested |
 | 확인창에 답한 뒤 터미널로 입력 복귀 | Implemented. 자동 테스트가 통과했다 |
 | 닫을 때 프로세스 트리 종료(Job Object) | macOS Specific. 셸과 작업에 종료를 알리고 1초 뒤 강제로 끝낸다. tmux 서버와 nohup 프로세스는 남는다 |
@@ -84,9 +84,9 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | SSH Jump, HTTP CONNECT, SOCKS4·5, ProxyCommand | Implemented |
 | 경로를 강제하고 직접 연결 차단 | Implemented |
 | 로컬·원격·동적 터널, 터널별 오류 | Implemented |
-| 끊김 감지, 재연결 | Implemented |
+| 끊김 감지, 재연결 | Implemented. 원격 셸의 종료는 종료 코드나 직전 입력과 관계없이 로그아웃으로 추정하지 않고 탭과 출력을 남긴다(R06 B안). 다른 프로그램이 연 탭은 셸이 끝나면 호출자에게 결과를 돌려주고 탭은 남긴다. Windows는 #338에서 맞춘다. 재연결하면 출력이 있는 이전 탭은 그대로 두고 옆에 새 탭을 연다 |
 | 연결 진단 9단계, 오류 코드, 연결 정보 | Implemented |
-| Telnet, 평문 경고 | Implemented |
+| Telnet, 평문 경고, Home 양식의 SSH/Telnet 선택, 저장·기록·재연결 | Implemented. 공유 JSON과 작업공간 복원에서는 제외한다 |
 | 한 줄 연결(`ssh worker1`, `multipass …`) | Implemented |
 | `--host`, `--version`, `--help`, PuTTY 형식 인자, `sftp://` | Implemented. 터미널에서 실행하면 터미널에 답한다 |
 | 없음 | macOS Specific. `ssh://`와 `telnet://`도 연다. 다른 앱이 연 주소는 먼저 확인한다 |
@@ -110,7 +110,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 
 | Windows v0.7.1 | macOS |
 |---|---|
-| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented. 경유 경로를 썼던 기록은 직접 연결하지 않고 편집기에서 경로를 다시 확인한다 |
+| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented. 경유 경로를 썼던 기록은 직접 연결하지 않고 편집기에서 경로를 다시 확인한다. 호스트 메뉴의 `연결 정보 편집…`은 연결에 성공해야 저장하며, 대상이 바뀌면 이전 비밀번호를 쓰지 않는다 |
 | 비밀번호 보관(DPAPI) | macOS Specific. 키체인에 저장하며 이 Mac 밖으로 옮겨지지 않는다. Windows의 암호화 데이터는 옮길 수 없다 |
 | 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
 | 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |
