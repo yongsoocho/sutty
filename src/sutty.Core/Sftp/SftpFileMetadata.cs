@@ -86,7 +86,7 @@ internal static class SftpFileMetadata
     }
 
     // SSH.NET SetPermissions accepts octal digits written as a decimal number (e.g. 750).
-    private static short Mode(SftpFileAttributes file)
+    internal static short Mode(SftpFileAttributes file)
     {
         static int Digit(bool four, bool two, bool one) => (four ? 4 : 0) + (two ? 2 : 0) + (one ? 1 : 0);
         return (short)(1000 * Digit(file.IsUIDBitSet, file.IsGroupIDBitSet, file.IsStickyBitSet) +
