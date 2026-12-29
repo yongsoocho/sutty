@@ -35,7 +35,9 @@ public sealed class HostProfile
 {
     public string LaunchKind { get; init; } = "SuttySsh";
     public string LaunchCommand { get; init; } = "";
-    public bool IsExternalCommand => !string.Equals(LaunchKind, "SuttySsh", StringComparison.Ordinal);
+    /// <summary>A plaintext Telnet host: an address and a port. It has no credential, route or tunnel.</summary>
+    public bool IsTelnet => LaunchKind == HostProfileStore.TelnetKind;
+    public bool IsExternalCommand => LaunchKind != "SuttySsh" && !IsTelnet;
 
     // Transient registry launch policy. Never store it on a vault profile.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -87,6 +89,7 @@ public sealed class HostProfileDraft
 /// </summary>
 public static partial class HostProfileStore
 {
+    public const string TelnetKind = "Telnet";
     private const int MaxProfiles = 10_000;
     private const string LegacyPinsMigration = "host_profiles_from_legacy_pins_v1";
     private static readonly object Gate = new();
@@ -275,7 +278,7 @@ public static partial class HostProfileStore
         command.CommandText = """
             UPDATE host_profiles SET display_name = $name, group_name = $group, tags_json = $tags,
                 environment = $environment, updated_at_utc = $now
-            WHERE id = $id AND launch_kind = 'SuttySsh' AND updated_at_utc = $expected
+            WHERE id = $id AND launch_kind IN ('SuttySsh', 'Telnet') AND updated_at_utc = $expected
             """;
         command.Parameters.AddWithValue("$name", display);
         command.Parameters.AddWithValue("$group", folder);
@@ -551,7 +554,18 @@ public static partial class HostProfileStore
 
     private static HostProfileDraft Normalize(HostProfileDraft draft)
     {
-        if (!string.Equals(draft.LaunchKind, "SuttySsh", StringComparison.Ordinal))
+        var telnet = draft.LaunchKind == TelnetKind;
+        if (telnet)
+        {
+            // Nothing of an SSH host may stay behind in a protocol that sends everything in plaintext.
+            draft = new HostProfileDraft
+            {
+                LaunchKind = TelnetKind, DisplayName = draft.DisplayName, Host = draft.Host,
+                Port = draft.Port is >= 1 and <= 65535 ? draft.Port : 23, Tags = draft.Tags,
+                GroupName = draft.GroupName, Environment = draft.Environment, IsFavorite = draft.IsFavorite,
+            };
+        }
+        else if (!string.Equals(draft.LaunchKind, "SuttySsh", StringComparison.Ordinal))
             return NormalizeCommandDraft(draft);
         if (!string.IsNullOrWhiteSpace(draft.LaunchCommand))
             throw new ArgumentException("An SSH profile cannot contain an external launch command.", nameof(draft));
@@ -585,6 +599,7 @@ public static partial class HostProfileStore
 
         return new HostProfileDraft
         {
+            LaunchKind = draft.LaunchKind,
             DisplayName = displayName,
             Host = host,
             Port = port,

@@ -38,7 +38,7 @@ Directory.CreateDirectory(scratch);
 try
 {
     TransferSelectionTests.Run(scratch, Assert);
-    var admission = new SftpQueueAdmission(scratch);
+    var admission = new SftpQueueAdmission();
     var upload = new SftpQueuedJob { SourcePath = Path.Combine(scratch, "sample"), DestinationPath = "/folder/a" };
     using (var first = await admission.EnterAsync(upload, 2, default))
     {
@@ -51,11 +51,23 @@ try
             try { using var unexpected = await third; throw new Exception("admission ignored cancellation"); }
             catch (OperationCanceledException) { }
         }
+        // A second app instance has a queue of its own and does not wait for this one.
+        using (await new SftpQueueAdmission().EnterAsync(upload with { DestinationPath = "/folder/d" }, 1, default)
+                   .WaitAsync(TimeSpan.FromSeconds(3))) { }
         var conflict = admission.EnterAsync(upload with { DestinationPath = "/folder/./a" }, 4, default);
         Assert(!conflict.IsCompleted, "normalized destinations must serialize");
         first.Dispose();
         using var released = await conflict.WaitAsync(TimeSpan.FromSeconds(3));
     }
+    // Two instances never write one partial file. The same transfer is refused while the other runs.
+    var claims = new[] { "claims", "claims" }.Select(name => new SftpTransferCheckpointStore(Path.Combine(scratch, name + ".json"))).ToArray();
+    using (claims[0].ClaimStagedFile("same"))
+    {
+        await AssertThrowsAsync<SftpTransferBusyException>(() => Task.Run(() => claims[1].ClaimStagedFile("same")),
+            "a transfer that another instance runs is refused");
+        using var other = claims[1].ClaimStagedFile("other");
+    }
+    using (claims[1].ClaimStagedFile("same")) { }
     DirectoryComparisonTests.Run(Assert);
     var source = Path.Combine(scratch, "source.txt");
     var remote = Path.Combine(scratch, "remote");

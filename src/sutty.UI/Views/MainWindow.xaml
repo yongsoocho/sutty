@@ -393,7 +393,7 @@
             Width="8"
             Margin="0,38,-4,0"
             HorizontalAlignment="Right"
-            AutomationProperties.Name="Resize side panel"
+            AutomationProperties.Name="{x:Bind h:Loc.T('보조 패널 크기 조절', 'Resize side panel')}"
             Background="Transparent"
             Canvas.ZIndex="10"
             ResizeBehavior="CurrentAndNext"

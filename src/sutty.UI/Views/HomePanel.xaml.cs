@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using sutty.Core.Models;
@@ -30,6 +31,8 @@ public sealed partial class HomePanel : UserControl
     private SavedHostBinding? _saved;
     // The password fields hold what the vault had for that host, not what the user typed.
     private bool _savedSecretsLoaded;
+    // The user chose to edit that host, so a new address changes it instead of making another host.
+    private bool _editingSaved;
     // The form edits the first tunnel of a saved host. The others stay as they are.
     private SshPortForwardingRule[] _otherForwardings = [];
     private bool _connectInFlight;
@@ -72,14 +75,30 @@ public sealed partial class HomePanel : UserControl
             KeyPathBox.Text = _keyPathHistory[0];
 
         UpdateAuthUi();
+        UpdateProfileOptions();
         RefreshProxyCommandPreview();
         ActualThemeChanged += (_, _) => UpdateAuthUi();
+    }
+
+    private bool IsTelnet => (ProtocolCombo?.SelectedItem as ComboBoxItem)?.Tag is "Telnet";
+
+    private static string DefaultPort(bool telnet) => telnet ? "23" : SettingsService.Current.DefaultSshPort.ToString();
+
+    private void ProtocolCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AdvancedExpander is null) return; // Still being built.
+        // Only the other protocol's own default is replaced. A port the user or a saved host chose stays.
+        if (PortBox.Text.Length == 0 || PortBox.Text == DefaultPort(!IsTelnet)) PortBox.Text = DefaultPort(IsTelnet);
+        if (IsTelnet) EndOneTimeBastion();
+        ClearFormStatus();
+        UpdateAuthUi();
+        UpdateProfileOptions();
     }
 
     public void ApplyConnectionDefaults(bool applyPort = true, bool applyKeepAlive = true)
     {
         var settings = SettingsService.Current;
-        if (applyPort)
+        if (applyPort && !IsTelnet)
             PortBox.Text = settings.DefaultSshPort.ToString();
         if (applyKeepAlive)
             KeepAliveBox.Value = settings.DefaultKeepAliveSeconds;
@@ -89,15 +108,18 @@ public sealed partial class HomePanel : UserControl
     {
         Bindings.Update();
         RefreshRouteLabels();
+        UpdateProfileOptions();
         RefreshProxyCommandPreview();
         RefreshSavedBastions();
         RefreshBastionPath();
     }
 
     /// <summary>Loads a saved-host or history draft. Secrets are supplied only from the encrypted vault.</summary>
-    public void ApplyConnectionDraft(SshConnectionInfo draft)
+    public void ApplyConnectionDraft(SshConnectionInfo draft, bool editSaved = false)
     {
         EndOneTimeBastion();
+        _submitted = null; // A connection that is still being made belongs to what the form held before.
+        ProtocolCombo.SelectedIndex = draft.IsTelnet ? 1 : 0;
         HostBox.Text = draft.Host?.Trim() ?? "";
         PortBox.Text = (draft.Port is >= 1 and <= 65535 ? draft.Port : 22).ToString();
         DisplayNameBox.Text = draft.DisplayName?.Trim() ?? "";
@@ -155,9 +177,12 @@ public sealed partial class HomePanel : UserControl
         _otherForwardings = draft.PortForwardings?.Skip(1).ToArray() ?? [];
 
         _saved = SavedHostBinding.Create(draft.SavedHostId, draft.CredentialId,
-            draft.Host, draft.Port is >= 1 and <= 65535 ? draft.Port : 22, draft.Username);
+            draft.Host, draft.Port is >= 1 and <= 65535 ? draft.Port : 22, draft.Username)
+            is { } binding ? binding with { IsTelnet = draft.IsTelnet } : null;
         _savedSecretsLoaded = _saved is not null;
-        SaveProfileCheck.IsChecked = draft.SaveProfile || _saved is not null;
+        _editingSaved = editSaved && _saved is not null;
+        // Connecting changes a saved host only when the user asked to edit it or checks this box.
+        SaveProfileCheck.IsChecked = draft.SaveProfile;
         RememberCredentialCheck.IsChecked = draft.RememberCredential && _saved?.CredentialId is not null;
         GroupBox.Text = draft.GroupName?.Trim() ?? "";
         FavoriteCheck.IsChecked = draft.IsFavorite;
@@ -194,7 +219,9 @@ public sealed partial class HomePanel : UserControl
 
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (string.IsNullOrWhiteSpace(UsernameBox.Text))
+            if (IsTelnet)
+                HostBox.Focus(FocusState.Programmatic);
+            else if (string.IsNullOrWhiteSpace(UsernameBox.Text))
                 UsernameBox.Focus(FocusState.Programmatic);
             else if (_authMethod == SshAuthMethod.Password)
                 PasswordBox.Focus(FocusState.Programmatic);
@@ -270,6 +297,7 @@ public sealed partial class HomePanel : UserControl
         RouteHostLabel.Text = isJump
             ? Loc.T("점프 호스트", "JUMP HOST")
             : Loc.T("프록시 주소", "PROXY HOST");
+        AutomationProperties.SetName(ProxyHostBox, RouteHostLabel.Text);
         ProxyUsernameBox.Header = isJump
             ? Loc.T("점프 호스트 사용자", "Jump-host user")
             : Loc.T("프록시 사용자 (선택)", "Proxy user (optional)");
@@ -317,6 +345,7 @@ public sealed partial class HomePanel : UserControl
         var clearedSecrets = _savedSecretsLoaded;
         if (clearedSecrets) ClearTransientSecrets();
         _saved = null;
+        _editingSaved = false;
         _otherForwardings = [];
         SelectForwarding(null);
         DisplayNameBox.Text = "";
@@ -325,6 +354,7 @@ public sealed partial class HomePanel : UserControl
         SelectEnvironment(null);
         Tags.Clear();
         AddTagButton.IsEnabled = true;
+        UpdateProfileOptions();
         if (clearedSecrets)
             ShowFormError(PasswordBox,
                 "저장된 호스트와 다른 서버입니다. 새 호스트로 연결하도록 저장된 비밀번호·이름·그룹·태그·터널을 비웠습니다. 인증 정보를 입력한 뒤 다시 연결하세요.",
@@ -468,13 +498,17 @@ public sealed partial class HomePanel : UserControl
         StyleAuthButton(AuthKeyBtn, _authMethod == SshAuthMethod.PublicKey);
         StyleAuthButton(AuthAgentBtn, _authMethod == SshAuthMethod.Agent);
         StyleAuthButton(AuthKeyboardBtn, _authMethod == SshAuthMethod.KeyboardInteractive);
-        PasswordPanel.Visibility = _authMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
+        // Telnet has no sign-in of its own. The server asks in the terminal.
+        var ssh = !IsTelnet;
+        UsernameField.Visibility = AuthenticationSection.Visibility = AdvancedExpander.Visibility =
+            RememberCredentialCheck.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        PasswordPanel.Visibility = ssh && _authMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
             ? Visibility.Visible
             : Visibility.Collapsed;
-        KeyPanel.Visibility = _authMethod == SshAuthMethod.PublicKey
+        KeyPanel.Visibility = ssh && _authMethod == SshAuthMethod.PublicKey
             ? Visibility.Visible
             : Visibility.Collapsed;
-        AgentPanel.Visibility = _authMethod == SshAuthMethod.Agent
+        AgentPanel.Visibility = ssh && _authMethod == SshAuthMethod.Agent
             ? Visibility.Visible
             : Visibility.Collapsed;
         KeyboardInteractiveHint.Visibility = _authMethod == SshAuthMethod.KeyboardInteractive
@@ -493,9 +527,12 @@ public sealed partial class HomePanel : UserControl
 
     private void UpdateProfileOptions()
     {
+        SaveProfileText.Text = _saved is null
+            ? Loc.T("이 연결을 저장된 호스트로 보관", "Save this connection as a host")
+            : Loc.T("연결에 성공하면 저장된 호스트를 이 내용으로 갱신", "Update the saved host with these details after connecting");
         var saveProfile = SaveProfileCheck.IsChecked == true && _oneTimeBastionBaseline is null;
         ProfileOptionsPanel.Visibility = saveProfile ? Visibility.Visible : Visibility.Collapsed;
-        RememberCredentialCheck.IsEnabled = saveProfile && _authMethod != SshAuthMethod.Agent;
+        RememberCredentialCheck.IsEnabled = saveProfile && !IsTelnet && _authMethod != SshAuthMethod.Agent;
         if (!RememberCredentialCheck.IsEnabled)
             RememberCredentialCheck.IsChecked = false;
     }
@@ -691,7 +728,7 @@ public sealed partial class HomePanel : UserControl
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(UsernameBox.Text))
+        if (!IsTelnet && string.IsNullOrWhiteSpace(UsernameBox.Text))
         {
             ShowFormError(
                 UsernameBox,
@@ -704,14 +741,37 @@ public sealed partial class HomePanel : UserControl
         {
             ShowFormError(
                 PortBox,
-                "SSH 포트는 1~65535 사이여야 합니다.",
-                "SSH port must be between 1 and 65535.");
+                "포트는 1~65535 사이여야 합니다.",
+                "The port must be between 1 and 65535.");
             return;
         }
 
-        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim()) == true)
+        if (_saved is { TypedRoute: null } loaded &&
+            loaded.IsAnotherServer(host, port, IsTelnet ? "" : UsernameBox.Text.Trim(), route: "", IsTelnet))
         {
-            LeaveSavedHost();
+            // Without saving, another address is just another server, also while editing.
+            if (!_editingSaved || SaveProfileCheck.IsChecked != true)
+            {
+                LeaveSavedHost();
+                return;
+            }
+            // The same host at a new address. What signed in to the old one must not go to the new one.
+            var hadSecrets = _savedSecretsLoaded;
+            if (hadSecrets) ClearTransientSecrets();
+            _saved = SavedHostBinding.Create(loaded.HostId, null, host, port, IsTelnet ? "" : UsernameBox.Text.Trim())!
+                with { IsTelnet = IsTelnet };
+            if (hadSecrets && !IsTelnet && _authMethod is SshAuthMethod.Password or SshAuthMethod.PublicKey)
+            {
+                ShowFormError(_authMethod == SshAuthMethod.Password ? PasswordBox : PassphraseBox,
+                    "연결 대상이 바뀌어 저장된 비밀번호를 비웠습니다. 새 대상의 인증 정보를 입력한 뒤 다시 연결하세요. 연결에 성공하면 저장된 호스트를 갱신합니다.",
+                    "The target changed, so the saved password was cleared. Enter the credentials for the new target and connect again. The saved host is updated once connected.");
+                return;
+            }
+        }
+
+        if (IsTelnet)
+        {
+            await SubmitTelnetAsync(host, port);
             return;
         }
 
@@ -865,6 +925,36 @@ public sealed partial class HomePanel : UserControl
 
         forwardings.AddRange(_otherForwardings);
 
+        var route = new ConnectionRoute
+        {
+            Id = routeType == ConnectionRouteType.Direct
+                ? "direct"
+                : $"adhoc-{routeType.ToString().ToLowerInvariant()}",
+            Type = routeType,
+            Host = routeUsesHost ? ProxyHostBox.Text.Trim() : "",
+            Port = routeUsesHost ? proxyPort : 0,
+            Username = routeUsesHost ? ProxyUsernameBox.Text.Trim() : "",
+            Password = routeUsesHost ? ProxyPasswordBox.Password : "",
+            AuthMethod = routeType == ConnectionRouteType.SshJump
+                ? jumpAuthMethod
+                : SshAuthMethod.Password,
+            PrivateKeyPath = routeType == ConnectionRouteType.SshJump &&
+                             jumpAuthMethod == SshAuthMethod.PublicKey
+                ? JumpKeyPathBox.Text.Trim()
+                : "",
+            Passphrase = routeType == ConnectionRouteType.SshJump &&
+                         jumpAuthMethod == SshAuthMethod.PublicKey
+                ? JumpPassphraseBox.Password
+                : "",
+            Command = routeType == ConnectionRouteType.ExternalProxyCommand
+                ? ProxyCommandBox.Text.Trim()
+                : "",
+            ProxyDns = true,
+        };
+        // The user typed this form, and it only connected to the last host. Naming another server is a new host.
+        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim(), TypedKey(route, _authMethod, _authMethod == SshAuthMethod.PublicKey ? KeyPathBox.Text.Trim() : "")) == true)
+            _saved = null;
+
         var info = new SshConnectionInfo
         {
             Host = host,
@@ -888,32 +978,7 @@ public sealed partial class HomePanel : UserControl
             GroupName = saveProfile || _oneTimeBastionBaseline is not null ? GroupBox.Text.Trim() : "",
             Environment = saveProfile || _oneTimeBastionBaseline is not null ? selectedEnvironment : "Unclassified",
             IsFavorite = (saveProfile || _oneTimeBastionBaseline is not null) && FavoriteCheck.IsChecked == true,
-            Route = new ConnectionRoute
-            {
-                Id = routeType == ConnectionRouteType.Direct
-                    ? "direct"
-                    : $"adhoc-{routeType.ToString().ToLowerInvariant()}",
-                Type = routeType,
-                Host = routeUsesHost ? ProxyHostBox.Text.Trim() : "",
-                Port = routeUsesHost ? proxyPort : 0,
-                Username = routeUsesHost ? ProxyUsernameBox.Text.Trim() : "",
-                Password = routeUsesHost ? ProxyPasswordBox.Password : "",
-                AuthMethod = routeType == ConnectionRouteType.SshJump
-                    ? jumpAuthMethod
-                    : SshAuthMethod.Password,
-                PrivateKeyPath = routeType == ConnectionRouteType.SshJump &&
-                                 jumpAuthMethod == SshAuthMethod.PublicKey
-                    ? JumpKeyPathBox.Text.Trim()
-                    : "",
-                Passphrase = routeType == ConnectionRouteType.SshJump &&
-                             jumpAuthMethod == SshAuthMethod.PublicKey
-                    ? JumpPassphraseBox.Password
-                    : "",
-                Command = routeType == ConnectionRouteType.ExternalProxyCommand
-                    ? ProxyCommandBox.Text.Trim()
-                    : "",
-                ProxyDns = true,
-            },
+            Route = route,
             RoutePolicy = new ConnectionRoutePolicy
             {
                 DisableDirect = strictRouteOnly,
@@ -925,6 +990,34 @@ public sealed partial class HomePanel : UserControl
         await InvokeConnectRequestedAsync(info);
     }
 
+    private const string TelnetKey = "telnet";
+
+    private async Task SubmitTelnetAsync(string host, int port)
+    {
+        try { _ = new sutty.Core.Terminal.TelnetTerminal(host, port); } // Checks the address. Connects nothing.
+        catch (ArgumentException)
+        {
+            ShowFormError(HostBox, "호스트 이름이나 IP 주소를 확인하세요.", "Check the host name or IP address.");
+            return;
+        }
+        if (Tags.Count > 0) RememberTags();
+        if (_saved?.IsAnotherServer(host, port, "", TelnetKey, telnet: true) == true) _saved = null;
+        var save = SaveProfileCheck.IsChecked == true;
+        await InvokeConnectRequestedAsync(new SshConnectionInfo
+        {
+            IsTelnet = true,
+            Host = host,
+            Port = port,
+            DisplayName = DisplayNameBox.Text.Trim(),
+            SavedHostId = _saved?.HostId,
+            SaveProfile = save,
+            Tags = [.. Tags],
+            GroupName = save ? GroupBox.Text.Trim() : "",
+            Environment = save ? (EnvironmentCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "Unclassified" : "Unclassified",
+            IsFavorite = save && FavoriteCheck.IsChecked == true,
+        });
+    }
+
     /// <summary>
     /// Keeps the saved host that this form connected to, so connecting again does not save a second
     /// one. The same object travels from this form to the session, so a connection that another
@@ -933,8 +1026,21 @@ public sealed partial class HomePanel : UserControl
     public void RememberConnected(SshConnectionInfo info)
     {
         if (!ReferenceEquals(info, _submitted) || info.IsOneTimeBastion) return;
-        _saved = SavedHostBinding.Create(info.SavedHostId, info.CredentialId, info.Host, info.Port, info.Username);
+        var filledFromHost = _saved is { TypedRoute: null };
+        _saved = SavedHostBinding.Create(info.SavedHostId, info.CredentialId, info.Host, info.Port, info.Username)
+            is { } saved ? saved with
+            {
+                IsTelnet = info.IsTelnet,
+                // From here on another address is another host again.
+                TypedRoute = filledFromHost ? null
+                    : info.IsTelnet ? TelnetKey : TypedKey(info.Route, info.AuthMethod, info.PrivateKeyPath),
+            } : null;
+        _editingSaved = false;
+        UpdateProfileOptions();
     }
+
+    private static string TypedKey(ConnectionRoute route, SshAuthMethod auth, string? keyPath) =>
+        $"{route.Type}|{route.Host}|{route.Port}|{route.Username}|{route.Command}|{auth}|{keyPath}";
 
     private SshConnectionInfo? _submitted;
 

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using sutty.Core.Commands;
+using sutty.Core.Models;
 using sutty.Core.Terminal;
 using sutty.Setting;
 using sutty.UI.Controls;
@@ -32,6 +33,11 @@ public sealed partial class LocalTerminalView : UserControl
     private readonly SemaphoreSlim _broadcastCommandGate = new(1, 1);
     private readonly object _broadcastCaptureGate = new();
     private TerminalBroadcastCapture? _broadcastCapture;
+    // R16, Telnet only: how this session's text is read and written. Null is UTF-8.
+    // Decoding keeps half a character between chunks, so it only happens under _textEncodingGate.
+    private readonly object _textEncodingGate = new();
+    private TerminalTextEncoding? _textEncoding;
+    private string _encodingName = TerminalTextEncoding.Utf8;
     private bool _terminalResizeInProgress;
     private int _directLaunchAttempted;
     private int _closed;
@@ -69,13 +75,34 @@ public sealed partial class LocalTerminalView : UserControl
 
     /// <summary>
     /// One plaintext Telnet connection shown with the same renderer. The endpoint is
-    /// display text only. Like a direct command tab it is opened once, never
-    /// restored and never reconnected.
+    /// display text only. Like a direct command tab it is opened once and never
+    /// restored. Only the user reconnects it, which opens a new tab.
     /// </summary>
-    public LocalTerminalView(TelnetTerminal terminal, string endpoint)
+    public LocalTerminalView(TelnetTerminal terminal, string endpoint, SshConnectionInfo connection)
         : this(terminal, null, LocalShellKind.PowerShell, endpoint)
     {
+        TelnetConnection = connection;
     }
+
+    /// <summary>What a Telnet tab connects to, and the saved host it belongs to. Holds no secret.</summary>
+    internal SshConnectionInfo? TelnetConnection { get; }
+
+    /// <summary>The user asks for a new connection to the same Telnet server.</summary>
+    public event EventHandler? ReconnectRequested;
+
+    /// <summary>A Telnet connection that ended or was never made.</summary>
+    internal bool CanReconnect => IsTelnet && Volatile.Read(ref _closed) == 0 &&
+        (Terminal.TerminalState == TerminalState.Failed || _shellLifetime.HasEnded);
+
+    /// <summary>The connection was open once, so this tab can hold output worth keeping.</summary>
+    internal bool WasConnected => !_shellLifetime.CanStartAutomatically;
+
+    internal void RequestReconnect()
+    {
+        if (CanReconnect) ReconnectRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ReconnectButton_Click(object sender, RoutedEventArgs e) => RequestReconnect();
 
     private LocalTerminalView(
         IInteractiveTerminal terminal,
@@ -108,6 +135,15 @@ public sealed partial class LocalTerminalView : UserControl
         if (_workingDirectorySource is not null)
             _workingDirectorySource.WorkingDirectoryChanged += OnWorkingDirectoryChanged;
         TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
+        // R16: only a remote session has an encoding of its own. A local shell stays UTF-8.
+        if (IsTelnet)
+        {
+            EncodingButton.Visibility = Visibility.Visible;
+            TerminalSurface.InputNotRepresentable += (_, name) =>
+                TerminalEncodingMenu.ShowNotSent(EncodingButton, name);
+            TerminalEncodingMenu.Attach(EncodingButton, () => _encodingName, SetTerminalEncoding);
+            SetTerminalEncoding(SettingsService.Current.TerminalEncoding);
+        }
         TerminalSurface.AppShortcutRequested += (_, request) =>
             AppShortcutRequested?.Invoke(this, request);
         TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -191,8 +227,10 @@ public sealed partial class LocalTerminalView : UserControl
     /// <summary>Refresh labels that depend on the current Korean/English setting.</summary>
     public void RefreshLanguage()
     {
+        TerminalEncodingMenu.RefreshLanguage(EncodingButton);
         var copyLabel = Loc.T("현재 화면 텍스트 복사", "Copy visible screen text");
         AutomationProperties.SetName(CopyScreenButton, copyLabel);
+        ReconnectButton.Content = Loc.T("재연결", "Reconnect");
         ToolTipService.SetToolTip(CopyScreenButton, copyLabel);
         if (!IsExternalCommand)
         {
@@ -238,6 +276,7 @@ public sealed partial class LocalTerminalView : UserControl
         TerminalSurface.TerminalSizeChanged -= TerminalSurface_TerminalSizeChanged;
         AppShortcutRequested = null;
         WorkingDirectoryChanged = null;
+        ReconnectRequested = null;
         TerminalSurface.Close();
 
         try
@@ -298,12 +337,10 @@ public sealed partial class LocalTerminalView : UserControl
             if (Volatile.Read(ref _closed) != 0)
                 return;
 
-            if (state == TerminalState.Opening)
-            {
-                TerminalSurface.Reset();
-            }
-
             UpdateTerminalStatus(state);
+            // Say why, in the tab. A tooltip on the status alone is easy to miss.
+            if (IsTelnet && state == TerminalState.Failed)
+                TerminalSurface.Write(Encoding.UTF8.GetBytes($"\r\n[sutty: {TelnetFailure()}]\r\n"));
             if (state == TerminalState.Open)
                 TerminalSurface.FocusOnReady();
         });
@@ -318,7 +355,35 @@ public sealed partial class LocalTerminalView : UserControl
         CaptureBroadcastOutput(data);
         // Raised by the reader without a lock, so it can wait here for the page.
         TerminalSurface.WaitForRoom();
+        // Text of a Telnet server that does not write UTF-8 becomes UTF-8 here, as it arrives.
+        lock (_textEncodingGate)
+        {
+            if (_textEncoding is { } encoding) data = encoding.Decode(data);
+        }
         TerminalSurface.Write(data);
+    }
+
+    /// <summary>
+    /// Changes the encoding of this Telnet session only, without reconnecting. It applies to
+    /// what arrives and what is typed from now on; the screen and scrollback stay as they are.
+    /// </summary>
+    private void SetTerminalEncoding(string? name)
+    {
+        name = TerminalTextEncoding.Normalize(name);
+        var encoding = name == TerminalTextEncoding.Utf8 ? null : new TerminalTextEncoding(name);
+        lock (_textEncodingGate)
+            _textEncoding = encoding;
+        TerminalSurface.InputEncoding = encoding;
+        _encodingName = name;
+        EncodingButton.Content = name;
+    }
+
+    /// <summary>For a new shell: clears the screen and forgets half a character of the last one.</summary>
+    private void ResetTerminal()
+    {
+        lock (_textEncodingGate)
+            _textEncoding?.Reset();
+        TerminalSurface.Reset();
     }
 
     /// <summary>Start the tab even while the Multi Command grid covers its renderer.</summary>
@@ -340,7 +405,9 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _requestedTerminalSize = TerminalSurface.ViewportSize;
-        TerminalSurface.Reset();
+        // Only here, before anything can arrive. The Opening notice is handled later, when the
+        // first output of a fast connection is already waiting for the page.
+        ResetTerminal();
 
         try
         {
@@ -411,7 +478,14 @@ public sealed partial class LocalTerminalView : UserControl
         var line = ClipboardHelper.NormalizeTerminalPaste(command).TrimEnd('\r') + "\r";
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
             _lifetimeCancellation.Token, cancellationToken);
-        await Terminal.SendTerminalInputAsync(Encoding.UTF8.GetBytes(line), linked.Token);
+        byte[] bytes;
+        if (_textEncoding is not { } encoding)
+            bytes = Encoding.UTF8.GetBytes(line);
+        else if (!encoding.TryEncode(line, out bytes))
+            throw new InvalidOperationException(Loc.T(
+                $"{encoding.Name} 인코딩으로 쓸 수 없는 문자가 있어 명령을 보내지 않았습니다.",
+                $"The command was not sent: it has characters that {encoding.Name} cannot write."));
+        await Terminal.SendTerminalInputAsync(bytes, linked.Token);
     }
 
     /// <summary>
@@ -616,9 +690,19 @@ public sealed partial class LocalTerminalView : UserControl
         }
     }
 
+    private string TelnetFailure() => WasConnected
+        ? Loc.T("서버와의 연결이 끊겼습니다. 재연결을 누르면 새로 연결합니다.",
+            "The connection to the server was lost. Reconnect opens a new one.")
+        : Terminal.LastTerminalError?.Contains("timed out", StringComparison.Ordinal) == true
+            ? Loc.T("서버가 응답하지 않아 연결하지 못했습니다. 주소, 포트와 방화벽을 확인하세요.",
+                "The server did not answer in time. Check the address, port and firewall.")
+            : Loc.T("서버에 연결하지 못했습니다. 주소와 포트, 서버의 Telnet 서비스를 확인하세요.",
+                "Could not connect to the server. Check the address, the port and its Telnet service.");
+
     private void UpdateTerminalStatus(TerminalState state)
     {
         if (Volatile.Read(ref _closed) != 0) return;
+        ReconnectButton.Visibility = CanReconnect ? Visibility.Visible : Visibility.Collapsed;
         if (state != TerminalState.Open) ShowTerminalPath("");
         else if (!IsTelnet) ShowTerminalPath(WorkingDirectory);
         var transport = IsTelnet ? "TELNET" : "CONPTY";

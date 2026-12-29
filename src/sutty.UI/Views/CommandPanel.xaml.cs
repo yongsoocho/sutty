@@ -88,9 +88,17 @@ namespace sutty.UI.Views
 
         private void Load()
         {
+            System.Collections.Generic.IEnumerable<CommandTemplate> library;
+            try { library = CommandStore.GetLibrary(Loc.IsKorean); }
+            catch (Exception error) when (IsStorageError(error))
+            {
+                // Keep what is on screen. An unreadable store must not end the app with every session.
+                System.Diagnostics.Debug.WriteLine($"Saved commands could not be read: {error.GetType().Name}");
+                return;
+            }
             var previous = _all.ToDictionary(item => item.Template.Id);
             _all.Clear();
-            foreach (var template in CommandStore.GetLibrary(Loc.IsKorean))
+            foreach (var template in library)
             {
                 if (previous.TryGetValue(template.Id, out var item))
                     item.UpdateTemplate(template);
@@ -140,24 +148,49 @@ namespace sutty.UI.Views
             EmptyText.Visibility = Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void Add_Click(object sender, RoutedEventArgs e)
+        private static bool IsStorageError(Exception error) => error is Microsoft.Data.Sqlite.SqliteException or
+            System.IO.IOException or UnauthorizedAccessException or InvalidOperationException;
+
+        private async System.Threading.Tasks.Task<bool> TryStoreAsync(Action change)
+        {
+            try
+            {
+                change();
+                return true;
+            }
+            catch (Exception error) when (IsStorageError(error))
+            {
+                System.Diagnostics.Debug.WriteLine($"Saved commands were not changed: {error.GetType().Name}");
+            }
+            await new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = Loc.T("명령을 저장하지 못했습니다", "Saved commands were not changed"),
+                Content = Loc.T("저장소 접근 권한과 디스크 상태를 확인한 뒤 다시 시도하세요. 입력한 내용은 그대로 있습니다.",
+                    "Check storage permissions and disk health, then try again. What you entered is still there."),
+                CloseButtonText = Loc.T("닫기", "Close"),
+            }.ShowThemedInTurnAsync(() => IsLoaded, default);
+            return false;
+        }
+
+        private async void Add_Click(object sender, RoutedEventArgs e)
         {
             var name = NewNameBox.Text.Trim();
             var text = NewTextBox.Text.Trim();
             if (name.Length == 0 || text.Length == 0) return;
 
-            CommandStore.Add(name, text);
+            if (!await TryStoreAsync(() => CommandStore.Add(name, text))) return;
 
             NewNameBox.Text = "";
             NewTextBox.Text = "";
             AddExpander.IsExpanded = false;
         }
 
-        private void Delete_Click(object sender, RoutedEventArgs e)
+        private async void Delete_Click(object sender, RoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.DataContext is not CommandItemVm vm) return;
 
-            CommandStore.Delete(vm.Template.Id);
+            await TryStoreAsync(() => CommandStore.Delete(vm.Template.Id));
         }
 
         private void Run_Click(object sender, RoutedEventArgs e)
@@ -221,8 +254,7 @@ namespace sutty.UI.Views
                 ReviewRequested?.Invoke(this, new BroadcastCommandSubmission(command, TemplateId: vm.Template.Id));
                 return;
             }
-            CommandStore.IncrementUsage(vm.Template.Id); // 다음에 위로 올라오게
-            vm.ShowParams = false;
+            ApproveExecution(vm.Template.Id); // 다음에 위로 올라오게
             RunRequested?.Invoke(this, command);
         }
     }

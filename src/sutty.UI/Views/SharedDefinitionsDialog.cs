@@ -49,6 +49,12 @@ public static class SharedDefinitionsDialog
             content.Children.Add(Paragraph(Loc.T("공유할 호스트 선택", "Choose hosts to share"), true));
             foreach (var host in hosts)
             {
+                if (host.IsTelnet)
+                {
+                    content.Children.Add(Paragraph(Loc.T(
+                        $"{host.DisplayName} · Telnet 호스트 (공유에서 제외)", $"{host.DisplayName} · Telnet host (excluded from sharing)")));
+                    continue;
+                }
                 if (host.IsExternalCommand)
                 {
                     content.Children.Add(Paragraph(Loc.T(
@@ -146,7 +152,8 @@ public static class SharedDefinitionsDialog
 
     private static async Task MessageAsync(XamlRoot root, string title, string text)
     {
-        await new ContentDialog { Title = title, Content = Paragraph(text), CloseButtonText = Loc.T("확인", "OK"), XamlRoot = root }.ShowThemedAsync();
+        await new ContentDialog { Title = title, Content = Paragraph(text), CloseButtonText = Loc.T("확인", "OK"), XamlRoot = root }
+            .ShowThemedInTurnAsync(() => true, default); // Another dialog can be open by now.
     }
 
     private static TextBlock Paragraph(string text, bool bold = false) => new()

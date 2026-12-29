@@ -268,6 +268,13 @@ public static class SettingsService
             "underline" => "underline",
             _ => "bar",
         };
+        settings.TerminalEncoding = settings.TerminalEncoding?.Trim().ToUpperInvariant() switch
+        {
+            "EUC-KR" => "EUC-KR",
+            "CP949" => "CP949",
+            "ISO-8859-1" => "ISO-8859-1",
+            _ => "UTF-8",
+        };
         settings.TerminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000);
         settings.TerminalLongPasteLines = Math.Clamp(settings.TerminalLongPasteLines, 2, 10_000);
         settings.TerminalLongPasteCharacters = Math.Clamp(settings.TerminalLongPasteCharacters, 100, 1_000_000);

@@ -40,6 +40,13 @@ public sealed record KeyboardInteractiveChallenge(
 /// <summary>Connect 시 세션에 전달되는 연결 정보. UI와 Core가 공유하는 계약.</summary>
 public sealed class SshConnectionInfo
 {
+    /// <summary>
+    /// The connection form also opens plaintext Telnet, which uses only the address, the port and how the
+    /// host is saved. It never reaches an SSH session.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsTelnet { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public SessionMode Mode { get; init; }
 
