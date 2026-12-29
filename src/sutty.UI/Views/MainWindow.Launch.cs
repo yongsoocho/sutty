@@ -241,7 +241,7 @@ public sealed partial class MainWindow
         : OpenTelnetTabAsync(new SshConnectionInfo
         {
             IsTelnet = true, Host = info.Host, Port = info.Port, DisplayName = info.DisplayName,
-            Tags = [.. info.Tags], SavedHostId = info.SavedHostId,
+            Tags = [.. info.Tags], SavedHostId = info.SavedHostId, TerminalEncoding = view.EncodingName,
         }, view);
 
     private async Task<bool> ConfirmTelnetPlaintextAsync(string endpoint)
@@ -391,7 +391,7 @@ public sealed partial class MainWindow
             if (session.State != SessionState.Connected)
                 throw new InvalidOperationException("SSH connection failed.");
             LaunchExitCode = LaunchExit.RemoteFailure;
-            var result = await session.ExecuteCommandAsync(command, ct);
+            var result = await session.ExecuteCommandAsync(command, ct, SettingsService.Current.TerminalEncoding);
             ct.ThrowIfCancellationRequested();
             succeeded = result.Succeeded;
             title = result.Succeeded ? Loc.T("실행 완료", "Command completed") : Loc.T("실행 실패", "Command failed");
