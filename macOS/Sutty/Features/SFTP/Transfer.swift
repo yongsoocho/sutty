@@ -218,7 +218,7 @@ struct TransferEngine: Sendable {
 
     // MARK: Decisions
 
-    /// What the user has allowed for one file.
+    /// What the user has allowed for one file. A copy that starts over can still go on after a lost channel.
     private struct Permits: Sendable { var exposes = false, startsOver = false }
 
     /// Asks when a file meets something that only the user can decide, and then tries that file once more with the answer.
@@ -466,13 +466,13 @@ struct TransferEngine: Sendable {
 
         var record = PartialFiles.Record(partial: partial, size: size, modified: modified)
         var offset: Int64 = 0
-        if options.resumes, !permits.startsOver {
+        if options.resumes {
             let known = PartialFiles.shared.record(id)
             let left = known != nil || continues ? try sftp.attributesIfPresent(partial, followingLinks: false) : nil
             if let known, known.isSame(record), let left, left.isFile, left.size <= UInt64(size) {
                 offset = Int64(left.size)
                 record.mode = known.mode
-            } else if let doubt = doubt(known, record, hasPartial: left != nil, source.lastPathComponent) { throw doubt }
+            } else if !permits.startsOver, let doubt = doubt(known, record, hasPartial: left != nil, source.lastPathComponent) { throw doubt }
         }
         if offset == 0 { try? sftp.removeFile(partial) }
         PartialFiles.shared.remember(id, record)
@@ -630,10 +630,10 @@ struct TransferEngine: Sendable {
         let partial = URL(fileURLWithPath: PartialFiles.name(destination.path, id))
         let record = PartialFiles.Record(partial: partial.path, size: size, modified: modified)
         var offset: Int64 = 0
-        if options.resumes, !permits.startsOver {
+        if options.resumes {
             let known = PartialFiles.shared.record(id), length = try? Self.stamp(partial).size
             if known?.isSame(record) == true, let length, length <= size { offset = length }
-            else if let doubt = doubt(known, record, hasPartial: length != nil, RemotePath.name(source)) { throw doubt }
+            else if !permits.startsOver, let doubt = doubt(known, record, hasPartial: length != nil, RemotePath.name(source)) { throw doubt }
         }
         if offset == 0 { try? files.removeItem(at: partial) }
         PartialFiles.shared.remember(id, record)
