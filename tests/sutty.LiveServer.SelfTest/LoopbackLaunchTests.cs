@@ -351,6 +351,36 @@ internal static class LoopbackLaunchTests
                 await acknowledged.Task.WaitAsync(ct);
             }
             finally { terminal.TerminalDataReceived -= OnData; }
+
+            // A terminal view that is behind makes the reader wait. Typing must go on meanwhile, and
+            // all of the output must arrive afterwards.
+            using var room = new ManualResetEventSlim();
+            var flooded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var flood = 0;
+            void Hold(object? sender, EventArgs args) => room.Wait(ct);
+            void Count(object? sender, TerminalDataReceivedEventArgs args)
+            {
+                flood += args.Data.Span.Count((byte)'x');
+                if (flood == 3 * 1024 * 1024) flooded.TrySetResult();
+            }
+            terminal.TerminalDataArriving += Hold;
+            terminal.TerminalDataReceived += Count;
+            try
+            {
+                await terminal.SendTerminalInputAsync("flood\n"u8.ToArray(), ct);
+                await Task.Delay(300, ct);
+                await Task.Run(() => terminal.SendTerminalInputAsync("more\n"u8.ToArray(), ct), ct)
+                    .WaitAsync(TimeSpan.FromSeconds(5), ct);
+                Check(!flooded.Task.IsCompleted, "the reader waits for the terminal view");
+                room.Set();
+                await flooded.Task.WaitAsync(ct);
+            }
+            finally
+            {
+                room.Set();
+                terminal.TerminalDataArriving -= Hold;
+                terminal.TerminalDataReceived -= Count;
+            }
             await terminal.SendTerminalInputAsync("exit\n"u8.ToArray(), ct);
             await closed.Task.WaitAsync(ct);
             await terminal.DisconnectAsync();

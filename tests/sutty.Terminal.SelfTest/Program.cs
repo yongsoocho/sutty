@@ -176,6 +176,7 @@ await VerifyLongPasteAsync();
 VerifyPackagedRenderer();
 VerifyLocalTerminalLaunchPlans();
 TerminalFontCatalogSelfTests.Run();
+TerminalOutputQueueSelfTests.Run();
 ShellTabLifetimeSelfTests.Run();
 LastSessionCloseSelfTests.Run();
 PaneWorkspaceSelfTests.Run();
