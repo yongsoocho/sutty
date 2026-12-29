@@ -75,8 +75,8 @@ public sealed partial class FileTreePanel : UserControl
     private void UpdateBrowserLayout(double width, double height)
     {
         var wide = width >= 900;
-        BrowserLayout.Height = Math.Max(wide ? 320 : 760, height);
-        TransferActionsColumn.Width = wide ? new GridLength(112) : new GridLength(0);
+        BrowserLayout.Height = Math.Max(wide ? 320 : 560, height);
+        TransferActionsColumn.Width = wide ? new GridLength(170) : new GridLength(0);
         RemoteBrowserColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         TransferActionsRow.Height = wide ? new GridLength(0) : GridLength.Auto;
         RemoteBrowserRow.Height = wide ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
@@ -93,6 +93,7 @@ public sealed partial class FileTreePanel : UserControl
     public FileTreePanel()
     {
         InitializeComponent();
+        UpdateColumnHeaders();
         RefreshRemoteTargetIdentity();
         InitializeRemoteEditing();
         _transferCenterExecutor = new FileTreeTransferCenterExecutor(this);
@@ -117,6 +118,7 @@ public sealed partial class FileTreePanel : UserControl
     public void RefreshLanguage()
     {
         Bindings.Update();
+        UpdateColumnHeaders();
         RefreshRemoteTargetIdentity();
         RefreshRemoteEditingLanguage();
         foreach (var transfer in Transfers)
@@ -834,7 +836,22 @@ public sealed partial class FileTreePanel : UserControl
         UploadSelectedButton.IsEnabled = remoteReady && !LocalBrowser.IsLoading && localCount > 0;
         DownloadSelectedButton.IsEnabled = remoteReady && remoteCount > 0 &&
             !LocalBrowser.IsLoading && !string.IsNullOrWhiteSpace(LocalBrowser.CurrentPath);
+        UpdateTransferDestination(DownloadSelectedButton.IsEnabled ? remoteCount : 0, UploadSelectedButton.IsEnabled ? localCount : 0);
         ApplyBrowserNavigationState();
+    }
+
+    // Both lists can have a selection. Then both places are named, as each button has its own.
+    private void UpdateTransferDestination(int downloads, int uploads)
+    {
+        var places = new List<string>();
+        if (downloads > 0) places.Add(Loc.T($"받을 위치: {LocalBrowser.CurrentPath}", $"Download to: {LocalBrowser.CurrentPath}"));
+        if (uploads > 0) places.Add(Loc.T($"올릴 위치: {_currentPath}", $"Upload to: {_currentPath}"));
+        var text = places.Count > 0 ? string.Join(" · ", places)
+            : Loc.T("파일을 선택하면 보낼 위치를 표시합니다.", "Select files to see where they go.");
+        // The same text again would be read aloud again.
+        if (TransferDestinationText.Text == text) return;
+        TransferDestinationText.Text = text;
+        ToolTipService.SetToolTip(TransferDestinationText, places.Count > 0 ? string.Join("\n", places) : null);
     }
 
     private async void UploadSelected_Click(object sender, RoutedEventArgs e) =>

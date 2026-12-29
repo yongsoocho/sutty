@@ -23,6 +23,8 @@ public sealed partial class TransfersDashboardPanel : UserControl
     {
         InitializeComponent();
         TransferQueue.SetCompactPresentation(true);
+        TransferQueue.SummaryChanged += (_, _) => UpdateQueue();
+        UpdateQueue();
     }
 
     /// <summary>No alternate session is selected when the current shell has no SSH workspace.</summary>
@@ -59,8 +61,37 @@ public sealed partial class TransfersDashboardPanel : UserControl
     {
         Bindings.Update();
         TransferQueue.RefreshLanguage();
+        UpdateQueue();
         if (BrowserHost.Content is LocalBrowserPanel localBrowser) localBrowser.RefreshLanguage();
         UpdateIdentity();
+    }
+
+    private int _activeTransfers;
+    private bool _hasQueueNotice;
+
+    private void QueueToggle_Click(object sender, RoutedEventArgs e) => ShowQueue(TransferQueue.Visibility != Visibility.Visible);
+
+    private void UpdateQueue()
+    {
+        var (active, waiting, failed) = TransferQueue.Summary;
+        var parts = new System.Collections.Generic.List<string>();
+        if (active > 0) parts.Add(Loc.T($"진행 중 {active:N0}", $"{active:N0} active"));
+        if (waiting > 0) parts.Add(Loc.T($"이어받기 대기 {waiting:N0}", $"{waiting:N0} to resume"));
+        if (failed > 0) parts.Add(Loc.T($"실패 {failed:N0}", $"{failed:N0} failed"));
+        QueueSummaryText.Text = parts.Count > 0 ? string.Join(" · ", parts) : Loc.T("진행 중인 전송 없음", "No active transfers");
+        // Only a new transfer or notice opens it, so that a queue the user has closed stays closed.
+        var opens = active > _activeTransfers || TransferQueue.HasNotice && !_hasQueueNotice;
+        (_activeTransfers, _hasQueueNotice) = (active, TransferQueue.HasNotice);
+        ShowQueue(opens || TransferQueue.Visibility == Visibility.Visible);
+    }
+
+    private void ShowQueue(bool shown)
+    {
+        TransferQueue.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        QueueRow.Height = shown ? new GridLength(2, GridUnitType.Star) : GridLength.Auto;
+        QueueChevron.Glyph = shown ? "\uE70D" : "\uE70E";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(QueueToggle, $"{Loc.T("전송 큐", "Transfer queue")}, {QueueSummaryText.Text}, " +
+            (shown ? Loc.T("접기", "collapse") : Loc.T("펼치기", "expand")));
     }
 
     private void UpdateIdentity()

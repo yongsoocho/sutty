@@ -11,7 +11,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="3*" />
-                <RowDefinition Height="2*" />
+                <RowDefinition x:Name="QueueRow" Height="Auto" />
             </Grid.RowDefinitions>
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -47,10 +47,24 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Margin="12,12,12,0" FontSize="14" FontWeight="SemiBold"
-                               Foreground="{ThemeResource TextPrimary}"
-                               Text="{x:Bind h:Loc.T('전송 큐', 'Transfer queue')}" />
-                    <local:TransferCenterPanel x:Name="TransferQueue" Grid.Row="1" />
+                    <!--  One line while nothing is transferred. It opens by itself when a transfer starts.  -->
+                    <Button x:Name="QueueToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Padding="12,8" Background="Transparent" BorderThickness="0" Click="QueueToggle_Click">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon x:Name="QueueChevron" VerticalAlignment="Center" FontSize="11" Glyph="&#xE70E;" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextPrimary}"
+                                       Text="{x:Bind h:Loc.T('전송 큐', 'Transfer queue')}" />
+                            <TextBlock x:Name="QueueSummaryText" Grid.Column="2" VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{ThemeResource TextMuted}" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
+                    <local:TransferCenterPanel x:Name="TransferQueue" Grid.Row="1" Visibility="Collapsed" />
                 </Grid>
             </Border>
         </Grid>

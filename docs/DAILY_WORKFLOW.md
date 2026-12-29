@@ -39,7 +39,7 @@ Transfers나 `Alt+9`의 파일 탐색은 현재 선택한 셸을 따릅니다. S
 
 A 서버 터미널에서 `ssh B`를 실행해도 Files는 A에 연결된 상태입니다. B 파일을 보려면 새 연결의 목적지를 B로 입력하고 **고급 연결 옵션 → 연결 경로 → SSH Jump**에서 A를 경유 서버로 지정하세요. 그러면 Terminal과 Files가 모두 B에 연결됩니다. A가 TCP forwarding과 B 접근을 허용하고 B가 SFTP를 제공해야 합니다. 목적지 인증은 이 PC에서 사용할 수 있어야 하며 A에만 있는 키는 자동 재사용하지 않습니다. Files 상단에서 실제 SFTP 대상을 확인할 수 있습니다.
 
-전송 중에도 다른 원격 폴더로 이동할 수 있습니다. **로컬 폴더**에서 이 PC의 즐겨찾기를 관리하고 탐색기를 엽니다. **폴더 비교**는 두 패널에 보이는 이름·크기·수정 시각(초)을 비교합니다. 결과를 패널에서 선택한 다음 방향을 확인하고 전송 버튼을 누르세요. 하위 폴더 내용은 비교 대상에서 제외됩니다. 폴더 트리는 한 번에 256개씩 펼치며 100,000개를 넘는 디렉터리는 하위 경로를 직접 입력해야 합니다.
+전송 중에도 다른 원격 폴더로 이동할 수 있습니다. `내 PC`의 별 버튼에서 즐겨찾기를 관리합니다. 열 제목을 누르면 정렬하고, 다시 누르면 순서를 뒤집습니다. 폴더 트리, 새 폴더, 편집본과 탐색기 열기는 각 목록의 `⋯` 메뉴에 있습니다. 서버 목록의 `⋯` 메뉴에 있는 **폴더 비교**는 두 패널에 보이는 이름·크기·수정 시각(초)을 비교합니다. 결과를 패널에서 선택한 다음 방향을 확인하고 전송 버튼을 누르세요. 하위 폴더 내용은 비교 대상에서 제외됩니다. 폴더 트리는 한 번에 256개씩 펼치며 100,000개를 넘는 디렉터리는 하위 경로를 직접 입력해야 합니다.
 
 SFTP로 파일을 주고받으면 원본의 수정 시각을 초 단위로 보존합니다. 원격 파일을 덮어쓰거나 외부 편집기로 저장할 때는 기존 Unix 권한·소유자·그룹을 임시 파일에 적용한 뒤 확인합니다. 서버가 속성을 거부하면 기존 파일을 유지하고 전송 오류를 표시합니다.
 
@@ -120,7 +120,7 @@ The right side reuses the existing **command library**, including search, add/de
 
 Transfers and `Alt+9` follow the selected shell: the same SSH session's Local/Remote Files or the current directory reported by a PowerShell/CMD prompt. External tabs, missing shells, and unknown local paths retain an explicitly labeled local PC browser without choosing another server. Browsing locally does not change the shell directory; **Current shell folder** resumes following it once available. Directly launched SSH/Multipass programs are terminal-only: remote Files/Tunnels are not integrated. The connection button opens Home for a separate integrated SSH connection.
 
-Folders remain browsable during a transfer. **Local folders** manages PC bookmarks and opens Explorer. **Compare folders** compares visible names, sizes and modification times to the second. Select a result in the panes and choose the transfer direction. The comparison is shallow. The folder tree expands in groups of 256. Enter a subfolder path directly for directories exceeding 100,000 entries.
+Folders remain browsable during a transfer. The star button of **This PC** manages PC bookmarks. Select a column heading to sort, and select it again to turn the order around. The folder tree, new folder, edits and Explorer are in the `⋯` menu of each list. **Compare folders** in the menu of the server list compares visible names, sizes and modification times to the second. Select a result in the panes and choose the transfer direction. The comparison is shallow. The folder tree expands in groups of 256. Enter a subfolder path directly for directories exceeding 100,000 entries.
 
 SFTP transfers preserve the source file's modification time to the second. When you overwrite a remote file or save an external edit, Sutty verifies the original Unix mode, owner and group on the staged file before replacing the destination. If the server declines the attributes, the transfer reports an error and keeps the existing file.
 
