@@ -101,6 +101,15 @@
 | **12-29 R18 · v2.0.0 Pro** | Standard 경량·기존 AI 유지, Pro 내장 소형 LLM으로 폐쇄망 자체 추론 및 별도 배포/1GB 초과 허용. Level 3 및 Output 분석 목표; 2027년 6월 말 이후 재논의. 세부 기술·일정 미정. | 소유자 확정 · [#299](https://github.com/yongsoocho/sutty/issues/299) · [기존 문서 초안 PR #301](https://github.com/yongsoocho/sutty/pull/301) · [PRODUCT_SPEC §1](PRODUCT_SPEC.md) |
 | 12-29 · 번호 충돌 해결 | #301 초안의 Pro R16은 후속 인코딩 R16(#313)과 충돌한다. 이미 확정·구현된 인코딩 R16은 그대로 두고 Standard는 R17 유지, Pro는 R18 새 번호로 기록. 정책 변경 없음. | [#301](https://github.com/yongsoocho/sutty/pull/301) · [#313](https://github.com/yongsoocho/sutty/pull/313) · [#315](https://github.com/yongsoocho/sutty/pull/315) · [#316](https://github.com/yongsoocho/sutty/pull/316) |
 | 12-29 · v0.8.0 시험판 | 양 플랫폼 버전/수동 QA 배포 준비 #320 병합, pre.1 태그 기준 확인. 정식 태그 및 실기 QA 완료와 구분. | [#320](https://github.com/yongsoocho/sutty/pull/320) · [v0.8.0-pre.1](https://github.com/yongsoocho/sutty/tree/v0.8.0-pre.1) |
+| **12-29 P01 / R06 구체화** | 정상 종료 미확인(원인 불명 Telnet EOF 및 SSH 종료 상태 미확인, TMOUT과 정상 종료 구별 불가 포함)은 탭과 출력 보존. 확실한 정상 종료는 기존 설정, 사용자 X는 기존 닫기 정책. 복잡한 셸/출력 판별 금지. | 소유자 확정 · [#287](https://github.com/yongsoocho/sutty/issues/287) · [#286](https://github.com/yongsoocho/sutty/issues/286) |
+| **12-29 P02 / R11 구체화** | 저장 호스트 PROD 환경/태그 및 직접 연결의 정확한 기존 호스트 매칭만 사용. Windows/macOS 동작 일치, 불명확한 대상 임의 판단 및 IP 기반 탐지/별도 관리 금지. | 소유자 확정 · [#293](https://github.com/yongsoocho/sutty/pull/293) · [#287](https://github.com/yongsoocho/sutty/issues/287) |
+| **12-29 P03·P04 / R16 구체화** | 동일 세션 수동 재연결의 인코딩 상속 및 Commands/Multi Command의 대상별 인코딩 적용. 신규 독립 연결은 전역 기본값. #315/#316의 재연결 기본값·별도 exec UTF-8 제한을 대체; 추가 설정/호스트별 영속화 없음. | 소유자 확정 · [#315](https://github.com/yongsoocho/sutty/pull/315) · [#316](https://github.com/yongsoocho/sutty/pull/316) · [#287](https://github.com/yongsoocho/sutty/issues/287) |
+| **12-29 P05 / R19** | 신규 파일은 서버 기본 권한 허용; 권한 변경/조회 불가만으로 차단하지 않음. 비공개 권한 보호 불가/미확인은 업로드 전 주의와 사용자 명시 선택. 기존 대상 보호 유지. #231의 신규 파일 일률 차단 대체. | 소유자 확정 · [#231](https://github.com/yongsoocho/sutty/pull/231) · [#42](https://github.com/yongsoocho/sutty/pull/42) · [#287 N12](https://github.com/yongsoocho/sutty/issues/287) |
+| **12-29 P06 / R20** | 손상된 전송 기록은 보존·안내하고 정상 기록과 신규 전송을 보호; 불확실한 중단 작업 자동 복구 금지. | 소유자 확정 · [#287 N10](https://github.com/yongsoocho/sutty/issues/287) |
+| **12-29 P07 / R21** | 기존 폴더 전송 링크 제외 동작 유지; 결과에 제외 개수 표시. 링크 전송 엔진 확대 금지. | 소유자 확정 · [#287 N11](https://github.com/yongsoocho/sutty/issues/287) |
+| **12-29 P08 / R22** | 외부 편집기 저장 동작은 사용자 선택에 맡기고 별도 경고/형식별 열기 차단 없음. 기존 명시적 서버 반영 및 원본 보호 유지, 실제 Sutty 자체 내용 변형만 수정. #295 차단 정책 대체. | 소유자 결정 · [#295](https://github.com/yongsoocho/sutty/pull/295) · [#287 N4](https://github.com/yongsoocho/sutty/issues/287) |
+
+후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 
 ## 최근 GitHub 근거 인덱스 (2026-12-22~29 UTC 생성 기준)
 
