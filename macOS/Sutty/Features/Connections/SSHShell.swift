@@ -23,11 +23,14 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
     private var input: [UInt8] = []
     private var size: TerminalSize
     private var hasNewSize = false
+    private let erase: UInt8
 
+    /// - Parameter erase: What Backspace sends.
     init(
-        _ connection: SSHConnection, size: TerminalSize, onOutput: @escaping (ArraySlice<UInt8>) -> Void, onEvent: @escaping (Event) -> Void
+        _ connection: SSHConnection, size: TerminalSize, erase: UInt8 = 0x7F,
+        onOutput: @escaping (ArraySlice<UInt8>) -> Void, onEvent: @escaping (Event) -> Void
     ) {
-        (self.connection, self.size, self.onOutput, self.onEvent) = (connection, size, onOutput, onEvent)
+        (self.connection, self.size, self.erase, self.onOutput, self.onEvent) = (connection, size, erase, onOutput, onEvent)
         finished.enter()
         connection.start(job, name: "Sutty SSH shell") { [self] _ in
             run()
@@ -90,9 +93,13 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
             return self.size
         }
         let name = "xterm-256color"
+        // At a plain prompt, as of `read` or a database client, the terminal of the server erases. Tell it which key does that
+        // (VERASE), and that the text is UTF-8 (IUTF8), or it removes only the last byte of a Korean syllable. RFC 4254, 8 and RFC 8160.
+        let modes = [3, 0, 0, 0, erase, 42, 0, 0, 0, 1, 0].map { CChar(bitPattern: $0) }
         do {
             let terminal = try connection.request(job, by: deadline) { _ in
-                libssh2_channel_request_pty_ex(channel, name, UInt32(name.utf8.count), nil, 0, Int32(size.columns), Int32(size.rows), 0, 0)
+                libssh2_channel_request_pty_ex(channel, name, UInt32(name.utf8.count), modes, UInt32(modes.count),
+                                               Int32(size.columns), Int32(size.rows), 0, 0)
             }
             guard terminal == 0, try connection.request(job, by: deadline, { _ in libssh2_channel_process_startup(channel, "shell", 5, nil, 0) }) == 0 else {
                 throw ConnectionFailure.shell
