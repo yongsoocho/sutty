@@ -101,13 +101,13 @@ final class MultiCommand: ObservableObject {
         }
         (isRunning, isStopped, status) = (true, false, T("대상과 명령 확인 중…", "Reviewing targets and command…"))
         defer { (isRunning, canStop) = (false, false) }
-        guard let targets = await approve(command) else { return false }
+        guard let (targets, encodings) = await approve(command) else { return false }
         if fromDraft, Self.normalized(draft) == command { draft = "" }
         canStop = true
         status = T("승인한 대상 \(targets.count)개 실행 중 · 끝나거나 취소할 때까지 대기", "Running on \(targets.count) approved targets · waiting until they end or you cancel")
         for target in targets { results[target.id] = Result(text: T("대기", "waiting"), output: header(target, command)) }
         await withTaskGroup(of: Void.self) { group in
-            for target in targets { group.addTask { await self.run(command, on: target) } }
+            for (target, encoding) in zip(targets, encodings) { group.addTask { await self.run(command, on: target, encoding) } }
         }
         status = T("대상별 응답 대기가 끝났습니다. 결과·종료 코드·미확정 상태를 확인하세요. 자동 재실행하지 않습니다.",
                    "Finished waiting for each target. Check results, exit codes and uncertain outcomes. No automatic replay.")
@@ -124,12 +124,13 @@ final class MultiCommand: ObservableObject {
         suffix(session).isEmpty ? "$ \(command)" : "\(title(session)) · \(Self.identity(session))\n$ \(command)"
     }
 
-    private func run(_ command: String, on session: TerminalSession) async {
+    /// - Parameter encoding: The one that the tab had when the user approved it. A later change is for later commands.
+    private func run(_ command: String, on session: TerminalSession, _ encoding: TerminalEncoding) async {
         results[session.id]?.text = T("실행 중", "running")
         let head = header(session, command)
         // Only this target reads it otherwise. The others get the command.
-        let encoding = session.isRemote ? session.encoding : .utf8, canBeSent = encoding.encode(Array(command.utf8)) != nil
-        var (outcome, output) = isStopped || !canBeSent ? (.notStarted, canBeSent ? "" : encoding.refusal) : await wait(for: session, command)
+        let canBeSent = encoding.encode(Array(command.utf8)) != nil
+        var (outcome, output) = isStopped || !canBeSent ? (.notStarted, canBeSent ? "" : encoding.refusal) : await wait(for: session, command, encoding)
         if outcome == .unknown || outcome == .cancelled {
             output += "\n" + T("대기를 끝냈지만 작업 종료는 확인되지 않았습니다. 대상 서버·터미널에서 결과를 확인한 뒤 다음 실행을 결정하세요. 자동 재실행하지 않습니다.",
                                "Stopped waiting; termination is unconfirmed. Check the target server or terminal before deciding to run again. No automatic replay.")
@@ -155,7 +156,7 @@ final class MultiCommand: ObservableObject {
 
     /// Ends with the answer, when the user stops waiting, or when the connection or terminal is lost. There is no time limit:
     /// a command that takes long goes on, and only the user ends it.
-    private func wait(for session: TerminalSession, _ command: String) async -> (Outcome, String) {
+    private func wait(for session: TerminalSession, _ command: String, _ encoding: TerminalEncoding) async -> (Outcome, String) {
         await withCheckedContinuation { continuation in
             var isOver = false
             var work: Task<Void, Never>?
@@ -169,7 +170,7 @@ final class MultiCommand: ObservableObject {
             stops[session.id] = { end(.cancelled) }
             work = Task {
                 do {
-                    let result = try await Self.execute(command, on: session)
+                    let result = try await Self.execute(command, on: session, encoding)
                     let outcome: Outcome = if result.signal == "CANCELLED" { .unknown } else if result.isSuccess { .completed }
                         else if let status = result.status { .failed("exit \(status)") } else if let signal = result.signal, !signal.isEmpty { .failed(signal) }
                         else { .completedWithoutStatus }
@@ -180,10 +181,11 @@ final class MultiCommand: ObservableObject {
     }
 
     /// On a server on a channel of its own. In another terminal by typing, with marks around the output.
-    static func execute(_ command: String, on session: TerminalSession) async throws -> CommandResult {
+    /// - Parameter encoding: Only for a server. Without it, the one that the tab has now.
+    static func execute(_ command: String, on session: TerminalSession, _ encoding: TerminalEncoding? = nil) async throws -> CommandResult {
         if let ssh = session.ssh {
             guard let connection = ssh.connection, ssh.isConnected else { throw InvalidValue(T("연결되어 있지 않습니다.", "Not connected.")) }
-            return try await connection.execute(command, encoding: session.encoding)
+            return try await connection.execute(command, encoding: encoding ?? session.encoding)
         }
         guard session.state == .open else { throw InvalidValue(T("터미널이 열려 있지 않습니다.", "The terminal is not open.")) }
         let capture = BroadcastCapture(), tap = UUID()
@@ -209,7 +211,7 @@ final class MultiCommand: ObservableObject {
 
     // MARK: Approval
 
-    private func approve(_ command: String) async -> [TerminalSession]? {
+    private func approve(_ command: String) async -> ([TerminalSession], [TerminalEncoding])? {
         status = T("실행하지 않았습니다. 초안을 유지합니다.", "Not executed. Draft retained.")
         let targets = targets
         guard !command.trimmed.isEmpty, !command.contains("\0") else {
@@ -221,7 +223,7 @@ final class MultiCommand: ObservableObject {
                 T("체크된 대상이 없습니다. 연결된 SSH 또는 실행 중인 터미널을 선택하세요.", "No targets are checked. Select connected SSH sessions or running terminals."))
             return nil
         }
-        let connections = targets.map { $0.ssh?.connection }
+        let connections = targets.map { $0.ssh?.connection }, encodings = targets.map { $0.isRemote ? $0.encoding : .utf8 }
         let lines = targets.map { "\(Self.isProduction($0) ? "[PROD] " : "")[\($0.isRemote ? "SSH exec" : T("터미널 입력", "Terminal input"))] \(title($0)) · \(Self.identity($0))" }
         let typed = targets.count { !$0.isRemote }
         let consent = Box(typed == 0)
@@ -265,7 +267,7 @@ final class MultiCommand: ObservableObject {
                        "A target closed or its connection changed. Nothing was executed. Draft retained.")
             return nil
         }
-        return targets
+        return (targets, encodings)
     }
 }
 

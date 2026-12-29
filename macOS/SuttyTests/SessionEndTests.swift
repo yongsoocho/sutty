@@ -51,11 +51,13 @@ struct SessionEndTests {
         return (session, workspace)
     }
 
-    /// A tab that the user left closes. One whose shell was killed stays, also right after Return.
+    /// A tab that the user left closes. One whose shell was killed or ended with an error stays, also right after Return.
     @Test func onlyALogoutEndsAnSSHTab() async throws {
         let server = try SSHServer()
-        for (typed, isLogout) in [("exit 3\r", true), ("kill -9 $$\r", false)] {
+        for (typed, isLogout) in [("exit 0\r", true), ("\u{4}", true), ("exit 3\r", false), ("kill -9 $$\r", false)] {
             let (session, workspace) = try await shell(server)
+            // At the prompt. What is typed while the shell still starts is read late.
+            try await eventually("the shell is ready") { !session.view.visibleText.isEmpty }
             var hasEnded = false
             session.onEnded = { hasEnded = true }
             session.type(typed)
@@ -80,7 +82,21 @@ struct SessionEndTests {
         await workspace.closeAll()
     }
 
-    @Test func onlyALogoutEndsATelnetTab() async throws {
+    /// As with TMOUT=5 after a command: the shell ends well, and Return was pressed a short while ago.
+    @Test func aShellThatEndsAWhileAfterReturnStays() async throws {
+        let (session, workspace) = try await shell(SSHServer(extra: "ForceCommand read line; echo last-words; sleep 4; exit 0"))
+        var hasEnded = false
+        session.onEnded = { hasEnded = true }
+        session.type("ls\r")
+        try await Task.sleep(for: .seconds(4))
+        try await eventually("the shell ends") { session.state != .open && session.ssh?.state == .disconnected }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(isDisconnected(session) && !hasEnded && session.view.visibleText.contains("last-words"))
+        await workspace.closeAll()
+    }
+
+    /// Telnet has no way to say how a session ended. So its tab always stays, whatever was typed before.
+    @Test func noEndOfTelnetIsTakenForALogout() async throws {
         let server = try PlainServer()
         for typed in ["exit\r", "exit", ""] {
             let session = TerminalSession(.telnet(server.endpoint))
@@ -92,7 +108,7 @@ struct SessionEndTests {
             server.hangUp()
             try await eventually("the connection ends") { session.state != .open }
             try await Task.sleep(for: .milliseconds(100))
-            #expect(hasEnded == typed.hasSuffix("\r") && isDisconnected(session) != hasEnded, "\(typed)")
+            #expect(!hasEnded && isDisconnected(session), "\(typed)")
             #expect(session.view.visibleText.contains("ready"))
             await session.close()
         }
@@ -126,9 +142,14 @@ struct SessionEndTests {
             sessions.append(session)
         }
         multi.selectPage()
+        let changed = sessions[1]
         let answers = Task {
             while !Task.isCancelled {
-                if DialogCenter.shared.current != nil { DialogCenter.shared.reply(.primary) }
+                if DialogCenter.shared.current != nil {
+                    // The user has read about the target as it was. A change from here on is for the next command.
+                    changed.encoding = .utf8
+                    DialogCenter.shared.reply(.primary)
+                }
                 try? await Task.sleep(for: .milliseconds(20))
             }
         }

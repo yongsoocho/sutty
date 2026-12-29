@@ -84,7 +84,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | SSH Jump, HTTP CONNECT, SOCKS4·5, ProxyCommand | Implemented |
 | 경로를 강제하고 직접 연결 차단 | Implemented |
 | 로컬·원격·동적 터널, 터널별 오류 | Implemented |
-| 끊김 감지, 재연결 | Implemented. Enter나 Ctrl+D 뒤 10초 안에 셸이 정상 종료했을 때만 로그아웃으로 본다. 그 밖의 종료는 탭과 출력을 남긴다. 재연결하면 출력이 있는 이전 탭은 그대로 두고 옆에 새 탭을 연다 |
+| 끊김 감지, 재연결 | Implemented. 서버가 종료 코드 0을 알려 주고 Enter나 Ctrl+D 뒤 3초 안에 끝난 SSH 셸만 로그아웃으로 본다. 0이 아닌 코드, 코드 미수신, Telnet 종료를 포함한 그 밖의 종료는 탭과 출력을 남긴다. Windows는 아직 Enter나 Ctrl+D 뒤 10초 안의 종료를 종료 코드 확인 없이 로그아웃으로 본다(`ShellTabLifetimePolicy`). 재연결하면 출력이 있는 이전 탭은 그대로 두고 옆에 새 탭을 연다 |
 | 연결 진단 9단계, 오류 코드, 연결 정보 | Implemented |
 | Telnet, 평문 경고, Home 양식의 SSH/Telnet 선택, 저장·기록·재연결 | Implemented. 공유 JSON과 작업공간 복원에서는 제외한다 |
 | 한 줄 연결(`ssh worker1`, `multipass …`) | Implemented |

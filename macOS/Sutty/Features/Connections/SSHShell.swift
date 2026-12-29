@@ -166,9 +166,8 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
         let limit = Date(timeIntervalSinceNow: 1)
         guard (try? connection.finish(job, by: limit) { _ in libssh2_channel_close(channel) }) == 0,
               (try? connection.finish(job, by: limit) { _ in libssh2_channel_wait_closed(channel) }) != nil,
-              // One that was killed has no status, which libssh2 gives as 0.
               connection.exitSignal(job, channel) == nil else { return nil }
-        return try? connection.call(job) { _ in libssh2_channel_get_exit_status(channel) }
+        return connection.exitStatus(job, channel)
     }
 
     /// A flood of output waits here, so it cannot fill the memory while the screen draws.
@@ -244,11 +243,17 @@ extension SSHConnection {
         if (try? finish(job, by: limit) { _ in libssh2_channel_close(channel) }) == 0,
            (try? finish(job, by: limit) { _ in libssh2_channel_wait_closed(channel) }) != nil {
             result.signal = exitSignal(job, channel)
-            result.status = result.signal == nil ? try call(job) { _ in libssh2_channel_get_exit_status(channel) } : nil
+            result.status = result.signal == nil ? exitStatus(job, channel) : nil
         }
         result.seconds = Date().timeIntervalSince(started)
         result.isTruncated = isTruncated
         return result
+    }
+
+    /// Nil if the server did not tell one, as when the program was killed. libssh2 gives 0 for that too.
+    fileprivate func exitStatus(_ job: SSHJob, _ channel: OpaquePointer) -> Int32? {
+        guard (try? call(job) { _ in libssh2_channel_has_exit_status(channel) }) == 1 else { return nil }
+        return try? call(job) { _ in libssh2_channel_get_exit_status(channel) }
     }
 
     fileprivate func exitSignal(_ job: SSHJob, _ channel: OpaquePointer) -> String? {

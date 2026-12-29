@@ -51,9 +51,10 @@ final class TerminalSession: ObservableObject, Identifiable {
     var telnetHostID: String?
     /// Another program opened the tab and waits for it.
     var hasCaller = false
-    /// When the user last pressed Return or Control-D here. Nothing else about what is typed is kept.
+    /// When Return or Control-D last went to the shell. Nothing else about what is typed is kept.
     private var submitted: Date?
-    private static let logoutWindow: TimeInterval = 10
+    /// Shorter than any idle limit in use, such as TMOUT=5. A shell that takes longer to end only leaves its tab open.
+    private static let logoutWindow: TimeInterval = 3
 
     /// The program ended by itself. The value tells if the tab may close: the shell had been open.
     var onEnded: () -> Void = {}
@@ -270,9 +271,7 @@ final class TerminalSession: ObservableObject, Identifiable {
             answerOpening(false)
         case .ended(.exited(let code)):
             let wasOpen = state == .open, isLogout = isLogout(code)
-            state = !wasOpen || isLogout ? .closed
-                : .disconnected(T("서버가 세션을 끝냈습니다. 로그아웃인지 시간 초과인지 확인할 수 없어 탭과 출력을 유지합니다.",
-                                  "The server ended the session. It is not known whether this was a logout or a timeout, so the tab and its output stay."))
+            state = !wasOpen || isLogout ? .closed : .disconnected(Self.reason(code))
             title = TerminalTitle()
             answerOpening(false)
             guard wasOpen else { return }
@@ -290,13 +289,22 @@ final class TerminalSession: ObservableObject, Identifiable {
         }
     }
 
-    /// A server ends an idle shell exactly as it ends one that the user left. So an end counts as a logout there only right after
-    /// Return or Control-D, as on Windows, and never if the server did not say how the shell ended.
+    /// What is known about an end that is no certain logout. Nothing is guessed.
+    private static func reason(_ code: Int32?) -> String {
+        if let code, code != 0 {
+            return T("셸이 종료 코드 \(code)(으)로 끝났습니다. 탭과 출력을 유지합니다.", "The shell ended with exit code \(code). The tab and its output stay.")
+        }
+        return T("서버가 세션을 끝냈습니다. 로그아웃인지 시간 초과인지 확인할 수 없어 탭과 출력을 유지합니다.",
+                 "The server ended the session. It is not known whether this was a logout or a timeout, so the tab and its output stay.")
+    }
+
+    /// Only a shell whose server says that it ended well, with status 0, can have been left by the user. Telnet never says so.
+    /// An idle shell can end in the same way, so the end also has to follow Return or Control-D at once. Neither is enough alone.
     private func isLogout(_ code: Int32?) -> Bool {
         guard hasEncoding else { return true }
         // Whoever waits for a tab that nobody typed into gets its end.
         if hasCaller, submitted == nil { return true }
-        guard ssh == nil || code != nil, let submitted else { return false }
+        guard code == 0, let submitted else { return false }
         return Date.now.timeIntervalSince(submitted) <= Self.logoutWindow
     }
 
@@ -347,11 +355,13 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// Sends what was typed or pasted, as this server reads text. A character that it cannot read is not replaced by another:
     /// nothing is sent, and the user is told.
     private func write(_ data: [UInt8]) {
-        if data.contains(where: { [0x0D, 0x0A, 0x04].contains($0) }) { submitted = .now }
         guard let sent = encoding.encode(data) else {
             return Notices.shared.show(encoding.refusal)
         }
-        backend?.write(sent)
+        guard let backend else { return }
+        backend.write(sent)
+        // What was refused never reached the shell and cannot have ended it.
+        if data.contains(where: { [0x0D, 0x0A, 0x04].contains($0) }) { submitted = .now }
     }
 
     func copyScreen() {

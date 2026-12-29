@@ -115,6 +115,13 @@ struct PasswordTests {
         try await output.wait { $0.text.contains("[hello 한글]") }
         shell.write(Array("exit 7\r".utf8))
         try await output.wait { $0.end == .exited(7) }
+        // Without a status the end is unknown. It must not look like status 0.
+        let silent = Collected()
+        let dropped = SSHShell(connection, size: TerminalSize(columns: 91, rows: 27), onOutput: { silent.add($0) }, onEvent: { silent.event($0) })
+        try await silent.wait { $0.text.contains("open=") }
+        dropped.write(Array("leave\r".utf8))
+        try await silent.wait { $0.end != nil }
+        #expect(silent.end == .exited(nil))
         await connection.close()
 
         await #expect(throws: ConnectionFailure.rejected) { try await connect(target("password", .password("wrong"), port), Answers().make()) }
