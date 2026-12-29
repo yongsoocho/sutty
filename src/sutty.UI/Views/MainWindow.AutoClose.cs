@@ -19,16 +19,12 @@ public sealed partial class MainWindow
     private bool _processingShellAutoCloses;
     private bool _closedLastTab;
 
-    // A tab opened for an external caller closes when its session ends, so the
-    // caller's wait ends with it.
-    private bool ShouldAutoClose(TabViewItem tab) =>
-        _launchRuns.ContainsKey(tab) || SettingsService.Current.AutoCloseDisconnectedTabs;
+    private static bool ShouldAutoClose => SettingsService.Current.AutoCloseDisconnectedTabs;
 
     private void TrackShellTabLifetime(TabViewItem tab)
     {
         var policy = new ShellTabLifetimePolicy(
             remote: tab.DataContext is SessionView or LocalTerminalView { IsRemoteShell: true });
-        EventHandler<byte[]> inputReceived = (_, data) => policy.ObserveInput(data);
         EventHandler<TerminalState> terminalChanged = (_, state) =>
         {
             policy.ObserveTerminal(state);
@@ -51,21 +47,14 @@ public sealed partial class MainWindow
             {
                 session.TerminalStateChanged -= terminalChanged;
                 session.StateChanged -= sessionChanged;
-                view.ChatTerminal.InputReceived -= inputReceived;
             }));
-            view.ChatTerminal.InputReceived += inputReceived;
             session.TerminalStateChanged += terminalChanged;
             session.StateChanged += sessionChanged;
         }
         else if (tab.DataContext is LocalTerminalView local)
         {
             policy.ObserveTerminal(local.Terminal.TerminalState);
-            _shellTabLifetimes.Add(tab, new(policy, () =>
-            {
-                local.Terminal.TerminalStateChanged -= terminalChanged;
-                local.ChatTerminal.InputReceived -= inputReceived;
-            }));
-            local.ChatTerminal.InputReceived += inputReceived;
+            _shellTabLifetimes.Add(tab, new(policy, () => local.Terminal.TerminalStateChanged -= terminalChanged));
             local.Terminal.TerminalStateChanged += terminalChanged;
         }
     }
@@ -95,14 +84,13 @@ public sealed partial class MainWindow
                 if (!_panes.Contains(tab) ||
                     !_shellTabLifetimes.TryGetValue(tab, out var registration) ||
                     !ReferenceEquals(registration.Policy, policy)) continue;
-                var callerWaits = _launchRuns.TryGetValue(tab, out var run);
-                if (!policy.TryRequestClose(ShouldAutoClose(tab), callerWaits))
+                if (!policy.TryRequestClose(ShouldAutoClose))
                 {
                     // The tab stays with its output, but whoever opened it need not wait for that.
-                    if (callerWaits && policy.HasEnded)
+                    if (policy.HasEnded && _launchRuns.TryGetValue(tab, out var run))
                     {
-                        EndInteractiveLaunch(run!);
-                        run!.Complete();
+                        EndInteractiveLaunch(run);
+                        run.Complete();
                     }
                     continue;
                 }
@@ -168,13 +156,13 @@ public sealed partial class MainWindow
                 // the manual prompt. Other ended tabs remain queued for their own review.
                 _pendingShellAutoCloses.Remove(tab);
                 if (_shellTabLifetimes.TryGetValue(tab, out var retainedLifetime))
-                    retainedLifetime.Policy.TryRequestClose(ShouldAutoClose(tab));
+                    retainedLifetime.Policy.TryRequestClose(ShouldAutoClose);
                 return;
             }
 
             // Dialogs can yield to settings, terminal restart, or another close request.
             if (_windowClosing || !_panes.Contains(tab) || (automatic &&
-                (!ShouldAutoClose(tab) ||
+                (!ShouldAutoClose ||
                  !_shellTabLifetimes.TryGetValue(tab, out var lifetime) || !lifetime.Policy.HasEnded)))
             {
                 if (tab.DataContext is SessionView retained && _sessionWorkspaces.TryGetValue(retained, out var retainedWorkspace))
