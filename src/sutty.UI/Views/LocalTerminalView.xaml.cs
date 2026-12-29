@@ -337,11 +337,6 @@ public sealed partial class LocalTerminalView : UserControl
             if (Volatile.Read(ref _closed) != 0)
                 return;
 
-            if (state == TerminalState.Opening)
-            {
-                ResetTerminal();
-            }
-
             UpdateTerminalStatus(state);
             // Say why, in the tab. A tooltip on the status alone is easy to miss.
             if (IsTelnet && state == TerminalState.Failed)
@@ -410,6 +405,8 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _requestedTerminalSize = TerminalSurface.ViewportSize;
+        // Only here, before anything can arrive. The Opening notice is handled later, when the
+        // first output of a fast connection is already waiting for the page.
         ResetTerminal();
 
         try
