@@ -23,28 +23,20 @@ namespace sutty.UI.Views;
 /// </summary>
 public sealed partial class LocalTerminalView : UserControl
 {
-    private const int MaxTerminalBacklogBytes = 4 * 1024 * 1024;
-    private const int MaxTerminalDrainBytes = 256 * 1024;
-
-    private readonly object _terminalOutputGate = new();
     private readonly LocalTerminalLaunchPlan? _launchPlan;
     private readonly string? _telnetEndpoint;
     private readonly ILocalWorkingDirectoryTerminal? _workingDirectorySource;
     private string _lastNotifiedWorkingDirectory = string.Empty;
-    private readonly Queue<byte[]> _terminalOutputQueue = new();
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly ShellTabLifetimePolicy _shellLifetime = new();
     private readonly SemaphoreSlim _broadcastCommandGate = new(1, 1);
     private readonly object _broadcastCaptureGate = new();
     private TerminalBroadcastCapture? _broadcastCapture;
-    private int _terminalQueuedBytes;
-    private long _terminalDroppedBytes;
-    private bool _terminalBacklogResetPending;
     // R16, Telnet only: how this session's text is read and written. Null is UTF-8.
-    // Decoding keeps half a character between chunks, so it only happens under _terminalOutputGate.
+    // Decoding keeps half a character between chunks, so it only happens under _textEncodingGate.
+    private readonly object _textEncodingGate = new();
     private TerminalTextEncoding? _textEncoding;
     private string _encodingName = TerminalTextEncoding.Utf8;
-    private int _terminalDrainQueued;
     private bool _terminalResizeInProgress;
     private int _directLaunchAttempted;
     private int _closed;
@@ -260,7 +252,6 @@ public sealed partial class LocalTerminalView : UserControl
         Terminal.TerminalDataReceived -= OnTerminalDataReceived;
         if (_workingDirectorySource is not null)
             _workingDirectorySource.WorkingDirectoryChanged -= OnWorkingDirectoryChanged;
-        ClearTerminalBacklog();
         TerminalSurface.Loaded -= TerminalSurface_Loaded;
         TerminalSurface.TerminalSizeChanged -= TerminalSurface_TerminalSizeChanged;
         AppShortcutRequested = null;
@@ -327,8 +318,7 @@ public sealed partial class LocalTerminalView : UserControl
 
             if (state == TerminalState.Opening)
             {
-                ClearTerminalBacklog();
-                TerminalSurface.Reset();
+                ResetTerminal();
             }
 
             UpdateTerminalStatus(state);
@@ -344,105 +334,14 @@ public sealed partial class LocalTerminalView : UserControl
 
         var data = args.Data.ToArray();
         CaptureBroadcastOutput(data);
-        lock (_terminalOutputGate)
+        // Raised by the reader without a lock, so it can wait here for the page.
+        TerminalSurface.WaitForRoom();
+        // Text of a Telnet server that does not write UTF-8 becomes UTF-8 here, as it arrives.
+        lock (_textEncodingGate)
         {
-            if (Volatile.Read(ref _closed) != 0) return;
-            // Text of a Telnet server that does not write UTF-8 becomes UTF-8 here, as it arrives.
-            if (_textEncoding is { } encoding)
-            {
-                data = encoding.Decode(data);
-                if (data.Length == 0) return;
-            }
-            if (data.Length > MaxTerminalBacklogBytes)
-            {
-                _terminalDroppedBytes += _terminalQueuedBytes + data.LongLength;
-                _terminalOutputQueue.Clear();
-                _terminalQueuedBytes = 0;
-                _terminalBacklogResetPending = true;
-            }
-            else
-            {
-                if (_terminalQueuedBytes + data.Length > MaxTerminalBacklogBytes)
-                {
-                    // Arbitrarily trimming a VT stream can split UTF-8 or an escape sequence.
-                    // Reset the pending generation instead and show an explicit warning.
-                    _terminalDroppedBytes += _terminalQueuedBytes;
-                    _terminalOutputQueue.Clear();
-                    _terminalQueuedBytes = 0;
-                    _terminalBacklogResetPending = true;
-                }
-
-                _terminalOutputQueue.Enqueue(data);
-                _terminalQueuedBytes += data.Length;
-            }
+            if (_textEncoding is { } encoding) data = encoding.Decode(data);
         }
-
-        QueueTerminalDrain();
-    }
-
-    private void QueueTerminalDrain()
-    {
-        if (Volatile.Read(ref _closed) != 0 ||
-            Interlocked.Exchange(ref _terminalDrainQueued, 1) != 0)
-        {
-            return;
-        }
-
-        if (!DispatcherQueue.TryEnqueue(DrainTerminalOutput))
-        {
-            Interlocked.Exchange(ref _terminalDrainQueued, 0);
-            ClearTerminalBacklog();
-        }
-    }
-
-    private void DrainTerminalOutput()
-    {
-        if (Volatile.Read(ref _closed) != 0)
-        {
-            Interlocked.Exchange(ref _terminalDrainQueued, 0);
-            ClearTerminalBacklog();
-            return;
-        }
-        List<byte[]> batch = [];
-        long droppedBytes;
-        bool resetScreen;
-        lock (_terminalOutputGate)
-        {
-            var batchBytes = 0;
-            while (_terminalOutputQueue.Count > 0 && batchBytes < MaxTerminalDrainBytes)
-            {
-                var data = _terminalOutputQueue.Dequeue();
-                _terminalQueuedBytes -= data.Length;
-                batchBytes += data.Length;
-                batch.Add(data);
-            }
-
-            droppedBytes = _terminalDroppedBytes;
-            resetScreen = _terminalBacklogResetPending;
-            _terminalDroppedBytes = 0;
-            _terminalBacklogResetPending = false;
-        }
-
-        if (resetScreen)
-        {
-            var warning = Loc.T(
-                $"[sutty: 터미널 출력이 4 MiB 대기 한도를 초과하여 {droppedBytes:N0}바이트를 버리고 화면을 재설정했습니다.]\r\n",
-                $"[sutty: terminal output exceeded the 4 MiB backlog; dropped {droppedBytes:N0} bytes and reset the screen.]\r\n");
-            TerminalSurface.Reset(warning);
-        }
-
-        foreach (var data in batch)
-            TerminalSurface.Write(data);
-
-        Interlocked.Exchange(ref _terminalDrainQueued, 0);
-        if (HasTerminalBacklog())
-            QueueTerminalDrain();
-    }
-
-    private bool HasTerminalBacklog()
-    {
-        lock (_terminalOutputGate)
-            return _terminalOutputQueue.Count > 0 || _terminalBacklogResetPending;
+        TerminalSurface.Write(data);
     }
 
     /// <summary>
@@ -453,23 +352,19 @@ public sealed partial class LocalTerminalView : UserControl
     {
         name = TerminalTextEncoding.Normalize(name);
         var encoding = name == TerminalTextEncoding.Utf8 ? null : new TerminalTextEncoding(name);
-        lock (_terminalOutputGate)
+        lock (_textEncodingGate)
             _textEncoding = encoding;
         TerminalSurface.InputEncoding = encoding;
         _encodingName = name;
         EncodingButton.Content = name;
     }
 
-    private void ClearTerminalBacklog()
+    /// <summary>For a new shell: clears the screen and forgets half a character of the last one.</summary>
+    private void ResetTerminal()
     {
-        lock (_terminalOutputGate)
-        {
+        lock (_textEncodingGate)
             _textEncoding?.Reset();
-            _terminalOutputQueue.Clear();
-            _terminalQueuedBytes = 0;
-            _terminalDroppedBytes = 0;
-            _terminalBacklogResetPending = false;
-        }
+        TerminalSurface.Reset();
     }
 
     /// <summary>Start the tab even while the Multi Command grid covers its renderer.</summary>
@@ -491,8 +386,7 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _requestedTerminalSize = TerminalSurface.ViewportSize;
-        ClearTerminalBacklog();
-        TerminalSurface.Reset();
+        ResetTerminal();
 
         try
         {

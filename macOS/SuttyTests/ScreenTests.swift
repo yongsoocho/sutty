@@ -151,6 +151,28 @@ struct ScreenTests {
 
     // MARK: Multi Command
 
+    /// No time limit ends a command. It ends by itself, when the user stops waiting, or with its connection, and the card says which.
+    @Test func aCommandRunsUntilItEndsOrIsStopped() async throws {
+        let server = try SSHServer(), workspace = Workspace(), multi = MultiCommand(workspace)
+        let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: server.login()))))
+        try await session.connect(Answers().make())
+        let review = T("일괄 실행 대상·명령 확인", "Review broadcast targets and command"), running = T("실행 중", "running")
+        multi.selectPage()
+
+        let stopped = Task { try await ask(review, .primary) { await multi.run("sleep 30") } }
+        try await eventually("the command runs") { multi.results[session.id]?.text == running }
+        multi.stop()
+        #expect(try await stopped.value)
+        #expect(multi.results[session.id]?.text == T("취소 요청 · 종료 미확인", "cancellation requested · termination unknown"))
+
+        let lost = Task { try await ask(review, .primary) { await multi.run("sleep 30") } }
+        try await eventually("the command runs again") { multi.results[session.id]?.text == running }
+        await session.ssh?.connection?.close()
+        #expect(try await lost.value)
+        #expect(multi.results[session.id]?.text == T("연결 끊김 · 종료 미확인", "disconnected · termination unknown"))
+        await workspace.closeAll()
+    }
+
     @Test func theCardsFollowTheSelectionAndTheResult() async throws {
         let server = try SSHServer(), workspace = Workspace(), multi = MultiCommand(workspace)
         let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: server.login()))))
@@ -170,6 +192,26 @@ struct ScreenTests {
         #expect(multi.results[session.id]?.output.contains("card-42") == true)
         try await eventually("the card shows the result") { try picture(window) != before }
         await workspace.closeAll()
+    }
+
+    /// macOS 26 sometimes places a box only after it was to get the keyboard.
+    @Test func aBoxPlacedLateTakesTheKeyboard() async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView), box = TextBox.Scroll.Box(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        box.string = "한글"
+        box.awaitsKeyboard = true
+        box.takeKeyboard()
+        content.addSubview(box)
+        try await eventually("the box has the keyboard") { window.firstResponder === box }
+        #expect(box.selectedRange() == NSRange(location: 2, length: 0), "The cursor is at the end")
+        // It gets it once.
+        window.makeFirstResponder(nil)
+        box.removeFromSuperview()
+        content.addSubview(box)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!(window.firstResponder === box))
+        window.close()
     }
 
     /// The page covers the terminals, so nothing that is typed there may reach them.

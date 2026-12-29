@@ -89,6 +89,32 @@ private struct CopyScreenButton: View {
     }
 }
 
+/// The encoding of this tab's server. Another one changes only this tab, and only what comes and goes from then on.
+private struct EncodingMenu: View {
+    @ObservedObject var session: TerminalSession
+    @ObservedObject private var settings = SettingsStore.shared
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Menu {
+            ForEach(TerminalEncoding.allCases, id: \.self) { encoding in
+                Toggle(isOn: Binding(get: { session.encoding == encoding }, set: { if $0 { session.encoding = encoding } })) {
+                    Text(verbatim: encoding.rawValue + (encoding.rawValue == settings.current.terminalEncoding ? T(" · 기본값", " · default") : ""))
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: session.encoding.rawValue).font(.system(size: 10.5, design: .monospaced)).lineLimit(1).fixedSize()
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .foregroundStyle(palette[.textMuted]).padding(.horizontal, 7).frame(height: 24)
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette[.inputBorder])).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .named(T("이 탭의 문자 인코딩", "Character encoding of this tab")).accessibilityIdentifier("encodingMenu")
+    }
+}
+
 /// A terminal with the open tools beside it, or below it in a narrow pane.
 private struct TerminalWithTools<Terminal: View, Tools: View>: View {
     let space: CGSize
@@ -155,6 +181,7 @@ private struct SessionRow<Action: View>: View {
             action
             if width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label) }
             Text(verbatim: status).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[state.tone.role]).lineLimit(1).fixedSize()
+            if copies, session.hasEncoding { EncodingMenu(session: session) }
             if copies { CopyScreenButton(session: session) }
         }
         .padding(.horizontal, 14).padding(.vertical, 7).background(palette[.terminalBg])
@@ -182,7 +209,7 @@ struct LocalSessionView: View {
             CloseToolsRow(session: session, model: model)
             switch section {
             case .files: LocalBrowserView(files: model.localFiles(for: session), shellFolder: session.localFolder.isEmpty ? nil : session.localFolder)
-            case .commands: CommandPanel(run: { await model.run($0, in: session) }).padding(14)
+            case .commands: CommandPanel(target: session, model: model).padding(14)
             case .tunnels: Note(T("터널은 SSH 탭에서만 사용할 수 있습니다.", "Tunnels are available only in SSH tabs."), size: 12).padding(14)
             }
         }
@@ -332,7 +359,7 @@ struct SSHSessionView: View {
                 if let runner = session.runner {
                     GeometryReader { space in
                         VStack(spacing: 0) {
-                            CommandPanel(run: { await model.run($0, in: session) }).padding(14).frame(height: space.size.height * 0.4)
+                            CommandPanel(target: session, model: model).padding(14).frame(height: space.size.height * 0.4)
                                 .overlay(alignment: .bottom) { Line() }
                             CommandRunnerView(runner: runner, ssh: ssh, session: session, model: model)
                         }

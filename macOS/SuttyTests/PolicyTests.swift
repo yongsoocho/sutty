@@ -159,6 +159,7 @@ import Testing
         }
         #expect(try press("B", 11, [.option, .shift], named: "ㅠ") == "\u{1B}B")
         #expect(try press("ö", 41, .option) == "\u{1B}ö", "A letter of a Latin layout stays")
+        #expect(try press("o", 31, [.option, .command]).isEmpty && press("f", 3, .option) == "\u{1B}f", "Option stays Meta")
         // A syllable that is being composed comes before the next key, and only once.
         for (characters, name, code, flags, sent) in [
             ("\u{03}", "ㅊ", 8, .control, "\u{03}"), ("b", "ㅠ", 11, .option, "\u{1B}b"), ("\u{08}", "\u{7F}", 51, .control, "\u{08}"),
