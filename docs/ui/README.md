@@ -9,14 +9,14 @@
 
 | 화면 | 관련 명세 | 스크린샷 상태 |
 | --- | --- | --- |
-| [기본 터미널](screens/main-terminal/README.md) | §3~5 · R05/R06/R13/R16 | 승인 대기 |
-| [Home](screens/home/README.md) | §3~4, §6 · R04/R14 | 승인 대기 |
-| [Hosts / 저장 호스트](screens/session-manager/README.md) | §4, §6 · R14 | 승인 대기 |
+| [기본 터미널](screens/main-terminal/README.md) | §3~5 · R05/R06/R13/R16/R25 | 승인 대기 |
+| [Home](screens/home/README.md) | §3~4, §6 · R04/R14/R26 | 승인 대기 |
+| [Hosts / 저장 호스트](screens/session-manager/README.md) | §4, §6 · R14/R26 | 승인 대기 |
 | [연결 양식 및 대화상자](screens/connection-dialog/README.md) | §6 · R14 | 승인 대기 |
 | [SFTP / 활성 셸 Files](screens/sftp/README.md) | §3~4, §7 · R05/R13/R15/R19~R22 | 승인 대기 |
 | [Transfers / 전송](screens/transfer-queue/README.md) | §4, §7 · R02/R03/R12/R15/R19~R22 | 승인 대기 |
 | [Commands](screens/commands/README.md) | §4, §8 | 승인 대기 |
-| [AI Chat](screens/ai-assistant/README.md) | §4, §9 · R07 | 승인 대기 |
+| [AI Chat](screens/ai-assistant/README.md) | §4, §9 · R07/R24 | 승인 대기 |
 | [Multi Command](screens/multi-command/README.md) | §4, §7~8 · R11 | 승인 대기 |
 | [터미널 분할](screens/split-view/README.md) | §3~4 · R05/R13 | 승인 대기 |
 | [Settings](screens/settings/README.md) | §2, §4~5, §10 · R04/R07/R16 | 승인 대기 |
