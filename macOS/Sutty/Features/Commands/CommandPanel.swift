@@ -1,5 +1,36 @@
 import SwiftUI
 
+/// The tab that the commands go to. Its name and environment can come or change while the panel is open, so the tab and its
+/// connection are observed. So are the settings, for the language: what this view is given stays the same.
+private struct CommandTarget: View {
+    @ObservedObject var session: TerminalSession
+    @ObservedObject private var settings = SettingsStore.shared
+
+    init(session: TerminalSession) { self.session = session }
+
+    static func text(_ session: TerminalSession) -> String {
+        (MultiCommand.isProduction(session) ? "PROD · " : "") + (session.name == session.endpoint ? session.name : "\(session.name) · \(session.endpoint)")
+    }
+
+    private static func line(_ session: TerminalSession) -> Note {
+        Note(T("실행 대상: ", "Runs on: ") + text(session), MultiCommand.isProduction(session) ? .statusRed : .textMuted)
+    }
+
+    var body: some View {
+        if let ssh = session.ssh { Remote(session: session, ssh: ssh) } else { Self.line(session) }
+    }
+
+    private struct Remote: View {
+        @ObservedObject var session: TerminalSession
+        @ObservedObject var ssh: SSHSession
+        @ObservedObject private var settings = SettingsStore.shared
+
+        init(session: TerminalSession, ssh: SSHSession) { (self.session, self.ssh) = (session, ssh) }
+
+        var body: some View { CommandTarget.line(session) }
+    }
+}
+
 /// The library of commands: search, add, fill in the values and run.
 struct CommandPanel: View {
     /// Says below the title that commands go to the checked sessions.
@@ -41,7 +72,7 @@ struct CommandPanel: View {
             VStack(alignment: .leading, spacing: 5) {
                 Title(T("명령 모음집", "Command library"), size: 15)
                 if isBroadcast { Note(T("저장 명령도 체크한 세션에만 전송합니다.", "Saved commands also run only on checked sessions.")) }
-                if let target { Note(T("실행 대상: ", "Runs on: ") + destination(target), MultiCommand.isProduction(target) ? .statusRed : .textMuted) }
+                if let target { CommandTarget(session: target) }
             }
             Field(T("명령어 검색...", "Search commands..."), text: $query)
             Expander(T("+ 새 명령", "+ New command"), isOpen: $isAdding) {
@@ -67,10 +98,6 @@ struct CommandPanel: View {
         .onChange(of: target?.id) { open = nil }
         .onChange(of: settings.current.language) { load() }
         .onReceive(NotificationCenter.default.publisher(for: StoreChange.commands)) { _ in load() }
-    }
-
-    private func destination(_ session: TerminalSession) -> String {
-        (MultiCommand.isProduction(session) ? "PROD · " : "") + (session.name == session.endpoint ? session.name : "\(session.name) · \(session.endpoint)")
     }
 
     private func load() { commands = (try? CommandLibrary.shared.all(korean: settings.current.language != "en")) ?? [] }
@@ -121,7 +148,7 @@ struct CommandPanel: View {
             if command.id == CommandLibrary.createVolume {
                 guard await DialogCenter.shared.ask(T("논리 볼륨 생성 확인", "Confirm logical volume creation"),
                                                     T("실행하면 디스크 공간을 할당합니다. 대상과 크기를 확인하세요.", "This allocates disk space. Verify the target and size.") + "\n\n"
-                                                        + (target.map { destination($0) + "\n" } ?? "") + text,
+                                                        + (target.map { CommandTarget.text($0) + "\n" } ?? "") + text,
                                                     primary: T("계속", "Continue")) == .primary else { return }
             }
             if await run(command, text) { open = nil }
