@@ -71,12 +71,6 @@ public sealed class AppSettings
     /// <summary>Close Sutty when its last session tab closes. Off keeps the window open.</summary>
     public bool CloseApplicationWithLastSession { get; set; }
 
-    /// <summary>
-    /// Programs with a window of their own, started from a local shell tab, go on running when
-    /// the tab closes. Off ends them without asking about unsaved work. The rest always ends.
-    /// </summary>
-    public bool KeepLocalProgramsOnTabClose { get; set; } = true;
-
     /// <summary>Color JSON/YAML keys, strings, numbers, literals, and comments in REPL cells.</summary>
     public bool EnableStructuredTextHighlighting { get; set; } = true;
 

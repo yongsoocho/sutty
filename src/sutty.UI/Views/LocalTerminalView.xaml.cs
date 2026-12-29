@@ -56,10 +56,7 @@ public sealed partial class LocalTerminalView : UserControl
 
     public LocalTerminalView(LocalShellKind shellKind)
         : this(new WindowsConPtyTerminal(shellKind,
-            loadProfile: SettingsService.Current.LoadLocalShellProfile)
-        {
-            KeepsStartedPrograms = KeepsLocalPrograms,
-        }, null, shellKind)
+            loadProfile: SettingsService.Current.LoadLocalShellProfile), null, shellKind)
     {
     }
 
@@ -73,9 +70,6 @@ public sealed partial class LocalTerminalView : UserControl
             launchPlan)
     {
     }
-
-    // Read when a tab closes, so a changed setting also applies to tabs that are already open.
-    private static bool KeepsLocalPrograms() => SettingsService.Current.KeepLocalProgramsOnTabClose;
 
     public LocalTerminalView(IInteractiveTerminal terminal)
         : this(terminal, null)
@@ -238,7 +232,7 @@ public sealed partial class LocalTerminalView : UserControl
         UpdateTerminalStatus(Terminal.TerminalState);
     }
 
-    /// <summary>Close the ConPTY process tree. Unloading alone intentionally does not close it.</summary>
+    /// <summary>End this tab's shell and console. Unloading alone intentionally does not close it.</summary>
     public async Task CloseAsync()
     {
         if (Interlocked.Exchange(ref _closed, 1) != 0)
