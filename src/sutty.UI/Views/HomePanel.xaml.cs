@@ -44,11 +44,13 @@ public sealed partial class HomePanel : UserControl
     private void AuthenticationChoices_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var compact = e.NewSize.Width < 420;
-        AuthenticationChoices.ColumnDefinitions[2].Width = new GridLength(compact ? 0 : 1, GridUnitType.Star);
-        AuthenticationChoices.ColumnDefinitions[3].Width = new GridLength(compact ? 0 : 1, GridUnitType.Star);
+        // An empty column still adds its spacing, so two buttons share the four columns instead.
+        foreach (var button in new[] { AuthPasswordBtn, AuthKeyBtn, AuthAgentBtn, AuthKeyboardBtn })
+            Grid.SetColumnSpan(button, compact ? 2 : 1);
+        Grid.SetColumn(AuthKeyBtn, compact ? 2 : 1);
         Grid.SetColumn(AuthAgentBtn, compact ? 0 : 2);
         Grid.SetRow(AuthAgentBtn, compact ? 1 : 0);
-        Grid.SetColumn(AuthKeyboardBtn, compact ? 1 : 3);
+        Grid.SetColumn(AuthKeyboardBtn, compact ? 2 : 3);
         Grid.SetRow(AuthKeyboardBtn, compact ? 1 : 0);
     }
 

@@ -10,9 +10,10 @@
     mc:Ignorable="d">
 
     <Border Background="Transparent">
-        <ScrollViewer AutomationProperties.AutomationId="Sutty.Hosts.List"
+        <!--  The scroll bar uses the empty edge of the panel, so it does not cover the view buttons.  -->
+        <ScrollViewer AutomationProperties.AutomationId="Sutty.Hosts.List" Margin="0,0,-12,0"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Padding="0,0,0,12" Spacing="12">
+            <StackPanel Padding="0,0,12,12" Spacing="12">
                 <TextBlock
                     FontSize="15"
                     FontWeight="SemiBold"
@@ -29,21 +30,37 @@
                     QuerySubmitted="SearchBox_QuerySubmitted"
                     TextChanged="SearchBox_TextChanged" />
 
-                <TextBlock
-                    x:Name="TopHeader"
-                    CharacterSpacing="80"
-                    FontSize="10.5"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource TextMuted}"
-                    Text="{x:Bind h:Loc.T('즐겨찾기', 'FAVORITES')}" />
+                <Grid x:Name="TopHeader">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        CharacterSpacing="80"
+                        FontSize="10.5"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextMuted}"
+                        Text="{x:Bind h:Loc.T('즐겨찾기', 'FAVORITES')}" />
+                    <!--  Moves to the first visible section, so it stays reachable without favorites.  -->
+                    <StackPanel x:Name="ViewSwitch" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="4">
+                        <ToggleButton
+                            x:Name="CardsToggle"
+                            Width="28" Height="26" MinWidth="0" MinHeight="0" Padding="0"
+                            AutomationProperties.AutomationId="Sutty.Hosts.ViewCards"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('블록형 보기', 'Card view')}"
+                            Click="CardsToggle_Click"
+                            ToolTipService.ToolTip="{x:Bind h:Loc.T('블록형 보기', 'Card view')}">
+                            <FontIcon FontSize="12" Glyph="&#xF0E2;" />
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="RowsToggle"
+                            Width="28" Height="26" MinWidth="0" MinHeight="0" Padding="0"
+                            AutomationProperties.AutomationId="Sutty.Hosts.ViewRows"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('목록형 보기 (한 줄에 하나씩 자세히)', 'List view (one detailed row per host)')}"
+                            Click="RowsToggle_Click"
+                            ToolTipService.ToolTip="{x:Bind h:Loc.T('목록형 보기 (한 줄에 하나씩 자세히)', 'List view (one detailed row per host)')}">
+                            <FontIcon FontSize="12" Glyph="&#xE8FD;" />
+                        </ToggleButton>
+                    </StackPanel>
+                </Grid>
                 <ItemsRepeater x:Name="TopRepeater" ItemsSource="{x:Bind TopHosts}">
-                    <ItemsRepeater.Layout>
-                        <UniformGridLayout
-                            ItemsStretch="Fill"
-                            MinColumnSpacing="6"
-                            MinItemWidth="136"
-                            MinRowSpacing="6" />
-                    </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:HostInfoModel">
                             <controls:HostCard Host="{x:Bind}" />
@@ -51,22 +68,16 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
 
-                <TextBlock
-                    x:Name="SavedHeader"
-                    Margin="0,4,0,0"
-                    CharacterSpacing="80"
-                    FontSize="10.5"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource TextMuted}"
-                    Text="{x:Bind h:Loc.T('저장 호스트', 'SAVED HOSTS')}" />
+                <Grid x:Name="SavedHeader" Margin="0,4,0,0">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        CharacterSpacing="80"
+                        FontSize="10.5"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextMuted}"
+                        Text="{x:Bind h:Loc.T('저장 호스트', 'SAVED HOSTS')}" />
+                </Grid>
                 <ItemsRepeater x:Name="SavedRepeater" ItemsSource="{x:Bind SavedHosts}">
-                    <ItemsRepeater.Layout>
-                        <UniformGridLayout
-                            ItemsStretch="Fill"
-                            MinColumnSpacing="6"
-                            MinItemWidth="136"
-                            MinRowSpacing="6" />
-                    </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:HostInfoModel">
                             <controls:HostCard Host="{x:Bind}" />
@@ -74,22 +85,16 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
 
-                <TextBlock
-                    x:Name="RecentHeader"
-                    Margin="0,4,0,0"
-                    CharacterSpacing="80"
-                    FontSize="10.5"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource TextMuted}"
-                    Text="{x:Bind h:Loc.T('최근 접속', 'RECENT')}" />
+                <Grid x:Name="RecentHeader" Margin="0,4,0,0">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        CharacterSpacing="80"
+                        FontSize="10.5"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextMuted}"
+                        Text="{x:Bind h:Loc.T('최근 접속', 'RECENT')}" />
+                </Grid>
                 <ItemsRepeater x:Name="HostRepeater" ItemsSource="{x:Bind FilteredHosts}">
-                    <ItemsRepeater.Layout>
-                        <UniformGridLayout
-                            ItemsStretch="Fill"
-                            MinColumnSpacing="6"
-                            MinItemWidth="136"
-                            MinRowSpacing="6" />
-                    </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:HostInfoModel">
                             <controls:HostCard Host="{x:Bind}" />
