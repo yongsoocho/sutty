@@ -27,7 +27,7 @@ struct FileBrowserView: View {
             if browser.showsEdits { RemoteEditsView(browser: browser) }
             if !browser.rows.isEmpty || browser.canResumeRestored { TransferRows(browser: browser) }
             if let status = browser.status {
-                Text(verbatim: status).font(.system(size: 10.5)).foregroundStyle(palette[.statusRed])
+                Text(verbatim: status).font(.system(size: 10.5)).foregroundStyle(palette[browser.isNotice ? .textMuted : .statusRed])
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.horizontal, 4)
             }
         }
@@ -474,7 +474,8 @@ private struct TransferRows: View {
             }
             .frame(minHeight: 24)
             ScrollView {
-                LazyVStack(spacing: 6) { ForEach(browser.rows) { TransferRowView(row: $0, resume: browser.resume, cancel: browser.cancel) } }
+                // Only three have room: what is copied now, then the latest.
+                LazyVStack(spacing: 6) { ForEach(browser.rows.filter(\.isActive) + browser.rows.filter { !$0.isActive }.reversed()) { TransferRowView(row: $0, resume: browser.resume, cancel: browser.cancel) } }
             }
             .frame(height: min(100, CGFloat(browser.rows.count) * 34))
         }

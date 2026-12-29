@@ -16,6 +16,8 @@ struct AppSettings: Codable, Equatable {
     var terminalContrastCorrection = true
     var terminalBackspaceSendsControlH = false
     var terminalHomeEndSendsTilde = false
+    /// UTF-8, EUC-KR, CP949 or ISO-8859-1. What a new SSH or Telnet tab starts with.
+    var terminalEncoding = "UTF-8"
     var splitPaneShortcut = PaneShortcut.defaultSplit
     var splitPaneDownShortcut = PaneShortcut.defaultSplitDown
     var mergePaneShortcut = PaneShortcut.defaultMerge
@@ -142,6 +144,7 @@ struct AppSettings: Codable, Equatable {
         s.terminalFontSize = terminalFontSize.clamped(8, 32)
         s.terminalTheme = ThemeCatalog.normalizedTerminalID(terminalTheme)
         s.terminalCursorStyle = choice(terminalCursorStyle, ["bar", "block", "underline"])
+        s.terminalEncoding = choice(terminalEncoding, TerminalEncoding.allCases.map(\.rawValue))
         s.terminalScrollbackLines = terminalScrollbackLines.clamped(100, 50_000)
         s.terminalLongPasteLines = terminalLongPasteLines.clamped(2, 10_000)
         s.terminalLongPasteCharacters = terminalLongPasteCharacters.clamped(100, 1_000_000)

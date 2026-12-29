@@ -3,7 +3,7 @@ import SwiftUI
 /// One command for several tabs: which tabs, what was run, and what came of it on each.
 @MainActor
 final class MultiCommand: ObservableObject {
-    enum Outcome: Equatable { case notStarted, completed, completedWithoutStatus, failed(String), unknown, cancelled }
+    enum Outcome: Equatable { case notStarted, completed, completedWithoutStatus, failed(String), unknown, cancelled, lost }
 
     struct Result: Equatable {
         var text = ""
@@ -12,7 +12,6 @@ final class MultiCommand: ObservableObject {
 
     static let pageSize = 9
     private static let outputLimit = 16_384
-    static let timeout = Duration.seconds(60)
 
     private let workspace: Workspace
     @Published private(set) var page = 0
@@ -105,7 +104,7 @@ final class MultiCommand: ObservableObject {
         guard let targets = await approve(command) else { return false }
         if fromDraft, Self.normalized(draft) == command { draft = "" }
         canStop = true
-        status = T("승인한 대상 \(targets.count)개 실행 중 · 최대 60초 대기", "Running on \(targets.count) approved targets · waiting up to 60 seconds")
+        status = T("승인한 대상 \(targets.count)개 실행 중 · 끝나거나 취소할 때까지 대기", "Running on \(targets.count) approved targets · waiting until they end or you cancel")
         for target in targets { results[target.id] = Result(text: T("대기", "waiting"), output: header(target, command)) }
         await withTaskGroup(of: Void.self) { group in
             for target in targets { group.addTask { await self.run(command, on: target) } }
@@ -133,6 +132,10 @@ final class MultiCommand: ObservableObject {
             output += "\n" + T("대기를 끝냈지만 작업 종료는 확인되지 않았습니다. 대상 서버·터미널에서 결과를 확인한 뒤 다음 실행을 결정하세요. 자동 재실행하지 않습니다.",
                                "Stopped waiting; termination is unconfirmed. Check the target server or terminal before deciding to run again. No automatic replay.")
         }
+        if outcome == .lost {
+            output += "\n" + T("연결이나 터미널이 끊겨 작업 종료를 확인하지 못했습니다. 대상 서버·터미널에서 결과를 확인한 뒤 다음 실행을 결정하세요. 자동 재실행하지 않습니다.",
+                               "The connection or terminal was lost; termination is unconfirmed. Check the target server or terminal before deciding to run again. No automatic replay.")
+        }
         if output.trimmed.isEmpty { output = T("(출력 없음)", "(no output)") }
         if output.count > Self.outputLimit { output = output.prefix(Self.outputLimit) + "\n" + T("[출력 잘림]", "[output truncated]") }
         let text = switch outcome {
@@ -142,22 +145,23 @@ final class MultiCommand: ObservableObject {
         case .failed(let reason): T("실패", "failed") + " · \(reason)"
         case .cancelled: T("취소 요청 · 종료 미확인", "cancellation requested · termination unknown")
         case .unknown: T("응답 불명 · 확인 필요", "response unknown · check target")
+        case .lost: T("연결 끊김 · 종료 미확인", "disconnected · termination unknown")
         }
         guard workspace.sessions[session.id] != nil else { return }
         results[session.id] = Result(text: text, output: "\(head)\n\n\(output)")
     }
 
-    /// Ends with the answer, after a minute, or when the user stops waiting, whichever comes first.
+    /// Ends with the answer, when the user stops waiting, or when the connection or terminal is lost. There is no time limit:
+    /// a command that takes long goes on, and only the user ends it.
     private func wait(for session: TerminalSession, _ command: String) async -> (Outcome, String) {
         await withCheckedContinuation { continuation in
             var isOver = false
-            var work: Task<Void, Never>?, limit: Task<Void, Never>?
+            var work: Task<Void, Never>?
             @MainActor func end(_ outcome: Outcome, _ output: String = "") {
                 guard !isOver else { return }
                 isOver = true
                 stops[session.id] = nil
                 work?.cancel()
-                limit?.cancel()
                 continuation.resume(returning: (outcome, output))
             }
             stops[session.id] = { end(.cancelled) }
@@ -168,11 +172,7 @@ final class MultiCommand: ObservableObject {
                         else if let status = result.status { .failed("exit \(status)") } else if let signal = result.signal, !signal.isEmpty { .failed(signal) }
                         else { .completedWithoutStatus }
                     end(outcome, result.combined)
-                } catch { end(.unknown, error.localizedDescription) }
-            }
-            limit = Task {
-                try? await Task.sleep(for: Self.timeout)
-                if !Task.isCancelled { end(.unknown) }
+                } catch { end(.lost, error.localizedDescription) }
             }
         }
     }
@@ -229,12 +229,12 @@ final class MultiCommand: ObservableObject {
                 DialogText(T("현재 페이지에서 선택한 대상 \(targets.count)개\nSSH exec \(targets.count - typed)개 · 터미널 입력 \(typed)개",
                              "\(targets.count) targets selected on this page\nSSH exec \(targets.count - typed) · terminal input \(typed)"))
                 DialogText(lines.joined(separator: "\n"))
-                DialogText(T("SSH exec 대상은 서버의 기본 작업 폴더에서 독립 실행하며 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 응답 대기는 최대 60초이며 취소·대기 종료가 작업 종료를 보장하지 않습니다.",
-                             "SSH exec targets run independently in the server's default directory without sharing terminal cd, environment, or sudo state. Waits up to 60 seconds; cancellation or stopping the wait does not guarantee termination."))
+                DialogText(T("SSH exec 대상은 서버의 기본 작업 폴더에서 독립 실행하며 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 명령이 끝나거나 취소할 때까지 기다리며, 취소·연결 끊김이 작업 종료를 보장하지 않습니다.",
+                             "SSH exec targets run independently in the server's default directory without sharing terminal cd, environment, or sudo state. Waits until the command ends or you cancel; cancellation or a lost connection does not guarantee termination."))
                 MonoBlock(command)
                 if typed > 0 {
-                    Note(T("고급: 터미널 입력은 현재 전경 프로그램에 명령·Enter와 앞뒤 echo 출력 표시자를 보냅니다. vim·top·인증 입력 대기 중이면 그 프로그램에 입력될 수 있습니다. 실제 원격 서버와 셸 프롬프트를 직접 확인하세요. 결과는 sh·bash·zsh 문법을 쓰는 셸에서만 읽을 수 있고, 다른 셸이나 프로그램에서는 60초 뒤 결과 없이 끝날 수 있습니다. 종료 코드는 확인할 수 없고 취소·시간 초과 시 Ctrl+C를 보낼 수 있으며, 작업 종료는 보장하지 않습니다.",
-                           "Advanced: terminal input sends the command, Enter, and surrounding echo output markers to the foreground program. In vim, top, or an authentication prompt, that program may receive the input. Verify the actual remote server and shell prompt yourself. The output can be read only from shells with the syntax of sh, bash or zsh; with others the wait can end without it after 60 seconds. Exit codes are unavailable. Cancellation or timeout may send Ctrl+C and does not guarantee termination."),
+                    Note(T("고급: 터미널 입력은 현재 전경 프로그램에 명령·Enter와 앞뒤 echo 출력 표시자를 보냅니다. vim·top·인증 입력 대기 중이면 그 프로그램에 입력될 수 있습니다. 실제 원격 서버와 셸 프롬프트를 직접 확인하세요. 결과는 sh·bash·zsh 문법을 쓰는 셸에서만 읽을 수 있고, 다른 셸이나 프로그램에서는 결과를 읽지 못해 취소할 때까지 기다릴 수 있습니다. 종료 코드는 확인할 수 없고 취소하면 Ctrl+C를 보낼 수 있으며, 작업 종료는 보장하지 않습니다.",
+                           "Advanced: terminal input sends the command, Enter, and surrounding echo output markers to the foreground program. In vim, top, or an authentication prompt, that program may receive the input. Verify the actual remote server and shell prompt yourself. The output can be read only from shells with the syntax of sh, bash or zsh; with others the wait can last until you cancel. Exit codes are unavailable. Cancellation may send Ctrl+C and does not guarantee termination."),
                          .statusAmber, size: 13)
                     BoxCheck(box: consent, label: T("선택한 터미널 \(typed)개의 셸 프롬프트와 대상을 확인했으며 이번 입력 전송을 승인합니다.",
                                                      "I checked the shell prompt and target of all \(typed) selected terminals and approve this input transmission."))
@@ -467,8 +467,8 @@ struct MultiCommandView: View {
             }
             .frame(minHeight: 56, alignment: .topLeading).padding(.horizontal, 10).padding(.vertical, 9)
             .background(palette[.inputBg], in: RoundedRectangle(cornerRadius: 7)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(palette[.inputBorder]))
-            Note(T("Sutty SSH는 독립 exec로 실행합니다. 로컬·외부 터미널 입력은 실행 전 별도 승인이 필요합니다. 응답은 최대 60초 기다립니다.",
-                   "Sutty SSH runs independent exec. Local/external terminal input requires separate approval before execution. Waits up to 60 seconds."))
+            Note(T("Sutty SSH는 독립 exec로 실행합니다. 로컬·외부 터미널 입력은 실행 전 별도 승인이 필요합니다. 명령이 끝나거나 취소할 때까지 기다립니다.",
+                   "Sutty SSH runs independent exec. Local/external terminal input requires separate approval before execution. Waits until the command ends or you cancel."))
             Button(T("대상·명령 확인 후 실행", "Review targets and command")) { multi.runDraft() }.buttonStyle(.sutty(.accent, fills: true)).disabled(multi.isRunning)
                 .help(T("체크한 모든 세션에서 실행", "Run on all checked sessions"))
             if multi.isRunning {
@@ -487,6 +487,18 @@ struct MultiCommandView: View {
 
     private var transfer: some View {
         VStack(alignment: .leading, spacing: 7) {
+            transferForm.disabled(transfers.isRunning)
+            if transfers.isRunning {
+                Button(T("전송 중단", "Stop transfers")) { transfers.cancel() }.buttonStyle(.sutty(.standard, fills: true))
+                    .help(T("이미 끝난 서버의 파일은 그대로 남습니다.", "Files on servers that have finished stay there."))
+            }
+            Note(transfers.status ?? T("체크한 SSH 세션만 대상이 됩니다.", "Only checked SSH sessions are targeted."), size: 10.5)
+            ForEach(transfers.rows) { row in MultiTransferRow(row: row) }
+        }
+    }
+
+    private var transferForm: some View {
+        VStack(alignment: .leading, spacing: 7) {
             Labeled(T("원격 경로 / 업로드 대상 폴더", "Remote path / upload destination")) { Field("/tmp", text: $folder, isMonospaced: true, size: 11.5) }
             Group {
                 Button { upload(folders: false) } label: { Label(T("파일 업로드…", "Upload file…"), systemImage: "arrow.up.doc") }
@@ -498,10 +510,7 @@ struct MultiCommandView: View {
                 }
             }
             .buttonStyle(.sutty(.standard, fills: true))
-            Note(transfers.status ?? T("체크한 SSH 세션만 대상이 됩니다.", "Only checked SSH sessions are targeted."), size: 10.5)
-            ForEach(transfers.rows) { row in MultiTransferRow(row: row) }
         }
-        .disabled(transfers.isRunning)
     }
 
     private var remote: String? {

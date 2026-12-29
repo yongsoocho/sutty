@@ -6,6 +6,8 @@ extension TerminalSurface {
     /// The event for the terminal, or nil if it is dealt with.
     func prepare(_ event: NSEvent) -> NSEvent? {
         let flags = event.modifierFlags
+        // With these keys SwiftTerm silently stops Option from being Meta, in this terminal and until it closes.
+        if flags.contains([.command, .option]), event.charactersIgnoringModifiers == "o" { return nil }
         guard event.type == .keyDown, !flags.contains(.command) else { return event }
         // An input method ends a syllable without telling SwiftTerm, which then drops keys such as Shift and an arrow.
         if !hasMarkedText() { unmarkText() }

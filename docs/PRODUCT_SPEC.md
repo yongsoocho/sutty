@@ -21,7 +21,7 @@
 
 | 구분 | Windows | macOS |
 | --- | --- | --- |
-| 지원 CPU/OS | Windows x64, 기존 Windows 지원 기준. ARM64 별도 정식 지원은 승인 전 주장하지 않음 | **Apple Silicon arm64 (M1 이상)만 지원. Intel x64/Universal 빌드·지원·테스트는 범위 제외.** 현재 빌드 문서 기준 macOS 14 이상; 실환경 확인 범위는 별도 기록 |
+| 지원 CPU/OS | Windows x64, 기존 Windows 지원 기준. ARM64 별도 정식 지원은 승인 전 주장하지 않음 | **Apple Silicon M 시리즈(M1 및 이후 세대, arm64)만 지원. Intel 기반 Mac(x86_64)은 현재와 향후 모두 지원하지 않는다. Universal 빌드·x86_64 대상 구현/테스트/배포 및 호환성 지원은 제품 로드맵에서 영구 제외한다.** **최소 macOS 14 (M02)**, 실환경 검증 범위는 별도 기록 |
 | 구현 | 기존 C#/.NET, WinUI 3, WebView2/xterm.js, ConPTY, SSH.NET | Swift/SwiftUI/AppKit, SwiftTerm, Unix PTY, libssh2 — 네이티브 독립 앱 |
 | 코드·프로젝트 | `src/`, `tests/`, `extensions/`, `sutty.slnx` | `macOS/` 독립 Xcode 프로젝트, macOS 전용 스크립트/워크플로 |
 | 로컬 셸 | PowerShell/CMD | 계정 로그인 셸(zsh 등) 및 bash |
@@ -29,6 +29,7 @@
 | 일반 배포 | **x64 Single ZIP (단일 sutty.exe)** 우선, 용량 최소화. 기존 MSIX/서명 경로는 별도 배포 과제이며 ZIP과 혼동하지 않음 | arm64 자체 포함 Sutty.app ZIP. 개발용 ad hoc 시험판과 정식 Developer ID/공증 배포를 구분 |
 | OS 통합 | 기존 SSH 클라이언트 실행 파일 대체/실행 인자·등록 정보, Windows Agent 등의 전용 연동 | Cmd/Option 단축키, 메뉴 막대·Dock·Finder·Retina, 키체인, macOS CLI/URI; Windows 전용 API는 적용하지 않음 |
 
+- **M02 · macOS 최소 지원 버전 및 구현 범위 (확정, 2026-12-29):** M 시리즈 arm64 전용이며 최소 지원 OS는 macOS 14, macOS 13 이하는 지원·빌드·테스트 대상에서 제외한다. M 칩 세대별 별도 구현이나 무분별한 OS 버전 분기/호환 계층을 추가하지 않는다. 실제 호환성 결함이 확인될 때만 필요한 최소 OS별 대응을 적용한다. 실제 검증한 버전·환경은 별도 기록하고 전체 OS 버전·M 칩 세대의 자동 CI 매트릭스는 추가하지 않는다(R08). 향후 최소 지원 버전 변경은 별도 사용자 결정 사항이며 현재 네이티브 구현과 Windows 독립 원칙은 유지한다. #287.
 - Repository/main/제품 버전/제품 기획은 하나. 두 앱은 코드·빌드·런타임 의존성·테스트·배포가 사실상 다른 저장소처럼 독립적이며 상호 참조 금지. 한쪽을 위한 공통화/리팩터링으로 다른 쪽을 수정하지 않는다. 공통 문서와 브랜드만 관리하며 승인된 공통 변경의 영향을 양쪽에서 확인한다.
 - 최종 통합 Release 목표: 동일 제품 버전/커밋에 검증된 플랫폼별 자산을 독립 첨부. 한 플랫폼 개발·빌드 실패는 다른 플랫폼의 배포를 막지 않는다. 기존 태그/배포 자산 변경 금지.
 - 현재 공개 상태 스냅샷: Windows v0.7.1 정식 Single ZIP과 macos-v0.7.1 arm64 시험판은 별도 태그. v0.7.2 버전 변경 PR #255/#268은 병합됐으나 기준일 공개 Release는 아님. 배포는 별도 지시/QA 결과에 따른다.
@@ -79,6 +80,7 @@
 
 ## 5. 터미널·클립보드 / Terminal
 
+- **R16 · 원격 터미널 문자 인코딩 (확정, 2026-12-29, v0.8.0):** Settings에서 공통 기본값 UTF-8(선택: UTF-8, EUC-KR/IBM-eucKR 호환, CP949, ISO-8859-1)을 저장한다. 새 SSH/Telnet 세션은 생성 시 기본값을 상속한다. 각 세션 헤더 옆의 작은 인코딩 선택 메뉴로 연결 유지 상태에서 해당 세션만 즉시 변경 가능; 외부 인자 접속과 분할 세션도 동일. 공통값 변경은 앞으로 생성되는 세션에 적용하고 기존 세션·다른 세션에 영향 금지. 디코더를 전환한 뒤 새로 수신한 출력만 정상화하며 기존 화면/스크롤백 보존, 과거 깨진 출력 재해석/재생·원본 바이트 별도 저장·화면 초기화·재접속 금지. 이후 문자 송신(입력/붙여넣기)도 선택 인코딩 적용; 기존 ASCII/ANSI/VT/프로토콜 제어와 멀티바이트 스트리밍 경계를 보존하고 표현 불가 문자로 인한 조용한 명령 손상 방지. 호스트별 DB 저장, 자동 감지, 서버 LANG/TERM 자동 변경, SFTP 파일명·로컬 셸 인코딩 변경 범위 제외. Windows/macOS 독립 구현과 최소 검사, 소유자 실기 QA 필수. [#312](https://github.com/yongsoocho/sutty/issues/312) / #286 B15 / #287.
 - SSH/Telnet/로컬에서 ANSI 16색/256색/TrueColor, VT/alternate screen, PTY resize, 스크롤백/색상·커서·Home/End/Backspace, 한글 IME, Vim/tmux/top/nano/less 등 정상 사용 목표. 원문 색상을 지나치게 바꾸지 않으며 ANSI 256/TrueColor은 보존. 대량 출력에서 사용자 화면/데이터 유실 또는 TUI 초기화는 피한다(#285).
 - 왼쪽 일반 드래그 후 놓으면 정확한 선택 영역 자동 복사, 더블클릭 단어 선택+자동 복사(드래그 불필요), 트리플클릭 줄 선택. Alt/Option+드래그 사각형 열 선택. Windows Ctrl+Insert 또는 macOS Cmd+C는 선택 복사; 선택 없음은 기존 클립보드 유지. 우클릭 및 붙여넣기 키는 활성 셸에 한 번만 붙여넣기(별도 Enter 금지). TUI 마우스 모드는 그대로 전달하며 Shift 기반 선택 예외를 보존한다. 성공시에만 작고 일시적인 ‘복사되었습니다.’ 표시, 실패/빈 선택은 표시하지 않는다.
 - **화면 복사 버튼**: ‘마지막 명령 출력’ 추정/명령 경계 캐싱은 하지 않는다. **현재 활성 터미널에 보이는 화면**(스크롤 중이면 보는 위치, 표시된 프롬프트/명령 포함) 일반 텍스트. 화면 밖 스크롤백, 다른 세션, 숨겨진 문자 내용은 포함하지 않음. 빈 화면이면 ‘복사할 출력이 없습니다’ 안내만 표시하고 클립보드를 유지한다. 과거 `echo "hello world"` 대체값은 폐기. AI 이미지 캡처와 별도 기능이다.
@@ -96,7 +98,7 @@
 - 기존 Windows 외부 실행 인자 호환(레거시 SSH 클라이언트 실행 파일 대체), SSH/Telnet/SFTP 주소, 저장 호스트 호출, 한 줄 연결, 로컬 명령 탭 제공. macOS CLI 및 URI는 네이티브 방식. 제품 동작은 기존 호환성 문서 및 실제 기능 기준.
 - 호스트 저장 DB의 이름/주소/포트/사용자/인증 경로/그룹·태그·환경·즐겨찾기/기록/가져오기·내보내기·명령 팩을 유지. 주소·포트·사용자 등 대상 변경 시 이전 자격증명/터널의 무단 재사용 및 기존 저장 호스트 덮어쓰기 방지. 서로 다른 프로필은 보호. 누락된 연결 정보는 오류/편집 안내, 비밀정보를 공유 JSON/로그에 포함하지 않는다.
 - 연결 실패 또는 취소 시 탭/창·인증/Agent/OTP 대기를 안전하게 정리하고 오류의 이유를 보여준다. 재연결은 수동으로 새 연결을 시작하며 명령을 재실행하지 않는다. 사용자 데이터나 진행 중인 전송의 보존 확인은 필요할 때만. 정확한 타임아웃·추가 확인·연결 정보 UI의 단순화는 미결정 표 참조.
-- macOS SQLite 초기화의 Keychain 저장 비밀번호 삭제는 **별도의 체크박스로 선택**, 기본 OFF. 다른 호스트가 쓰는 자격증명 보호. 서명 신원 불일치로 이전 비밀번호를 읽거나 지우지 못하는 문제는 안 보이는 성공으로 처리하지 않는다.
+- **M01 · macOS 키체인 및 버전업 자격증명 보존 (확정, 2026-12-29):** 기존 OS 키체인을 그대로 사용한다. R04의 설정/저장 호스트/자격증명 보존 원칙에 따라 정식 배포·업데이트는 동일하고 안정된 서명 신원을 유지하도록 한다(정식 서명·공증 및 비용은 별도 배포 승인). 이전에 저장한 비밀번호를 읽을 수 없으면 오류를 명확하게 안내하고 사용자에게 재입력을 요청한다. 사용자가 명시적으로 저장/갱신할 때에만 반영하고, 읽기/삭제 실패를 성공으로 표시하거나 기존 자격증명을 임의 삭제·초기화·평문 저장하지 않는다. 개발용 ad hoc 시험 빌드의 서로 다른 서명에 따른 접근 제한은 정식 업데이트 동작과 구별해 안내하며 우회하지 않는다. SQLite 초기화의 저장 비밀번호 삭제는 기존 별도 체크박스(기본 OFF), 다른 호스트가 쓰는 자격증명 보호를 유지한다. 별도 자격증명 관리 시스템·복잡한 마이그레이션 프레임워크는 만들지 않고 실제 접근/입력 중단 결함에만 최소 대응한다. #262 #232 #287. Windows는 기존 OS 보호 방식을 유지하며 공통 사용자 데이터 보존 정책은 R04를 따른다.
 - 연결 진단/지원 ZIP은 최소 필요 정보만, 비밀번호/키/실제 서버·계정 이름 등 민감정보 제외. 작업 기록은 명시적으로 사용하며 기록/세션 정보의 표시 위치는 별도 검토.
 
 근거: #95/#148/#217/#219/#222/#242/#243/#244/#262/#265/#283/#285; PR #158/#163/#166/#229/#233/#235/#236/#241/#253.
@@ -169,6 +171,7 @@
 | Multi Command 구현·검증 | R11 확정(§8): 임의 60초 중단 제거, 명시 취소/실제 연결 실패 구별, PROD 대상 확인 일관성. macOS A5/#282, Windows B4 |
 | AI 공급자 실기 검증 / 장기 Extension | R07 기존 기능 유지 및 신규 내장 확장 제한 확정(§10). vLLM 실제 서버/플랫폼 검증 및 향후 Extension 설계는 별도 검토. Windows A7 |
 | SSH 세션 상단 버튼·정보 줄 구현/QA | R13 정책 확정(§3): 중복 4개 버튼 제거, 정보 최소화, 기존 패널/단축키 및 포트 포워딩 메뉴 유지. macOS #270 병합·실기 QA, Windows 남은 버튼 제거 구현 검토. #259 #274 |
+| 원격 문자 인코딩 | R16 확정(§5): v0.8.0, 전역 기본값 및 세션별 실시간 변경, 이후 출력/입력만 적용; 과거 복구 제외. #312 / #286 / #287, 구현·실기 QA 대기. |
 | SFTP 고도화 | R15 향후 과제 확정(§7, #272): 이번 구현·릴리즈 제외, 현행 기능 유지, 별도 승인 전 상세 설계/개발 STOP. |
 | 저장 호스트/Telnet UX | R14 확정(§6): 기존 연결 양식 재사용, SSH/Telnet 선택·저장/기록·수동 재연결, 기존 데이터 보호. 탭 복제/호스트 그룹 보기/추가 로컬 셸 등은 별도 제안·미승인(#283/#285). |
 | 문서 및 미사용 코드 점검 | R08~R10 정책 확정(§11). 실제 사용처 검증 후 필요한 코드/문서만 정리; 통합 명세 기준으로 플랫폼별 구현/QA 차이만 추적. Windows A9/A10, macOS A6/A7/A10 |
@@ -182,4 +185,4 @@
 4. [요구사항 추적표](REQUIREMENTS.md)의 안정적 ID와 증거/실제 지원 상태는 유지한다. 제품 동작이 변하면 연관 안내/README/플랫폼 비교/사이트의 오류를 정정하되, 오래된 릴리스·증거·ADR 기록의 당시 사실은 보존한다.
 5. 미확정·검증되지 않은 부분은 명시적으로 남기고, 다른 대화에서 추측으로 확정하지 않는다. 대화 원문 전체나 비밀정보를 공개 저장소에 저장하지 않고 업무상 확정된 기획만 요약한다.
 
-**English summary:** Sutty is one free, local-first SSH/Telnet/SFTP desktop product for individuals and small teams, with a common product/UX contract and independent native implementations. Windows is the reference; macOS supports Apple Silicon arm64 only. Preserve the agreed keyboard, workspace, terminal, file-transfer, connection and optional AI behaviors. Prefer simple designs and focused platform checks; keep real safety boundaries. #286/#287 are review queues, not permission to implement. The latest owner decision and this specification govern; issues/PRs remain historical evidence and work records, not competing specifications.
+**English summary:** Sutty is one free, local-first SSH/Telnet/SFTP desktop product for individuals and small teams, with a common product/UX contract and independent native implementations. Windows is the reference; macOS supports Apple Silicon M-series arm64 only; Intel-based Macs and universal/x86_64 builds are permanently out of scope. Preserve the agreed keyboard, workspace, terminal, file-transfer, connection and optional AI behaviors. Prefer simple designs and focused platform checks; keep real safety boundaries. #286/#287 are review queues, not permission to implement. The latest owner decision and this specification govern; issues/PRs remain historical evidence and work records, not competing specifications.
