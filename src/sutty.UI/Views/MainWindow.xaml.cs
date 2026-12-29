@@ -348,14 +348,18 @@ namespace sutty.UI.Views
                         $"로컬 탭 {localCount}개와 SSH 탭 {sshCount}개를 복원할까요?\n\nSSH 탭은 저장 호스트로 새 셸을 엽니다. 이전 명령을 재실행하거나 터널을 시작하지 않습니다.",
                         $"Restore {localCount} local tab(s) and {sshCount} SSH tab(s)?\n\nSSH tabs open new shells via Saved Hosts. Commands will not replay and tunnels will stay stopped."),
                     PrimaryButtonText = Helpers.Loc.T("복원", "Restore"),
-                    CloseButtonText = Helpers.Loc.T("새로 시작", "Start fresh"),
-                    DefaultButton = ContentDialogButton.Close,
+                    SecondaryButtonText = Helpers.Loc.T("새로 시작", "Start fresh"),
+                    DefaultButton = ContentDialogButton.Primary,
                 };
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
-                {
-                    WorkspaceStateStore.Clear();
-                    return;
-                }
+                // "Start fresh" forgets the list. Only its button may do that, not a stray Enter or Esc.
+                dialog.Closing += (_, args) => args.Cancel = args.Result == ContentDialogResult.None && !_windowClosing;
+                // Nor may closing the window now, which would save the tabs that are open: none.
+                _restoringWorkspace = true;
+                var answer = ContentDialogResult.None;
+                try { answer = await dialog.ShowThemedAsync(); }
+                finally { _restoringWorkspace = false; }
+                if (answer == ContentDialogResult.Secondary) WorkspaceStateStore.Clear();
+                if (answer != ContentDialogResult.Primary) return;
             }
 
             _restoringWorkspace = true;

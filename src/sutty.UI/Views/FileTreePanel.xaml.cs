@@ -1924,7 +1924,6 @@ public sealed partial class FileTreePanel : UserControl
             Tag = SftpConflictPolicy.NewerOnly,
         });
         choices.SelectedIndex = 0;
-        AutomationProperties.SetName(choices, Loc.T("같은 이름 파일 처리", "File conflict policy"));
         var content = new StackPanel { Spacing = 10 };
         content.Children.Add(new TextBlock
         {

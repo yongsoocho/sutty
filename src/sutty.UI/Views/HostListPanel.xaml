@@ -26,6 +26,7 @@
                     FontSize="12.5"
                     PlaceholderText="{x:Bind h:Loc.T('호스트 검색...', 'Search hosts...')}"
                     QueryIcon="Find"
+                    QuerySubmitted="SearchBox_QuerySubmitted"
                     TextChanged="SearchBox_TextChanged" />
 
                 <TextBlock

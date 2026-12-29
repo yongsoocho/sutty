@@ -415,6 +415,17 @@ public sealed partial class HostListPanel : UserControl
         ApplyFilter(sender.Text);
     }
 
+    // Enter opens the host that the search found. With several left, guessing could reach the wrong server.
+    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (string.IsNullOrWhiteSpace(args.QueryText)) return;
+        ApplyFilter(args.QueryText);
+        var saved = TopHosts.Concat(SavedHosts).Take(2).ToArray();
+        var found = saved.Length > 0 ? saved : FilteredHosts
+            .DistinctBy(host => (host.Hostname.ToLowerInvariant(), host.Port, host.Username)).Take(2).ToArray();
+        if (found.Length == 1) OnCardClicked(sender, found[0]);
+    }
+
     private void ApplyFilter(string query)
     {
         _currentQuery = query;
