@@ -104,6 +104,11 @@ private struct SaveFooter: View {
         VStack(spacing: 6) {
             Button(T("지금 저장", "Save now")) { settings.save() }.buttonStyle(.sutty(.accent, height: 36, fills: true))
             Note(text, role, size: 10.5).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            if let damaged = settings.damaged {
+                Note(T("설정 파일이 손상되어 기본값으로 시작했습니다. 원본: \(damaged.lastPathComponent)",
+                       "The settings file was damaged, so the defaults are used. The original: \(damaged.lastPathComponent)"), .statusRed, size: 10.5)
+                    .help(damaged.path)
+            }
         }
         .padding(.horizontal, 6).padding(.bottom, 6)
     }

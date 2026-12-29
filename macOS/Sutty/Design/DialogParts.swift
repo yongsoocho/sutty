@@ -96,14 +96,18 @@ struct PathPreview: View {
 
 struct ConflictChoice: View {
     let choice: Box<ConflictPolicy>
+    let appliesToRest: Box<Bool>
     let message: String
+    let isFolder: Bool
 
     var body: some View {
         DialogText(message)
         BoxChoice(box: choice, options: [
-            (.skip, T("기존 파일 건너뛰기", "Skip existing files")), (.overwrite, T("안전하게 덮어쓰기", "Safely overwrite")),
-            (.rename, T("새 이름으로 저장", "Keep both with a new name")), (.newerOnly, T("새 파일일 때만 교체", "Replace only when source is newer")),
+            (.skip, isFolder ? T("이 폴더 건너뛰기", "Skip this folder") : T("건너뛰기", "Skip")),
+            (.overwrite, isFolder ? T("기존 폴더에 합쳐 덮어쓰기", "Merge into the folder and overwrite") : T("덮어쓰기", "Overwrite")),
+            (.rename, T("새 이름으로 저장", "Keep both with a new name")),
         ])
+        BoxCheck(box: appliesToRest, label: T("이 전송 작업의 나머지 충돌에도 적용", "Apply to the other conflicts of this transfer"))
     }
 }
 
