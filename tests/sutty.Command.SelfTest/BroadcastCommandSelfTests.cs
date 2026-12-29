@@ -19,8 +19,7 @@ internal static class BroadcastCommandSelfTests
                unknown.Execution?.Succeeded == false, "no exit code is never success");
 
         var failure = await BroadcastCommandExecution.RunAsync(
-            _ => Task.FromException<CommandExecutionResult>(new IOException("synthetic disconnect")),
-            TimeSpan.FromSeconds(2));
+            _ => Task.FromException<CommandExecutionResult>(new IOException("synthetic disconnect")));
         Assert(failure.Outcome == BroadcastCommandOutcome.ResponseUnknown,
             "transport failure does not claim the remote command was not run");
 
@@ -32,25 +31,26 @@ internal static class BroadcastCommandSelfTests
             {
                 calls++;
                 return Task.FromResult(Result(0));
-            }, TimeSpan.FromSeconds(2), cancelled.Token);
+            }, cancelled.Token);
             Assert(skipped.Outcome == BroadcastCommandOutcome.NotStarted && calls == 0,
                 "cancellation before dispatch executes nothing");
         }
 
-        // The transport deliberately ignores cancellation: waiting must still be bounded.
+        // A command ends when it ends. Nothing cancels it meanwhile.
         var late = new TaskCompletionSource<CommandExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken transportToken = default;
-        var timedOut = await BroadcastCommandExecution.RunAsync(token =>
+        var running = BroadcastCommandExecution.RunAsync(token =>
         {
             calls++;
             transportToken = token;
             return late.Task;
-        }, TimeSpan.FromMilliseconds(200)).WaitAsync(TimeSpan.FromSeconds(5));
-        Assert(timedOut.Outcome == BroadcastCommandOutcome.ResponseUnknown && transportToken.IsCancellationRequested,
-            "timeout ends waiting and requests cancellation without claiming remote termination");
+        });
+        await Task.Delay(200);
+        Assert(!running.IsCompleted && !transportToken.IsCancellationRequested,
+            "a long command keeps running without a limit of its own");
         late.SetResult(Result(0));
-        Assert(timedOut.Outcome == BroadcastCommandOutcome.ResponseUnknown && calls == 1,
-            "late success does not rewrite uncertainty or replay the command");
+        Assert((await running.WaitAsync(TimeSpan.FromSeconds(5))).Outcome == BroadcastCommandOutcome.Completed && calls == 1,
+            "its result arrives once it is done, and it ran once");
 
         using (var stop = new CancellationTokenSource())
         {
@@ -61,7 +61,7 @@ internal static class BroadcastCommandSelfTests
                 entered.SetResult();
                 return uncooperative.Task;
             },
-                TimeSpan.FromSeconds(20), stop.Token);
+                stop.Token);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             stop.Cancel();
             var stopped = await waiting.WaitAsync(TimeSpan.FromSeconds(5));
@@ -71,13 +71,12 @@ internal static class BroadcastCommandSelfTests
         }
 
         await SynchronousDispatchCannotBlockCallerOrOtherTargetsAsync();
-        await BlockingTransportCancellationCannotDelayWaitAsync(manualCancellation: false);
-        await BlockingTransportCancellationCannotDelayWaitAsync(manualCancellation: true);
+        await BlockingTransportCancellationCannotDelayWaitAsync();
 
         var outputs = await Task.WhenAll(
             RunResultAsync(Result(0)),
             BroadcastCommandExecution.RunAsync(_ => Task.FromException<CommandExecutionResult>(
-                new IOException("one host failed")), TimeSpan.FromSeconds(2)));
+                new IOException("one host failed"))));
         Assert(outputs[0].Outcome == BroadcastCommandOutcome.Completed &&
                outputs[1].Outcome == BroadcastCommandOutcome.ResponseUnknown,
             "one host failure does not hide other host results");
@@ -101,27 +100,27 @@ internal static class BroadcastCommandSelfTests
             return Task.FromResult(Result(null));
         }
         var denied = await BroadcastCommandExecution.RunApprovedAsync(SendInput,
-            TimeSpan.FromSeconds(2), BroadcastCommandMode.TerminalInput, terminalInputApproved: false);
+                BroadcastCommandMode.TerminalInput, terminalInputApproved: false);
         Assert(denied.Outcome == BroadcastCommandOutcome.NotStarted && inputCount == 0,
             "selecting a running terminal alone must not transmit even one input byte");
 
         var mixed = await Task.WhenAll(
             BroadcastCommandExecution.RunApprovedAsync(_ => Task.FromResult(Result(0)),
-                TimeSpan.FromSeconds(2), BroadcastCommandMode.SshExec, terminalInputApproved: true),
+                BroadcastCommandMode.SshExec, terminalInputApproved: true),
             BroadcastCommandExecution.RunApprovedAsync(SendInput,
-                TimeSpan.FromSeconds(2), BroadcastCommandMode.TerminalInput, terminalInputApproved: true));
+                BroadcastCommandMode.TerminalInput, terminalInputApproved: true));
         Assert(inputCount == 1 && mixed[0].Outcome == BroadcastCommandOutcome.Completed &&
                mixed[1].Outcome == BroadcastCommandOutcome.CompletedWithoutExitCode,
             "an approved mixed batch dispatches terminal input once and retains its unknown exit code");
 
         var nextAttempt = await BroadcastCommandExecution.RunApprovedAsync(SendInput,
-            TimeSpan.FromSeconds(2), BroadcastCommandMode.TerminalInput, terminalInputApproved: false);
+                BroadcastCommandMode.TerminalInput, terminalInputApproved: false);
         Assert(inputCount == 1 && nextAttempt.Outcome == BroadcastCommandOutcome.NotStarted,
             "a previous batch approval cannot authorize the next terminal-input attempt");
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         var stopped = await BroadcastCommandExecution.RunApprovedAsync(SendInput,
-            TimeSpan.FromSeconds(2), BroadcastCommandMode.TerminalInput, true, cancelled.Token);
+                BroadcastCommandMode.TerminalInput, true, cancelled.Token);
         Assert(inputCount == 1 && stopped.Outcome == BroadcastCommandOutcome.NotStarted,
             "approved terminal input cancelled before dispatch is never sent later");
     }
@@ -131,6 +130,7 @@ internal static class BroadcastCommandSelfTests
         using var release = new ManualResetEventSlim();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var returned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -142,18 +142,19 @@ internal static class BroadcastCommandSelfTests
                     throw new TimeoutException("Synthetic dispatch was not released.");
                 returned.SetResult();
                 return Task.FromResult(Result(0));
-            }, TimeSpan.FromMilliseconds(200));
+            }, stop.Token);
             Assert(watch.Elapsed < TimeSpan.FromSeconds(1),
                 "a synchronous transport prefix must not block the caller/UI thread");
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var other = await RunResultAsync(Result(0)).WaitAsync(TimeSpan.FromSeconds(5));
-            var expired = await blocked.WaitAsync(TimeSpan.FromSeconds(5));
+            stop.Cancel();
+            var stopped = await blocked.WaitAsync(TimeSpan.FromSeconds(5));
             Assert(other.Outcome == BroadcastCommandOutcome.Completed &&
-                   expired.Outcome == BroadcastCommandOutcome.ResponseUnknown && !returned.Task.IsCompleted,
-                "other targets and the deadline finish while synchronous dispatch remains blocked");
+                   stopped.Outcome == BroadcastCommandOutcome.CancellationRequested && !returned.Task.IsCompleted,
+                "other targets and the cancelled wait finish while synchronous dispatch remains blocked");
             release.Set();
             await returned.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert(expired.Outcome == BroadcastCommandOutcome.ResponseUnknown,
+            Assert(stopped.Outcome == BroadcastCommandOutcome.CancellationRequested,
                 "a late synchronous-dispatch completion cannot replace the uncertain result");
         }
         finally
@@ -162,7 +163,7 @@ internal static class BroadcastCommandSelfTests
         }
     }
 
-    private static async Task BlockingTransportCancellationCannotDelayWaitAsync(bool manualCancellation)
+    private static async Task BlockingTransportCancellationCannotDelayWaitAsync()
     {
         using var releaseCallback = new ManualResetEventSlim();
         using var stop = new CancellationTokenSource();
@@ -185,15 +186,13 @@ internal static class BroadcastCommandSelfTests
                 });
                 registered.SetResult();
                 return transport.Task;
-            }, manualCancellation ? TimeSpan.FromSeconds(20) : TimeSpan.FromMilliseconds(200), stop.Token);
+            }, stop.Token);
             await registered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            if (manualCancellation) await stop.CancelAsync().WaitAsync(TimeSpan.FromSeconds(1));
+            await stop.CancelAsync().WaitAsync(TimeSpan.FromSeconds(1));
             await callbackEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var outcome = await waiting.WaitAsync(TimeSpan.FromSeconds(1));
-            Assert(!callbackExited.Task.IsCompleted && outcome.Outcome == (manualCancellation
-                    ? BroadcastCommandOutcome.CancellationRequested
-                    : BroadcastCommandOutcome.ResponseUnknown),
-                "timeout/manual wait ends while a transport cancellation callback remains blocked");
+            Assert(!callbackExited.Task.IsCompleted && outcome.Outcome == BroadcastCommandOutcome.CancellationRequested,
+                "the wait ends while a transport cancellation callback remains blocked");
         }
         finally
         {
@@ -206,7 +205,7 @@ internal static class BroadcastCommandSelfTests
     }
 
     private static Task<BroadcastCommandResult> RunResultAsync(CommandExecutionResult result) =>
-        BroadcastCommandExecution.RunAsync(_ => Task.FromResult(result), TimeSpan.FromSeconds(2));
+        BroadcastCommandExecution.RunAsync(_ => Task.FromResult(result));
 
     private static CommandExecutionResult Result(int? exitCode) =>
         new("synthetic command", "stdout", "stderr", exitCode, null,

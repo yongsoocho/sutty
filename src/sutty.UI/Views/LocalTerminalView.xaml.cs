@@ -587,8 +587,8 @@ public sealed partial class LocalTerminalView : UserControl
                     command,
                     partialOutput,
                     Loc.T(
-                        "브로드캐스트 명령이 취소되었거나 시간 제한을 초과했습니다.",
-                        "The broadcast command was cancelled or timed out."),
+                        "브로드캐스트 명령을 취소했습니다.",
+                        "The broadcast command was cancelled."),
                     null,
                     "CANCELLED",
                     startedAt,
