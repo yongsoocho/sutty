@@ -150,7 +150,8 @@ Settings covers the shell as a full page while sessions keep running; `Alt+8` re
 terminal. Switching shell tabs preserves the selected supporting pane. Workspace restoration preserves each local tab's PowerShell/CMD choice.
 
 선택 영역이 UTF-16 코드 단위 4,194,304개를 초과하면 기존 클립보드를 유지하고 선택 범위를 줄이도록 안내합니다.
-터미널에서 복사가 실제로 클립보드에 기록되면 ‘복사되었습니다.’ 말풍선이 약 1초 표시됩니다.
+터미널에서 복사가 실제로 클립보드에 기록되면 ‘복사되었습니다.’ 말풍선이 서서히 나타나 약 1초 표시된 뒤 사라집니다.
+화면 복사 버튼은 ‘현재 화면이 모두 복사되었습니다.’로 안내합니다. 말풍선 글자는 터미널 글자 크기보다 항상 2 작습니다.
 붙여넣기, 빈 선택, 실패에는 표시하지 않습니다. 키를 길게 눌러도 복사와 붙여넣기는 한 번만
 동작하며 Enter를 따로 보내지 않습니다. Vim이나 tmux처럼 마우스를 직접 쓰는 프로그램에서는
 클릭, 드래그와 우클릭이 그 프로그램으로 전달됩니다. `Shift`를 누르면 터미널에서 선택하고 복사합니다.

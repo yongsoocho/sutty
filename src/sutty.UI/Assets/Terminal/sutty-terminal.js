@@ -180,7 +180,18 @@
     window.clearTimeout(copyToastTimer);
     copyToastTimer = 0;
     copyAnchor = null;
-    if (copyToast) copyToast.hidden = true;
+    if (copyToast) {
+      copyToast.classList.remove('visible');
+      copyToast.hidden = true;
+    }
+  }
+
+  // Matches the fade-out transition in sutty-terminal.css.
+  const copyToastFadeOut = 220;
+
+  function fadeCopyToast() {
+    copyToast.classList.remove('visible');
+    copyToastTimer = window.setTimeout(hideCopyToast, copyToastFadeOut);
   }
 
   // Never include clipboard content in feedback.
@@ -193,11 +204,20 @@
     const height = copyToast.offsetHeight;
     const maxLeft = Math.max(4, terminalRoot.clientWidth - width - 4);
     const maxTop = Math.max(4, terminalRoot.clientHeight - height - 4);
-    let top = anchor.y - height - 10;
-    if (top < 4) top = anchor.y + (anchor.height || 0) + 10;
-    copyToast.style.left = Math.round(Math.max(4, Math.min(maxLeft, anchor.x - width / 2))) + 'px';
+    let top = anchor.y - height - 14;
+    const below = top < 4;
+    if (below) top = anchor.y + (anchor.height || 0) + 14;
+    copyToast.classList.toggle('below', below);
+    const left = Math.round(Math.max(4, Math.min(maxLeft, anchor.x - width / 2)));
+    copyToast.style.left = left + 'px';
+    // Near an edge the bubble shifts while its tail keeps pointing at the selection.
+    const tail = Math.max(Math.min(24, width / 2), Math.min(width - Math.min(24, width / 2), anchor.x - left));
+    copyToast.style.setProperty('--tail-x', Math.round(tail) + 'px');
     copyToast.style.top = Math.round(Math.max(4, Math.min(maxTop, top))) + 'px';
-    copyToastTimer = window.setTimeout(hideCopyToast, duration);
+    // Commit the transparent state first, so the fade-in runs.
+    void window.getComputedStyle(copyToast).opacity;
+    copyToast.classList.add('visible');
+    copyToastTimer = window.setTimeout(fadeCopyToast, duration);
   }
 
   // The top of the selection, in #terminal-root coordinates, for keyboard copies.
@@ -441,6 +461,8 @@
     rootStyle.setProperty('--border', mixColor(background, terminalForeground, 0.24));
     rootStyle.setProperty('--muted', readableColor(mixColor(background, terminalForeground, 0.80), surfaces, 4.5));
     rootStyle.setProperty('--accent', accent);
+    rootStyle.setProperty('--on-accent',
+      contrast('#000000', accent) >= contrast('#ffffff', accent) ? '#000000' : '#ffffff');
     searchPalette = {
       matchBackground: mixColor(background, terminalForeground, 0.10),
       matchBorder: accent,
@@ -794,6 +816,8 @@
     terminal.options.fontSize = Number.isInteger(message.fontSize)
       ? Math.max(8, Math.min(32, message.fontSize))
       : terminal.options.fontSize;
+    // The copy bubble always stays two sizes below the terminal text.
+    if (copyToast) copyToast.style.fontSize = (terminal.options.fontSize - 2) + 'px';
     terminal.options.cursorStyle = ['block', 'bar', 'underline'].includes(message.cursorStyle)
       ? message.cursorStyle
       : 'bar';

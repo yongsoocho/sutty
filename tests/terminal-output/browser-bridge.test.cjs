@@ -1363,7 +1363,19 @@ test('selection gestures, Insert and copy acknowledgements use the clipboard bri
     assert.equal(await toast.isVisible(), false);
     await f.send({ type: 'copied', id });
     assert.equal(await toast.isVisible(), true);
+    await f.page.waitForFunction(() =>
+      getComputedStyle(document.getElementById('copy-toast')).opacity === '1', null, { timeout: 2500 });
+    await f.page.waitForFunction(() => {
+      const element = document.getElementById('copy-toast');
+      const value = Number(getComputedStyle(element).opacity);
+      return !element.hidden && value > 0 && value < 1;
+    }, null, { timeout: 2500 });
     await toast.waitFor({ state: 'hidden', timeout: 2500 });
+    for (const [fontSize, expected] of [[8, '6px'], [13, '11px'], [32, '30px']]) {
+      await f.send({ type: 'options', fontSize });
+      assert.equal(await toast.evaluate(element => getComputedStyle(element).fontSize), expected);
+    }
+    await f.send({ type: 'options', fontSize: 13 });
     await f.send({ type: 'copied', id });
     assert.equal(await toast.isVisible(), false, 'duplicate acknowledgement stays hidden');
     await gestures('copy');
