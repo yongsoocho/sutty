@@ -1,3 +1,4 @@
+using Microsoft.Windows.Storage.Pickers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -10,10 +11,9 @@ using sutty.UI.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.Storage.Pickers;
-using WinRT.Interop;
 
 namespace sutty.UI.Views;
 
@@ -543,19 +543,24 @@ public sealed partial class HomePanel : UserControl
 
     private async void BrowseKey_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.Desktop };
-        picker.FileTypeFilter.Add(".pem");
-        picker.FileTypeFilter.Add(".key");
-        picker.FileTypeFilter.Add(".ppk");
-        picker.FileTypeFilter.Add("*");
-        if (OwnerWindowHandle != IntPtr.Zero)
-            InitializeWithWindow.Initialize(picker, OwnerWindowHandle);
-
-        Windows.Storage.StorageFile? file;
-        try { file = await picker.PickSingleFileAsync(); }
+        PickFileResult? file;
+        try
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var ssh = Path.Combine(home, ".ssh");
+            var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(OwnerWindowHandle);
+            var picker = new FileOpenPicker(windowId)
+            {
+                SuggestedFolder = Directory.Exists(ssh) ? ssh : home
+            };
+            picker.FileTypeFilter.Add(".pem");
+            picker.FileTypeFilter.Add(".key");
+            picker.FileTypeFilter.Add(".ppk");
+            picker.FileTypeFilter.Add("*");
+            file = await picker.PickSingleFileAsync();
+        }
         catch (Exception error)
         {
-            // Windows refuses this picker, for example, when Sutty runs as administrator.
             System.Diagnostics.Debug.WriteLine($"Key picker failed: {error.GetType().Name}");
             ShowFormError(KeyPathBox, "파일 선택 창을 열 수 없습니다. 키 파일 경로를 직접 입력하세요.",
                 "The file picker is unavailable. Enter the key file path.");
