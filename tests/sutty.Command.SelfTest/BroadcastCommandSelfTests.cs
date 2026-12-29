@@ -15,9 +15,14 @@ internal static class BroadcastCommandSelfTests
         var otherHost = new SshConnectionInfo { Host = "node2", Username = "ubuntu" };
         var jump = new SshConnectionInfo { Host = "node", Username = "ubuntu",
             Route = new ConnectionRoute { Type = ConnectionRouteType.SshJump, Host = "gateway", Port = 22 } };
-        SshConnectionInfo?[] selected = [first, duplicate, null, otherUser, otherPort, otherHost, jump, null];
+        // The same name can reach another server when the proxy resolves it instead of this PC.
+        var proxy = new SshConnectionInfo { Host = "node", Username = "ubuntu",
+            Route = new ConnectionRoute { Type = ConnectionRouteType.Socks5, Host = "proxy", Port = 1080 } };
+        var proxyLocalDns = new SshConnectionInfo { Host = "node", Username = "ubuntu",
+            Route = new ConnectionRoute { Type = ConnectionRouteType.Socks5, Host = "proxy", Port = 1080, ProxyDns = false } };
+        SshConnectionInfo?[] selected = [first, duplicate, null, otherUser, otherPort, otherHost, jump, proxy, proxyLocalDns, null];
         var targets = BroadcastCommandExecution.SelectTargets(selected, info => info);
-        Assert(targets.SequenceEqual([first, null, otherUser, otherPort, otherHost, jump, null]),
+        Assert(targets.SequenceEqual([first, null, otherUser, otherPort, otherHost, jump, proxy, proxyLocalDns, null]),
             "only the first SSH tab runs per destination, preserving separate terminal inputs");
     }
 
