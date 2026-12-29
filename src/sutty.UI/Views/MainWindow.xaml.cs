@@ -36,7 +36,6 @@ namespace sutty.UI.Views
         /// <summary>동시에 열 수 있는 로컬/SSH 작업 탭 최대 개수.</summary>
         private const int MaxSessions = 16;
         private const int BroadcastOutputPreviewLimit = 16_384;
-        private static readonly TimeSpan BroadcastCommandTimeout = TimeSpan.FromSeconds(60);
 
         private readonly SessionManager _sessions = new();
         private readonly AppShellViewModel _shellState = new();
@@ -342,18 +341,24 @@ namespace sutty.UI.Views
                 {
                     XamlRoot = Content.XamlRoot,
                     Title = Helpers.Loc.T("이전 작업공간 복원", "Restore previous workspace"),
-                    Content = Helpers.Loc.T(
+                    Content = sshCount == 0 ? Helpers.Loc.T(
+                        $"로컬 탭 {localCount}개를 복원할까요?\n\n새 셸을 열며 이전 명령은 재실행하지 않습니다.",
+                        $"Restore {localCount} local tab(s)?\n\nThey open new shells. Commands will not replay.") : Helpers.Loc.T(
                         $"로컬 탭 {localCount}개와 SSH 탭 {sshCount}개를 복원할까요?\n\nSSH 탭은 저장 호스트로 새 셸을 엽니다. 이전 명령을 재실행하거나 터널을 시작하지 않습니다.",
                         $"Restore {localCount} local tab(s) and {sshCount} SSH tab(s)?\n\nSSH tabs open new shells via Saved Hosts. Commands will not replay and tunnels will stay stopped."),
                     PrimaryButtonText = Helpers.Loc.T("복원", "Restore"),
-                    CloseButtonText = Helpers.Loc.T("새로 시작", "Start fresh"),
-                    DefaultButton = ContentDialogButton.Close,
+                    SecondaryButtonText = Helpers.Loc.T("새로 시작", "Start fresh"),
+                    DefaultButton = ContentDialogButton.Primary,
                 };
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
-                {
-                    WorkspaceStateStore.Clear();
-                    return;
-                }
+                // "Start fresh" forgets the list. Only its button may do that, not a stray Enter or Esc.
+                dialog.Closing += (_, args) => args.Cancel = args.Result == ContentDialogResult.None && !_windowClosing;
+                // Nor may closing the window now, which would save the tabs that are open: none.
+                _restoringWorkspace = true;
+                var answer = ContentDialogResult.None;
+                try { answer = await dialog.ShowThemedAsync(); }
+                finally { _restoringWorkspace = false; }
+                if (answer == ContentDialogResult.Secondary) WorkspaceStateStore.Clear();
+                if (answer != ContentDialogResult.Primary) return;
             }
 
             _restoringWorkspace = true;
@@ -376,7 +381,7 @@ namespace sutty.UI.Views
                     {
                         try
                         {
-                            if (sutty.Command.HostProfileStore.GetById(tab.SavedHostId) is { IsExternalCommand: false } profile)
+                            if (sutty.Command.HostProfileStore.GetById(tab.SavedHostId) is { IsExternalCommand: false, IsTelnet: false } profile)
                                 await OpenHistoryDraftAsync(CreateHostInfo(profile), restore: restore);
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
@@ -577,11 +582,16 @@ namespace sutty.UI.Views
                     return;
                 }
 
-                if (sshOnly && profile.IsExternalCommand)
+                if (sshOnly && (profile.IsExternalCommand || profile.IsTelnet))
                 {
                     LaunchExitCode = LaunchExit.Invalid;
                     await ShowLaunchDialogAsync("Sutty", Helpers.Loc.T(
                         "SSH 저장 Host만 사용할 수 있습니다.", "Only saved SSH profiles can be loaded."));
+                    return;
+                }
+                if (profile.IsTelnet)
+                {
+                    await OpenTelnetLaunchAsync(new sutty.Command.TelnetLaunchTarget(profile.Host, profile.Port, ""));
                     return;
                 }
                 _launchedSavedSsh = !profile.IsExternalCommand;
@@ -1109,9 +1119,25 @@ namespace sutty.UI.Views
         {
             var panel = new HostListPanel { OwnerWindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this) };
             panel.RouteRequested += async (_, host) => await ChoosePersonalRouteAsync(host);
-            panel.ConnectRequested += async (_, host) => await OpenHistoryDraftAsync(host);
+            panel.ConnectRequested += async (_, host) =>
+                await (host.IsRouteKnown ? OpenHistoryDraftAsync(host) : panel.ShowUnknownRouteAsync(host));
+            panel.EditRequested += async (_, host) => await EditSavedHostAsync(host);
             _hostPanels.Add(panel);
             return panel;
+        }
+
+        // The connection form edits a saved host too. It is changed after connecting, never by opening it here.
+        private async Task EditSavedHostAsync(ViewModels.HostInfoModel host)
+        {
+            var loaded = _connectionWorkflow.LoadSavedHostDraft(host);
+            if (!loaded.RouteProfile.CanConnect)
+            {
+                await ShowSavedRouteIssueAsync(loaded.RouteProfile, loaded.Draft);
+                return;
+            }
+            SelectNavigationItem("Home");
+            _homeDashboard?.ApplyConnectionDraft(loaded.Draft, editSaved: true);
+            DispatcherQueue.TryEnqueue(FocusQuickConnect);
         }
 
         private async Task OpenHistoryDraftAsync(
@@ -1182,6 +1208,12 @@ namespace sutty.UI.Views
             }
             var loaded = _connectionWorkflow.LoadSavedHostDraft(host);
             var draft = loaded.Draft;
+            if (draft.IsTelnet)
+            {
+                draft.SaveProfile = false;
+                await OpenTelnetTabAsync(draft);
+                return;
+            }
             if (restore is not null) draft.StartForwardingsOnConnect = false;
 
             if (!loaded.RouteProfile.CanConnect)
@@ -1215,7 +1247,7 @@ namespace sutty.UI.Views
                     {
                         if (launchOwned) LaunchExitCode = LaunchExit.Cancelled;
                         if (await ConfirmRouteCredentialsAsync(draft) &&
-                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft, launchOwned, restore);
+                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft, launchOwned, restore, reconnect);
                         return;
                     }
                 }
@@ -1258,6 +1290,8 @@ namespace sutty.UI.Views
                     return;
 
                 SelectNavigationItem("Home");
+                // Completing a host saves it, as the notice says. A password that could not be read is only used.
+                draft.SaveProfile = incomplete;
                 _homeDashboard?.ApplyConnectionDraft(loaded.Draft);
                 DispatcherQueue.TryEnqueue(FocusQuickConnect);
                 return;
@@ -1283,7 +1317,7 @@ namespace sutty.UI.Views
 
         private bool CanReconnect(SessionView view) =>
             !_windowClosing && _sessionWorkspaces.ContainsKey(view) &&
-            ReconnectPolicy.GetDisposition(view.Session.State, view.Session.Info) != ReconnectDisposition.Unavailable;
+            ReconnectPolicy.GetDisposition(view.ShownState, view.Session.Info) != ReconnectDisposition.Unavailable;
 
         private async Task ShowSavedRouteIssueAsync(
             sutty.Command.HostRouteProfile route,
@@ -1718,7 +1752,11 @@ namespace sutty.UI.Views
                 _lastMultiSftpOperation = job.Direction == sutty.Core.Sftp.SftpTransferDirection.Upload
                     ? MultiSftpOperation.Upload
                     : MultiSftpOperation.Download;
-                var options = _lastMultiSftpOptions = job.Options with { JobId = job.Id };
+                var options = _lastMultiSftpOptions = job.Options with
+                {
+                    JobId = job.Id,
+                    AskConflict = SftpConflictDialog.CreateAnswers(DispatcherQueue, () => Content.XamlRoot).DecideAsync,
+                };
                 var progress = CreateMultiSftpProgress(panel, job.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
                     job.Id,
@@ -1977,8 +2015,8 @@ namespace sutty.UI.Views
             content.Children.Add(new TextBlock
             {
                 Text = Helpers.Loc.T(
-                    $"{targets.Count}개 서버에 {(isUpload ? "업로드" : "다운로드")}합니다. 대상과 충돌 처리 정책을 확인하세요.",
-                    $"{(isUpload ? "Upload to" : "Download from")} {targets.Count} server(s). Review the targets and conflict policy."),
+                    $"{targets.Count}개 서버에 {(isUpload ? "업로드" : "다운로드")}합니다. 대상을 확인하세요.",
+                    $"{(isUpload ? "Upload to" : "Download from")} {targets.Count} server(s). Review the targets."),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -2009,51 +2047,18 @@ namespace sutty.UI.Views
                 TextWrapping = TextWrapping.Wrap,
             });
 
-            ComboBox? policyChoices = null;
-            if (configuredPolicy == SftpConflictPolicy.Ask)
+            content.Children.Add(new TextBlock
             {
-                content.Children.Add(new TextBlock
-                {
-                    Text = Helpers.Loc.T("같은 이름 파일 처리", "File conflict policy"),
-                    FontSize = 11,
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextMuted"),
-                });
-                policyChoices = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-                policyChoices.Items.Add(new ComboBoxItem
-                {
-                    Content = Helpers.Loc.T("기존 파일 건너뛰기", "Skip existing files"),
-                    Tag = SftpConflictPolicy.Skip,
-                });
-                policyChoices.Items.Add(new ComboBoxItem
-                {
-                    Content = Helpers.Loc.T("안전하게 덮어쓰기", "Safely overwrite"),
-                    Tag = SftpConflictPolicy.Overwrite,
-                });
-                policyChoices.Items.Add(new ComboBoxItem
-                {
-                    Content = Helpers.Loc.T("새 이름으로 저장", "Keep both with a new name"),
-                    Tag = SftpConflictPolicy.Rename,
-                });
-                policyChoices.Items.Add(new ComboBoxItem
-                {
-                    Content = Helpers.Loc.T("새 파일일 때만 교체", "Replace only when source is newer"),
-                    Tag = SftpConflictPolicy.NewerOnly,
-                });
-                policyChoices.SelectedIndex = 0;
-                content.Children.Add(policyChoices);
-            }
-            else
-            {
-                content.Children.Add(new TextBlock
-                {
-                    Text = Helpers.Loc.T(
+                Text = configuredPolicy == SftpConflictPolicy.Ask
+                    ? Helpers.Loc.T("같은 이름이 이미 있는 서버에서만 처리 방법을 묻습니다.",
+                        "You are asked only where the name already exists.")
+                    : Helpers.Loc.T(
                         $"충돌 정책: {DescribeConflictPolicy(configuredPolicy, korean: true)}",
                         $"Conflict policy: {DescribeConflictPolicy(configuredPolicy, korean: false)}"),
-                    FontSize = 11,
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextMuted"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-            }
+                FontSize = 11,
+                Foreground = Helpers.ThemeResources.Brush(Root, "TextMuted"),
+                TextWrapping = TextWrapping.Wrap,
+            });
 
             var dialog = new ContentDialog
             {
@@ -2069,10 +2074,10 @@ namespace sutty.UI.Views
             if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
                 return null;
 
-            var policy = policyChoices?.SelectedItem is ComboBoxItem { Tag: SftpConflictPolicy selected }
-                ? selected
-                : configuredPolicy;
-            return CreateSftpTransferOptions(policy);
+            return CreateSftpTransferOptions(SftpConflictDialog.RequestPolicy) with
+            {
+                AskConflict = SftpConflictDialog.CreateAnswers(DispatcherQueue, () => Content.XamlRoot).DecideAsync,
+            };
         }
 
         private static string DescribeConflictPolicy(SftpConflictPolicy policy, bool korean) => policy switch
@@ -2216,8 +2221,8 @@ namespace sutty.UI.Views
             review.Children.Add(new TextBlock
             {
                 Text = Helpers.Loc.T(
-                    "SSH exec 대상은 서버의 기본 작업 폴더에서 독립 실행하며 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 응답 대기는 최대 60초이며 취소·대기 종료가 작업 종료를 보장하지 않습니다.",
-                    "SSH exec targets run independently in the server's default directory without sharing terminal cd, environment, or sudo state. Waits up to 60 seconds; cancellation or stopping the wait does not guarantee termination."),
+                    "SSH exec 대상은 서버의 기본 작업 폴더에서 독립 실행하며 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 명령이 끝날 때까지 기다리며, 취소해도 작업 종료는 보장하지 않습니다.",
+                    "SSH exec targets run independently in the server's default directory without sharing terminal cd, environment, or sudo state. Sutty waits until the command ends; cancellation does not guarantee termination."),
                 TextWrapping = TextWrapping.Wrap,
             });
             review.Children.Add(new TextBlock
@@ -2233,8 +2238,8 @@ namespace sutty.UI.Views
                 review.Children.Add(new TextBlock
                 {
                     Text = Helpers.Loc.T(
-                        "고급: 터미널 입력은 현재 전경 프로그램에 명령·Enter와 앞뒤 echo 출력 표시자를 보냅니다. vim·top·인증 입력 대기 중이면 그 프로그램에 입력될 수 있습니다. 실제 원격 서버와 셸 프롬프트를 직접 확인하세요. 종료 코드는 확인할 수 없고 취소·시간 초과 시 Ctrl+C를 보낼 수 있으며, 작업 종료는 보장하지 않습니다.",
-                        "Advanced: terminal input sends the command, Enter, and surrounding echo output markers to the foreground program. In vim, top, or an authentication prompt, that program may receive the input. Verify the actual remote server and shell prompt yourself. Exit codes are unavailable. Cancellation or timeout may send Ctrl+C and does not guarantee termination."),
+                        "고급: 터미널 입력은 현재 전경 프로그램에 명령·Enter와 앞뒤 echo 출력 표시자를 보냅니다. vim·top·인증 입력 대기 중이면 그 프로그램에 입력될 수 있습니다. 실제 원격 서버와 셸 프롬프트를 직접 확인하세요. 종료 코드는 확인할 수 없고 취소하면 Ctrl+C를 보낼 수 있으며, 작업 종료는 보장하지 않습니다.",
+                        "Advanced: terminal input sends the command, Enter, and surrounding echo output markers to the foreground program. In vim, top, or an authentication prompt, that program may receive the input. Verify the actual remote server and shell prompt yourself. Exit codes are unavailable. Cancellation may send Ctrl+C and does not guarantee termination."),
                     TextWrapping = TextWrapping.Wrap,
                     Foreground = Helpers.ThemeResources.Brush(Root, "StatusAmber"),
                 });
@@ -2279,8 +2284,8 @@ namespace sutty.UI.Views
                 warning.Children.Add(new TextBlock
                 {
                     Text = Helpers.Loc.T(
-                        $"PROD 태그가 있는 {productionTargets.Length}개 세션이 포함되어 있습니다.",
-                        $"This broadcast includes {productionTargets.Length} session(s) tagged PROD."),
+                        $"운영(PROD)으로 표시한 세션 {productionTargets.Length}개가 포함되어 있습니다.",
+                        $"This broadcast includes {productionTargets.Length} session(s) marked as production."),
                     Foreground = Helpers.ThemeResources.Brush(Root, "StatusRed"),
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     TextWrapping = TextWrapping.Wrap,
@@ -2328,8 +2333,8 @@ namespace sutty.UI.Views
                     "A target closed or its connection changed. Nothing was executed. Draft retained.");
 
             panel.ApproveBroadcast(submission);
-            panel.ShowBroadcastStatus(Helpers.Loc.T($"승인한 대상 {targets.Length}개 실행 중 · 최대 60초 대기",
-                $"Running on {targets.Length} approved targets · waiting up to 60 seconds"));
+            panel.ShowBroadcastStatus(Helpers.Loc.T($"승인한 대상 {targets.Length}개 실행 중 · 끝나거나 취소할 때까지 대기",
+                $"Running on {targets.Length} approved targets · waiting until they finish or you cancel"));
             foreach (var target in targets)
             {
                 target.Slot.LastOutput = target.CommandHeader(command);
@@ -2350,7 +2355,7 @@ namespace sutty.UI.Views
                 token => target.Session is { } session
                     ? session.ExecuteCommandAsync(command, token)
                     : target.LocalView!.RunExternalCommandDetailedAsync(command, token),
-                BroadcastCommandTimeout, target.Mode, terminalInputApproved, cancellationToken);
+                target.Mode, terminalInputApproved, cancellationToken);
             slot.ResultText = result.Outcome switch
             {
                 BroadcastCommandOutcome.NotStarted => Helpers.Loc.T("미실행", "not started"),
@@ -2359,6 +2364,9 @@ namespace sutty.UI.Views
                 BroadcastCommandOutcome.Failed => Helpers.Loc.T("실패", "failed") +
                     (result.Execution?.ExitCode is int exitCode ? $" · exit {exitCode}" : $" · {result.Execution?.ExitSignal}"),
                 BroadcastCommandOutcome.CancellationRequested => Helpers.Loc.T("취소 요청 · 종료 미확인", "cancellation requested · termination unknown"),
+                _ when target.Session is { } ended && ended.State != SessionState.Connected ||
+                       target.LocalView is { } closed && closed.Terminal.TerminalState != TerminalState.Open =>
+                    Helpers.Loc.T("연결 끊김 · 종료 미확인", "disconnected · termination unknown"),
                 _ => Helpers.Loc.T("응답 불명 · 확인 필요", "response unknown · check target"),
             };
             var output = result.Execution?.CombinedOutput ?? result.Error ?? "";
@@ -2376,13 +2384,13 @@ namespace sutty.UI.Views
         {
             if (SelectedTab?.DataContext is LocalTerminalView local)
             {
+                // Limits only the sending. The command itself runs as long as it needs.
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 try
                 {
-                    // `local` is the tab selected at the click. A Telnet tab receives the
-                    // line and one Enter, with no output markers typed into the peer.
-                    if (local.IsTelnet) await local.SendCommandLineAsync(command, timeout.Token);
-                    else await local.RunExternalCommandDetailedAsync(command, timeout.Token);
+                    // `local` is the tab selected at the click. It receives the line and one
+                    // Enter. The output stays in the terminal, so no markers are typed around it.
+                    await local.SendCommandLineAsync(command, timeout.Token);
                 }
                 catch (OperationCanceledException) { /* The selected shell closed. */ }
                 catch (Exception error)
@@ -2554,6 +2562,12 @@ namespace sutty.UI.Views
                     chat.FocusQuestion(() => !_windowClosing && revision == _navigation.Revision &&
                         _navigation.IsGlobalPageOpen(AppGlobalPage.Assistant) && RightPanelHost.Visibility == Visibility.Visible);
                 }
+                // The control that had the keyboard is gone with its panel or covered by the new page.
+                // WinUI would give the keyboard to the first control of the window, where Enter opens Home.
+                else if (page == AppGlobalPage.Settings)
+                    FullPageHost.Focus(FocusState.Programmatic);
+                else if (page == AppGlobalPage.MultiCommand || !TerminalRendererHasFocus())
+                    RightPanel.Focus(FocusState.Programmatic);
                 return;
             }
 
@@ -2660,7 +2674,9 @@ namespace sutty.UI.Views
                     break;
                 case TerminalAppShortcutAction.Reconnect:
                     // Settings or Multi Command covers the tab: leave a hidden session alone.
-                    if (_shellState.IsSessionContentVisible) ActiveSessionView?.RequestReconnect();
+                    if (!_shellState.IsSessionContentVisible) break;
+                    if (SelectedTab?.DataContext is LocalTerminalView telnet) telnet.RequestReconnect();
+                    else ActiveSessionView?.RequestReconnect();
                     break;
             }
         }
@@ -2842,6 +2858,7 @@ namespace sutty.UI.Views
                 ? new LocalTerminalView(shellKind)
                 : new LocalTerminalView(launchPlan);
             view.AppShortcutRequested += TerminalView_AppShortcutRequested;
+            if (view.IsTelnet) view.ReconnectRequested += async (_, _) => await ReconnectTelnetAsync(view);
             if (commandHistoryId is > 0)
                 TrackCommandLaunchLifecycle(view, commandHistoryId.Value);
             var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
@@ -2899,7 +2916,8 @@ namespace sutty.UI.Views
             };
             tab.Tapped += SessionTab_Tapped;
             if (view.IsTelnet)
-                FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle, () => null);
+                FollowRemoteHost(tab, title, view.ChatTerminal, view.DisplayTitle,
+                    () => Helpers.TerminalPathText.CustomName(view.TelnetConnection?.DisplayName, "", view.TelnetConnection?.Host ?? ""));
             else
             {
                 ToolTipService.SetToolTip(tab, view.DisplayTitle);
@@ -2970,8 +2988,14 @@ namespace sutty.UI.Views
         }
 
         private async Task OpenSessionTabAsync(
-            SshConnectionInfo info, bool launchOwned = false, WorkspaceRestore<TabViewItem>? restore = null)
+            SshConnectionInfo info, bool launchOwned = false, WorkspaceRestore<TabViewItem>? restore = null,
+            SessionView? reconnectOf = null)
         {
+            if (info.IsTelnet)
+            {
+                await OpenTelnetTabAsync(info);
+                return;
+            }
             if (launchOwned) LaunchExitCode = LaunchExit.Connection;
             // 세션 개수 제한 (Multi 그리드 4×4와 맞춤)
             if (OpenTabs.Count >= MaxSessions)
@@ -3069,6 +3093,11 @@ namespace sutty.UI.Views
                 {
                     outcome = ConnectionAttemptOutcome.Success;
                     errorCode = null;
+                    // A tab that never got a shell shows nothing worth keeping once its server is reached.
+                    // One that had a shell stays with its output.
+                    if (reconnectOf is { HadShell: false } &&
+                        OpenTabs.FirstOrDefault(open => ReferenceEquals(open.DataContext, reconnectOf)) is { } failedTab)
+                        await CloseShellTabAsync(failedTab, automatic: false);
                     // Persist only after the connection proves usable. This keeps failed
                     // one-off attempts out of Saved Hosts while secrets are still available
                     // for an explicitly requested encrypted-vault save.
@@ -3135,7 +3164,9 @@ namespace sutty.UI.Views
                         info.Tags,
                         outcome.ToString(),
                         errorCode,
-                        timer.ElapsedMilliseconds);
+                        timer.ElapsedMilliseconds,
+                        info.SavedHostId,
+                        info.Route.Type.ToString());
                 }
                 catch (Exception historyError) when (historyError is System.IO.IOException or
                                                      Microsoft.Data.Sqlite.SqliteException or
@@ -3207,11 +3238,13 @@ namespace sutty.UI.Views
                 });
 
             // 상태와 테마가 바뀔 때 코드로 만든 탭 표시도 함께 갱신한다.
-            dot.ActualThemeChanged += (_, _) => UpdateStatusDot(session.State);
+            dot.ActualThemeChanged += (_, _) => UpdateStatusDot(view.ShownState);
+            session.TerminalStateChanged += (_, _) =>
+                DispatcherQueue.TryEnqueue(() => UpdateStatusDot(view.ShownState));
             session.StateChanged += (_, state) =>
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    UpdateStatusDot(state);
+                    UpdateStatusDot(view.ShownState);
                     if (state == SessionState.Failed)
                         RememberFailedSupportContext(session);
                 });
@@ -3233,6 +3266,19 @@ namespace sutty.UI.Views
                 Margin = SessionTabSpacing,
             };
             tab.Tapped += SessionTab_Tapped;
+            if (info.Mode == SessionMode.Integrated && session is IPortForwardingSession)
+            {
+                var tunnels = new MenuFlyoutItem();
+                tunnels.Click += (_, _) =>
+                {
+                    if (!_panes.Contains(tab)) return;
+                    SelectTab(tab);
+                    ActivateWorkspace(workspace, SessionWorkspaceSection.Tunnels);
+                };
+                var menu = new MenuFlyout { Items = { tunnels } };
+                menu.Opening += (_, _) => tunnels.Text = workspace.TunnelMenuText;
+                tab.ContextFlyout = menu;
+            }
             view.RefreshTabIdentity = FollowRemoteHost(tab, title, view.ChatTerminal,
                 Helpers.SshRouteDisplay.FormatEndpoint(info.Host, info.Port),
                 () => Helpers.TerminalPathText.CustomName(info.DisplayName, info.Username, info.Host));
@@ -3252,7 +3298,7 @@ namespace sutty.UI.Views
         private async Task ReconnectSessionAsync(SessionView sourceView)
         {
             var source = sourceView.Session;
-            var disposition = ReconnectPolicy.GetDisposition(source.State, source.Info);
+            var disposition = ReconnectPolicy.GetDisposition(sourceView.ShownState, source.Info);
             if (disposition == ReconnectDisposition.Unavailable || _windowClosing)
                 return;
 
@@ -3402,6 +3448,7 @@ namespace sutty.UI.Views
                 Foreground = Helpers.ThemeResources.Brush(Root, "TextPrimary"),
                 TextWrapping = TextWrapping.Wrap,
             });
+            content.Children.Add(identity);
             content.Children.Add(CreateDiagnosticDetails(correlationId, diagnosis));
             content.Children.Add(new TextBlock
             {
@@ -3723,6 +3770,8 @@ namespace sutty.UI.Views
             if (info.IsOneTimeBastion || !info.SaveProfile) return null;
 
             var originalCredentialId = info.CredentialId;
+            // An edited host can name another target now. Its old credential is not used there, only removed.
+            var supersededCredentialId = originalCredentialId;
             string? credentialId = null;
             string? createdCredentialId = null;
 
@@ -3747,7 +3796,10 @@ namespace sutty.UI.Views
 
                     if (secret.IsEmpty)
                     {
-                        credentialId = null;
+                        // The password was not typed into the form but asked for by the server.
+                        // That is no reason to forget the saved one.
+                        credentialId = info.AuthMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
+                            ? originalCredentialId : null;
                     }
                     else
                     {
@@ -3759,6 +3811,8 @@ namespace sutty.UI.Views
                     }
                 }
 
+                if (supersededCredentialId is null && !string.IsNullOrWhiteSpace(info.SavedHostId))
+                    supersededCredentialId = sutty.Command.HostProfileStore.GetById(info.SavedHostId)?.CredentialId;
                 var profile = sutty.Command.HostProfileStore.Save(new sutty.Command.HostProfileDraft
                 {
                     DisplayName = info.Title,
@@ -3779,10 +3833,10 @@ namespace sutty.UI.Views
                 info.SavedHostId = profile.Id;
                 info.CredentialId = profile.CredentialId;
 
-                if (!string.IsNullOrWhiteSpace(originalCredentialId) &&
-                    !string.Equals(originalCredentialId, credentialId, StringComparison.Ordinal))
+                if (!string.IsNullOrWhiteSpace(supersededCredentialId) &&
+                    !string.Equals(supersededCredentialId, credentialId, StringComparison.Ordinal))
                 {
-                    try { LocalCredentialVault.Default.Delete(originalCredentialId); }
+                    try { LocalCredentialVault.Default.Delete(supersededCredentialId); }
                     catch (Exception cleanupError) when (cleanupError is System.IO.IOException or
                                                          UnauthorizedAccessException or
                                                          System.Security.Cryptography.CryptographicException or
@@ -4824,6 +4878,8 @@ namespace sutty.UI.Views
                     commands.RefreshLanguage();
                 }
                 _multiCommandPanel?.RefreshLanguage();
+                if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var chatPage) && chatPage is ChatWorkspace chats)
+                    chats.RefreshLanguage();
 
                 // 입력 중인 Home 폼이나 검색 상태를 잃지 않고 현재 패널의
                 // one-time localization binding만 다시 평가한다.

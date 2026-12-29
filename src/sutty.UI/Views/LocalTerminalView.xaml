@@ -113,6 +113,12 @@
                         Visibility="Collapsed"
                         Content="UTF-8" />
                     <Button
+                        x:Name="ReconnectButton"
+                        MinHeight="30"
+                        Padding="10,3"
+                        Click="ReconnectButton_Click"
+                        Visibility="Collapsed" />
+                    <Button
                         x:Name="CopyScreenButton"
                         Width="30"
                         Height="30"

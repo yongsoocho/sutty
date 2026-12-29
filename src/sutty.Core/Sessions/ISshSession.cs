@@ -42,6 +42,12 @@ public interface ISshSession : IInteractiveTerminal
     /// </summary>
     SftpConnectionState SftpState { get; }
 
+    /// <summary>
+    /// SFTP was ready, but its own connection has ended, for example while idle. The next file request
+    /// connects again. Raised with <see cref="SftpStateChanged"/>.
+    /// </summary>
+    bool IsSftpConnectionLost => false;
+
     /// <summary>The most recent SFTP connection error, when SFTP is unavailable.</summary>
     string? LastSftpError { get; }
 

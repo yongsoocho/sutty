@@ -64,6 +64,16 @@ namespace sutty.UI.Views
         /// </summary>
         public bool HasOpenInteractiveTerminal => Session.TerminalState == TerminalState.Open;
 
+        /// <summary>A shell was open in this tab, so it can hold output worth keeping.</summary>
+        internal bool HadShell => !_shellLifetime.CanStartAutomatically;
+
+        /// <summary>
+        /// The state to show. A server can end the shell, for example after an idle limit, and leave the
+        /// SSH connection open. For the user this tab is disconnected then.
+        /// </summary>
+        internal SessionState ShownState => Session.State == SessionState.Connected && _shellLifetime.HasEnded
+            ? SessionState.Disconnected : Session.State;
+
         /// <summary>Set by the tab owner. Call it after the connection got a saved name.</summary>
         internal Action? RefreshTabIdentity { get; set; }
 
@@ -196,13 +206,13 @@ namespace sutty.UI.Views
 
         private void UptimeTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
         {
-            if (!IsDetached) UpdateStatusPill(Session.State);
+            if (!IsDetached) UpdateStatusPill(ShownState);
         }
 
         private void SessionView_ActualThemeChanged(FrameworkElement sender, object args)
         {
             if (IsDetached) return;
-            UpdateStatusPill(Session.State);
+            UpdateStatusPill(ShownState);
             UpdateSftpPill(Session.SftpState);
         }
 
@@ -304,6 +314,8 @@ namespace sutty.UI.Views
                     ResetTerminal();
                 }
                 UpdateTerminalStatus(state);
+                UpdateStatusPill(ShownState);
+                UpdateReconnectAction(ShownState);
                 if (state == TerminalState.Open)
                     TerminalSurface.FocusOnReady();
             });
@@ -392,7 +404,8 @@ namespace sutty.UI.Views
                 SessionState.Connecting => "CONNECTING",
                 SessionState.Connected => $"CONNECTED {DateTime.Now - _connectedAt:hh\\:mm\\:ss}",
                 SessionState.Disconnecting => "DISCONNECTING",
-                SessionState.Disconnected => "DISCONNECTED",
+                SessionState.Disconnected => Loc.T("연결 끊김", "DISCONNECTED"),
+                SessionState.Failed when HadShell => Loc.T("연결 끊김", "DISCONNECTED"),
                 SessionState.Failed => "FAILED",
                 _ => "READY",
             };
@@ -400,7 +413,8 @@ namespace sutty.UI.Views
             var foreground = ThemeResources.Brush(this, resourceKey);
 
             StatusPillText.Text = label;
-            ToolTipService.SetToolTip(StatusPill, label);
+            ToolTipService.SetToolTip(StatusPill, state == SessionState.Failed && !string.IsNullOrWhiteSpace(Session.LastError)
+                ? $"{label} · {Session.LastError}" : label);
             StatusPillText.Foreground = foreground;
             StatusPill.Background = ThemeResources.Brush(this, resourceKey + "Bg");
         }
@@ -416,6 +430,8 @@ namespace sutty.UI.Views
             SftpPill.Visibility = Visibility.Visible;
             var (label, resourceKey) = state switch
             {
+                SftpConnectionState.Ready when Session.IsSftpConnectionLost =>
+                    (Loc.T("SFTP 끊김 · 다음 요청 때 재연결", "SFTP disconnected · reconnects on next use"), "StatusAmber"),
                 SftpConnectionState.Ready => (Loc.T("SFTP 준비됨", "SFTP ready"), "AccentTeal"),
                 SftpConnectionState.Unavailable => (Loc.T("SFTP 사용 불가", "SFTP unavailable"), "StatusRed"),
                 _ => (Loc.T("SFTP 연결 중", "SFTP connecting"), "StatusAmber"),
@@ -550,15 +566,16 @@ namespace sutty.UI.Views
                 _uptimeTimer.Stop();
             }
 
-            UpdateStatusPill(state);
+            UpdateStatusPill(ShownState);
             UpdateSftpPill(Session.SftpState);
             UpdateConnectionInfo(state);
-            UpdateReconnectAction(state);
+            UpdateReconnectAction(ShownState);
 
             var connected = state == SessionState.Connected;
             CommandBox.IsEnabled = connected;
             RunButton.IsEnabled = connected;
-            TerminalSurface.IsEnabled = connected;
+            // An ended shell takes no input, but its output can still be read, searched and copied.
+            TerminalSurface.IsEnabled = connected || _connectedAt != default;
 
             if (initial) return;
 
@@ -584,6 +601,10 @@ namespace sutty.UI.Views
 
                 case SessionState.Failed:
                     AddSystemCell($"Connection failed: {Session.LastError ?? "unknown error"}");
+                    if (_connectedAt != default)
+                        TerminalSurface.Write(Encoding.UTF8.GetBytes(Loc.T(
+                            "\r\n\x1b[0m[sutty: 서버와의 연결이 끊겼습니다. 재연결을 누르면 새 셸을 엽니다.]\r\n",
+                            "\r\n\x1b[0m[sutty: The connection to the server was lost. Reconnect opens a new shell.]\r\n")));
                     break;
             }
         }
@@ -594,7 +615,7 @@ namespace sutty.UI.Views
             ReconnectButton.Content = pending
                 ? Loc.T("재연결 중…", "Reconnecting…")
                 : Loc.T("재연결", "Reconnect");
-            UpdateReconnectAction(Session.State);
+            UpdateReconnectAction(ShownState);
         }
 
         private void UpdateReconnectAction(SessionState state)
@@ -611,7 +632,7 @@ namespace sutty.UI.Views
         internal void RequestReconnect()
         {
             if (_reconnectPending ||
-                ReconnectPolicy.GetDisposition(Session.State, Session.Info) ==
+                ReconnectPolicy.GetDisposition(ShownState, Session.Info) ==
                 ReconnectDisposition.Unavailable)
             {
                 return;
@@ -647,74 +668,12 @@ namespace sutty.UI.Views
             => InputPrompt.Text = $"{_cwd} ❯";
 
         /// <summary>
-        /// Validate and change Sutty's explicit REPL working directory. This does not infer
-        /// cwd from arbitrary PTY output and does not silently inject input into the PTY.
-        /// </summary>
-        public async Task<bool> ChangeWorkingDirectoryAsync(string remotePath)
-            => await ResolveWorkingDirectoryAsync(remotePath) is not null;
-
-        /// <summary>
         /// Prepares a safely quoted POSIX cd command without opening a shell, probing a
         /// directory, writing terminal input, changing Commands cwd, or running a command.
         /// The workspace shows/copies this text; the user chooses when to paste and execute.
         /// </summary>
         public string PrepareDirectoryCommand(string remotePath)
             => TerminalDirectoryCommand.Prepare(remotePath);
-
-        private async Task<string?> ResolveWorkingDirectoryAsync(
-            string remotePath,
-            long? expectedRequestVersion = null)
-        {
-            if (IsDetached) return null;
-            try { await _commandGate.WaitAsync(_lifetimeToken); }
-            catch (OperationCanceledException) when (IsDetached) { return null; }
-            try
-            {
-                return await ResolveWorkingDirectoryCoreAsync(
-                    remotePath, expectedRequestVersion, cancellationToken: _lifetimeToken);
-            }
-            catch (OperationCanceledException) when (IsDetached) { return null; }
-            finally
-            {
-                _commandGate.Release();
-            }
-        }
-
-        private async Task<string?> ResolveWorkingDirectoryCoreAsync(
-            string remotePath,
-            long? expectedRequestVersion = null,
-            Action<CommandExecutionResult>? resultCaptured = null,
-            CancellationToken cancellationToken = default)
-        {
-            if (IsDetached || Session.State != SessionState.Connected || string.IsNullOrWhiteSpace(remotePath))
-                return null;
-
-            var requestVersion = expectedRequestVersion ??
-                Interlocked.Increment(ref _workingDirectoryRequestVersion);
-            if (expectedRequestVersion.HasValue &&
-                Volatile.Read(ref _workingDirectoryRequestVersion) != requestVersion)
-                return null;
-
-            var target = remotePath.Trim();
-            var result = await Session.ExecuteCommandAsync(
-                $"cd {ShellDirectoryArgument(_cwd)} 2>/dev/null || exit $?; " +
-                $"cd {ShellDirectoryArgument(target)} 2>/dev/null && pwd",
-                cancellationToken);
-            resultCaptured?.Invoke(result);
-            var output = result.StandardOutput.Trim();
-            var resolved = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .LastOrDefault()?.Trim();
-
-            if (resolved is null || !resolved.StartsWith('/'))
-                return null;
-            if (IsDetached || Volatile.Read(ref _workingDirectoryRequestVersion) != requestVersion)
-                return null;
-
-            _cwd = resolved;
-            UpdatePrompt();
-            WorkingDirectoryChanged?.Invoke(this, _cwd);
-            return resolved;
-        }
 
         private static string ShellDirectoryArgument(string value)
             => value is "~" or "$HOME" ? value : QuotePosix(value);

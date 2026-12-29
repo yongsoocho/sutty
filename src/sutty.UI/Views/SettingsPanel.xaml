@@ -474,12 +474,12 @@
                                     Text="{x:Bind h:Loc.T('가운데 화면은 항상 셸입니다. + 메뉴에서 PowerShell 또는 CMD를 열고, 명령 도구는 옆 패널에서 사용하세요.', 'The center always shows the shell. Open PowerShell or CMD from the + menu and use command tools in the side panel.')}" />
                                 <ToggleSwitch
                                     x:Name="AutoCloseDisconnectedTabsToggle"
-                                    Header="{x:Bind h:Loc.T('셸 종료·연결 해제 시 해당 탭 자동 닫기', 'Automatically close the tab when its shell exits or disconnects')}"
+                                    Header="{x:Bind h:Loc.T('셸이 끝나면 해당 탭 자동 닫기', 'Automatically close the tab when its shell exits')}"
                                     OnContent="{x:Bind h:Loc.T('자동 닫기 (기본)', 'Close automatically (default)')}"
                                     OffContent="{x:Bind h:Loc.T('종료된 탭 유지', 'Keep ended tabs open')}"
                                     Toggled="AutoCloseDisconnectedTabsToggle_Toggled" />
                                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('SSH 로그아웃, 연결 종료, 로컬·외부 프로그램 종료에 적용됩니다. 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다.', 'Applies to SSH logout, disconnects, and local or external program exits. Initial connection failures stay open. Transfers or editor copies require confirmation with their recovery location before closing.')}" />
+                                    Text="{x:Bind h:Loc.T('SSH 로그아웃과 로컬·외부 프로그램 종료에 적용됩니다. 연결이 끊기거나 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다.', 'Applies to SSH logout and to local or external program exits. Tabs that lost their connection or never connected stay open. Transfers or editor copies require confirmation with their recovery location before closing.')}" />
                                 <ToggleSwitch
                                     x:Name="CloseApplicationWithLastSessionToggle"
                                     Header="{x:Bind h:Loc.T('마지막 세션을 닫으면 Sutty 종료', 'Close Sutty when the last session is closed')}"
@@ -488,14 +488,6 @@
                                     Toggled="CloseApplicationWithLastSessionToggle_Toggled" />
                                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
                                     Text="{x:Bind h:Loc.T('켜면 마지막 탭을 직접 닫거나 자동으로 닫힐 때 Sutty도 종료합니다. 다른 탭이나 분할 화면에 세션이 남아 있으면 종료하지 않습니다. 전송이나 편집본이 있으면 종료 전에 확인합니다.', 'When on, Sutty also closes when the last tab is closed by you or closes by itself. It stays open while a session remains in another tab or split pane. Transfers or editor copies require confirmation first.')}" />
-                                <ToggleSwitch
-                                    x:Name="KeepLocalProgramsToggle"
-                                    Header="{x:Bind h:Loc.T('로컬 탭을 닫아도 그 탭에서 연 프로그램 계속 실행', 'Keep programs opened from a local tab running after it closes')}"
-                                    OnContent="{x:Bind h:Loc.T('계속 실행 (기본)', 'Keep running (default)')}"
-                                    OffContent="{x:Bind h:Loc.T('탭과 함께 종료', 'End with the tab')}"
-                                    Toggled="KeepLocalProgramsToggle_Toggled" />
-                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('편집기처럼 자기 창이 있는 프로그램에 적용됩니다. 끄면 저장하지 않은 내용을 묻지 않고 종료합니다. 셸, 터미널 안에서 실행 중인 명령, 창이 없는 백그라운드 프로그램은 항상 탭과 함께 끝납니다. 편집기 안의 터미널처럼 계속 실행되는 프로그램이 연 명령과 콘솔도 끝납니다. 이미 열린 탭에도 바로 적용됩니다.', 'Applies to programs with a window of their own, such as an editor. When off, they end without asking about unsaved work. The shell, commands running inside the terminal and background programs without a window always end with the tab, and so do commands and consoles that a kept program has opened, such as the terminal inside an editor. Also applies to tabs that are already open.')}" />
                                 <ToggleSwitch
                                     x:Name="StructuredHighlightToggle"
                                     Header="{x:Bind h:Loc.T('JSON / YAML 문법 강조', 'JSON / YAML syntax highlighting')}"
@@ -544,7 +536,7 @@
                                         Style="{StaticResource SettingsNumber}" />
                                 </StackPanel>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="KEEP-ALIVE INTERVAL (SECONDS)" />
+                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'KEEP-ALIVE INTERVAL (SECONDS)')}" />
                                     <NumberBox
                                         x:Name="KeepAliveBox"
                                         AutomationProperties.Name="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'Keep-alive interval in seconds')}"
@@ -706,7 +698,9 @@
                     <!--  ── Security / Known Hosts ──  -->
                     <StackPanel
                         x:Name="SecurityPane"
+                        Spacing="12"
                         Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('보안', 'Security')}" />
                         <Expander Header="{x:Bind h:Loc.T('고급 · Known Hosts 관리', 'Advanced · Known Hosts management')}">
                             <local:KnownHostsManagerPanel x:Name="KnownHostsPanel" />
                         </Expander>
@@ -765,7 +759,7 @@
                                     Foreground="{ThemeResource TextMuted}"
                                     Text="{x:Bind h:Loc.T('입력값과 드래그 변경 모두 자동 저장되며 즉시 적용됩니다.', 'Typed and dragged size changes save automatically and apply immediately.')}"
                                     TextWrapping="Wrap" />
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="MAIN WINDOW (WIDTH × HEIGHT)" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('기본 창 크기 (너비 × 높이)', 'MAIN WINDOW (WIDTH × HEIGHT)')}" />
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -792,7 +786,7 @@
                                         ValueChanged="NumberBox_ValueChanged"
                                         Style="{StaticResource SettingsNumber}" />
                                 </Grid>
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="RIGHT PANEL WIDTH (PX, 300~800)" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('오른쪽 패널 너비 (픽셀, 300~800)', 'RIGHT PANEL WIDTH (PX, 300~800)')}" />
                                 <NumberBox
                                     x:Name="PanelWidthBox"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽 패널 너비', 'Right panel width')}"
@@ -824,11 +818,13 @@
                                         Height="64"
                                         Background="{ThemeResource AccentTint}"
                                         CornerRadius="14">
+                                        <!--  The logo in the left rail already draws the geometry of the style, which only one Path can.  -->
                                         <Path
                                             Width="36"
                                             Height="36"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
+                                            Data="F0 M44 24 H212 A20 20 0 0 1 232 44 V212 A20 20 0 0 1 212 232 H44 A20 20 0 0 1 24 212 V44 A20 20 0 0 1 44 24 Z M75.6 121 H65 C64 117 62 116 58.5 116 C55 116 53 117 53 119 C53 124 76.6 120 76.6 136 C76.6 144 70 149.3 59 149.3 C48 149.3 41 144 40.7 135 H52 C52 139 55 140.7 59 140.7 C63 140.7 65.5 139 65.5 137 C65.5 131 42 136 42 120 C42 112 49 107 59 107 C69 107 75 112 75.6 121 Z M80.6 108 H91.6 V131.5 C91.6 137 94 139.5 98.4 139.5 C104 139.5 107 136 107 130 V108 H118 V148 H107 V145 C104 148 101 149 96 149 C86 149 80.6 143 80.6 133 Z M121.4 108 H127.4 V97 L138.3 93.8 V108 H151.5 V97 L162.4 93.8 V108 H171 V117.4 H162.4 V134 Q162.4 140 172 138.8 V148 Q151.5 152 151.5 135 V117.4 H138.3 V134 Q138.3 140 148 138.8 V148 Q127.4 152 127.4 135 V117.4 H121.4 Z M174 108 H185.3 L194.7 132.3 L203.8 108 H215.3 L193.8 162 H182.5 L188.7 146 Z"
                                             Style="{StaticResource AppLogo}" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">

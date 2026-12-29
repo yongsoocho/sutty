@@ -71,17 +71,11 @@ public sealed class AppSettings
     /// </summary>
     public bool TelnetPlaintextAcknowledged { get; set; }
 
-    /// <summary>Close a shell tab after logout/process exit or an established SSH connection ends.</summary>
+    /// <summary>Close a shell tab after logout or process exit. A tab that lost its connection stays.</summary>
     public bool AutoCloseDisconnectedTabs { get; set; } = true;
 
     /// <summary>Close Sutty when its last session tab closes. Off keeps the window open.</summary>
     public bool CloseApplicationWithLastSession { get; set; }
-
-    /// <summary>
-    /// Programs with a window of their own, started from a local shell tab, go on running when
-    /// the tab closes. Off ends them without asking about unsaved work. The rest always ends.
-    /// </summary>
-    public bool KeepLocalProgramsOnTabClose { get; set; } = true;
 
     /// <summary>Color JSON/YAML keys, strings, numbers, literals, and comments in REPL cells.</summary>
     public bool EnableStructuredTextHighlighting { get; set; } = true;

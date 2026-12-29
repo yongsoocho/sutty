@@ -69,6 +69,19 @@
                 </StackPanel>
 
                 <StackPanel>
+                    <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('연결 방식', 'PROTOCOL')}" />
+                    <ComboBox
+                        x:Name="ProtocolCombo"
+                        Height="36"
+                        AutomationProperties.Name="{x:Bind h:Loc.T('연결 방식', 'Protocol')}"
+                        SelectedIndex="0"
+                        SelectionChanged="ProtocolCombo_SelectionChanged">
+                        <ComboBoxItem Content="SSH" Tag="SSH" />
+                        <ComboBoxItem Content="{x:Bind h:Loc.T('Telnet (암호화 안 됨)', 'Telnet (not encrypted)')}" Tag="Telnet" />
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel>
                     <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('주소', 'ADDRESS')}" />
                     <TextBox
                         x:Name="HostBox"
@@ -85,7 +98,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="88" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel>
+                    <StackPanel x:Name="UsernameField">
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('사용자', 'USERNAME')}" />
                         <TextBox
                             x:Name="UsernameBox"
@@ -100,7 +113,7 @@
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('포트', 'PORT')}" />
                         <TextBox
                             x:Name="PortBox"
-                            AutomationProperties.Name="{x:Bind h:Loc.T('SSH 포트', 'SSH port')}"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('포트', 'Port')}"
                             BeforeTextChanging="PortBox_BeforeTextChanging"
                             FontFamily="Cascadia Mono, Consolas"
                             KeyDown="QuickConnectInput_KeyDown"
@@ -112,7 +125,7 @@
                     </StackPanel>
                 </Grid>
 
-                <StackPanel>
+                <StackPanel x:Name="AuthenticationSection">
                     <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('인증', 'AUTHENTICATION')}" />
                     <Grid x:Name="AuthenticationChoices" ColumnSpacing="6" RowSpacing="6" SizeChanged="AuthenticationChoices_SizeChanged">
                         <Grid.ColumnDefinitions>
@@ -266,7 +279,7 @@
                                     Checked="SaveProfileCheck_Changed"
                                     Foreground="{ThemeResource TextPrimary}"
                                     Unchecked="SaveProfileCheck_Changed">
-                                        <TextBlock Text="{x:Bind h:Loc.T('이 연결을 저장된 호스트로 보관', 'Save this connection as a host')}" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="SaveProfileText" TextWrapping="Wrap" />
                                     </CheckBox>
                                 <CheckBox x:Name="RememberCredentialCheck"
                                     Foreground="{ThemeResource TextMuted}"
@@ -278,11 +291,13 @@
                                     <StackPanel Spacing="8">
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('그룹', 'GROUP')}" />
-                                            <TextBox x:Name="GroupBox" MaxLength="64" Style="{StaticResource FormInput}" />
+                                            <TextBox x:Name="GroupBox" MaxLength="64" Style="{StaticResource FormInput}"
+                                                AutomationProperties.Name="{x:Bind h:Loc.T('그룹', 'Group')}" />
                                         </StackPanel>
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('환경', 'ENVIRONMENT')}" />
-                                            <ComboBox x:Name="EnvironmentCombo" Height="36" SelectedIndex="0">
+                                            <ComboBox x:Name="EnvironmentCombo" Height="36" SelectedIndex="0"
+                                                AutomationProperties.Name="{x:Bind h:Loc.T('환경', 'Environment')}">
                                                 <ComboBoxItem Content="{x:Bind h:Loc.T('미분류', 'Unclassified')}" Tag="Unclassified" />
                                                 <ComboBoxItem Content="{x:Bind h:Loc.T('개발', 'Development')}" Tag="Development" />
                                                 <ComboBoxItem Content="{x:Bind h:Loc.T('스테이징', 'Staging')}" Tag="Staging" />
@@ -345,7 +360,7 @@
                     </StackPanel>
                 </Expander>
 
-                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <Expander x:Name="AdvancedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <Expander.Header>
                         <TextBlock
                             FontSize="12"
@@ -362,6 +377,7 @@
                             <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('연결 경로', 'CONNECTION ROUTE')}" />
                             <ComboBox
                                 x:Name="RouteCombo"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('연결 경로', 'Connection route')}"
                                 Height="36"
                                 SelectedIndex="0"
                                 SelectionChanged="RouteCombo_SelectionChanged">
@@ -421,6 +437,7 @@
                                     <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('포트', 'PORT')}" />
                                     <TextBox
                                         x:Name="ProxyPortBox"
+                                        AutomationProperties.Name="{x:Bind h:Loc.T('경유 서버 포트', 'Proxy or jump-host port')}"
                                         TextChanged="BastionIdentity_TextChanged"
                                         BeforeTextChanging="PortBox_BeforeTextChanging"
                                         InputScope="Number"
@@ -490,6 +507,7 @@
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'KEEP-ALIVE (SECONDS)')}" />
                         <NumberBox
                             x:Name="KeepAliveBox"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'Keep-alive (seconds)')}"
                             Height="36"
                             Maximum="3600"
                             Minimum="0"
@@ -498,6 +516,7 @@
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('포트 포워딩', 'PORT FORWARDING')}" />
                         <ComboBox
                             x:Name="ForwardingTypeCombo"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('포트 포워딩', 'Port forwarding')}"
                             Height="36"
                             SelectedIndex="0"
                             SelectionChanged="ForwardingTypeCombo_SelectionChanged">

@@ -367,6 +367,7 @@ public sealed partial class SshNetSession
             LastSftpError = null;
             LastSftpDiagnostic = null;
             SetSftpState(SftpConnectionState.Ready);
+            _ = WatchSftpConnectionAsync(replacement);
             RecordDiagnostic(ConnectionDiagnosticResult.Succeeded(
                 ConnectionDiagnosticStage.SftpSubsystem));
             return replacement;
