@@ -108,7 +108,10 @@
 | **12-29 P06 / R20** | 손상된 전송 기록은 보존·안내하고 정상 기록과 신규 전송을 보호; 불확실한 중단 작업 자동 복구 금지. | 소유자 확정 · [#287 N10](https://github.com/yongsoocho/sutty/issues/287) |
 | **12-29 P07 / R21** | 기존 폴더 전송 링크 제외 동작 유지; 결과에 제외 개수 표시. 링크 전송 엔진 확대 금지. | 소유자 확정 · [#287 N11](https://github.com/yongsoocho/sutty/issues/287) |
 | **12-29 P08 / R22** | 외부 편집기 저장 동작은 사용자 선택에 맡기고 별도 경고/형식별 열기 차단 없음. 기존 명시적 서버 반영 및 원본 보호 유지, 실제 Sutty 자체 내용 변형만 수정. #295 차단 정책 대체. | 소유자 결정 · [#295](https://github.com/yongsoocho/sutty/pull/295) · [#287 N4](https://github.com/yongsoocho/sutty/issues/287) |
-| **12-29 · v0.8.1 AI 답변 표시** | Standard Windows. 답변 서식 표시와 코드 블록별 복사, 첨부 이름 분리, 입력창 정리. 기호가 그대로 보여 읽기 어렵고 명령만 복사할 수 없던 문제를 해결한다. 원문 복사·공급자·전송 동작 유지, 스트리밍 제외, macOS 미구현. 새 정책 ID 없이 기존 §9 표시 개선 범위를 구체화. v0.8.1 태그·배포는 별도 승인. | 소유자 확정 · [#115](https://github.com/yongsoocho/sutty/issues/115) · [PRODUCT_SPEC §9](PRODUCT_SPEC.md#9-ai-채팅--ai-chat) |
+| **12-29 R23 · 공통 UI 기준** | Windows/macOS 화면 간 일관성을 위해 공통 레이아웃·메뉴/버튼·명칭·동작을 표준 화면과 짧은 명세로 관리. 네이티브 디자인 차이는 허용, 픽셀 일치/새 CI/코드 공통화 없음. R10의 문서 관리 원칙을 보완하며 기존 기능 및 R05/R13/R15 유지. 목표: v0.8.0 QA에서 첫 기준 선정, 이후 UI 개발에 적용. | 소유자 확정 · Standard Windows/macOS · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · [UI 표준](ui/README.md) · [PR #334](https://github.com/yongsoocho/sutty/pull/334). 문서 뼈대만, 스크린샷 승인/구현/실기 QA/정식 배포 미완. |
+| **12-29 R24 · AI 답변 표시** | Standard Windows/macOS 공통, v0.8.1 목표. 읽기 쉬운 서식과 코드 블록별 복사, 원문/보안·전송 유지. 기존 §9 단순 표시를 보완; 스트리밍 제외. | 소유자 명시 승인 · [#327](https://github.com/yongsoocho/sutty/pull/327) · PRODUCT_SPEC §9. Windows 후보·macOS 미반영, QA/태그/출시 별도. |
+| **12-29 R25 · 복사/붙여넣기 안내** | Standard Windows/macOS 공통, v0.8.1 목표. 화면/선택 복사 문구 구분, 말풍선 통일·크기/시간 규칙. 기존 §5 안내 표현 보완, 복사 범위/붙여넣기 한도 불변. | 소유자 명시 승인 · [#328](https://github.com/yongsoocho/sutty/pull/328) · PRODUCT_SPEC §5. 구현/실기 QA/출시 별도. |
+| **12-29 R26 · Hosts 보기** | Standard Windows/macOS 공통, v0.8.1 목표. 기존 블록형 기본 유지, 목록형 전환 및 선택 저장·Home 인증 정렬. 기존 §6 카드 표현을 보완, 연결·저장 호스트 데이터 정책 불변. | 소유자 명시 승인 · [#331](https://github.com/yongsoocho/sutty/pull/331) · PRODUCT_SPEC §6. Windows 후보·macOS 미반영, QA/태그/출시 별도. |
 
 후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 
