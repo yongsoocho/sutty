@@ -182,7 +182,7 @@ internal static class LoopbackLaunchTests
         foreach (var name in new[] { "denied", "pty-denied", "shell-denied", "logout", "rapid", "slow-sftp" })
         {
             var launch = new InteractiveLaunch();
-            var tab = new ShellTabLifetimePolicy();
+            var tab = new ShellTabLifetimePolicy(remote: true);
             var session = CreateSession(name);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var ct = timeout.Token;
@@ -220,7 +220,7 @@ internal static class LoopbackLaunchTests
                     if (expected == InteractiveLaunchResult.Ready)
                     {
                         await closed.Task.WaitAsync(ct);
-                        Check(tab.TryRequestClose(true), "a logout closes its tab: " + name);
+                        Check(tab.HasEnded && !tab.TryRequestClose(true), "an ended shell keeps its tab: " + name);
                     }
                     Check(File.Exists(Path.Combine(root, name)), "server did not observe " + name);
                     if (name == "slow-sftp") Check(!connection.IsCompleted, "SFTP did not overlap logout");

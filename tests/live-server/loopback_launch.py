@@ -159,8 +159,11 @@ async def run(root, app, folder_tree=False):
             if command == "timeout":
                 await process.wait_closed()
                 return
+            if command == "long":
+                # Longer than the limit for connecting, which must not end a command (R11).
+                await asyncio.sleep(65)
             process.stdout.write("fixture response\n")
-            process.exit(0 if command == "success" else 19)
+            process.exit(0 if command in ("success", "long") else 19)
             return
         username = process.get_extra_info("username")
         if username == "ec2-user":
@@ -238,7 +241,7 @@ async def run(root, app, folder_tree=False):
         except OSError:
             pass
         finally:
-            # Ending the session from the remote side must end the caller's window.
+            # Ending the session from the remote side must end the caller, not its tab.
             writer.close()
 
     telnet_server = await asyncio.start_server(telnet_session, "127.0.0.1", 0)
