@@ -111,8 +111,9 @@ public sealed partial class AssistantPanel
         for (int column = 0; column < rows[0].Count; column++)
         {
             // Wider text gets more room, but no column takes everything in a narrow panel.
-            int longest = rows.Max(row => row[column].Sum(inline => inline.Text.Length));
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Clamp(longest, 6, 24), GridUnitType.Star) });
+            // The space around the text counts too, or a short column would get less than its word needs.
+            int longest = Math.Clamp(rows.Max(row => AiReplyMarkdown.LongestLine(row[column])), 4, 24);
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(longest * 8 + 21, GridUnitType.Star) });
         }
         for (int row = 0; row < rows.Count; row++)
         {
