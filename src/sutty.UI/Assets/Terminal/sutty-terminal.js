@@ -180,7 +180,18 @@
     window.clearTimeout(copyToastTimer);
     copyToastTimer = 0;
     copyAnchor = null;
-    if (copyToast) copyToast.hidden = true;
+    if (copyToast) {
+      copyToast.classList.remove('visible');
+      copyToast.hidden = true;
+    }
+  }
+
+  // Matches the fade-out transition in sutty-terminal.css.
+  const copyToastFadeOut = 220;
+
+  function fadeCopyToast() {
+    copyToast.classList.remove('visible');
+    copyToastTimer = window.setTimeout(hideCopyToast, copyToastFadeOut);
   }
 
   // Never include clipboard content in feedback.
@@ -193,11 +204,20 @@
     const height = copyToast.offsetHeight;
     const maxLeft = Math.max(4, terminalRoot.clientWidth - width - 4);
     const maxTop = Math.max(4, terminalRoot.clientHeight - height - 4);
-    let top = anchor.y - height - 10;
-    if (top < 4) top = anchor.y + (anchor.height || 0) + 10;
-    copyToast.style.left = Math.round(Math.max(4, Math.min(maxLeft, anchor.x - width / 2))) + 'px';
+    let top = anchor.y - height - 14;
+    const below = top < 4;
+    if (below) top = anchor.y + (anchor.height || 0) + 14;
+    copyToast.classList.toggle('below', below);
+    const left = Math.round(Math.max(4, Math.min(maxLeft, anchor.x - width / 2)));
+    copyToast.style.left = left + 'px';
+    // Near an edge the bubble shifts while its tail keeps pointing at the selection.
+    const tail = Math.max(Math.min(24, width / 2), Math.min(width - Math.min(24, width / 2), anchor.x - left));
+    copyToast.style.setProperty('--tail-x', Math.round(tail) + 'px');
     copyToast.style.top = Math.round(Math.max(4, Math.min(maxTop, top))) + 'px';
-    copyToastTimer = window.setTimeout(hideCopyToast, duration);
+    // Commit the transparent state first, so the fade-in runs.
+    void window.getComputedStyle(copyToast).opacity;
+    copyToast.classList.add('visible');
+    copyToastTimer = window.setTimeout(fadeCopyToast, duration);
   }
 
   // The top of the selection, in #terminal-root coordinates, for keyboard copies.
@@ -218,6 +238,29 @@
       y: screen.top - root.top + row * screen.height / terminal.rows,
       height: screen.height / terminal.rows
     };
+  }
+
+  // The cursor cell, where a paste would have gone. A scrolled-back cursor stays at the edge.
+  function cursorAnchor() {
+    const root = terminalRoot.getBoundingClientRect();
+    const screenElement = terminalElement.querySelector('.xterm-screen');
+    if (!screenElement) return { x: root.width / 2, y: root.height / 2 };
+    const screen = screenElement.getBoundingClientRect();
+    const buffer = terminal.buffer.active;
+    const row = Math.max(0, Math.min(terminal.rows - 1,
+      buffer.baseY + buffer.cursorY - buffer.viewportY));
+    return {
+      x: screen.left - root.left + (buffer.cursorX + 0.5) * screen.width / terminal.cols,
+      y: screen.top - root.top + row * screen.height / terminal.rows,
+      height: screen.height / terminal.rows
+    };
+  }
+
+  function showPasteLimit() {
+    hideCopyToast();
+    showCopyToast(cursorAnchor(), korean
+      ? '붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.'
+      : 'Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent.', 4000);
   }
 
   // Copies the current selection once. An empty selection leaves the clipboard alone.
@@ -441,6 +484,8 @@
     rootStyle.setProperty('--border', mixColor(background, terminalForeground, 0.24));
     rootStyle.setProperty('--muted', readableColor(mixColor(background, terminalForeground, 0.80), surfaces, 4.5));
     rootStyle.setProperty('--accent', accent);
+    rootStyle.setProperty('--on-accent',
+      contrast('#000000', accent) >= contrast('#ffffff', accent) ? '#000000' : '#ffffff');
     searchPalette = {
       matchBackground: mixColor(background, terminalForeground, 0.10),
       matchBorder: accent,
@@ -794,6 +839,8 @@
     terminal.options.fontSize = Number.isInteger(message.fontSize)
       ? Math.max(8, Math.min(32, message.fontSize))
       : terminal.options.fontSize;
+    // The copy bubble always stays two sizes below the terminal text.
+    if (copyToast) copyToast.style.fontSize = (terminal.options.fontSize - 2) + 'px';
     terminal.options.cursorStyle = ['block', 'bar', 'underline'].includes(message.cursorStyle)
       ? message.cursorStyle
       : 'bar';
@@ -880,6 +927,10 @@
           post({ type: 'outputCopyEnd', id: message.id });
           break;
         }
+        case 'pasteTooLarge':
+          // The host rejected a paste, or confirms the rejection reported below.
+          showPasteLimit();
+          break;
         case 'moveStay':
           if (composition?.id === message.id && message.id === move) composition.id = 0;
           if (message.id === move) endMove();

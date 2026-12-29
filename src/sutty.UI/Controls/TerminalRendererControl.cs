@@ -84,9 +84,8 @@ public sealed class TerminalRendererControl : UserControl
         dialog?.Hide();
     }
 
-    private void ShowPasteLimit() => ClipboardHelper.ShowCopyFeedback(this, Loc.T(
-        "붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.",
-        "Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent."), seconds: 4);
+    // The page shows its own bubble at the cursor, in the terminal's theme and text size.
+    private void ShowPasteLimit() => Post(new TerminalBridgeMessage { Type = "pasteTooLarge" });
 
     private Task RequestPasteAsync() => _paste.RequestAsync(ClipboardHelper.GetTextAsync, text =>
     {

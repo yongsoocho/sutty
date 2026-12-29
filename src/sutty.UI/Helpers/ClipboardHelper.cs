@@ -72,9 +72,9 @@ internal static class ClipboardHelper
     public static void ShowScreenCopyResult(FrameworkElement source, ScreenCopyResult result)
     {
         if (result == ScreenCopyResult.Copied)
-            ShowCopyFeedback(source, Loc.T("복사되었습니다.", "Copied."), seconds: 1);
+            CopyBubble.Show(source, Loc.T("현재 화면이 모두 복사되었습니다.", "The entire visible screen was copied."), TimeSpan.FromSeconds(1));
         else if (result == ScreenCopyResult.Empty)
-            ShowCopyFeedback(source, Loc.T("복사할 출력이 없습니다.", "There is no output to copy."));
+            CopyBubble.Show(source, Loc.T("복사할 출력이 없습니다.", "There is no output to copy."), TimeSpan.FromSeconds(2));
     }
 
     public static bool CopyText(string? text, bool allowEmpty = false)
