@@ -165,7 +165,9 @@ final class SSHShell: TerminalBackend, @unchecked Sendable {
         // The status can arrive just after the end of the output.
         let limit = Date(timeIntervalSinceNow: 1)
         guard (try? connection.finish(job, by: limit) { _ in libssh2_channel_close(channel) }) == 0,
-              (try? connection.finish(job, by: limit) { _ in libssh2_channel_wait_closed(channel) }) != nil else { return nil }
+              (try? connection.finish(job, by: limit) { _ in libssh2_channel_wait_closed(channel) }) != nil,
+              // One that was killed has no status, which libssh2 gives as 0.
+              connection.exitSignal(job, channel) == nil else { return nil }
         return try? connection.call(job) { _ in libssh2_channel_get_exit_status(channel) }
     }
 
@@ -196,23 +198,26 @@ struct CommandResult: Equatable, Sendable {
 
 extension SSHConnection {
     /// Runs one command without a terminal and input, and returns when it has ended. Cancelling the task closes its channel.
-    func execute(_ command: String, limit: Int = 4 * 1024 * 1024) async throws -> CommandResult {
+    /// - Parameter encoding: How the server reads the command and writes what comes of it.
+    func execute(_ command: String, limit: Int = 4 * 1024 * 1024, encoding: TerminalEncoding = .utf8) async throws -> CommandResult {
+        guard let sent = encoding.encode(Array(command.utf8)) else { throw InvalidValue(await encoding.refusal) }
         let job = SSHJob()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 start(job, name: "Sutty SSH command") { [self] job in
-                    continuation.resume(with: Result { try run(job, command, limit) })
+                    continuation.resume(with: Result { try run(job, sent, limit, encoding) })
                 }
             }
         } onCancel: { job.cancel() }
     }
 
-    private func run(_ job: SSHJob, _ command: String, _ limit: Int) throws -> CommandResult {
+    private func run(_ job: SSHJob, _ command: [UInt8], _ limit: Int, _ encoding: TerminalEncoding) throws -> CommandResult {
         let started = Date()
         let soon = Date(timeIntervalSinceNow: Self.answerLimit)
         let channel = try open(job, by: soon) { libssh2_channel_open_ex($0, "session", 7, 2 * 1024 * 1024, 32768, nil, 0) }
         defer { free(job, channel) }
-        let begun = try request(job, by: soon) { _ in libssh2_channel_process_startup(channel, "exec", 4, command, UInt32(command.utf8.count)) }
+        let text = command.map { CChar(bitPattern: $0) }
+        let begun = try request(job, by: soon) { _ in libssh2_channel_process_startup(channel, "exec", 4, text, UInt32(text.count)) }
         guard begun == 0 else { throw ConnectionFailure.ssh("exec (\(begun))") }
         // A program that reads its input, such as `cat`, would wait for ever.
         var hasSentEnd = false
@@ -234,7 +239,7 @@ extension SSHConnection {
             if try call(job, { _ in libssh2_channel_eof(channel) }) != 0 { break }
             pause(job, until: Date(timeIntervalSinceNow: 60))
         }
-        var result = CommandResult(output: String(decoding: streams[0], as: UTF8.self), error: String(decoding: streams[1], as: UTF8.self))
+        var result = CommandResult(output: encoding.decode(streams[0]), error: encoding.decode(streams[1]))
         let limit = Date(timeIntervalSinceNow: 2)
         if (try? finish(job, by: limit) { _ in libssh2_channel_close(channel) }) == 0,
            (try? finish(job, by: limit) { _ in libssh2_channel_wait_closed(channel) }) != nil {
@@ -246,7 +251,7 @@ extension SSHConnection {
         return result
     }
 
-    private func exitSignal(_ job: SSHJob, _ channel: OpaquePointer) -> String? {
+    fileprivate func exitSignal(_ job: SSHJob, _ channel: OpaquePointer) -> String? {
         var name: String?
         _ = try? call(job) { session -> Int32 in
             var signal: UnsafeMutablePointer<CChar>?

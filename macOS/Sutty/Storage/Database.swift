@@ -191,7 +191,8 @@ final class Database {
         """)
         // Added later. Older entries keep NULL, which means that their route is not known.
         let columns = try query("SELECT name FROM pragma_table_info('connection_log')") { $0.text(0) }
-        for (name, type) in [("host_id", "TEXT"), ("route_type", "TEXT"), ("requires_route", "INTEGER NOT NULL DEFAULT 0")] where !columns.contains(name) {
+        for (name, type) in [("host_id", "TEXT"), ("route_type", "TEXT"), ("requires_route", "INTEGER NOT NULL DEFAULT 0"),
+                             ("protocol", "TEXT NOT NULL DEFAULT 'SSH'")] where !columns.contains(name) {
             try execute("ALTER TABLE connection_log ADD COLUMN \(name) \(type)")
         }
     }

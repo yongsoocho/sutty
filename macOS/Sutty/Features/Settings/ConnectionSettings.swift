@@ -328,7 +328,9 @@ enum SharedDefinitions {
         @ViewBuilder
         private func host(_ host: HostProfile) -> some View {
             let name = host.displayName.isEmpty ? host.host : host.displayName
-            if host.isCommand {
+            if host.isTelnet {
+                DialogText(T("\(name) · Telnet 호스트 (공유에서 제외)", "\(name) · Telnet host (excluded from sharing)"))
+            } else if host.isCommand {
                 DialogText(T("\(name) · 외부 터미널 즐겨찾기 (이 Mac 전용, 공유에서 제외)", "\(name) · external terminal favorite (local to this Mac; excluded from sharing)"))
             } else {
                 VStack(alignment: .leading, spacing: 3) {

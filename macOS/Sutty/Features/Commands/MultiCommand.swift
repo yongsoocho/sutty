@@ -127,7 +127,9 @@ final class MultiCommand: ObservableObject {
     private func run(_ command: String, on session: TerminalSession) async {
         results[session.id]?.text = T("실행 중", "running")
         let head = header(session, command)
-        var (outcome, output) = isStopped ? (.notStarted, "") : await wait(for: session, command)
+        // Only this target reads it otherwise. The others get the command.
+        let encoding = session.isRemote ? session.encoding : .utf8, canBeSent = encoding.encode(Array(command.utf8)) != nil
+        var (outcome, output) = isStopped || !canBeSent ? (.notStarted, canBeSent ? "" : encoding.refusal) : await wait(for: session, command)
         if outcome == .unknown || outcome == .cancelled {
             output += "\n" + T("대기를 끝냈지만 작업 종료는 확인되지 않았습니다. 대상 서버·터미널에서 결과를 확인한 뒤 다음 실행을 결정하세요. 자동 재실행하지 않습니다.",
                                "Stopped waiting; termination is unconfirmed. Check the target server or terminal before deciding to run again. No automatic replay.")
@@ -181,7 +183,7 @@ final class MultiCommand: ObservableObject {
     static func execute(_ command: String, on session: TerminalSession) async throws -> CommandResult {
         if let ssh = session.ssh {
             guard let connection = ssh.connection, ssh.isConnected else { throw InvalidValue(T("연결되어 있지 않습니다.", "Not connected.")) }
-            return try await connection.execute(command)
+            return try await connection.execute(command, encoding: session.encoding)
         }
         guard session.state == .open else { throw InvalidValue(T("터미널이 열려 있지 않습니다.", "The terminal is not open.")) }
         let capture = BroadcastCapture(), tap = UUID()
@@ -348,6 +350,7 @@ private struct MultiCell: View {
         case .opening: (T("시작 중…", "starting…"), .statusAmber)
         case .open: (T("로컬 · 실행 중", "local · running"), .statusGreen)
         case .failed: (T("로컬 · 실패", "local · failed"), .statusRed)
+        case .disconnected: (T("연결 끊김", "disconnected"), .statusRed)
         case .closed: (T("로컬 · 닫힘", "local · closed"), .statusIdle)
         }
     }

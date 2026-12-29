@@ -33,6 +33,7 @@ final class LaunchRun {
     func adopt(_ session: TerminalSession) {
         guard sessionID == nil else { return }
         sessionID = session.id
+        session.hasCaller = true
         AppModel.shared.adopt(self, for: session)
         finish(.cancelled)
         watch = session.$state.sink { [weak self] state in

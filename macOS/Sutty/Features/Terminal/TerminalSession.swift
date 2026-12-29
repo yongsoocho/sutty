@@ -17,6 +17,8 @@ final class TerminalSession: ObservableObject, Identifiable {
     enum State: Equatable {
         case closed, opening, open
         case failed(String)
+        /// It had been open, and the user did not end it, as far as can be told.
+        case disconnected(String)
     }
 
     /// What is beside the terminal of an SSH session.
@@ -44,6 +46,14 @@ final class TerminalSession: ObservableObject, Identifiable {
     @Published var isReconnecting = false
     /// When the shell opened, for the time in the information row.
     @Published private(set) var opened: Date?
+
+    /// The saved host of a Telnet tab. An SSH tab has it in its request.
+    var telnetHostID: String?
+    /// Another program opened the tab and waits for it.
+    var hasCaller = false
+    /// When the user last pressed Return or Control-D here. Nothing else about what is typed is kept.
+    private var submitted: Date?
+    private static let logoutWindow: TimeInterval = 10
 
     /// The program ended by itself. The value tells if the tab may close: the shell had been open.
     var onEnded: () -> Void = {}
@@ -90,6 +100,7 @@ final class TerminalSession: ObservableObject, Identifiable {
             encoding = .standard
             decoder = TextDecoder(encoding)
         }
+        runner?.encoding = { [weak self] in self?.encoding ?? .utf8 }
         view.terminalDelegate = self
         view.canPaste = { [weak self] in self?.state == .open }
         transcript.onFull = { [weak self] in self?.updateTranscript() }
@@ -109,7 +120,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         case .command(let command, let name): (name.isEmpty ? command.name : name, command.text)
         case .ssh(let request):
             TerminalTitle.tab(endpoint: request.target.login.endpoint.description, name: customName(request), remoteHost: remoteHost)
-        case .telnet(let endpoint): TerminalTitle.tab(endpoint: endpoint.description, name: "", remoteHost: remoteHost)
+        case .telnet(let endpoint): TerminalTitle.tab(endpoint: endpoint.description, name: displayName.trimmed, remoteHost: remoteHost)
         }
     }
 
@@ -255,11 +266,13 @@ final class TerminalSession: ObservableObject, Identifiable {
             state = .failed(failure.localizedDescription)
             answerOpening(false)
         case .ended(.lost(let reason)):
-            state = .failed(reason.text)
+            state = opened == nil ? .failed(reason.text) : .disconnected(reason.text)
             answerOpening(false)
         case .ended(.exited(let code)):
-            let wasOpen = state == .open
-            state = .closed
+            let wasOpen = state == .open, isLogout = isLogout(code)
+            state = !wasOpen || isLogout ? .closed
+                : .disconnected(T("서버가 세션을 끝냈습니다. 로그아웃인지 시간 초과인지 확인할 수 없어 탭과 출력을 유지합니다.",
+                                  "The server ended the session. It is not known whether this was a logout or a timeout, so the tab and its output stay."))
             title = TerminalTitle()
             answerOpening(false)
             guard wasOpen else { return }
@@ -269,11 +282,22 @@ final class TerminalSession: ObservableObject, Identifiable {
                 backend = nil
                 // Files go on without the shell. Breaking them off is up to the user.
                 if !hasOpenFiles { await ssh?.close() }
+                guard isLogout else { return }
                 // What a program of the user says about its failure stays on the screen. `ssh` ends with 255 when it could not connect.
                 if case .command(let command, _) = kind, let code, code == 255 || code != 0 && command.kind != .ssh { return }
                 onEnded()
             }
         }
+    }
+
+    /// A server ends an idle shell exactly as it ends one that the user left. So an end counts as a logout there only right after
+    /// Return or Control-D, as on Windows, and never if the server did not say how the shell ended.
+    private func isLogout(_ code: Int32?) -> Bool {
+        guard hasEncoding else { return true }
+        // Whoever waits for a tab that nobody typed into gets its end.
+        if hasCaller, submitted == nil { return true }
+        guard ssh == nil || code != nil, let submitted else { return false }
+        return Date.now.timeIntervalSince(submitted) <= Self.logoutWindow
     }
 
     /// Whether transfers or edited files need the connection. Closing the tab then asks first.
@@ -289,7 +313,7 @@ final class TerminalSession: ObservableObject, Identifiable {
 
     private func lost(_ failure: ConnectionFailure) {
         runner?.note("Connection failed: \(failure.localizedDescription)")
-        state = .failed(failure.localizedDescription)
+        state = opened == nil ? .failed(failure.localizedDescription) : .disconnected(failure.localizedDescription)
         answerOpening(false)
         files?.disconnected()
         let old = backend
@@ -323,9 +347,9 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// Sends what was typed or pasted, as this server reads text. A character that it cannot read is not replaced by another:
     /// nothing is sent, and the user is told.
     private func write(_ data: [UInt8]) {
+        if data.contains(where: { [0x0D, 0x0A, 0x04].contains($0) }) { submitted = .now }
         guard let sent = encoding.encode(data) else {
-            return Notices.shared.show(T("\(encoding.rawValue) 인코딩으로 쓸 수 없는 문자가 있어 보내지 않았습니다.",
-                                         "Not sent: it has characters that \(encoding.rawValue) cannot write."))
+            return Notices.shared.show(encoding.refusal)
         }
         backend?.write(sent)
     }

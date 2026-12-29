@@ -264,7 +264,7 @@ private struct TabLabel: View {
         switch session.state {
         case .open: .statusGreen
         case .opening: .statusAmber
-        case .failed: .statusRed
+        case .failed, .disconnected: .statusRed
         case .closed: .statusIdle
         }
     }

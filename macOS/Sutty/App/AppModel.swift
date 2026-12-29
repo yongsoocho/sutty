@@ -258,7 +258,7 @@ final class AppModel: ObservableObject {
     }
 
     @discardableResult
-    func openLocal(_ kind: TerminalSession.Kind = .local, launch: LaunchRun? = nil) async -> TerminalSession? {
+    func openLocal(_ kind: TerminalSession.Kind = .local, launch: LaunchRun? = nil, prepare: (TerminalSession) -> Void = { _ in }) async -> TerminalSession? {
         guard workspace.canOpen else {
             await DialogCenter.shared.tell(T("탭 개수 제한", "Tab limit"),
                 T("탭은 최대 \(Workspace.maximumTabs)개까지 열 수 있습니다. 탭을 닫고 다시 시도하세요.",
@@ -267,6 +267,7 @@ final class AppModel: ObservableObject {
         }
         if isReady { makeWayForNewTab() }
         let session = workspace.add(kind)
+        prepare(session)
         launch?.adopt(session)
         if isReady { session.start() } else { waitingTabs.append(session) }
         workspace.focusActive()
@@ -281,16 +282,54 @@ final class AppModel: ObservableObject {
         return true
     }
 
-    func openTelnet(_ endpoint: Endpoint, launch: LaunchRun? = nil) async {
+    /// Opens a tab and waits until the server answers or does not. As with SSH, a host is saved only once it was reached.
+    /// - Parameter old: The tab that is reconnected.
+    @discardableResult
+    func openTelnet(_ request: TelnetRequest, launch: LaunchRun? = nil, reconnecting old: TerminalSession? = nil) async -> TerminalSession? {
+        let endpoint = request.endpoint
         if !settings.current.telnetPlaintextAcknowledged {
             let answer = await DialogCenter.shared.ask(T("Telnet은 암호화되지 않습니다", "Telnet is not encrypted"),
                 "\(endpoint)\n\n" + T("Telnet은 입력한 사용자 이름과 비밀번호를 포함한 모든 내용을 네트워크에 평문으로 보냅니다. 같은 경로에 있는 누구나 읽거나 바꿀 수 있습니다. 신뢰하는 네트워크에서만 사용하세요.\n\n계속하면 이 안내는 다시 표시되지 않습니다.",
                                       "Telnet sends everything in plaintext, including any username and password you type. Anyone on the path can read or change it. Use it only on a network you trust.\n\nIf you continue, this notice is not shown again."),
                 primary: T("이해했으며 연결", "I understand, connect"))
-            guard answer == .primary, !isQuitting else { return launch?.finish(.cancelled) ?? () }
+            guard answer == .primary, !isQuitting else {
+                launch?.finish(.cancelled)
+                return nil
+            }
             settings.change { $0.telnetPlaintextAcknowledged = true }
         }
-        await openLocal(.telnet(endpoint), launch: launch)
+        let began = Date.now
+        guard let session = await openLocal(.telnet(endpoint), launch: launch, prepare: {
+            ($0.displayName, $0.telnetHostID) = (request.displayName, request.hostID)
+            if let encoding = request.encoding { $0.encoding = encoding }
+        }) else { return nil }
+        for await state in session.$state.values where state != .opening { break }
+        await reached(session, request, since: began)
+        if let old, session.opened != nil, workspace.sessions[old.id] != nil, workspace.sessions[session.id] != nil { replace(old.id, with: session) }
+        return session
+    }
+
+    private func reached(_ session: TerminalSession, _ request: TelnetRequest, since began: Date) async {
+        let isOpen = session.opened != nil
+        var id = request.hostID
+        do {
+            if isOpen, request.savesHost {
+                // A host that was an SSH one until now leaves its sign-in behind.
+                let saved = try HostStore.shared.save(request.profile, id: id, secret: nil)
+                id = saved.id
+                (session.displayName, session.telnetHostID) = (saved.displayName, id)
+            }
+            if isOpen, let id { try HostStore.shared.markConnected(id) }
+            var isCancelled = false
+            if !isOpen, workspace.sessions[session.id] == nil { isCancelled = true }
+            try HistoryStore.shared.append(HistoryEntry(
+                alias: request.displayName.isEmpty ? request.endpoint.host : request.displayName, host: request.endpoint.host, port: request.endpoint.port, tags: request.tags,
+                outcome: isOpen ? .success : isCancelled ? .cancelled : .failed, milliseconds: Int(Date.now.timeIntervalSince(began) * 1000), hostID: id, isTelnet: true))
+        } catch {
+            await DialogCenter.shared.tell(T("호스트 저장 실패", "Could not save host"),
+                T("저장 호스트나 접속 기록을 남기지 못했습니다. 연결은 그대로입니다.", "The saved host or the history could not be written. The connection is not affected."))
+        }
+        hosts.reload()
     }
 
     /// The files of this Mac, one browser per local tab.
@@ -310,7 +349,7 @@ final class AppModel: ObservableObject {
     /// A host got another name, group, tags or environment while it is open.
     func organized(_ id: String) {
         guard let host = try? HostStore.shared.host(id) else { return }
-        for session in workspace.sessions.values where session.ssh?.request.hostID == id {
+        for session in workspace.sessions.values where (session.ssh?.request.hostID ?? session.telnetHostID) == id {
             session.displayName = host.displayName
             session.ssh?.organized(as: host)
         }
@@ -385,15 +424,17 @@ final class AppModel: ObservableObject {
     /// The window that a request opened closes with the tab of the request.
     private func isLastLaunch(_ id: UUID) -> Bool { isLaunchWindow && waitingLaunches == 0 && launches[id] != nil }
 
-    /// A reconnected tab takes the place of the old one. Whoever waits for the old one now waits for the new one.
+    /// A reconnected tab goes beside the old one, which stays with its output. One that never opened shows nothing worth keeping
+    /// and makes way. Whoever waits for the old one now waits for the new one.
     func replace(_ old: UUID, with new: TerminalSession) {
-        if let pane = workspace.layout.pane(of: old), let index = pane.tabs.firstIndex(of: old) { workspace.move(new.id, to: pane.id, at: index) }
-        workspace.close(old)
+        let keepsOld = workspace.sessions[old]?.opened != nil
+        if let pane = workspace.layout.pane(of: old), let index = pane.tabs.firstIndex(of: old) { workspace.move(new.id, to: pane.id, at: keepsOld ? index + 1 : index) }
+        if !keepsOld { workspace.close(old) }
         if let run = launches.removeValue(forKey: old), workspace.sessions[new.id] != nil {
             run.move(to: new)
             launches[new.id] = run
         }
-        cleanUp(old)
+        if !keepsOld { cleanUp(old) }
     }
 
     private func cleanUp(_ id: UUID) {

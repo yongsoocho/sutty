@@ -40,7 +40,7 @@
 | 한글 출력, 붙여넣기 | Implemented |
 | 한글 입력기 조합, 조합 중 영역 이동과 다른 키, 한글 자판의 Ctrl·Option 조합 | 조합 신호와 한글 자판의 키 값을 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
 | 스크롤백, 글꼴, 커서, Ctrl+H, Home/End 코드 설정 | Implemented |
-| 원격 세션별 문자 인코딩(R16): UTF-8, EUC-KR, CP949, ISO-8859-1 | Implemented(설정의 기본값, 탭별 메뉴, 받는 글자와 보내는 글자의 변환). `read`처럼 서버가 줄을 편집하는 곳의 Backspace는 SSH 탭이 연결될 때의 인코딩을 따른다. 실제 EUC-KR 서버와 화면은 Not Tested. 명령 패널과 Multi Command의 SSH exec 출력에는 적용하지 않는다 |
+| 원격 세션별 문자 인코딩(R16): UTF-8, EUC-KR, CP949, ISO-8859-1 | Implemented(설정의 기본값, 탭별 메뉴, 받는 글자와 보내는 글자의 변환). `read`처럼 서버가 줄을 편집하는 곳의 Backspace는 SSH 탭이 연결될 때의 인코딩을 따른다. 재연결한 탭은 이전 탭의 인코딩을 이어받는다. 명령 패널과 Multi Command의 SSH exec는 대상 탭의 인코딩으로 명령을 보내고 결과를 읽으며, 쓸 수 없는 문자가 있으면 그 대상에는 보내지 않는다. 실제 EUC-KR 서버와 화면은 Not Tested |
 | 놓으면 복사, 더블클릭 단어, 세 번 클릭 줄 | Not Tested |
 | Alt+드래그 사각형 선택 | Implemented. ⌥+드래그 |
 | 우클릭 붙여넣기 | Not Tested |
@@ -84,9 +84,9 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | SSH Jump, HTTP CONNECT, SOCKS4·5, ProxyCommand | Implemented |
 | 경로를 강제하고 직접 연결 차단 | Implemented |
 | 로컬·원격·동적 터널, 터널별 오류 | Implemented |
-| 끊김 감지, 재연결 | Implemented |
+| 끊김 감지, 재연결 | Implemented. Enter나 Ctrl+D 뒤 10초 안에 셸이 정상 종료했을 때만 로그아웃으로 본다. 그 밖의 종료는 탭과 출력을 남긴다. 재연결하면 출력이 있는 이전 탭은 그대로 두고 옆에 새 탭을 연다 |
 | 연결 진단 9단계, 오류 코드, 연결 정보 | Implemented |
-| Telnet, 평문 경고 | Implemented |
+| Telnet, 평문 경고, Home 양식의 SSH/Telnet 선택, 저장·기록·재연결 | Implemented. 공유 JSON과 작업공간 복원에서는 제외한다 |
 | 한 줄 연결(`ssh worker1`, `multipass …`) | Implemented |
 | `--host`, `--version`, `--help`, PuTTY 형식 인자, `sftp://` | Implemented. 터미널에서 실행하면 터미널에 답한다 |
 | 없음 | macOS Specific. `ssh://`와 `telnet://`도 연다. 다른 앱이 연 주소는 먼저 확인한다 |
@@ -110,7 +110,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 
 | Windows v0.7.1 | macOS |
 |---|---|
-| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented. 경유 경로를 썼던 기록은 직접 연결하지 않고 편집기에서 경로를 다시 확인한다 |
+| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented. 경유 경로를 썼던 기록은 직접 연결하지 않고 편집기에서 경로를 다시 확인한다. 호스트 메뉴의 `연결 정보 편집…`은 연결에 성공해야 저장하며, 대상이 바뀌면 이전 비밀번호를 쓰지 않는다 |
 | 비밀번호 보관(DPAPI) | macOS Specific. 키체인에 저장하며 이 Mac 밖으로 옮겨지지 않는다. Windows의 암호화 데이터는 옮길 수 없다 |
 | 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
 | 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |
