@@ -88,29 +88,6 @@ import Testing
         #expect(AppShortcuts.actsAgain(try key("\u{F702}", 123, [.command, .function], isHeld: true)))
     }
 
-    /// The menu gets these keys, also for a command that is off. macOS would beep for them otherwise.
-    @MainActor @Test func theMenuKnowsItsKeys() throws {
-        func key(_ text: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
-            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil,
-                                          characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
-        }
-        let menu = NSMenu(), panes = NSMenu(), item = NSMenuItem()
-        item.submenu = panes
-        menu.addItem(item)
-        panes.autoenablesItems = false
-        for (name, modifiers) in [("d", [.command]), ("D", [.command]), ("\u{F702}", [.command, .option])] as [(String, NSEvent.ModifierFlags)] {
-            let command = NSMenuItem(title: name, action: nil, keyEquivalent: name)
-            (command.keyEquivalentModifierMask, command.isEnabled) = (modifiers, false)
-            panes.addItem(command)
-        }
-        #expect(AppShortcuts.belongs(try key("d", 2, .command), to: menu))
-        #expect(AppShortcuts.belongs(try key("D", 2, [.command, .shift]), to: menu))
-        #expect(AppShortcuts.belongs(try key("\u{F702}", 123, [.command, .option, .function, .numericPad]), to: menu))
-        for other in [try key("d", 2, []), try key("d", 2, .control), try key("d", 2, [.command, .option]), try key("e", 14, .command)] {
-            #expect(!AppShortcuts.belongs(other, to: menu), "These go to the terminal")
-        }
-    }
-
     @MainActor @Test func draggingWithOptionSelectsARectangle() throws {
         let surface = TerminalSurface()
         surface.feed(text: "one   alpha\r\ntwo\u{1B}[3Cbeta\r\n가나  감마\r\nfour  delta")

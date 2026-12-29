@@ -101,22 +101,6 @@ enum AppShortcuts {
         guard event.isARepeat, event.modifierFlags.contains(.command) else { return true }
         return event.modifierFlags.contains(.function) || event.keyCode == 51 || event.charactersIgnoringModifiers?.lowercased() == "z"
     }
-
-    /// Whether the menu has a command for these keys, also one that is off now.
-    @MainActor static func belongs(_ event: NSEvent, to menu: NSMenu) -> Bool {
-        let keys: NSEvent.ModifierFlags = [.command, .option, .control, .shift], flags = event.modifierFlags.intersection(keys)
-        guard flags.contains(.command) else { return false }
-        // With Command a Korean layout gives the Latin letter, as the menu has it.
-        let names = [event.charactersIgnoringModifiers, event.characters(byApplyingModifiers: .command)].compactMap { $0?.lowercased() }
-        func has(_ menu: NSMenu) -> Bool {
-            menu.items.contains { item in
-                if let submenu = item.submenu { return has(submenu) }
-                let key = item.keyEquivalent, shift: NSEvent.ModifierFlags = key == key.lowercased() ? [] : .shift
-                return !key.isEmpty && names.contains(key.lowercased()) && item.keyEquivalentModifierMask.intersection(keys).union(shift) == flags
-            }
-        }
-        return has(menu)
-    }
 }
 
 @MainActor
@@ -127,14 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard AppShortcuts.actsAgain(event) else { return nil }
-            let focus = event.window?.firstResponder
-            // macOS beeps for the keys of a command that is off now, such as going to another pane with only one. So the menu
-            // gets its keys here, and they end here. A field that takes a new shortcut keeps them.
-            if event.window?.identifier == AppModel.windowID, !(focus is KeyCatcher.Catcher), let menu = NSApp.mainMenu, AppShortcuts.belongs(event, to: menu) {
-                _ = menu.performKeyEquivalent(with: event)
-                return nil
-            }
-            guard let terminal = focus as? TerminalSurface else { return event }
+            guard let terminal = event.window?.firstResponder as? TerminalSurface else { return event }
             return terminal.prepare(event)
         }
     }

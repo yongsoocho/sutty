@@ -115,18 +115,6 @@ final class TerminalUITests: XCTestCase {
         keepPicture("Start with the panel")
     }
 
-    /// Commands that are off do nothing, and the ones after them still work.
-    func testCommandsThatAreOff() {
-        app.typeKey(.rightArrow, modifierFlags: [.command, .option])
-        app.typeKey("j", modifierFlags: [.command, .shift])
-        app.typeKey("9", modifierFlags: .command)
-        app.typeKey("5", modifierFlags: .command)
-        expectScreen("the terminal still has the keyboard", after: "printf 'off=%s\\n' $((3*3))\r", "off=9")
-        app.typeKey("d", modifierFlags: .command)
-        XCTAssertTrue(app.buttons["Remove split"].waitForExistence(timeout: 5), "A command that is on works once")
-        XCTAssertEqual(app.buttons.matching(identifier: "splitMenu").count, 2)
-    }
-
     func testVimAndTheEndOfAShell() {
         app.typeText("vim -u NONE -N\r")
         expectScreen("Vim opens", "VIM - Vi IMproved")
