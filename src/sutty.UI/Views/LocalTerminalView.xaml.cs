@@ -47,10 +47,7 @@ public sealed partial class LocalTerminalView : UserControl
 
     public LocalTerminalView(LocalShellKind shellKind)
         : this(new WindowsConPtyTerminal(shellKind,
-            loadProfile: SettingsService.Current.LoadLocalShellProfile)
-        {
-            KeepsStartedPrograms = KeepsLocalPrograms,
-        }, null, shellKind)
+            loadProfile: SettingsService.Current.LoadLocalShellProfile), null, shellKind)
     {
     }
 
@@ -64,9 +61,6 @@ public sealed partial class LocalTerminalView : UserControl
             launchPlan)
     {
     }
-
-    // Read when a tab closes, so a changed setting also applies to tabs that are already open.
-    private static bool KeepsLocalPrograms() => SettingsService.Current.KeepLocalProgramsOnTabClose;
 
     public LocalTerminalView(IInteractiveTerminal terminal)
         : this(terminal, null)
@@ -145,6 +139,9 @@ public sealed partial class LocalTerminalView : UserControl
 
     /// <summary>A plaintext Telnet connection. It has no SFTP, tunnels or batch commands.</summary>
     public bool IsTelnet => _telnetEndpoint is not null;
+
+    /// <summary>The shell in this terminal runs on a server, so its end can also be a lost connection.</summary>
+    public bool IsRemoteShell => IsTelnet || _launchPlan?.Kind == LocalTerminalLaunchKind.OpenSsh;
 
     /// <summary>
     /// This terminal is not a local shell and not a Sutty SSH session: an external
@@ -226,7 +223,7 @@ public sealed partial class LocalTerminalView : UserControl
         UpdateTerminalStatus(Terminal.TerminalState);
     }
 
-    /// <summary>Close the ConPTY process tree. Unloading alone intentionally does not close it.</summary>
+    /// <summary>End this tab's shell and console. Unloading alone intentionally does not close it.</summary>
     public async Task CloseAsync()
     {
         if (Interlocked.Exchange(ref _closed, 1) != 0)
@@ -631,6 +628,8 @@ public sealed partial class LocalTerminalView : UserControl
                 ("STARTING", Loc.T($"{transport} · 시작 중", $"{transport} · starting"), "StatusAmber"),
             TerminalState.Open =>
                 ("RUNNING", $"{transport} {_requestedTerminalSize.Columns}\u00D7{_requestedTerminalSize.Rows}", "StatusGreen"),
+            TerminalState.Closed or TerminalState.Failed when IsRemoteShell && _shellLifetime.HasEnded =>
+                (Loc.T("연결 끊김", "DISCONNECTED"), Loc.T($"{transport} · 연결 끊김", $"{transport} · disconnected"), "StatusRed"),
             TerminalState.Failed =>
                 ("FAILED", Loc.T($"{transport} · 오류", $"{transport} · error"), "StatusRed"),
             _ =>

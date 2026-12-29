@@ -1215,7 +1215,7 @@ namespace sutty.UI.Views
                     {
                         if (launchOwned) LaunchExitCode = LaunchExit.Cancelled;
                         if (await ConfirmRouteCredentialsAsync(draft) &&
-                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft, launchOwned, restore);
+                            (reconnect == null || CanReconnect(reconnect))) await OpenSessionTabAsync(draft, launchOwned, restore, reconnect);
                         return;
                     }
                 }
@@ -1283,7 +1283,7 @@ namespace sutty.UI.Views
 
         private bool CanReconnect(SessionView view) =>
             !_windowClosing && _sessionWorkspaces.ContainsKey(view) &&
-            ReconnectPolicy.GetDisposition(view.Session.State, view.Session.Info) != ReconnectDisposition.Unavailable;
+            ReconnectPolicy.GetDisposition(view.ShownState, view.Session.Info) != ReconnectDisposition.Unavailable;
 
         private async Task ShowSavedRouteIssueAsync(
             sutty.Command.HostRouteProfile route,
@@ -2970,7 +2970,8 @@ namespace sutty.UI.Views
         }
 
         private async Task OpenSessionTabAsync(
-            SshConnectionInfo info, bool launchOwned = false, WorkspaceRestore<TabViewItem>? restore = null)
+            SshConnectionInfo info, bool launchOwned = false, WorkspaceRestore<TabViewItem>? restore = null,
+            SessionView? reconnectOf = null)
         {
             if (launchOwned) LaunchExitCode = LaunchExit.Connection;
             // 세션 개수 제한 (Multi 그리드 4×4와 맞춤)
@@ -3069,6 +3070,11 @@ namespace sutty.UI.Views
                 {
                     outcome = ConnectionAttemptOutcome.Success;
                     errorCode = null;
+                    // A tab that never got a shell shows nothing worth keeping once its server is reached.
+                    // One that had a shell stays with its output.
+                    if (reconnectOf is { HadShell: false } &&
+                        OpenTabs.FirstOrDefault(open => ReferenceEquals(open.DataContext, reconnectOf)) is { } failedTab)
+                        await CloseShellTabAsync(failedTab, automatic: false);
                     // Persist only after the connection proves usable. This keeps failed
                     // one-off attempts out of Saved Hosts while secrets are still available
                     // for an explicitly requested encrypted-vault save.
@@ -3207,11 +3213,13 @@ namespace sutty.UI.Views
                 });
 
             // 상태와 테마가 바뀔 때 코드로 만든 탭 표시도 함께 갱신한다.
-            dot.ActualThemeChanged += (_, _) => UpdateStatusDot(session.State);
+            dot.ActualThemeChanged += (_, _) => UpdateStatusDot(view.ShownState);
+            session.TerminalStateChanged += (_, _) =>
+                DispatcherQueue.TryEnqueue(() => UpdateStatusDot(view.ShownState));
             session.StateChanged += (_, state) =>
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    UpdateStatusDot(state);
+                    UpdateStatusDot(view.ShownState);
                     if (state == SessionState.Failed)
                         RememberFailedSupportContext(session);
                 });
@@ -3252,7 +3260,7 @@ namespace sutty.UI.Views
         private async Task ReconnectSessionAsync(SessionView sourceView)
         {
             var source = sourceView.Session;
-            var disposition = ReconnectPolicy.GetDisposition(source.State, source.Info);
+            var disposition = ReconnectPolicy.GetDisposition(sourceView.ShownState, source.Info);
             if (disposition == ReconnectDisposition.Unavailable || _windowClosing)
                 return;
 
