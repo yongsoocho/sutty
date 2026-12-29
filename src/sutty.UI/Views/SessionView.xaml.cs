@@ -388,6 +388,7 @@ namespace sutty.UI.Views
                 ? $"{label} · {Session.LastError}" : label);
             StatusPillText.Foreground = foreground;
             StatusPill.Background = ThemeResources.Brush(this, resourceKey + "Bg");
+            FitHeader(SessionLayout.ActualWidth);
         }
 
         private void UpdateConnectionInfo(SessionState state)
@@ -431,11 +432,23 @@ namespace sutty.UI.Views
             ConnectionInfoPanel.Width = Math.Clamp(availableWidth - 48, 120, 420);
         }
 
-        private void SessionLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+        private void SessionLayout_SizeChanged(object sender, SizeChangedEventArgs e) => FitHeader(e.NewSize.Width);
+
+        /// <summary>
+        /// A narrow split keeps the address, the encoding and the buttons, and the tab's dot shows that all is well.
+        /// A lost or failed connection is always written out beside Reconnect. The rest makes way for it, down to
+        /// the narrowest split.
+        /// </summary>
+        private void FitHeader(double width)
         {
-            // A narrow split keeps the address, the encoding and the buttons. The tab's dot still shows the state.
-            StatusPill.Visibility = e.NewSize.Width >= 460 ? Visibility.Visible : Visibility.Collapsed;
-            TerminalStatusText.Visibility = e.NewSize.Width >= 360 ? Visibility.Visible : Visibility.Collapsed;
+            static Visibility When(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+
+            var lost = ShownState is SessionState.Disconnected or SessionState.Failed;
+            StatusPill.Visibility = When(lost || width >= 460);
+            StatusPill.MaxWidth = width >= 360 ? 180 : 84;
+            TerminalStatusText.Visibility = When(width >= (lost ? 460 : 360));
+            EncodingButton.Visibility = When(!lost || width >= 400);
+            HeaderIcon.Visibility = When(!lost || width >= 360);
         }
 
         private static string FormatConnectionInfo(SshNegotiatedConnectionInfo info)

@@ -119,6 +119,7 @@
                 </Grid.ColumnDefinitions>
 
                 <FontIcon
+                    x:Name="HeaderIcon"
                     VerticalAlignment="Center"
                     FontSize="15"
                     Foreground="{ThemeResource AccentTeal}"
