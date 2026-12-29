@@ -18,6 +18,9 @@ internal static class FolderJobTests
                      ("keep both never takes another file for its own", CheckOthersAsync),
                      ("a name taken before the file was complete", CheckTakenNameAsync),
                      ("only real conflicts are asked", CheckQuestionsAsync),
+                     ("nothing starts over unseen", CheckRestartAsync),
+                     ("each server of several is asked about its own loss", CheckSeveralRestartAsync),
+                     ("links are left out and counted", CheckLinksAsync),
                  })
         {
             await check(new Place(sftp, server, remote, local, records), ct);
@@ -224,6 +227,117 @@ internal static class FolderJobTests
             Check(!Directory.Exists(target + " (2)"), $"one job makes one folder ({id})");
             await Run("cancel", Answer(One(SftpConflictPolicy.Skip)), token: ct); // Its record leaves with it.
         }
+    }
+
+    // The user goes on with a file whose source or partial file is not what it was.
+    private static async Task CheckRestartAsync(Place place, CancellationToken ct)
+    {
+        foreach (var upload in new[] { true, false })
+        foreach (var change in new[] { "source", "partial" })
+        {
+            var id = $"restart-{upload}-{change}";
+            string there = Path.Combine(place.Server, id), here = Path.Combine(place.Local, id);
+            var (source, target) = upload ? (here, there) : (there, here);
+            var text = new string('x', 6_000_000);
+            Write(source, "big", text);
+            Directory.CreateDirectory(target);
+            var reasons = new List<string>();
+            Task<SftpTransferResult> Run(bool? restart, IProgress<SftpTransferProgress>? progress, CancellationToken token)
+            {
+                var options = SftpTransferOptions.Default with
+                {
+                    JobId = id,
+                    AskRestart = restart is { } answer ? (reason, _) => { reasons.Add(reason); return Task.FromResult(answer); } : null,
+                };
+                return upload
+                    ? place.Sftp.UploadPathAsync(Path.Combine(here, "big"), $"{place.Remote}/{id}/big", options, progress, token)
+                    : place.Sftp.DownloadPathAsync($"{place.Remote}/{id}/big", Path.Combine(here, "big"), options, progress, token);
+            }
+            using (var pause = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                try
+                {
+                    await Run(null, new Inline(item => { if (item.BytesTransferred >= 1_000_000) pause.Cancel(); }), pause.Token);
+                    throw new InvalidOperationException("The file was not interrupted.");
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            }
+            var partial = Directory.GetFiles(target).Single();
+            if (change == "partial") File.Delete(partial);
+            else
+            {
+                text = "new content";
+                Write(source, "big", text);
+            }
+
+            try { await Run(false, null, ct); throw new InvalidOperationException("The transfer must not start over."); }
+            catch (SftpTransferUnresumableException) { }
+            Check(reasons.Count == 1 && reasons[0].Contains(change == "partial" ? "temporary file is gone" : "source has changed") &&
+                  !File.Exists(Path.Combine(target, "big")) && File.Exists(partial) == (change == "source"), $"the user is asked and nothing is lost ({id})");
+            var result = await Run(true, null, ct);
+            Check(result.ResumedBytes == 0 && reasons.Count == 2 && Directory.GetFiles(target).Length == 1 &&
+                  File.ReadAllText(Path.Combine(target, "big")) == text, $"with a yes the file is copied from its beginning ({id})");
+            File.Delete(Path.Combine(target, "big"));
+            await Run(true, null, ct);
+            Check(reasons.Count == 2, $"a file that nobody has begun needs no question ({id})");
+        }
+    }
+
+    // Record and partial file are both gone. Only what the queue knows of each server tells that something was copied.
+    private static async Task CheckSeveralRestartAsync(Place place, CancellationToken ct)
+    {
+        var coordinator = new MultiSftpTransferCoordinator();
+        foreach (var upload in new[] { true, false })
+        foreach (var isFolder in new[] { false, true })
+        {
+            var id = $"several-{upload}-{isFolder}";
+            string there = Path.Combine(place.Server, id), here = Path.Combine(place.Local, id);
+            var item = isFolder ? "folder" : "file";
+            Write(upload ? here : there, isFolder ? "folder/file" : "file", "content");
+            Directory.CreateDirectory(there);
+            var reasons = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            Task<MultiSftpBatchResult> Run(bool answer)
+            {
+                var options = SftpTransferOptions.Default with
+                {
+                    JobId = id, AskRestart = (reason, _) => { reasons.Enqueue(reason); return Task.FromResult(answer); },
+                };
+                MultiSftpTarget[] targets =
+                [
+                    new("begun", "begun-server", place.Sftp, $"{place.Remote}/{id}/one") { ExpectsPartial = true },
+                    new("new", "new-server", place.Sftp, $"{place.Remote}/{id}/two"),
+                ];
+                return upload
+                    ? coordinator.UploadAsync(Path.Combine(here, item), targets, options, ct: ct)
+                    : coordinator.DownloadAsync($"{place.Remote}/{id}/{item}", here, targets, options, ct: ct);
+            }
+
+            var batch = await Run(false);
+            if (isFolder)
+            {
+                Check(batch.IsSuccessful && reasons.IsEmpty, $"a file of a folder that nobody has begun needs no question ({id})");
+                continue;
+            }
+            Check(batch.Failed.Count == 1 && batch.Failed[0].Target.Id == "begun" && reasons.Count == 1 &&
+                  reasons.TryPeek(out var reason) && reason.StartsWith("begun-server\n"), $"only the server that had begun is asked about ({id})");
+            Check((await Run(true)).IsSuccessful && reasons.Count == 2, $"with a yes the file is copied from its beginning ({id})");
+        }
+    }
+
+    private static async Task CheckLinksAsync(Place place, CancellationToken ct)
+    {
+        // Windows lets only some accounts make links. The rule is the same there.
+        if (OperatingSystem.IsWindows()) return;
+        string there = Path.Combine(place.Server, "links"), here = Path.Combine(place.Local, "links");
+        Write(there, "in/a", "1");
+        File.CreateSymbolicLink(Path.Combine(there, "file"), Path.Combine(there, "in/a"));
+        Directory.CreateSymbolicLink(Path.Combine(there, "in/folder"), there);
+        var down = await place.Sftp.DownloadPathAsync(place.Remote + "/links", here, ct: ct);
+        Check(down is { FilesTransferred: 1, LinksExcluded: 2 }, "a download counts the links it leaves out");
+        File.CreateSymbolicLink(Path.Combine(here, "own"), Path.Combine(here, "in/a"));
+        var up = await place.Sftp.UploadPathAsync(here, place.Remote + "/links-up", ct: ct);
+        Check(up is { FilesTransferred: 1, LinksExcluded: 1 }, "so does an upload");
+        Same(Tree(Path.Combine(place.Server, "links-up")), ["in/a=1"], "links are not copied");
     }
 
     private static (Func<string?, IProgress<SftpTransferProgress>?, CancellationToken, Task> Run, string Target) Prepare(

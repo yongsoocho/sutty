@@ -87,7 +87,7 @@ public sealed class TransferCenterItemViewModel : ObservableObject
         SftpQueueJobState.Failed => Loc.T("실패", "Failed"),
         SftpQueueJobState.Completed => TransferPhaseLabels.Result(
             _job.Targets.Sum(t => t.FilesTransferred), _job.Targets.Sum(t => t.FilesSkipped),
-            _job.Targets.Sum(t => t.ResumedBytes)),
+            _job.Targets.Sum(t => t.ResumedBytes), _job.Targets.Sum(t => t.LinksExcluded)),
         SftpQueueJobState.Cancelled => Loc.T("취소됨", "Cancelled"),
         _ => "",
     };

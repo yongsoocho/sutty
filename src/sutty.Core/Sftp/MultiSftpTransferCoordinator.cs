@@ -12,6 +12,8 @@ public sealed record MultiSftpTarget(
 {
     /// <summary>Stable saved-host or endpoint identity used by the durable queue.</summary>
     public string PersistenceId { get; init; } = Id;
+    /// <summary>An earlier run had copied some of the file to or from this very server.</summary>
+    public bool ExpectsPartial { get; init; }
 }
 
 public enum MultiSftpTargetState
@@ -192,13 +194,14 @@ public sealed class MultiSftpTransferCoordinator
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                results[index] = new MultiSftpTargetStatus(target, MultiSftpTargetState.Cancelled);
+                results[index] = new MultiSftpTargetStatus(target, MultiSftpTargetState.Cancelled, results[index].TransferProgress);
             }
             catch (Exception error)
             {
                 results[index] = new MultiSftpTargetStatus(
                     target,
                     MultiSftpTargetState.Failed,
+                    results[index].TransferProgress,
                     Error: error.Message);
             }
             finally
@@ -280,13 +283,14 @@ public sealed class MultiSftpTransferCoordinator
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                results[index] = new MultiSftpTargetStatus(target, MultiSftpTargetState.Cancelled);
+                results[index] = new MultiSftpTargetStatus(target, MultiSftpTargetState.Cancelled, results[index].TransferProgress);
             }
             catch (Exception error)
             {
                 results[index] = new MultiSftpTargetStatus(
                     target,
                     MultiSftpTargetState.Failed,
+                    results[index].TransferProgress,
                     Error: error.Message);
             }
             finally
@@ -299,11 +303,15 @@ public sealed class MultiSftpTransferCoordinator
         return new MultiSftpBatchResult(results);
     }
 
-    // The question has to say which of the servers has the name already.
+    // A question has to say which of the servers it is about. What was copied before differs between them too.
     private static SftpTransferOptions? ForTarget(SftpTransferOptions? options, MultiSftpTarget target) =>
-        options?.AskConflict is not { } ask ? options : options with
+        options is null ? null : options with
         {
-            AskConflict = (conflict, ct) => ask(conflict with { Server = target.DisplayName }, ct),
+            AskConflict = options.AskConflict is { } askConflict
+                ? (conflict, ct) => askConflict(conflict with { Server = target.DisplayName }, ct) : null,
+            AskRestart = options.AskRestart is { } askRestart
+                ? (reason, ct) => askRestart($"{target.DisplayName}\n{reason}", ct) : null,
+            ExpectsPartial = target.ExpectsPartial,
         };
 
     private static string CreateServerDirectoryName(MultiSftpTarget target)
