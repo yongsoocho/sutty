@@ -75,6 +75,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
     public event EventHandler<SessionState>? StateChanged;
     public event EventHandler<SftpConnectionState>? SftpStateChanged;
     public event EventHandler<TerminalState>? TerminalStateChanged;
+    public event EventHandler? TerminalDataArriving;
     public event EventHandler<TerminalDataReceivedEventArgs>? TerminalDataReceived;
 
     public SshNetSession(SshConnectionInfo info) : this(info, null) { }
@@ -283,6 +284,7 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
                 _sftpClient = await ConnectSftpClientAsync(trustContext, ct);
                 LastSftpDiagnostic = null;
                 SetSftpState(SftpConnectionState.Ready);
+                _ = WatchSftpConnectionAsync(_sftpClient);
                 RecordDiagnostic(ConnectionDiagnosticResult.Succeeded(
                     ConnectionDiagnosticStage.SftpSubsystem));
                 Log(
@@ -704,8 +706,10 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
 
     private void TerminalStream_DataReceived(object? sender, ShellDataEventArgs e)
     {
-        if (sender is ShellStream stream && IsCurrentTerminalStream(stream))
-            DrainTerminalOutput(stream);
+        if (sender is not ShellStream stream || !IsCurrentTerminalStream(stream)) return;
+        // Outside _terminalReadGate: a handler can wait here for the UI thread, which needs that lock to type.
+        TerminalDataArriving?.Invoke(this, EventArgs.Empty);
+        DrainTerminalOutput(stream);
     }
 
     private void DrainTerminalOutput(ShellStream stream)
@@ -1142,6 +1146,9 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         {
             ct.ThrowIfCancellationRequested();
             var client = new SftpClient(BuildConnectionInfo(ct));
+            // SFTP has a connection of its own, which a firewall drops when it is idle.
+            if (Info.KeepAliveSeconds > 0)
+                client.KeepAliveInterval = TimeSpan.FromSeconds(Info.KeepAliveSeconds);
             var verifier = new SshNetHostKeyVerifier(_hostEndpoint, trustContext, Info.RequiredHostKey);
             client.HostKeyReceived += verifier.HandleHostKeyReceived;
 
@@ -1673,8 +1680,29 @@ public sealed partial class SshNetSession : ISshSession, IPortForwardingSession
         StateChanged?.Invoke(this, state);
     }
 
+    public bool IsSftpConnectionLost { get; private set; }
+
+    // Only shows what happened. The next file request connects again, never this watch.
+    private async Task WatchSftpConnectionAsync(SftpClient client)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+            do await timer.WaitForNextTickAsync().ConfigureAwait(false);
+            while (ReferenceEquals(client, _sftpClient) && client.IsConnected);
+            if (!ReferenceEquals(client, _sftpClient) || SftpState != SftpConnectionState.Ready) return;
+            IsSftpConnectionLost = true;
+            SftpStateChanged?.Invoke(this, SftpState);
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"SFTP connection watch ended: {error.GetType().Name}");
+        }
+    }
+
     private void SetSftpState(SftpConnectionState state)
     {
+        IsSftpConnectionLost = false;
         if (SftpState == state)
             return;
 

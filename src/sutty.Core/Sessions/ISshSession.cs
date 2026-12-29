@@ -42,6 +42,12 @@ public interface ISshSession : IInteractiveTerminal
     /// </summary>
     SftpConnectionState SftpState { get; }
 
+    /// <summary>
+    /// SFTP was ready, but its own connection has ended, for example while idle. The next file request
+    /// connects again. Raised with <see cref="SftpStateChanged"/>.
+    /// </summary>
+    bool IsSftpConnectionLost => false;
+
     /// <summary>The most recent SFTP connection error, when SFTP is unavailable.</summary>
     string? LastSftpError { get; }
 
@@ -50,6 +56,12 @@ public interface ISshSession : IInteractiveTerminal
 
     event EventHandler<SessionState>? StateChanged;
     event EventHandler<SftpConnectionState>? SftpStateChanged;
+
+    /// <summary>
+    /// Raised on the connection's reader before it takes in more terminal output. A handler that falls
+    /// behind can wait here to slow the server down. No lock that typing, resizing or closing needs is held.
+    /// </summary>
+    event EventHandler? TerminalDataArriving;
 
     Task ConnectAsync(CancellationToken ct = default);
 

@@ -41,7 +41,6 @@ try
 {
     Assert(new AppSettings().TerminalMode == "Terminal", "fresh terminal default");
     Assert(new AppSettings().AutoCloseDisconnectedTabs, "ended shell tabs close by default");
-    Assert(new AppSettings().KeepLocalProgramsOnTabClose, "programs opened from a local tab go on running by default");
     Assert(!new AppSettings().CloseApplicationWithLastSession, "Sutty stays open after its last session by default");
     Assert(!new AppSettings().TelnetPlaintextAcknowledged, "the Telnet plaintext warning is shown by default");
     Assert(new AppSettings().TerminalCursorStyle == "bar", "fresh cursor is a thin vertical bar");
@@ -175,8 +174,6 @@ try
     Assert(loaded is { VllmServer: "", VllmModel: "" }, "settings saved before vLLM name no server");
     (loaded.VllmServer, loaded.VllmModel) = ("http://gpu.lan:8000", "Qwen/Qwen3-8B");
     loaded.AutoCloseDisconnectedTabs = false;
-    Assert(loaded.KeepLocalProgramsOnTabClose, "settings saved before the option keep local programs running");
-    loaded.KeepLocalProgramsOnTabClose = false;
     loaded.CloseApplicationWithLastSession = true;
     Assert(!loaded.TelnetPlaintextAcknowledged, "settings saved before Telnet still show the plaintext warning");
     loaded.TelnetPlaintextAcknowledged = true;
@@ -210,8 +207,6 @@ try
         "SFTP conflict policy persistence");
     Assert(SettingsService.Load() is { VllmServer: "http://gpu.lan:8000", VllmModel: "Qwen/Qwen3-8B" },
         "the vLLM server and its model are persisted and loaded");
-    Assert(json["KeepLocalProgramsOnTabClose"]?.GetValue<bool>() == false && !SettingsService.Load().KeepLocalProgramsOnTabClose,
-        "ending local programs with their tab is persisted and loaded");
     Assert(json["AutoCloseDisconnectedTabs"]?.GetValue<bool>() == false && !SettingsService.Load().AutoCloseDisconnectedTabs,
         "keeping ended tabs is persisted and loaded as false");
     Assert(json["CloseApplicationWithLastSession"]?.GetValue<bool>() == true && SettingsService.Load().CloseApplicationWithLastSession,

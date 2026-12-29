@@ -21,7 +21,14 @@ SOURCE_MTIME = 1_612_345_678
 ORIGINAL_MTIME = 1_500_000_000
 
 
+sftp_connections = set()
+
+
 class MetadataServer(asyncssh.SFTPServer):
+    def __init__(self, channel, chroot=None):
+        super().__init__(channel, chroot=chroot)
+        sftp_connections.add(channel.get_connection())
+
     def write(self, file_obj, offset, data):
         name = os.path.basename(os.fsdecode(file_obj.name))
         if name.endswith(".part") and name.startswith("capacity-"):
@@ -29,6 +36,13 @@ class MetadataServer(asyncssh.SFTPServer):
         if name.endswith(".part") and name.startswith("checksum-") and offset == 0 and data:
             data = bytes([data[0] ^ 1]) + data[1:]
         return super().write(file_obj, offset, data)
+
+    def rename(self, oldpath, newpath):
+        if oldpath.endswith(b".part") and newpath.startswith(b"/retain-"):
+            # The link goes down between setting the original aside and putting the new file in place.
+            self.channel.get_connection().abort()
+            raise asyncssh.SFTPConnectionLost("fixture link down")
+        return super().rename(oldpath, newpath)
 
     def setstat(self, path, attrs):
         if path.endswith(b".part") and attrs.mtime is not None:
@@ -100,13 +114,26 @@ async def echo_line(reader, writer):
 
 
 def destination_command(process):
-    if process.command == "sutty-test-disconnect":
+    if process.command is None:
+        process.stdout.write("fixture shell\r\n")  # Stays open until its connection ends.
+    elif process.command == "sutty-test-disconnect":
         process.channel.get_connection().abort()
     elif process.command == "sutty-test-goodbye":
         # A disconnect message, as a server sends it after an idle limit, instead of a lost socket.
-        process.channel.get_connection().disconnect(asyncssh.DISC_BY_APPLICATION, "idle limit")
+        # disconnect() would close the open shell first, which is what a logout looks like.
+        connection = process.channel.get_connection()
+        connection._send_disconnect(asyncssh.DISC_BY_APPLICATION, "idle limit", "en-US")
+        connection._force_close(None)
     elif process.command == "sutty-test-endpoint":
         process.stdout.write("destination\n")
+        process.exit(0)
+    elif process.command == "sutty-test-drop-sftp":
+        # As a firewall does with an idle connection. The shell's own connection stays.
+        shell = process.channel.get_connection()
+        for connection in list(sftp_connections):
+            if connection is not shell:
+                connection.abort()
+        sftp_connections.clear()
         process.exit(0)
     else:
         process.exit(1)

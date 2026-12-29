@@ -364,6 +364,9 @@ test('full-screen programs receive control and meta keys and search remains avai
     assert.equal((await events('input')).map(message => message.data).join(''), '\x06\x02%\x14\x1b1');
     assert.equal((await events('appShortcut')).length, 0);
     assert.equal(await f.page.locator('#search').isVisible(), false);
+    // Ctrl+^ goes to the shell, while Ctrl+6 without Shift selects a tab.
+    await f.page.keyboard.press('Control+Shift+Digit6');
+    assert.equal((await events('input')).at(-1).data, '\x1e');
     await f.page.keyboard.press('Control+9');
     assert.deepEqual((await events('appShortcut')).map(m => [m.action, m.number]), [['selectTab', 9]]);
     await f.page.keyboard.press('Control+Shift+f');

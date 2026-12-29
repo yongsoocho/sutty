@@ -36,6 +36,8 @@ internal static class LoopbackOperatorTests
             Check(session.State == SessionState.Connected && session.SftpState == SftpConnectionState.Ready,
                 "The terminal transport and SFTP must both authenticate.");
             await VerifyLocalForwardAsync(session, ct);
+            await CheckIdleSftpAsync(session, route, ct);
+            await CheckRetainedOriginalAsync(session.Sftp, scratch, route, ct);
             var path = $"/edit-{route}.txt";
             var edit = new RemoteEditSession($"loopback-{route}", path, scratch);
             var before = await RemoteEditSession.ReadRemoteStampAsync(session.Sftp, path, ct);
@@ -248,6 +250,50 @@ internal static class LoopbackOperatorTests
             "The transferred file must compare equal at server precision.");
     }
 
+    // The connection of SFTP can end alone. Whatever the user asks for next has to work.
+    private static async Task CheckIdleSftpAsync(SshNetSession session, string route, CancellationToken ct)
+    {
+        var path = $"/edit-{route}.txt";
+        Func<Task>[] requests =
+        [
+            async () => Check(await session.Sftp.GetPermissionsAsync(path, ct) == Convert.ToInt32("0750", 8) || OperatingSystem.IsWindows(),
+                "The current permissions must be reported."),
+            async () => Check((await session.Sftp.ListDirectoryAsync("/", ct)).Count > 0, "A listing must work after an idle drop."),
+        ];
+        foreach (var request in requests)
+        {
+            await session.ExecuteCommandAsync("sutty-test-drop-sftp", ct);
+            while (!session.IsSftpConnectionLost) await Task.Delay(50, ct);
+            Check(session.State == SessionState.Connected && session.TerminalState != sutty.Core.Terminal.TerminalState.Failed,
+                "Losing SFTP must leave the SSH session alone.");
+            await request();
+        }
+        await session.Sftp.GetPermissionsAsync(path, ct);
+        Check(session.SftpState == SftpConnectionState.Ready && !session.IsSftpConnectionLost, "A request must restore the SFTP connection.");
+    }
+
+    private static async Task CheckRetainedOriginalAsync(ISftpService sftp, string scratch, string route, CancellationToken ct)
+    {
+        var name = $"retain-{route}.txt";
+        var onServer = Path.Combine(scratch, "target-files", name);
+        await File.WriteAllTextAsync(onServer, "original", ct);
+        var local = Path.Combine(scratch, "replacement-" + route);
+        await File.WriteAllTextAsync(local, "replacement", ct);
+        try
+        {
+            await sftp.UploadPathAsync(local, "/" + name,
+                SftpTransferOptions.Default with { ConflictPolicy = SftpConflictPolicy.Overwrite }, ct: ct);
+        }
+        catch (SftpOriginalRetainedException error)
+        {
+            var kept = Path.Combine(scratch, "target-files", error.BackupPath.TrimStart('/'));
+            Check(!File.Exists(onServer) && await File.ReadAllTextAsync(kept, ct) == "original" && error.Message.Contains(error.BackupPath),
+                "An interrupted overwrite must name the place of the original.");
+            return;
+        }
+        throw new InvalidOperationException("An interrupted overwrite must not look like another failure.");
+    }
+
     private static async Task CheckRecoveryAsync(bool jump, string scratch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -272,11 +318,19 @@ internal static class LoopbackOperatorTests
                 });
                 try
                 {
+                    // The shell of a tab, which has to outlive its lost connection either way.
+                    var tab = new sutty.Core.Terminal.ShellTabLifetimePolicy();
+                    tab.ObserveSession(first.State);
+                    first.StateChanged += (_, state) => tab.ObserveSession(state);
+                    first.TerminalStateChanged += (_, state) => tab.ObserveTerminal(state);
+                    await first.OpenTerminalAsync(new sutty.Core.Terminal.TerminalSize(80, 24), ct);
+                    Check(first.TerminalState == sutty.Core.Terminal.TerminalState.Open, "The fixture shell must open.");
                     // The fixture closes only this client's loopback SSH transport, once without a
                     // word and once with a disconnect message, which SSH.NET does not report.
                     try { await first.ExecuteCommandAsync(persist ? "sutty-test-goodbye" : "sutty-test-disconnect", ct); }
                     catch (Exception) when (!ct.IsCancellationRequested) { }
                     while (first.State != SessionState.Failed) await Task.Delay(25, ct);
+                    Check(tab.HasEnded && !tab.TryRequestClose(true), "A lost connection must not close its tab.");
                     var fresh = new SshNetSession(draft, known);
                     try
                     {

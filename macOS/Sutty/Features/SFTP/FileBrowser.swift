@@ -28,9 +28,11 @@ final class TransferRow: ObservableObject, Identifiable {
     let allowsPause: Bool
     var task: Task<Void, Never>?
 
-    init(_ job: TransferJob) {
+    /// - Parameter fraction: How much an earlier connection had copied.
+    init(_ job: TransferJob, fraction: Double = 0) {
         self.job = job
         allowsPause = !job.needsEditReview
+        self.fraction = fraction
     }
 
     nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
@@ -146,7 +148,9 @@ final class FileBrowser: ObservableObject, TransferWorker {
     @Published var sort = FileSort.name { didSet { order() } }
     @Published var isDescending = false { didSet { order() } }
     @Published var selection: Set<String> = []
-    @Published var status: String?
+    @Published var status: String? { didSet { isNotice = false } }
+    /// The status only tells what goes on. Anything else is a problem.
+    private(set) var isNotice = false
     @Published private(set) var rows: [TransferRow] = []
     @Published private(set) var canResumeRestored = false
     @Published var edits: [RemoteEdit] = []
@@ -231,6 +235,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
         status = "\(action): \(error.localizedDescription)"
     }
 
+    private func notice(_ text: String) { (status, isNotice) = (text, true) }
+
     // MARK: Folders of the server
 
     func open(_ target: String, step: Int = 0) async {
@@ -302,6 +308,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
     func upload(_ paths: [String], to folder: String? = nil) async {
         guard let sftp, isReady, !paths.isEmpty else { return }
         let mine = version, folder = folder ?? path
+        status = nil
         let names: [String]
         do { names = try await sftp.perform { try $0.list(folder).map(\.name) } } catch {
             if mine == version { report(T("대상 폴더를 열 수 없습니다", "Could not open target folder"), error) }
@@ -335,6 +342,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         let folder = folder ?? local.path
         guard sftp != nil, !chosen.isEmpty, !folder.isEmpty else { return }
         let mine = version
+        status = nil
         var jobs: [TransferJob] = []
         var reserved: Set<String> = []
         for item in chosen {
@@ -386,11 +394,18 @@ final class FileBrowser: ObservableObject, TransferWorker {
             return report(T("선택한 전송을 큐에 저장하지 못했습니다", "Could not queue this selection"), error)
         }
         let started = jobs.compactMap { start($0, pendingOnly: true) }
-        status = T("\(jobs.count.formatted())개 전송을 큐에 저장했습니다.", "Queued \(jobs.count.formatted()) transfers.")
+        // What was left out of the selection stays on show.
+        if status == nil || isNotice { notice(T("\(jobs.count.formatted())개 전송을 큐에 저장했습니다.", "Queued \(jobs.count.formatted()) transfers.")) }
         for row in started { await row.task?.value }
         guard mine == version else { return }
         // A folder that the user opens meanwhile, or a search, goes on.
-        if jobs[0].direction == .upload { if !isLoading { await refresh() } } else if !local.path.isEmpty { await local.refresh() }
+        if jobs[0].direction == .upload {
+            guard !isLoading else { return }
+            // Reading the folder again must not take the reason of a failure away.
+            let problem = isNotice ? nil : status
+            await refresh()
+            if let problem, status == nil { status = problem }
+        } else if !local.path.isEmpty { await local.refresh() }
     }
 
     @discardableResult
@@ -491,7 +506,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         guard sftp != nil else { return canResumeRestored = false }
         let jobs = unfinished()
         for job in jobs where !rows.contains(where: { $0.job.id == job.id }) {
-            let row = TransferRow(job), target = job.targets[0]
+            let row = TransferRow(job, fraction: job.percent / 100), target = job.targets[0]
             switch target.state {
             case .paused: row.stop(.paused)
             case .failed: row.stop(.failed, error: target.error)
@@ -712,7 +727,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         navigation += 1
         let turn = navigation
         isLoading = true
-        status = T("'\(text)' 파일명을 검색하는 중…", "Searching filenames for '\(text)'…")
+        notice(T("'\(text)' 파일명을 검색하는 중…", "Searching filenames for '\(text)'…"))
         let found: [TransferEngine.Entry]
         let task = Task {
             try await sftp.perform { Array(try TransferEngine.tree(folder, $0, skipsDenied: true).filter { $0.item.name.localizedCaseInsensitiveContains(text) }.prefix(500)) }
@@ -726,7 +741,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         guard turn == navigation else { return }
         isLoading = false
         guard !found.isEmpty else {
-            return status = T("'\(text)'과(와) 일치하는 파일명이 없습니다.", "No filenames match '\(text)'.")
+            return notice(T("'\(text)'과(와) 일치하는 파일명이 없습니다.", "No filenames match '\(text)'."))
         }
         status = nil
         let choice = Box<String?>(nil)

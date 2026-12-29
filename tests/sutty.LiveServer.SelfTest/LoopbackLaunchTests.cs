@@ -157,6 +157,7 @@ internal static class LoopbackLaunchTests
         foreach (var name in new[] { "denied", "pty-denied", "shell-denied", "logout", "rapid", "slow-sftp" })
         {
             var launch = new InteractiveLaunch();
+            var tab = new ShellTabLifetimePolicy();
             var session = CreateSession(name);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var ct = timeout.Token;
@@ -165,11 +166,13 @@ internal static class LoopbackLaunchTests
             session.StateChanged += (_, state) =>
             {
                 launch.ObserveSession(state);
+                tab.ObserveSession(state);
                 if (state == SessionState.Connected) connected.TrySetResult();
             };
             session.TerminalStateChanged += (_, state) =>
             {
                 launch.ObserveTerminal(state);
+                tab.ObserveTerminal(state);
                 if (state == TerminalState.Closed) closed.TrySetResult();
             };
             launch.RendererReady();
@@ -189,7 +192,11 @@ internal static class LoopbackLaunchTests
                     var expected = name.EndsWith("-denied", StringComparison.Ordinal)
                         ? InteractiveLaunchResult.TerminalFailed : InteractiveLaunchResult.Ready;
                     Check(await launch.Completion.WaitAsync(ct) == expected, name);
-                    if (expected == InteractiveLaunchResult.Ready) await closed.Task.WaitAsync(ct);
+                    if (expected == InteractiveLaunchResult.Ready)
+                    {
+                        await closed.Task.WaitAsync(ct);
+                        Check(tab.TryRequestClose(true), "a logout closes its tab: " + name);
+                    }
                     Check(File.Exists(Path.Combine(root, name)), "server did not observe " + name);
                     if (name == "slow-sftp") Check(!connection.IsCompleted, "SFTP did not overlap logout");
                     await connection;
@@ -351,6 +358,36 @@ internal static class LoopbackLaunchTests
                 await acknowledged.Task.WaitAsync(ct);
             }
             finally { terminal.TerminalDataReceived -= OnData; }
+
+            // A terminal view that is behind makes the reader wait. Typing must go on meanwhile, and
+            // all of the output must arrive afterwards.
+            using var room = new ManualResetEventSlim();
+            var flooded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var flood = 0;
+            void Hold(object? sender, EventArgs args) => room.Wait(ct);
+            void Count(object? sender, TerminalDataReceivedEventArgs args)
+            {
+                flood += args.Data.Span.Count((byte)'x');
+                if (flood == 3 * 1024 * 1024) flooded.TrySetResult();
+            }
+            terminal.TerminalDataArriving += Hold;
+            terminal.TerminalDataReceived += Count;
+            try
+            {
+                await terminal.SendTerminalInputAsync("flood\n"u8.ToArray(), ct);
+                await Task.Delay(300, ct);
+                await Task.Run(() => terminal.SendTerminalInputAsync("more\n"u8.ToArray(), ct), ct)
+                    .WaitAsync(TimeSpan.FromSeconds(5), ct);
+                Check(!flooded.Task.IsCompleted, "the reader waits for the terminal view");
+                room.Set();
+                await flooded.Task.WaitAsync(ct);
+            }
+            finally
+            {
+                room.Set();
+                terminal.TerminalDataArriving -= Hold;
+                terminal.TerminalDataReceived -= Count;
+            }
             await terminal.SendTerminalInputAsync("exit\n"u8.ToArray(), ct);
             await closed.Task.WaitAsync(ct);
             await terminal.DisconnectAsync();

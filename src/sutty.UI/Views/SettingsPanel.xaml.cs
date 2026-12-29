@@ -139,7 +139,6 @@ namespace sutty.UI.Views
                 ScreenReaderToggle.IsOn = settings.TerminalScreenReaderMode;
                 LoadShellProfileToggle.IsOn = settings.LoadLocalShellProfile;
                 AutoCloseDisconnectedTabsToggle.IsOn = settings.AutoCloseDisconnectedTabs;
-                KeepLocalProgramsToggle.IsOn = settings.KeepLocalProgramsOnTabClose;
                 CloseApplicationWithLastSessionToggle.IsOn = settings.CloseApplicationWithLastSession;
                 StructuredHighlightToggle.IsOn = settings.EnableStructuredTextHighlighting;
                 SeverityHighlightToggle.IsOn = settings.EnableSeverityHighlighting;
@@ -431,13 +430,6 @@ namespace sutty.UI.Views
         {
             if (_loading) return;
             SettingsService.Current.AutoCloseDisconnectedTabs = AutoCloseDisconnectedTabsToggle.IsOn;
-            CommitChangesNow(SettingChangeKind.Workspace);
-        }
-
-        private void KeepLocalProgramsToggle_Toggled(object sender, RoutedEventArgs e)
-        {
-            if (_loading) return;
-            SettingsService.Current.KeepLocalProgramsOnTabClose = KeepLocalProgramsToggle.IsOn;
             CommitChangesNow(SettingChangeKind.Workspace);
         }
 
