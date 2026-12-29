@@ -21,8 +21,8 @@ public enum SftpTransferPhase
 }
 
 /// <summary>
-/// Conflict behavior retained with a durable transfer job. <see cref="Ask"/> is a
-/// UI-facing policy: callers must resolve it before starting an unattended transfer.
+/// Conflict behavior retained with a durable transfer job. <see cref="Ask"/> asks through
+/// <see cref="SftpTransferOptions.AskConflict"/> when a name is really taken, and fails without it.
 /// </summary>
 public enum SftpConflictPolicy
 {
@@ -54,6 +54,13 @@ public sealed record SftpTransferOptions
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? JobId { get; init; }
+    /// <summary>
+    /// Asks what to do about a name that is already taken, for a job that still has
+    /// <see cref="SftpConflictPolicy.Ask"/>. Called only for a real conflict. Null as the answer ends
+    /// the transfer. Not stored: whoever runs the job sets it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<SftpConflict, CancellationToken, Task<SftpConflictPolicy?>>? AskConflict { get; init; }
     public bool Resume { get; init; } = true;
     public bool VerifyChecksum { get; init; } = true;
     public bool RetryEnabled { get; init; } = true;
@@ -87,6 +94,37 @@ public sealed record SftpTransferOptions
                 100,
                 30_000)),
         };
+    }
+}
+
+/// <summary>A name that a transfer needs and that is taken already.</summary>
+/// <param name="Server">The server, when one request goes to several.</param>
+public sealed record SftpConflict(string SourcePath, string DestinationPath, bool IsDirectory = false, string? Server = null);
+
+public sealed record SftpConflictAnswer(SftpConflictPolicy Policy, bool ApplyToRest);
+
+/// <summary>
+/// The decisions of one transfer request. Every conflict is a question of its own unless the user
+/// applies an answer to the rest of this request. Nothing carries over to the next request.
+/// </summary>
+public sealed class SftpConflictAnswers(
+    Func<SftpConflict, CancellationToken, Task<SftpConflictAnswer?>> ask, SftpConflictPolicy? always = null)
+{
+    private readonly SemaphoreSlim _oneQuestion = new(1, 1);
+    private SftpConflictPolicy? _rest = always;
+
+    public async Task<SftpConflictPolicy?> DecideAsync(SftpConflict conflict, CancellationToken ct)
+    {
+        // Several files of the request can meet a conflict at the same time.
+        await _oneQuestion.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_rest is { } decided) return decided;
+            if (await ask(conflict, ct).ConfigureAwait(false) is not { } answer) return null;
+            if (answer.ApplyToRest) _rest = answer.Policy;
+            return answer.Policy;
+        }
+        finally { _oneQuestion.Release(); }
     }
 }
 

@@ -85,7 +85,7 @@ final class MultiTransfers: ObservableObject {
         await run(job, on: targets, retries: true)
         let missing = open.count - targets.count
         if missing > 0 {
-            status = T("현재 일치한 서버 전송 완료 · 나머지 \(missing)개 대상은 복원 대기 중입니다.", "Matched servers completed · \(missing) target(s) remain pending restore.")
+            status = (status ?? "") + T(" · 나머지 \(missing)개 대상은 복원 대기 중입니다.", " · \(missing) target(s) remain pending restore.")
         }
     }
 
@@ -169,7 +169,9 @@ final class MultiTransfers: ObservableObject {
         self.task = task
         await task.value
         let completed = rows.filter { $0.state == .completed }.count, skipped = rows.filter(\.wasSkipped).count, failed = rows.filter { $0.state == .failed }.count
-        status = T("서버별 전송 완료 · 성공 \(completed - skipped) · 건너뜀 \(skipped) · 실패 \(failed)", "Per-server transfer complete · \(completed - skipped) succeeded · \(skipped) skipped · \(failed) failed")
+        let stopped = rows.filter { $0.state == .cancelled }.count
+        status = (stopped > 0 ? T("서버별 전송 중단 · 중단 \(stopped) · ", "Per-server transfer stopped · \(stopped) stopped · ") : T("서버별 전송 완료 · ", "Per-server transfer complete · "))
+            + T("성공 \(completed - skipped) · 건너뜀 \(skipped) · 실패 \(failed)", "\(completed - skipped) succeeded · \(skipped) skipped · \(failed) failed")
     }
 
     /// Where the file or folder ends up. `folder` is the server's own one below the chosen folder of this Mac.

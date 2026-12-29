@@ -231,6 +231,8 @@ struct Sharing {
                         guard let previous = row.existing, let current = try hosts.host(previous.id), !current.isCommand,
                               current.updated == previous.updated else { throw InvalidValue("The host changed after preview. Preview again.") }
                         draft.isFavorite = current.isFavorite
+                        // The file of another program does not know how the user files this host. The warning for production goes by it.
+                        if !row.isShared { (draft.environment, draft.tags, draft.groupName) = (current.environment, current.tags, current.groupName) }
                         // A shared host has no key path. Another file of this Mac can name a new key, for which the saved passphrase is not.
                         let hasNewKey = !draft.privateKeyPath.isEmpty && draft.privateKeyPath != current.privateKeyPath
                         if Self.isCompatible(current, draft), !hasNewKey { (draft.credentialID, draft.privateKeyPath) = (current.credentialID, current.privateKeyPath) }

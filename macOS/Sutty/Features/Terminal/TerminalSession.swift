@@ -50,6 +50,16 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// The name in the saved hosts can change while the tab is open.
     @Published var displayName = ""
 
+    /// How the server of this tab writes its text. A new tab has the one of the settings. Changing it changes only this tab,
+    /// and only what arrives and what is typed from then on: the screen and what was scrolled away stay as they are.
+    @Published var encoding = TerminalEncoding.utf8 {
+        // A character that the old one had only half of does not go on in the new one.
+        didSet { if encoding != oldValue { decoder = TextDecoder(encoding) } }
+    }
+    private var decoder = TextDecoder(.utf8)
+    /// Only a server has an encoding of its own. A shell of this Mac writes UTF-8.
+    var hasEncoding: Bool { ssh != nil || isTelnet }
+
     /// Others that read the output as it comes, such as Multi Command.
     var taps: [UUID: (ArraySlice<UInt8>) -> Void] = [:]
 
@@ -76,6 +86,10 @@ final class TerminalSession: ObservableObject, Identifiable {
         case .telnet: (ssh, runner, configuration) = (nil, nil, nil)
         }
         size = TerminalSize(columns: view.getTerminal().cols, rows: view.getTerminal().rows)
+        if hasEncoding {
+            encoding = .standard
+            decoder = TextDecoder(encoding)
+        }
         view.terminalDelegate = self
         view.canPaste = { [weak self] in self?.state == .open }
         transcript.onFull = { [weak self] in self?.updateTranscript() }
@@ -132,7 +146,7 @@ final class TerminalSession: ObservableObject, Identifiable {
                 state = .open
             } catch { state = .failed(error.localizedDescription) }
         } else if case .telnet(let endpoint) = kind {
-            backend = TelnetConnection(endpoint, size: size, onOutput: output) { [weak self] in self?.receive($0) }
+            backend = TelnetConnection(endpoint, size: size, keepAlive: SettingsStore.shared.current.defaultKeepAliveSeconds, onOutput: output) { [weak self] in self?.receive($0) }
         }
     }
 
@@ -162,7 +176,8 @@ final class TerminalSession: ObservableObject, Identifiable {
         measure()
         return await withCheckedContinuation { continuation in
             opening = continuation
-            backend = SSHShell(connection, size: size, onOutput: output) { [weak self] in self?.receive($0) }
+            backend = SSHShell(connection, size: size, erase: view.backspaceSendsControlH ? 0x08 : 0x7F, isUTF8: encoding == .utf8,
+                               onOutput: output) { [weak self] in self?.receive($0) }
         }
     }
 
@@ -185,8 +200,11 @@ final class TerminalSession: ObservableObject, Identifiable {
     }
 
     private var output: (ArraySlice<UInt8>) -> Void {
-        { [weak self] bytes in
+        { [weak self] received in
             guard let self else { return }
+            // From here on everything reads UTF-8: the screen, the record and whoever listens.
+            let decoded: [UInt8]? = encoding == .utf8 ? nil : decoder.decode(received)
+            let bytes = decoded.map { $0[...] } ?? received
             view.feed(byteArray: bytes)
             transcript.add(bytes)
             if transcript.hasText != hasTranscript { updateTranscript() }
@@ -298,8 +316,18 @@ final class TerminalSession: ObservableObject, Identifiable {
     @discardableResult
     func type(_ text: String) -> Bool {
         guard state == .open else { return false }
-        backend?.write(Array(text.utf8))
+        write(Array(text.utf8))
         return true
+    }
+
+    /// Sends what was typed or pasted, as this server reads text. A character that it cannot read is not replaced by another:
+    /// nothing is sent, and the user is told.
+    private func write(_ data: [UInt8]) {
+        guard let sent = encoding.encode(data) else {
+            return Notices.shared.show(T("\(encoding.rawValue) 인코딩으로 쓸 수 없는 문자가 있어 보내지 않았습니다.",
+                                         "Not sent: it has characters that \(encoding.rawValue) cannot write."))
+        }
+        backend?.write(sent)
     }
 
     func copyScreen() {
@@ -327,7 +355,7 @@ extension TerminalSession: @preconcurrency TerminalViewDelegate {
             if data == [0x1B, 0x5B, 0x48] || data == [0x1B, 0x4F, 0x48] { data = Array("\u{1B}[1~".utf8) }
             if data == [0x1B, 0x5B, 0x46] || data == [0x1B, 0x4F, 0x46] { data = Array("\u{1B}[4~".utf8) }
         }
-        backend?.write(data)
+        write(data)
     }
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {

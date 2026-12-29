@@ -26,7 +26,8 @@ SSH reconnect requires an explicit action. Check the saved destination and route
 
 ### App navigation and core execution surfaces
 
-Logout/disconnect closes the owning shell tab by default; Settings can retain it. Automatic
+Logout closes the owning shell tab by default; Settings can retain it. A tab whose connection was lost, or
+whose idle shell the server ended, stays with its output and a reconnect button. Automatic
 last-tab closure returns to Home. Initial failures and pending-work recovery confirmation remain
 visible. Home separates New connection from One-line connection, whose saves join Hosts favorites.
 
@@ -127,7 +128,8 @@ Local-first는 임시 구현 방식이 아니라 제품 경계입니다.
 
 SSH는 수동으로만 재연결합니다. 저장한 대상과 경로를 확인한 뒤 새 셸을 열며 전송 재개와 터널 시작은 각각 사용자가 선택합니다.
 
-로그아웃·연결 종료 시 해당 탭만 자동으로 닫는 것이 기본값이며 설정에서 남겨둘 수 있습니다.
+로그아웃하면 해당 탭만 자동으로 닫는 것이 기본값이며 설정에서 남겨둘 수 있습니다.
+연결이 끊겼거나 서버가 유휴 상태의 셸을 끝낸 탭은 출력과 재연결 버튼을 남기고 닫지 않습니다.
 마지막 탭이 닫히면 Home으로 돌아갑니다. 최초 연결 실패와 작업 복구 확인창은 유지합니다.
 Home은 새 연결과 한 줄 연결을 분리하며 한 줄 연결 저장은 Hosts 즐겨찾기에 통합합니다.
 

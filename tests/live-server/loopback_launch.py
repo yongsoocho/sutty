@@ -179,11 +179,13 @@ async def run(root, app, folder_tree=False):
         process.stdout.write("fixture shell\r\n")
         if username == "terminal":
             if app is None:
-                for expected in ("probe", "exit"):
+                for expected in ("probe", "flood", "more", "exit"):
                     if (await process.stdin.readline()).strip() != expected:
                         process.exit(1)
                         return
                     requests[username].append(expected)
+                    if expected == "flood":
+                        process.stdout.write("x" * (3 * 1024 * 1024))
                     process.stdout.write("fixture acknowledged\r\n")
             else:
                 (root / "terminal-open").touch()
@@ -211,9 +213,10 @@ async def run(root, app, folder_tree=False):
             await asyncio.sleep(1)
         elif username == "slow-sftp":
             await asyncio.wait_for(sftp_started.wait(), 10)
+        # Before the exit: the client looks for this file as soon as it sees the shell end.
+        (root / username).touch()
         # 'rapid' deliberately exits without yielding to the client.
         process.exit(0)
-        (root / username).touch()
         if username == "slow-sftp":
             logout_sent.set()
 
@@ -274,7 +277,7 @@ async def run(root, app, folder_tree=False):
             return
         expected = ["auth", "pty", "shell"]
         if app is None:
-            expected.extend(["probe", "exit"])
+            expected.extend(["probe", "flood", "more", "exit"])
         # With the app: one SFTP-only launch through a renamed copy, then two through
         # the plain executable (joining a window, and starting one).
         files_expected = ["auth", "sftp"] * (1 if app is None else 3)

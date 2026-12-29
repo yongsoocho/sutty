@@ -31,13 +31,12 @@ The sections below describe `main`. Some changes may be newer than the release.<
 Sutty is a **Windows local-first SSH/SFTP operations workspace for individuals and small teams**. It brings everyday local terminals, SSH, SFTP, reusable commands, and multi-session operations into one workspace. That is a product goal, not a statement that every planned capability is complete.
 
 The product is local-first and Windows-only. The workspace centers on the selected local or SSH
-terminal. A fresh start opens PowerShell. By default, logout or
-disconnect closes only that shell tab. When the last tab closes, by hand or by itself, the window
+terminal. A fresh start opens PowerShell. By default, logout
+closes only that shell tab. A tab whose connection was lost, or whose idle shell the server ended,
+stays with its output. When the last tab closes, by hand or by itself, the window
 stays open on Home and starts no shell. The default-off setting **Close Sutty when the last session
-is closed** closes Sutty with that tab instead. Programs with a window of their own that were
-started from a local tab, such as an editor, go on running after the tab closes; a setting can end
-them with the tab. The shell, its commands and background programs without a window always end, and so do
-commands and consoles that such a program has opened itself. Settings
+is closed** closes Sutty with that tab instead. Closing a local tab ends its shell and
+console. Whether a program you started from the shell goes on running is up to Windows and the shell. Settings
 can keep disconnected tabs open, and recovery prompts still protect pending work.
 Home, Hosts, Transfers, and Commands open alongside it: on the right in wide windows and
 below it when the window is narrower than 1100 logical pixels. Settings fills the workspace and
@@ -88,7 +87,7 @@ Commands includes 28 Linux templates for processes, storage, LVM, networking, se
 - Numeric settings use direct entry without spin buttons. About provides separate red settings and SQLite reset actions, each with a Yes/No dialog defaulting to No. Settings reset atomically applies defaults; SQLite reset deletes user rows transactionally while keeping schema, migration metadata, open sessions, and separate settings/trust/vault/recovery files.
 - A clipboard icon beside the `CONPTY` / `PTY` dimensions copies what the active terminal shows right now as plain text, including prompts and typed commands. Scrollback outside the view is left out, and a scrolled-back view copies the rows being read. Full-screen programs such as Vim and tmux work the same way. A blank screen only shows a notice and leaves the clipboard unchanged.
 - Direct, HTTP CONNECT, SOCKS4, SOCKS5, SSH jump, and external ProxyCommand routes shared by SSH and SFTP. Strict route policy rejects direct routes instead of silently falling back.
-- The connected session's **Tunnels** page lists local/remote/dynamic bind, destination, state, and errors, and can add a stopped rule or start/stop a tunnel. New rules default to loopback; starting an external bind requires confirmation. Runtime rules last for that session and all listeners stop with it.
+- The connected session's **Tunnels** page, opened with **Port forwarding** in the tab's right-click menu, lists local/remote/dynamic bind, destination, state, and errors, and can add a stopped rule or start/stop a tunnel. New rules default to loopback; starting an external bind requires confirmation. Runtime rules last for that session and all listeners stop with it.
 - Saved Hosts restore route and tunnel definitions while route credentials remain in the encrypted vault. Legacy imports and `schemaVersion: 1` JSON sharing use per-item previews with Add/Skip/Copy/Update choices. Sharing omits credentials, private-key paths, trust, and history; external ProxyCommand content is omitted and those imported routes are blocked. Hostnames and user-authored commands still require review for sensitive content.
 - Commands JSON/YAML syntax highlighting, red critical/error and amber warning marking, and history/saved-command suggestions accepted with Right Arrow or Tab.
 - Keyboard-first navigation: `Alt+1` to `Alt+7` follow the left rail from top to bottom: Home, Hosts, Transfers, Commands, AI Chat, Multi Command, and Settings. Pressing the same shortcut again closes that panel and returns to the terminal. `Alt+8` shows the selected session's Terminal and `Alt+9` its Files. Files also opens the local browser for a PowerShell/CMD tab. `Ctrl+1`–`Ctrl+9` switch tabs counted from the leftmost pane, `Alt+Backslash` splits the active pane to the right, `Alt+Shift+Backslash` splits it downward, `Ctrl+Shift+Backslash` joins the newest split, `Ctrl+T` opens the `+` menu, `Ctrl+Shift+N` starts a new SSH connection, `Ctrl+Shift+W` closes the selected tab, `Ctrl+Shift+R` reconnects a failed or disconnected SSH tab, `Ctrl+,` opens Settings, and Insert-style copy/paste remains available. Alt navigation is registered and consumed before system-menu handling; silent operation for the exact packaged candidate remains a manual release check. See [Keyboard shortcuts](KEYBOARD_SHORTCUTS.md).
@@ -100,7 +99,7 @@ Commands includes 28 Linux templates for processes, storage, LVM, networking, se
 - Windows Agent, repeated OTP/multi-prompt keyboard-interactive authentication, PPK v2/v3, SSH jump, and external ProxyCommand routes are integrated, but their live-server/agent/route compatibility matrix is incomplete. Negotiated connection information is exposed without issuing a remote command, and manual reconnect is implemented without replay; live fingerprint/reconnect/no-exec/indirect-route acceptance remains pending. Central route-policy distribution and command replay after a full SSH reconnect remain outside the current implementation.
 - Saved Hosts support duplication and import/export previews; real cross-PC import, credential binding, and manual UI acceptance remain unverified. Broader bulk management and operating-system credential-broker integration remain planned.
 - SFTP transfer/recovery has an Alpha implementation, but manual pane drag-and-drop, external-editor save/conflict/failure/close, server permissions, and large/deep-path live acceptance remain unverified. Compare the two visible folders by name, size and modification time before transferring. Each pane navigates independently.
-- Commands output is completion-based rather than streamed. Multi uses structured per-host results with a scrollable preview of up to 16,384 output characters per session, with a 60-second wait limit and a cancel-wait action that does not claim remote termination. Persistent local activity export and streaming remain unimplemented.
+- Commands output is completion-based rather than streamed. Multi uses structured per-host results with a scrollable preview of up to 16,384 output characters per session, without a time limit and with a cancel-wait action that does not claim remote termination. Persistent local activity export and streaming remain unimplemented.
 - The runtime tunnel manager has focused lifecycle tests; real local/remote/dynamic forwarding and port-failure acceptance remain unverified. A signed-MSIX/update/rollback workflow exists for x64 and ARM64, but no production certificate or accepted signed clean-install artifact has been supplied. Connection Doctor, Known Host management, and local support bundles exist; the GA compatibility/accessibility matrices remain incomplete.
 
 The detailed current-state mapping is in [Requirements Traceability](REQUIREMENTS.md), with the latest milestone summary in [Alpha implementation status](IMPLEMENTATION_STATUS.md). Exact compatibility-claim boundaries are in [Supported environments](SUPPORTED_ENVIRONMENTS.md), and live evidence must follow the [evidence schema](evidence/EVIDENCE_SCHEMA.md). Live-server, scale, soak, and signed-package gates are in [Release acceptance](RELEASE_ACCEPTANCE.md), with Alpha 4 ordering and exit criteria in the [Alpha 4 execution plan](ALPHA4_EXECUTION_PLAN.md) and protected publication controls in [Release governance](RELEASE_GOVERNANCE.md). Product admission rules and explicit non-goals are fixed in [Product Scope](PRODUCT_SCOPE.md), with longer-term delivery order in the [Roadmap](ROADMAP.md), engineering rules in [Contributing](../CONTRIBUTING.md) and the [Development Playbook](DEVELOPMENT_PLAYBOOK.md), and supporting rationale in [Product Direction](PRODUCT_DIRECTION.md).
@@ -203,13 +202,12 @@ Debug·Release의 ReadyToRun·trimming 기본값은 false이며 CI·Alpha 후보
 Sutty는 **개인 사용자와 소규모 팀을 위한 Windows local-first SSH/SFTP operations workspace**입니다. 일상적인 로컬 터미널, SSH, SFTP, 재사용 명령, 다중 세션 운영을 하나의 작업 공간에 통합합니다. 이는 제품 목표이며 계획한 모든 기능이 현재 완성됐다는 뜻은 아닙니다.
 
 제품은 로컬 우선·Windows 전용이며 선택한 로컬 또는 SSH 터미널을 중심으로 작업합니다.
-새로 시작하면 PowerShell을 엽니다. 기본값은 로그아웃·연결 종료 시
-해당 셸 탭만 자동으로 닫기입니다. 마지막 탭을 직접 닫거나 자동으로 닫히면 셸을 새로 열지 않고
+새로 시작하면 PowerShell을 엽니다. 기본값은 로그아웃하면
+해당 셸 탭만 자동으로 닫기이며, 연결이 끊겼거나 서버가 유휴 상태의 셸을 끝낸 탭은 출력과 함께 남깁니다. 마지막 탭을 직접 닫거나 자동으로 닫히면 셸을 새로 열지 않고
 창을 유지한 채 Home으로 돌아갑니다. 기본 꺼짐인
 **마지막 세션을 닫으면 Sutty 종료** 설정을 켜면 마지막 탭이 닫힐 때 Sutty도 종료합니다.
-로컬 탭에서 연 편집기처럼 자기 창이 있는 프로그램은 탭을 닫아도 계속 실행되며, 설정에서 탭과 함께
-종료하도록 바꿀 수 있습니다. 셸과 그 안의 명령, 창이 없는 백그라운드 프로그램은 항상 끝나고, 계속 실행되는
-프로그램이 따로 연 명령과 콘솔도 끝납니다. 설정에서
+로컬 탭이나 Sutty를 닫으면 그 탭의 셸과 콘솔을 끝냅니다. 셸에서 따로 실행한 프로그램이 계속 실행될지는
+Windows와 셸의 기본 동작을 따릅니다. 설정에서
 끊긴 탭을 남겨둘 수 있고, 복구가 필요한 작업에는 기존 확인창을 유지합니다.
 Home·Hosts·Transfers·Commands는 넓은 창에서는 오른쪽, 창 너비가 논리 픽셀 1100 미만이면
 터미널 아래에 엽니다. Settings는 작업 영역 전체를 채워 셸을 가리며 기존 세션은 계속 실행됩니다.
@@ -260,7 +258,7 @@ Multi Command는 중앙에 3×3 세션 그리드를 표시하고 오른쪽에 �
 - Transfers는 선택한 SSH의 Files 또는 PowerShell/CMD 프롬프트가 알린 현재 폴더를 전송 큐 위에 표시합니다. 다른 서버를 임의로 선택하지 않고 외부 탭이나 선택한 셸이 없으면 이 PC의 로컬 파일 목록과 별도 SSH 연결 안내를 표시합니다. 셸 탭을 바꿔도 선택한 보조 패널을 유지합니다.
 - `CONPTY` / `PTY` 크기 표시 옆의 클립보드 아이콘은 활성 터미널에서 지금 보이는 영역을 프롬프트와 입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하고, 스크롤을 올렸다면 보고 있는 위치를 복사합니다. Vim·tmux 같은 전체 화면 프로그램도 같습니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
 - SSH와 SFTP가 함께 사용하는 Direct·HTTP CONNECT·SOCKS4·SOCKS5·SSH Jump·외부 ProxyCommand 연결 경로. 엄격 경로 정책에서는 Direct 경로와 조용한 우회를 차단합니다.
-- 연결된 세션의 **Tunnels**에서 Local·Remote·Dynamic의 바인드·목적지·상태·오류를 보고, 중지 상태 규칙 추가와 시작/중지를 할 수 있습니다. 새 규칙의 기본 바인드는 loopback이며 외부 바인드 시작은 확인을 요구합니다. 실행 중 추가한 규칙은 이번 세션에만 적용하고 세션 종료 시 모든 수신 포트를 닫습니다.
+- 연결된 세션의 **Tunnels**(탭 오른쪽 클릭 → **포트 포워딩**)에서 Local·Remote·Dynamic의 바인드·목적지·상태·오류를 보고, 중지 상태 규칙 추가와 시작/중지를 할 수 있습니다. 새 규칙의 기본 바인드는 loopback이며 외부 바인드 시작은 확인을 요구합니다. 실행 중 추가한 규칙은 이번 세션에만 적용하고 세션 종료 시 모든 수신 포트를 닫습니다.
 - 저장 Host는 route·tunnel 정의를 복원하고 route 자격증명은 암호화 Vault에 둡니다. 기존 형식 가져오기와 `schemaVersion: 1` JSON 공유는 항목별 추가/건너뛰기/복제/갱신 미리보기를 사용합니다. 공유는 자격증명·개인키 경로·신뢰·기록을 제외하며 외부 ProxyCommand 내용은 빼고 해당 가져오기 경로는 차단합니다. 호스트명과 사용자가 작성한 명령의 민감정보는 공유 전에 검토해야 합니다.
 - Commands JSON/YAML 문법 강조, critical/error 빨간색·warning 노란색 표시, 최근/저장 명령 제안과 오른쪽 화살표·Tab 적용
 - 키보드 중심 이동: `Alt+1`~`Alt+7`은 왼쪽 메뉴의 위에서 아래 순서(Home, Hosts, Transfers, Commands, AI 채팅, Multi Command, Settings)를 따릅니다. 같은 단축키를 다시 누르면 해당 패널을 닫고 터미널로 돌아갑니다. `Alt+8`은 선택 세션의 Terminal, `Alt+9`는 해당 세션의 Files입니다. Files는 PowerShell/CMD 탭의 로컬 탐색기도 엽니다. `Ctrl+1`–`Ctrl+9`는 왼쪽 영역부터 센 탭으로 전환하고, `Alt+₩`는 활성 영역을 좌우로, `Alt+Shift+₩`는 상하로 나누고, `Ctrl+Shift+₩`는 최근 분할을 합칩니다. `Ctrl+T`는 `+` 메뉴를 열며, `Ctrl+Shift+N`은 새 SSH 연결, `Ctrl+Shift+W`는 선택한 탭 닫기, `Ctrl+Shift+R`은 끊기거나 실패한 SSH 탭 재연결이고, `Ctrl+,`는 Settings를 엽니다. Insert 방식 복사·붙여넣기도 유지합니다. Alt 화면 전환은 시스템 메뉴 처리 전에 등록·소비되며, 정확한 배포 후보에서 기계음이 나지 않는지는 수동 릴리스 검사로 남아 있습니다. [키보드 단축키](KEYBOARD_SHORTCUTS.md)를 참고하세요.
@@ -272,7 +270,7 @@ Multi Command는 중앙에 3×3 세션 그리드를 표시하고 오른쪽에 �
 - Windows Agent, 반복 OTP·다중 prompt keyboard-interactive 인증, PPK v2/v3, SSH Jump, 외부 ProxyCommand 경로를 통합했지만 실제 서버·Agent·경로 호환성 매트릭스는 아직 미완성입니다. 원격 명령 없이 협상 연결 정보를 표시하고 명령 재실행 없는 수동 재연결을 구현했지만 실제 지문·재연결·무명령 연결·간접 경로 인수는 남아 있습니다. 중앙 경로 정책 배포와 전체 SSH 재연결 뒤 명령 재실행은 현재 구현 범위 밖입니다.
 - 저장 호스트 복제와 가져오기/내보내기 미리보기를 구현했지만 실제 PC 간 가져오기·자격증명 연결·수동 UI 인수는 검증하지 않았습니다. 폭넓은 일괄 관리와 운영체제 자격증명 브로커 연동은 계획 상태입니다.
 - SFTP 전송·복구의 Alpha 구현은 있지만 수동 패널 드래그앤드롭, 외부 편집기의 저장·충돌·실패·종료, 서버 권한, 대용량·깊은 경로 실환경 인수는 검증하지 않았습니다. 두 패널을 독립적으로 탐색하고 전송 전에 현재 폴더의 이름·크기·수정 시각을 비교할 수 있습니다.
-- Commands 출력은 스트리밍이 아니라 완료 후 표시됩니다. Multi는 구조화된 호스트별 결과와 세션마다 최대 16,384자의 스크롤 가능한 출력 미리보기를 제공하지만 60초 대기 제한과 대기 취소를 제공합니다. 원격 종료는 보장하지 않으며 영속 활동 내보내기와 streaming은 미구현입니다.
+- Commands 출력은 스트리밍이 아니라 완료 후 표시됩니다. Multi는 구조화된 호스트별 결과와 세션마다 최대 16,384자의 스크롤 가능한 출력 미리보기를 제공합니다. 명령은 시간 제한 없이 끝날 때까지 기다리며 대기를 취소할 수 있습니다. 원격 종료는 보장하지 않으며 영속 활동 내보내기와 streaming은 미구현입니다.
 - 실행 중 터널 관리자는 수명주기 집중 테스트가 있으며 실제 Local·Remote·Dynamic 포워딩과 포트 오류 인수는 검증하지 않았습니다. x64·ARM64 서명 MSIX·업데이트·롤백 workflow는 있지만 production 인증서와 서명된 깨끗한 PC 설치 인수 산출물은 아직 없습니다. Connection Doctor, Known Host 관리, 로컬 support bundle은 구현했으며 GA 호환성·접근성 매트릭스는 미완성입니다.
 
 현재 상태의 상세 연결표는 [요구사항 추적표](REQUIREMENTS.md), 이번 마일스톤 요약은 [Alpha 구현 상태](IMPLEMENTATION_STATUS.md)에 있습니다. 정확한 호환성 주장 경계는 [지원 환경](SUPPORTED_ENVIRONMENTS.md), 실환경 증거 계약은 [증거 스키마](evidence/EVIDENCE_SCHEMA.md)를 따릅니다. 실서버·대용량·soak·서명 패키지 게이트는 [출시 인수 기준](RELEASE_ACCEPTANCE.md), Alpha 4 순서와 종료 기준은 [Alpha 4 실행 계획](ALPHA4_EXECUTION_PLAN.md), 보호된 공개 통제는 [릴리스 거버넌스](RELEASE_GOVERNANCE.md)에 있습니다. 기능 채택 규칙과 명시적 비목표는 [제품 범위](PRODUCT_SCOPE.md), 장기 개발 순서는 [로드맵](ROADMAP.md), 개발 규칙은 [기여 가이드](../CONTRIBUTING.md)와 [개발 Playbook](DEVELOPMENT_PLAYBOOK.md), 설계 근거는 [제품 방향](PRODUCT_DIRECTION.md)에 정리했습니다.

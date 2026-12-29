@@ -20,6 +20,11 @@ public static class HostEnvironments
         "production" or "prod" => Production,
         _ => Unclassified,
     };
+
+    /// <summary>A host marked as production by its environment or by a tag such as <c>prod-db</c>.</summary>
+    public static bool IsProduction(string? environment, IEnumerable<string> tags) =>
+        Normalize(environment) == Production || tags.Select(tag => tag.Trim().ToLowerInvariant()).Any(tag =>
+            tag is "prod" or "production" || tag.StartsWith("prod-") || tag.StartsWith("prod_"));
 }
 
 /// <summary>

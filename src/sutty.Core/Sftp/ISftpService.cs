@@ -85,6 +85,10 @@ public interface ISftpService
     /// </summary>
     Task DeletePathRecursiveAsync(string path, CancellationToken ct = default);
 
+    /// <summary>Reads the current Unix permission mode (0000-7777).</summary>
+    Task<int> GetPermissionsAsync(string path, CancellationToken ct = default) =>
+        throw new NotSupportedException("This SFTP adapter does not report permissions.");
+
     /// <summary>
     /// Applies a Unix permission mode (0000-7777). Recursive changes skip symbolic
     /// links so a server cannot make this operation escape the selected tree.
