@@ -80,10 +80,11 @@ struct SessionEndTests {
             let session = TerminalSession(.telnet(server.endpoint))
             session.start()
             try await eventually("the connection opens") { session.state == .open && server.count == 1 && session.view.visibleText.contains("ready") }
-            try await expectStays(session, typed) {
+            try await expectStays(session, typed, mayBreak: !typed.isEmpty) {
                 session.type(typed)
                 server.hangUp()
             }
+            // With input that the server has not read, its end arrives as a broken connection. A caller then waits for a reconnect.
             #expect(session.view.visibleText.contains("ready"))
             await session.close()
         }
@@ -93,13 +94,13 @@ struct SessionEndTests {
         try await eventually("the connection is refused") { if case .failed = refused.state { true } else { false } }
     }
 
-    private func expectStays(_ session: TerminalSession, _ what: String, when end: () -> Void) async throws {
+    private func expectStays(_ session: TerminalSession, _ what: String, mayBreak: Bool = false, when end: () -> Void) async throws {
         var mayClose = false, ends = 0
         (session.onEnded, session.onRemoteEnd) = ({ mayClose = true }, { ends += 1 })
         end()
         try await eventually("the shell ends") { session.state != .open && session.ssh?.state ?? .disconnected == .disconnected }
         try await Task.sleep(for: .milliseconds(100))
-        #expect(isDisconnected(session) && !mayClose && ends == 1, "\(what)")
+        #expect(isDisconnected(session) && !mayClose && (ends == 1 || mayBreak && ends == 0), "\(what)")
     }
 
     // MARK: Commands
