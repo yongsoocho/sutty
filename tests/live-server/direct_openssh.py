@@ -32,7 +32,16 @@ def server(root):
         port = sock.getsockname()[1]
 
     # Only the disposable keys work, and input is never evaluated as a command: anything but
-    # the probe gets SFTP, whose checks touch only the temporary folder.
+    # the probes gets SFTP, whose checks touch only the temporary folder. The second probe is
+    # answered with its own bytes, as numbers and as they are.
+    probe = root / "probe.sh"
+    probe.write_text(f"""case "$SSH_ORIGINAL_COMMAND" in
+sutty-probe) echo sutty-ready ;;
+sutty-echo*) printf %s "$SSH_ORIGINAL_COMMAND" | od -An -v -tx1 | tr -d ' \\n'; echo; printf %s "$SSH_ORIGINAL_COMMAND"
+  printf %s "$SSH_ORIGINAL_COMMAND" >&2 ;;
+*) exec {SFTP_SERVER} ;;
+esac
+""", encoding="utf-8")
     config = root / "sshd_config"
     config.write_text(f"""ListenAddress 127.0.0.1
 Port {port}
@@ -50,7 +59,7 @@ PrintLastLog no
 PermitTTY no
 LogLevel ERROR
 Subsystem sftp {SFTP_SERVER}
-ForceCommand test $SSH_ORIGINAL_COMMAND = sutty-probe && echo sutty-ready || exec {SFTP_SERVER}
+ForceCommand /bin/sh "{probe}"
 """, encoding="utf-8")
     with subprocess.Popen(["/usr/sbin/sshd", "-D", "-e", "-f", config]) as daemon:
         try:

@@ -131,8 +131,9 @@ namespace sutty.UI.Views
             TerminalSurface.InputNotRepresentable += (_, name) =>
                 TerminalEncodingMenu.ShowNotSent(EncodingButton, name);
             TerminalEncodingMenu.Attach(EncodingButton, () => _encodingName, SetTerminalEncoding);
-            // A new session starts with the setting. Later changes of the setting leave it alone.
-            SetTerminalEncoding(SettingsService.Current.TerminalEncoding);
+            // A new session starts with the setting, a reconnected one with what its last tab had.
+            // Later changes of the setting leave it alone.
+            SetTerminalEncoding(session.Info.TerminalEncoding ?? SettingsService.Current.TerminalEncoding);
             TerminalSurface.AppShortcutRequested += (_, request) =>
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -311,6 +312,8 @@ namespace sutty.UI.Views
         /// Changes the encoding of this session only, without reconnecting. It applies to what
         /// arrives and what is typed from now on; the screen and scrollback stay as they are.
         /// </summary>
+        internal string EncodingName => _encodingName;
+
         private void SetTerminalEncoding(string? name)
         {
             name = TerminalTextEncoding.Normalize(name);
@@ -615,13 +618,15 @@ namespace sutty.UI.Views
         {
             if (IsDetached) return ClosedCommandResult(command);
             RememberCommand(command);
+            // As it is now, also if the tab gets another encoding while the command waits for its turn.
+            var encoding = _encodingName;
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
                 cancellationToken, _lifetimeToken);
             try { await _commandGate.WaitAsync(cancellation.Token); }
             catch (OperationCanceledException) when (IsDetached) { return ClosedCommandResult(command); }
             try
             {
-                return await RunCommandCoreLockedAsync(command, cancellation.Token);
+                return await RunCommandCoreLockedAsync(command, encoding, cancellation.Token);
             }
             finally
             {
@@ -631,6 +636,7 @@ namespace sutty.UI.Views
 
         private async Task<CommandExecutionResult> RunCommandCoreLockedAsync(
             string command,
+            string encoding,
             CancellationToken cancellationToken)
         {
             if (IsDetached) return ClosedCommandResult(command);
@@ -671,7 +677,7 @@ namespace sutty.UI.Views
                     var marker = $"__sutty_cwd_{Guid.NewGuid():N}__";
                     result = await Session.ExecuteCommandAsync(
                         TerminalDirectoryCommand.Follow(command, ShellDirectoryArgument(_cwd), marker),
-                        cancellationToken);
+                        cancellationToken, encoding);
                     output = result.StandardOutput;
                     var folder = TerminalDirectoryCommand.ReadFollowed(marker, ref output);
                     // A plain cd prints nothing. Show where it led.
@@ -689,7 +695,7 @@ namespace sutty.UI.Views
                 {
                     result = await Session.ExecuteCommandAsync(
                         $"cd {ShellDirectoryArgument(_cwd)} 2>/dev/null || exit $?; {command}",
-                        cancellationToken);
+                        cancellationToken, encoding);
                     output = result.CombinedOutput;
                 }
 

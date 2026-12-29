@@ -13,6 +13,7 @@ internal static class TerminalEncodingSelfTests
         VerifyNames();
         VerifyDecoding();
         VerifyEncoding();
+        VerifyWholeText();
         Console.WriteLine("Remote text encoding self-tests passed.");
     }
 
@@ -81,6 +82,14 @@ internal static class TerminalEncodingSelfTests
         Check(!new TerminalTextEncoding(TerminalTextEncoding.Latin1).TryEncode("rm 한", out _), "ISO-8859-1 refuses Korean");
         Check(!new TerminalTextEncoding(TerminalTextEncoding.Cp949).TryEncode("ok \U0001F600", out _), "code page 949 refuses an emoji");
         Check(!new TerminalTextEncoding(TerminalTextEncoding.EucKr).TryEncode("ok \U0001F600", out _), "EUC-KR refuses an emoji");
+    }
+
+    /// <summary>A command and its output, which arrive whole.</summary>
+    private static void VerifyWholeText()
+    {
+        Check(TerminalTextEncoding.DecodeWhole(TerminalTextEncoding.EucKr, [0xC7, 0xD1, 0xB1, 0xDB, 0x0A]) == "한글\n", "the output of a command is read as EUC-KR");
+        Check(TerminalTextEncoding.DecodeWhole(TerminalTextEncoding.EucKr, [0x61, 0xC7]) == "a\ufffd", "half a character at the end of the output is marked");
+        Check(TerminalTextEncoding.DecodeWhole(null, Encoding.UTF8.GetBytes("한글")) == "한글", "output is UTF-8 unless the session says otherwise");
     }
 
     private static byte[] Encoded(string name, string text)

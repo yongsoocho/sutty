@@ -5,6 +5,7 @@ using System.Text;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 using sutty.Core.Routing;
+using sutty.Core.Terminal;
 using SshNet.Agent;
 
 /// <summary>Programs the user starts or answers during a connection: an SSH agent and a ProxyCommand.</summary>
@@ -12,10 +13,30 @@ internal static class ConnectionHelperTests
 {
     public static async Task RunAsync()
     {
+        VerifyCommandEncodingLeavesTheRestAlone();
         await VerifySlowAgentApprovalAsync();
         await VerifyAgentCancellationAsync();
         if (OperatingSystem.IsWindows()) await VerifyQuotedProxyCommandAsync();
         Console.WriteLine("SSH agent approval and ProxyCommand self-tests passed.");
+    }
+
+    // One connection has one encoding. Only a command that was prepared is written in another one,
+    // never a name or a password, whatever they say.
+    private static void VerifyCommandEncodingLeavesTheRestAlone()
+    {
+        var encoding = new CommandTextEncoding();
+        const string command = "echo 한글";
+        Check(new TerminalTextEncoding(TerminalTextEncoding.EucKr).TryEncode(command, out var bytes), "EUC-KR can write the command");
+        var prepared = encoding.Prepare(command, bytes);
+        Check(encoding.GetBytes(prepared).AsSpan().SequenceEqual(bytes), "a prepared command is sent as the session reads it");
+        foreach (var text in new[] { command, new string(prepared.AsSpan()), "\uFFFFEUC-KR\uFFFF한글", "\uFFFF", "", "비밀번호" })
+            Check(encoding.GetBytes(text).AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(text)), "any other text of the connection stays UTF-8");
+        Check(encoding.Prepare("", []) == "" && encoding.GetBytes("").Length == 0, "an empty command stays empty");
+
+        // SSH.NET reads names and passwords through the same connection. It gets them as they are.
+        const string user = "\uFFFFEUC-KR\uFFFFuser";
+        var info = new ConnectionInfo("127.0.0.1", user, new NoneAuthenticationMethod(user)) { Encoding = encoding };
+        Check(info.Encoding.GetBytes(info.Username).AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(info.Username)), "a user name stays UTF-8");
     }
 
     // The user can take a while to approve a key. Only a missing agent is given up on quickly.

@@ -47,6 +47,13 @@ public sealed class SshConnectionInfo
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsTelnet { get; set; }
 
+    /// <summary>
+    /// The text encoding of the session that this one takes over from after a manual reconnect.
+    /// Null means the default of the settings. Kept in memory only.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? TerminalEncoding { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public SessionMode Mode { get; init; }
 
