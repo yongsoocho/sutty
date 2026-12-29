@@ -21,7 +21,7 @@
 
 | 구분 | Windows | macOS |
 | --- | --- | --- |
-| 지원 CPU/OS | Windows x64, 기존 Windows 지원 기준. ARM64 별도 정식 지원은 승인 전 주장하지 않음 | **Apple Silicon M 시리즈(M1 및 이후 세대, arm64)만 지원. Intel 기반 Mac(x86_64)은 현재와 향후 모두 지원하지 않는다. Universal 빌드·x86_64 대상 구현/테스트/배포 및 호환성 지원은 제품 로드맵에서 영구 제외한다.** 현재 빌드 문서 기준 macOS 14 이상; 실환경 확인 범위는 별도 기록 |
+| 지원 CPU/OS | Windows x64, 기존 Windows 지원 기준. ARM64 별도 정식 지원은 승인 전 주장하지 않음 | **Apple Silicon M 시리즈(M1 및 이후 세대, arm64)만 지원. Intel 기반 Mac(x86_64)은 현재와 향후 모두 지원하지 않는다. Universal 빌드·x86_64 대상 구현/테스트/배포 및 호환성 지원은 제품 로드맵에서 영구 제외한다.** **최소 macOS 14 (M02)**, 실환경 검증 범위는 별도 기록 |
 | 구현 | 기존 C#/.NET, WinUI 3, WebView2/xterm.js, ConPTY, SSH.NET | Swift/SwiftUI/AppKit, SwiftTerm, Unix PTY, libssh2 — 네이티브 독립 앱 |
 | 코드·프로젝트 | `src/`, `tests/`, `extensions/`, `sutty.slnx` | `macOS/` 독립 Xcode 프로젝트, macOS 전용 스크립트/워크플로 |
 | 로컬 셸 | PowerShell/CMD | 계정 로그인 셸(zsh 등) 및 bash |
@@ -29,6 +29,7 @@
 | 일반 배포 | **x64 Single ZIP (단일 sutty.exe)** 우선, 용량 최소화. 기존 MSIX/서명 경로는 별도 배포 과제이며 ZIP과 혼동하지 않음 | arm64 자체 포함 Sutty.app ZIP. 개발용 ad hoc 시험판과 정식 Developer ID/공증 배포를 구분 |
 | OS 통합 | 기존 SSH 클라이언트 실행 파일 대체/실행 인자·등록 정보, Windows Agent 등의 전용 연동 | Cmd/Option 단축키, 메뉴 막대·Dock·Finder·Retina, 키체인, macOS CLI/URI; Windows 전용 API는 적용하지 않음 |
 
+- **M02 · macOS 최소 지원 버전 및 구현 범위 (확정, 2026-12-29):** M 시리즈 arm64 전용이며 최소 지원 OS는 macOS 14, macOS 13 이하는 지원·빌드·테스트 대상에서 제외한다. M 칩 세대별 별도 구현이나 무분별한 OS 버전 분기/호환 계층을 추가하지 않는다. 실제 호환성 결함이 확인될 때만 필요한 최소 OS별 대응을 적용한다. 실제 검증한 버전·환경은 별도 기록하고 전체 OS 버전·M 칩 세대의 자동 CI 매트릭스는 추가하지 않는다(R08). 향후 최소 지원 버전 변경은 별도 사용자 결정 사항이며 현재 네이티브 구현과 Windows 독립 원칙은 유지한다. #287.
 - Repository/main/제품 버전/제품 기획은 하나. 두 앱은 코드·빌드·런타임 의존성·테스트·배포가 사실상 다른 저장소처럼 독립적이며 상호 참조 금지. 한쪽을 위한 공통화/리팩터링으로 다른 쪽을 수정하지 않는다. 공통 문서와 브랜드만 관리하며 승인된 공통 변경의 영향을 양쪽에서 확인한다.
 - 최종 통합 Release 목표: 동일 제품 버전/커밋에 검증된 플랫폼별 자산을 독립 첨부. 한 플랫폼 개발·빌드 실패는 다른 플랫폼의 배포를 막지 않는다. 기존 태그/배포 자산 변경 금지.
 - 현재 공개 상태 스냅샷: Windows v0.7.1 정식 Single ZIP과 macos-v0.7.1 arm64 시험판은 별도 태그. v0.7.2 버전 변경 PR #255/#268은 병합됐으나 기준일 공개 Release는 아님. 배포는 별도 지시/QA 결과에 따른다.
