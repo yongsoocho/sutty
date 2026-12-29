@@ -68,11 +68,7 @@ namespace sutty.UI.Views
         internal Action? RefreshTabIdentity { get; set; }
 
         private readonly string _prompt;
-        private const int MaxTerminalBacklogBytes = 4 * 1024 * 1024;
-        private const int MaxTerminalDrainBytes = 256 * 1024;
         private static readonly TimeSpan TerminalOpenWaitTimeout = TimeSpan.FromSeconds(30);
-        private readonly object _terminalOutputGate = new();
-        private readonly Queue<byte[]> _terminalOutputQueue = new();
         private readonly SemaphoreSlim _commandGate = new(1, 1);
         private readonly CancellationTokenSource _lifetimeCancellation = new();
         private readonly CancellationToken _lifetimeToken;
@@ -81,12 +77,8 @@ namespace sutty.UI.Views
         private readonly List<string> _commandHistory = [];
         private IReadOnlyList<string> _savedCommandSuggestions = [];
         private string? _activeSuggestion;
-        private int _terminalQueuedBytes;
-        private long _terminalDroppedBytes;
-        private bool _terminalBacklogResetPending;
         private int _cellIndex;
         private string _cwd = "~"; // 현재 원격 작업 디렉터리 (cd로 갱신)
-        private int _terminalDrainQueued;
         private int _detached;
         private bool IsDetached => Volatile.Read(ref _detached) != 0;
         private bool _terminalResizeInProgress;
@@ -127,6 +119,7 @@ namespace sutty.UI.Views
             Session.StateChanged += OnStateChanged;
             Session.SftpStateChanged += OnSftpStateChanged;
             Session.TerminalStateChanged += OnTerminalStateChanged;
+            Session.TerminalDataArriving += OnTerminalDataArriving;
             Session.TerminalDataReceived += OnTerminalDataReceived;
             TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
             TerminalSurface.AppShortcutRequested += (_, request) =>
@@ -171,6 +164,7 @@ namespace sutty.UI.Views
             Session.StateChanged -= OnStateChanged;
             Session.SftpStateChanged -= OnSftpStateChanged;
             Session.TerminalStateChanged -= OnTerminalStateChanged;
+            Session.TerminalDataArriving -= OnTerminalDataArriving;
             Session.TerminalDataReceived -= OnTerminalDataReceived;
             _uptimeTimer.Stop();
             _uptimeTimer.Tick -= UptimeTimer_Tick;
@@ -178,7 +172,6 @@ namespace sutty.UI.Views
             TerminalSurface.Loaded -= TerminalSurface_Loaded;
             TerminalSurface.TerminalSizeChanged -= TerminalSurface_TerminalSizeChanged;
             Interlocked.Increment(ref _workingDirectoryRequestVersion);
-            ClearTerminalBacklog();
             WorkingDirectoryChanged = null;
             AppShortcutRequested = null;
             ReconnectRequested = null;
@@ -297,7 +290,6 @@ namespace sutty.UI.Views
                 {
                     // Retire output queued by the previous PTY generation before the new
                     // stream can publish its startup prompt.
-                    ClearTerminalBacklog();
                     TerminalSurface.Reset();
                 }
                 UpdateTerminalStatus(state);
@@ -306,111 +298,11 @@ namespace sutty.UI.Views
             });
         }
 
+        private void OnTerminalDataArriving(object? sender, EventArgs e) => TerminalSurface.WaitForRoom();
+
         private void OnTerminalDataReceived(object? sender, TerminalDataReceivedEventArgs e)
         {
-            if (IsDetached) return;
-            var data = e.Data.ToArray();
-            lock (_terminalOutputGate)
-            {
-                if (IsDetached) return;
-                if (data.Length > MaxTerminalBacklogBytes)
-                {
-                    _terminalDroppedBytes += _terminalQueuedBytes + data.LongLength;
-                    _terminalOutputQueue.Clear();
-                    _terminalQueuedBytes = 0;
-                    _terminalBacklogResetPending = true;
-                }
-                else
-                {
-                    if (_terminalQueuedBytes + data.Length > MaxTerminalBacklogBytes)
-                    {
-                        // A partial VT stream can leave UTF-8/escape parser state invalid.
-                        // Drop the whole pending generation and request an explicit screen
-                        // reset instead of silently trimming arbitrary leading bytes.
-                        _terminalDroppedBytes += _terminalQueuedBytes;
-                        _terminalOutputQueue.Clear();
-                        _terminalQueuedBytes = 0;
-                        _terminalBacklogResetPending = true;
-                    }
-
-                    _terminalOutputQueue.Enqueue(data);
-                    _terminalQueuedBytes += data.Length;
-                }
-            }
-            QueueTerminalDrain();
-        }
-
-        private void QueueTerminalDrain()
-        {
-            if (IsDetached || Interlocked.Exchange(ref _terminalDrainQueued, 1) != 0)
-                return;
-
-            if (!DispatcherQueue.TryEnqueue(DrainTerminalOutput))
-            {
-                Interlocked.Exchange(ref _terminalDrainQueued, 0);
-                ClearTerminalBacklog();
-            }
-        }
-
-        private void DrainTerminalOutput()
-        {
-            if (IsDetached)
-            {
-                Interlocked.Exchange(ref _terminalDrainQueued, 0);
-                ClearTerminalBacklog();
-                return;
-            }
-            List<byte[]> batch = [];
-            long droppedBytes;
-            bool resetScreen;
-            lock (_terminalOutputGate)
-            {
-                var batchBytes = 0;
-                while (_terminalOutputQueue.Count > 0 && batchBytes < MaxTerminalDrainBytes)
-                {
-                    var data = _terminalOutputQueue.Dequeue();
-                    _terminalQueuedBytes -= data.Length;
-                    batchBytes += data.Length;
-                    batch.Add(data);
-                }
-
-                droppedBytes = _terminalDroppedBytes;
-                resetScreen = _terminalBacklogResetPending;
-                _terminalDroppedBytes = 0;
-                _terminalBacklogResetPending = false;
-            }
-
-            if (resetScreen)
-            {
-                var warning = Loc.T(
-                    $"\r\n[sutty: 터미널 출력이 너무 빨라 {droppedBytes:N0}바이트를 버리고 화면을 재설정했습니다.]\r\n",
-                    $"\r\n[sutty: terminal output exceeded the 4 MiB backlog; dropped {droppedBytes:N0} bytes and reset the screen.]\r\n");
-                TerminalSurface.Reset(warning);
-            }
-
-            foreach (var data in batch)
-                TerminalSurface.Write(data);
-
-            Interlocked.Exchange(ref _terminalDrainQueued, 0);
-            if (HasTerminalBacklog())
-                QueueTerminalDrain();
-        }
-
-        private bool HasTerminalBacklog()
-        {
-            lock (_terminalOutputGate)
-                return _terminalOutputQueue.Count > 0 || _terminalBacklogResetPending;
-        }
-
-        private void ClearTerminalBacklog()
-        {
-            lock (_terminalOutputGate)
-            {
-                _terminalOutputQueue.Clear();
-                _terminalQueuedBytes = 0;
-                _terminalDroppedBytes = 0;
-                _terminalBacklogResetPending = false;
-            }
+            if (!IsDetached) TerminalSurface.Write(e.Data);
         }
 
         private void UpdateTerminalStatus(TerminalState state)
@@ -1100,7 +992,6 @@ namespace sutty.UI.Views
             if (!_shellLifetime.CanStartAutomatically) return;
 
             _requestedTerminalSize = TerminalSurface.ViewportSize;
-            ClearTerminalBacklog();
             TerminalSurface.Reset();
 
             try

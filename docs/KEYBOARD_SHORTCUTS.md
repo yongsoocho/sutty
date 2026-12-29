@@ -26,6 +26,7 @@
 | `Ctrl+,` | 전체 페이지 Settings 열기 | Open full-page Settings |
 | `Ctrl+Shift+F` | 터미널 출력 검색 | Search terminal output, including in full-screen mode |
 | `Ctrl+F` | 일반 셸에서는 검색, 전체 화면에서는 프로그램에 전달 | Search in the normal shell buffer, or send Ctrl+F to an alternate-screen program |
+| `Ctrl+Shift+6` | 제어 문자 `^^`(0x1E)를 터미널로 전송. 일부 네트워크 장비의 중단 키 | Send the control character `^^` (0x1E), the break key of some network devices, to the terminal |
 | `Ctrl+Insert` | 선택한 입력/터미널 텍스트 복사. 선택이 없으면 무시 | Copy selected input or terminal text; ignored without a selection |
 | `Shift+Insert` | Commands 입력 또는 현재 터미널에 한 번 붙여넣기 | Paste once into Commands input or the active terminal |
 | 터미널 드래그 / Terminal drag | 마우스를 놓으면 선택 영역 복사 | Copy the selection when the mouse button is released |
