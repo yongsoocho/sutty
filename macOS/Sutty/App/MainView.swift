@@ -108,8 +108,8 @@ struct MainView: View {
             if !isStacked { WindowDragArea().frame(height: Self.strip).background(palette[.appBg]) }
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    if page == .assistant { AssistantHeader(chats: model.chats) }
-                    Spacer(minLength: 0)
+                    // The header of the chat has its own space in the middle. A second one would take half of it.
+                    if page == .assistant { AssistantHeader(chats: model.chats) } else { Spacer(minLength: 0) }
                     IconButton("xmark", T("보조 패널 닫기", "Close supporting pane"), size: 28) { model.closePage() }.accessibilityIdentifier("closePanel")
                 }
                 .padding(.horizontal, 8).padding(.vertical, 4)
