@@ -61,6 +61,20 @@ public sealed record SftpTransferOptions
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Func<SftpConflict, CancellationToken, Task<SftpConflictPolicy?>>? AskConflict { get; init; }
+    /// <summary>
+    /// Set when the user goes on with an earlier run. Asks whether to copy a file from its beginning, because what
+    /// that run left cannot be trusted. The reason is its argument. False ends the transfer. Not stored.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<string, CancellationToken, Task<bool>>? AskRestart { get; init; }
+    /// <summary>The earlier run had copied a part of this one file. Not stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ExpectsPartial { get; init; }
+    /// <summary>
+    /// The user agreed to copy this file from its beginning. A retry of that copy still goes on where it stopped.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal bool StartsOver { get; init; }
     public bool Resume { get; init; } = true;
     public bool VerifyChecksum { get; init; } = true;
     public bool RetryEnabled { get; init; } = true;
@@ -155,7 +169,8 @@ public sealed record SftpTransferResult(
     long ResumedBytes,
     string? Sha256,
     TimeSpan Duration,
-    int FilesSkipped = 0);
+    int FilesSkipped = 0,
+    int LinksExcluded = 0);
 
 /// <summary>
 /// A bounded, non-destructive preview shown before a remote directory is removed.

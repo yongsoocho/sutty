@@ -1669,13 +1669,19 @@ namespace sutty.UI.Views
                     ? await _multiSftpCoordinator.RetryFailedAsync(
                         _lastMultiSftpSourcePath,
                         leasedFailures,
-                        _lastMultiSftpOptions ?? CreateSftpTransferOptions(SftpConflictPolicy.Skip),
+                        (_lastMultiSftpOptions ?? CreateSftpTransferOptions(SftpConflictPolicy.Skip)) with
+                        {
+                            AskRestart = SftpConflictDialog.CreateRestartQuestion(DispatcherQueue, () => Content.XamlRoot),
+                        },
                         progress)
                     : await _multiSftpCoordinator.RetryFailedDownloadAsync(
                         _lastMultiSftpSourcePath,
                         _lastMultiSftpDestinationPath,
                         leasedFailures,
-                        _lastMultiSftpOptions ?? CreateSftpTransferOptions(SftpConflictPolicy.Skip),
+                        (_lastMultiSftpOptions ?? CreateSftpTransferOptions(SftpConflictPolicy.Skip)) with
+                        {
+                            AskRestart = SftpConflictDialog.CreateRestartQuestion(DispatcherQueue, () => Content.XamlRoot),
+                        },
                         progress);
                 PersistMultiSftpBatch(_lastMultiSftpQueueJobId, _lastMultiSftpBatch);
                 panel.CompleteSftpBatch(_lastMultiSftpBatch);
@@ -1756,6 +1762,7 @@ namespace sutty.UI.Views
                 {
                     JobId = job.Id,
                     AskConflict = SftpConflictDialog.CreateAnswers(DispatcherQueue, () => Content.XamlRoot).DecideAsync,
+                    AskRestart = SftpConflictDialog.CreateRestartQuestion(DispatcherQueue, () => Content.XamlRoot),
                 };
                 var progress = CreateMultiSftpProgress(panel, job.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(

@@ -133,6 +133,7 @@ public sealed partial class SshNetSftpService
                 throw new FileNotFoundException($"Local path does not exist: {localPath}", localPath);
 
             var root = new DirectoryInfo(localPath);
+            normalizedOptions = normalizedOptions with { ExpectsPartial = false }; // That is about a single file.
             using var record = OpenJobRecord(normalizedOptions, SftpTransferDirection.Upload, root.FullName, destination);
             if (await ChooseFolderAsync(normalizedOptions, record, root.FullName, destination, path => Client.Exists(path), ct)
                     .ConfigureAwait(false) is not { } uploadFolder)
@@ -226,7 +227,8 @@ public sealed partial class SshNetSftpService
                 resumedBytes,
                 singleChecksum,
                 Stopwatch.GetElapsedTime(started),
-                filesSkipped);
+                filesSkipped,
+                tree.Links);
         }
         finally
         {
@@ -317,6 +319,8 @@ public sealed partial class SshNetSftpService
             var tree = await Task.Run(
                 () => EnumerateRemoteTreeCore(Client, source, ct),
                 ct).ConfigureAwait(false);
+            normalizedOptions = normalizedOptions with { ExpectsPartial = false }; // That is about a single file.
+            var links = tree.Count(item => item.Entry.IsSymbolicLink);
             var files = tree.Where(item =>
                     !item.Entry.IsDirectory &&
                     !item.Entry.IsSymbolicLink &&
@@ -386,7 +390,8 @@ public sealed partial class SshNetSftpService
                 resumedBytes,
                 singleChecksum,
                 Stopwatch.GetElapsedTime(started),
-                filesSkipped);
+                filesSkipped,
+                links);
         }
         finally
         {
@@ -401,13 +406,46 @@ public sealed partial class SshNetSftpService
     private static async Task<FileTransferResult> AskOnConflictAsync(
         SftpTransferOptions options, Func<SftpTransferOptions, Task<FileTransferResult>> transfer, CancellationToken ct)
     {
-        try { return await transfer(options).ConfigureAwait(false); }
-        catch (SftpTransferConflictException conflict) when (options.AskConflict is not null)
+        while (true)
         {
-            if (await options.AskConflict(new SftpConflict(conflict.SourcePath, conflict.DestinationPath), ct)
-                    .ConfigureAwait(false) is not { } answer) throw;
-            return await transfer(options with { ConflictPolicy = answer }).ConfigureAwait(false);
+            try { return await transfer(options).ConfigureAwait(false); }
+            catch (SftpTransferConflictException conflict) when (
+                options.AskConflict is not null && options.EffectiveConflictPolicy == SftpConflictPolicy.Ask)
+            {
+                if (await options.AskConflict(new SftpConflict(conflict.SourcePath, conflict.DestinationPath), ct)
+                        .ConfigureAwait(false) is not { } answer || answer == SftpConflictPolicy.Ask) throw;
+                options = options with { ConflictPolicy = answer };
+            }
+            catch (SftpTransferUnresumableException doubt) when (options is { AskRestart: not null, StartsOver: false })
+            {
+                if (!await options.AskRestart(doubt.Message, ct).ConfigureAwait(false)) throw;
+                options = options with { StartsOver = true };
+            }
         }
+    }
+
+    /// <summary>
+    /// The user goes on with an earlier run, but its partial file is not proven to belong to this source.
+    /// Copying from the beginning is then the user's choice, never a silent one.
+    /// </summary>
+    private static void RequireChoiceToStartOver(
+        SftpTransferOptions options, string name, SftpTransferCheckpoint? checkpoint, long length, long sourceTicks, bool hasPartial)
+    {
+        if (options.AskRestart is null || options.StartsOver || !options.Resume) return;
+        (string Korean, string English) reason;
+        if (checkpoint is not null && (checkpoint.TotalBytes != length || checkpoint.SourceLastWriteUtcTicks != sourceTicks))
+            reason = ("중단된 뒤 원본 파일이 바뀌었습니다.", "The source has changed since.");
+        else if (checkpoint is not null && hasPartial)
+            reason = ("임시 파일이 원본과 맞지 않습니다.", "The temporary file does not fit the source.");
+        else if (checkpoint is { TransferredBytes: > 0 })
+            reason = ("임시 파일이 없습니다.", "Its temporary file is gone.");
+        else if (hasPartial)
+            reason = ("이어받기 기록이 없어 임시 파일을 확인할 수 없습니다.", "Without its resume record the temporary file cannot be trusted.");
+        else if (checkpoint is null && options.ExpectsPartial)
+            reason = ("이어받기 기록과 임시 파일이 없습니다.", "Its resume record and its temporary file are gone.");
+        else
+            return; // Nothing of this file was copied before.
+        throw new SftpTransferUnresumableException(name, reason.Korean, reason.English);
     }
 
     // No file of a folder has this name, so the record can hold the folder itself beside them.
@@ -607,6 +645,7 @@ public sealed partial class SshNetSftpService
             }
         }
 
+        var isProven = false;
         if (options.Resume && checkpoint is not null &&
             checkpoint.TotalBytes == source.Length &&
             checkpoint.SourceLastWriteUtcTicks == sourceTicks &&
@@ -614,9 +653,12 @@ public sealed partial class SshNetSftpService
             client.Exists(partialPath))
         {
             var partialLength = client.GetAttributes(partialPath).Size;
-            if (partialLength >= 0 && partialLength <= source.Length)
+            isProven = partialLength >= 0 && partialLength <= source.Length;
+            if (isProven)
                 offset = partialLength;
         }
+        if (!isProven && options.AskRestart is not null)
+            RequireChoiceToStartOver(options, source.Name, checkpoint, source.Length, sourceTicks, client.Exists(partialPath));
 
         if (!options.Resume || offset == 0)
         {
@@ -787,6 +829,7 @@ public sealed partial class SshNetSftpService
         using var claim = _checkpointStore.ClaimStagedFile(id);
         var checkpoint = _checkpointStore.Load(id, ct);
         var offset = 0L;
+        var isProven = false;
         if (options.Resume && checkpoint is not null &&
             checkpoint.TotalBytes == attributes.Size &&
             checkpoint.SourceLastWriteUtcTicks == sourceTicks &&
@@ -794,9 +837,12 @@ public sealed partial class SshNetSftpService
             File.Exists(partialPath))
         {
             var partialLength = new FileInfo(partialPath).Length;
-            if (partialLength >= 0 && partialLength <= attributes.Size)
+            isProven = partialLength >= 0 && partialLength <= attributes.Size;
+            if (isProven)
                 offset = partialLength;
         }
+        if (!isProven)
+            RequireChoiceToStartOver(options, RemotePath.GetName(remotePath), checkpoint, attributes.Size, sourceTicks, File.Exists(partialPath));
 
         if (!options.Resume || offset == 0)
         {
@@ -1008,6 +1054,7 @@ public sealed partial class SshNetSftpService
     {
         OperationCanceledException => false,
         SftpTransferConflictException => false,
+        SftpTransferUnresumableException => false,
         SftpPathNotFoundException => false,
         SftpPermissionDeniedException => false,
         SshAuthenticationException => false,
@@ -1155,8 +1202,9 @@ public sealed partial class SshNetSftpService
     {
         var directories = new List<LocalDirectory>();
         var files = new List<LocalFile>();
+        var links = 0;
         Walk(root, "");
-        return new LocalTree(directories, files);
+        return new LocalTree(directories, files, links);
 
         void Walk(DirectoryInfo directory, string relativeDirectory)
         {
@@ -1166,7 +1214,10 @@ public sealed partial class SshNetSftpService
             {
                 ct.ThrowIfCancellationRequested();
                 if (LocalLink.IsLink(childDirectory))
+                {
+                    links++;
                     continue;
+                }
                 var relative = string.IsNullOrEmpty(relativeDirectory)
                     ? childDirectory.Name
                     : Path.Combine(relativeDirectory, childDirectory.Name);
@@ -1183,7 +1234,10 @@ public sealed partial class SshNetSftpService
             {
                 ct.ThrowIfCancellationRequested();
                 if (LocalLink.IsLink(file))
+                {
+                    links++;
                     continue;
+                }
                 var relative = string.IsNullOrEmpty(relativeDirectory)
                     ? file.Name
                     : Path.Combine(relativeDirectory, file.Name);
@@ -1561,7 +1615,7 @@ public sealed partial class SshNetSftpService
         bool Skipped = false);
     private sealed record LocalDirectory(DirectoryInfo Info, string RelativePath);
     private sealed record LocalFile(FileInfo Info, string RelativePath);
-    private sealed record LocalTree(List<LocalDirectory> Directories, List<LocalFile> Files);
+    private sealed record LocalTree(List<LocalDirectory> Directories, List<LocalFile> Files, int Links);
 }
 
 /// <summary>
@@ -1589,6 +1643,11 @@ public sealed class SftpChecksumMismatchException(string sourcePath, string dest
 public sealed class SftpTransferBusyException(Exception inner)
     : Exception("다른 Sutty 창에서 같은 파일을 전송하고 있습니다. 끝난 뒤 다시 시도하세요. / " +
         "Another Sutty window is transferring this file. Try again when it has finished.", inner);
+
+/// <summary>What an earlier run copied cannot be gone on with for certain. Only the user starts over.</summary>
+public sealed class SftpTransferUnresumableException(string name, string korean, string english)
+    : Exception($"'{name}'을(를) 이어받을 수 없습니다. {korean} 처음부터 다시 전송해야 합니다. / " +
+        $"'{name}' cannot be resumed. {english} It has to be transferred again from the beginning.");
 
 /// <summary>Raised when a job retained the interactive Ask policy but reaches a collision.</summary>
 public sealed class SftpTransferConflictException(string sourcePath, string destinationPath)

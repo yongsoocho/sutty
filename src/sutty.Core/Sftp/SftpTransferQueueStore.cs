@@ -73,6 +73,8 @@ public sealed record SftpQueuedTarget
     public SftpTransferPhase? Phase { get; init; }
     public int FilesTransferred { get; init; }
     public int FilesSkipped { get; init; }
+    /// <summary>The links in a folder, which are never copied.</summary>
+    public int LinksExcluded { get; init; }
     public long ResumedBytes { get; init; }
     public string? Error { get; init; }
     public DateTimeOffset UpdatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -145,6 +147,12 @@ public sealed class SftpTransferQueueStore
     public event EventHandler<SftpTransferQueueChangedEventArgs>? Changed;
 
     public string StoragePath => _path;
+
+    /// <summary>
+    /// Where a queue is kept that made no sense, if this store came across one. New transfers go on
+    /// without it, and nothing in it is resumed.
+    /// </summary>
+    public string? DamagedCopyPath { get; private set; }
 
     public IReadOnlyList<SftpQueuedJob> GetAll()
     {
@@ -420,6 +428,7 @@ public sealed class SftpTransferQueueStore
                 State = state,
                 FilesTransferred = result?.FilesTransferred ?? previous.FilesTransferred,
                 FilesSkipped = result?.FilesSkipped ?? previous.FilesSkipped,
+                LinksExcluded = result?.LinksExcluded ?? previous.LinksExcluded,
                 ResumedBytes = result?.ResumedBytes ?? previous.ResumedBytes,
                 BytesTransferred = Math.Max(previous.BytesTransferred, bytesTransferred),
                 TotalBytes = Math.Max(previous.TotalBytes, totalBytes),
@@ -718,13 +727,20 @@ public sealed class SftpTransferQueueStore
                 SftpQueueJsonContext.Default.SftpTransferQueueDocument)
                 ?? new SftpTransferQueueDocument();
             document.Jobs ??= [];
+            if (document.Jobs.Any(job => job?.Targets is null))
+                throw new JsonException("The transfer queue contains an incomplete job.");
             if (document.Jobs.Count > MaximumJobs)
                 throw new JsonException("The transfer queue contains too many jobs.");
             return document;
         }
-        catch (JsonException error) when (!tolerateInvalid)
+        catch (JsonException) when (!tolerateInvalid)
         {
-            throw new InvalidDataException("The transfer queue document is invalid.", error);
+            // Every caller holds the document lock, so no other window saves meanwhile. The file gets a name of
+            // its own and is never deleted or written over. If it cannot be moved, nothing replaces it.
+            var copy = $"{_path}.damaged-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..^24];
+            File.Move(_path, copy);
+            DamagedCopyPath = copy;
+            return new SftpTransferQueueDocument();
         }
         catch (Exception error) when (tolerateInvalid &&
             error is IOException or UnauthorizedAccessException or JsonException)

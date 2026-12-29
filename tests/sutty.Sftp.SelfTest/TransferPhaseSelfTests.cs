@@ -30,6 +30,22 @@ internal static class TransferPhaseSelfTests
                 "verification and promotion precede completed progress");
             Assert(await File.ReadAllTextAsync(destination) == "new content", "completed transfer has promoted new data");
 
+            // A queue that makes no sense is kept as it was, and new transfers go on without it.
+            var damagedPath = Path.Combine(scratch, "damaged", "queue.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(damagedPath)!);
+            const string damagedText = "{\"Jobs\":[{\"Id\":";
+            await File.WriteAllTextAsync(damagedPath, damagedText);
+            var damagedQueue = new SftpTransferQueueStore(damagedPath);
+            Assert(damagedQueue.RecoverIncomplete().Count == 0 && damagedQueue.DamagedCopyPath is not null &&
+                   await File.ReadAllTextAsync(damagedQueue.DamagedCopyPath) == damagedText, "a damaged queue is set aside unchanged");
+            damagedQueue.Upsert(new SftpQueuedJob
+            {
+                SourcePath = source, DestinationPath = destination,
+                Targets = [new SftpQueuedTarget { Id = "host-a", SourcePath = source, DestinationPath = destination }],
+            });
+            var otherWindow = new SftpTransferQueueStore(damagedPath);
+            Assert(otherWindow.GetAll().Count == 1 && otherWindow.DamagedCopyPath is null, "new transfers are stored after a damaged queue");
+
             var queue = new SftpTransferQueueStore(Path.Combine(scratch, "queue.json"));
             var job = new SftpQueuedJob
             {
