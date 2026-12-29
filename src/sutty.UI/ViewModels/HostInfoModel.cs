@@ -40,6 +40,8 @@ public class HostInfoModel
     public string Outcome { get; set; } = "Unknown";
     public string? ErrorCode { get; set; }
     public HostRouteProfile Route { get; set; } = new();
+    /// <summary>False for a history entry that does not tell which route it used.</summary>
+    public bool IsRouteKnown { get; set; } = true;
     public List<HostTunnelProfile> Tunnels { get; set; } = [];
 
     /// <summary>상단 고정(TOP) 카드일 때만 채워지는 총 접속 횟수.</summary>

@@ -894,7 +894,7 @@ public sealed partial class HomePanel : UserControl
             ProxyDns = true,
         };
         // The user typed this form, and it only connected to the last host. Naming another server is a new host.
-        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim(), RouteKey(route)) == true)
+        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim(), TypedKey(route, _authMethod, _authMethod == SshAuthMethod.PublicKey ? KeyPathBox.Text.Trim() : "")) == true)
             _saved = null;
 
         var info = new SshConnectionInfo
@@ -942,11 +942,11 @@ public sealed partial class HomePanel : UserControl
         if (!ReferenceEquals(info, _submitted) || info.IsOneTimeBastion) return;
         var filledFromHost = _saved is { TypedRoute: null };
         _saved = SavedHostBinding.Create(info.SavedHostId, info.CredentialId, info.Host, info.Port, info.Username)
-            is { } saved ? saved with { TypedRoute = filledFromHost ? null : RouteKey(info.Route) } : null;
+            is { } saved ? saved with { TypedRoute = filledFromHost ? null : TypedKey(info.Route, info.AuthMethod, info.PrivateKeyPath) } : null;
     }
 
-    private static string RouteKey(ConnectionRoute route) =>
-        $"{route.Type}|{route.Host}|{route.Port}|{route.Command}";
+    private static string TypedKey(ConnectionRoute route, SshAuthMethod auth, string? keyPath) =>
+        $"{route.Type}|{route.Host}|{route.Port}|{route.Username}|{route.Command}|{auth}|{keyPath}";
 
     private SshConnectionInfo? _submitted;
 

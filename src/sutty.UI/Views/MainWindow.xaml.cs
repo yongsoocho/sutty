@@ -3135,7 +3135,9 @@ namespace sutty.UI.Views
                         info.Tags,
                         outcome.ToString(),
                         errorCode,
-                        timer.ElapsedMilliseconds);
+                        timer.ElapsedMilliseconds,
+                        info.SavedHostId,
+                        info.Route.Type.ToString());
                 }
                 catch (Exception historyError) when (historyError is System.IO.IOException or
                                                      Microsoft.Data.Sqlite.SqliteException or

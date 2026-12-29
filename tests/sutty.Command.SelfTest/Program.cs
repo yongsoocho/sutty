@@ -585,6 +585,28 @@ try
         "connection history preserves all four authentication types");
     Assert(recent.All(item => item.DurationMilliseconds is >= 0), "connection duration");
 
+    // Two saved hosts can share a private address behind different jump hosts.
+    HostProfile Behind(string id, string jump) => new()
+    {
+        Id = id, DisplayName = id, Host = "10.0.0.5", Port = 22, Username = "ops",
+        Route = new HostRouteProfile { Id = id, Type = "SshJump", Host = jump, Port = 22 },
+    };
+    HostProfile[] twins = [Behind("east", "jump-east"), Behind("west", "jump-west")];
+    HostHistoryStore.Append("west", "10.0.0.5", "ops", 22, outcome: "Success", profileId: "west", routeType: "SshJump");
+    HostHistoryStore.Append("typed", "10.0.0.5", "ops", 22, outcome: "Success", routeType: "SshJump");
+    HostHistoryStore.Append("typed-direct", "10.0.0.5", "ops", 22, outcome: "Success");
+    var routes = HostHistoryStore.GetRecent(10).Where(item => item.Hostname == "10.0.0.5").ToDictionary(item => item.Alias);
+    Assert(routes["west"].FindProfile(twins) is ({ Id: "west" }, true), "a recent connection returns to the saved host it used");
+    Assert(routes["west"].FindProfile([twins[0]]) is (null, false), "a deleted host is not replaced by another one with its address");
+    Assert(routes["typed"].FindProfile(twins) is (null, false), "an unsaved jump route is never replaced by a direct connection");
+    Assert(routes["typed-direct"].FindProfile(twins) is (null, true), "an unsaved direct connection stays direct");
+    HostProfile savedLater = new() { Id = "later", Host = "10.0.0.5", Port = 22, Username = "ops" };
+    Assert(routes["typed-direct"].FindProfile([.. twins, savedLater]) is ({ Id: "later" }, true), "a direct host saved afterwards is found");
+    var older = new HostHistoryEntry { Alias = "old", Hostname = "10.0.0.5", Username = "ops" };
+    Assert(older.FindProfile(twins) is (null, false) && older.FindProfile([twins[1]]) is ({ Id: "west" }, true) &&
+           older.FindProfile([]) is (null, true), "an entry from an earlier version matches only a single saved host");
+    foreach (var route in routes.Values) HostHistoryStore.DeleteEntry(route.Id);
+
     var frequent = HostHistoryStore.GetMostFrequent(4);
     Assert(frequent[0].Hostname == "api.example", "frequent host ordering");
     Assert(frequent[0].ConnectionCount == 2, "frequent host counts successful attempts");

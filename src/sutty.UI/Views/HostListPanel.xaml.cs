@@ -71,8 +71,25 @@ public sealed partial class HostListPanel : UserControl
 
     private void OnRouteRequested(object? sender, HostInfoModel host) => RouteRequested?.Invoke(this, host);
 
-    private void OnCardClicked(object? sender, HostInfoModel host)
-        => ConnectRequested?.Invoke(this, host);
+    private async void OnCardClicked(object? sender, HostInfoModel host)
+    {
+        if (host.IsRouteKnown) ConnectRequested?.Invoke(this, host);
+        else await ShowUnknownRouteAsync(host);
+    }
+
+    private async Task ShowUnknownRouteAsync(HostInfoModel host) => await new ContentDialog
+    {
+        XamlRoot = XamlRoot,
+        Title = Helpers.Loc.T("접속 경로 확인", "Check the connection route"),
+        Content = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Text = $"{host.Username}@{host.Hostname}:{host.Port}\n\n" + Helpers.Loc.T(
+                "이 기록만으로는 어느 저장 호스트나 경유 서버로 접속했는지 알 수 없습니다. 저장된 호스트에서 선택하거나 Home에서 경로를 입력해 연결하세요.",
+                "This entry does not tell which saved host or jump server was used. Choose the saved host, or enter the route in Home."),
+        },
+        CloseButtonText = Helpers.Loc.T("닫기", "Close"),
+    }.ShowThemedInTurnAsync(() => XamlRoot is not null, default);
 
     public void RefreshFromStore()
     {
@@ -94,6 +111,11 @@ public sealed partial class HostListPanel : UserControl
             {
                 HostProfileStore.SetFavorite(host.ProfileId, !host.IsPinned);
                 RefreshFromStore();
+                return;
+            }
+            if (!host.IsRouteKnown)
+            {
+                await ShowUnknownRouteAsync(host);
                 return;
             }
 
@@ -293,10 +315,6 @@ public sealed partial class HostListPanel : UserControl
             HostHistoryStore.Purge(SettingsService.Current.HistoryRetentionDays);
 
             var profiles = HostProfileStore.GetAll(limit: 1_000);
-            var profileByConnection = profiles
-                .Where(profile => !profile.IsExternalCommand)
-                .GroupBy(profile => ConnectionKey(profile.Host, profile.Port, profile.Username))
-                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
             foreach (var profile in profiles.Where(profile => profile.IsFavorite))
                 _allTop.Add(FromProfile(profile));
@@ -305,7 +323,7 @@ public sealed partial class HostListPanel : UserControl
                 _allSaved.Add(FromProfile(profile));
 
             foreach (var entry in HostHistoryStore.GetRecent(150))
-                _allRecent.Add(FromHistory(entry, FindProfile(entry, profileByConnection)));
+                _allRecent.Add(FromHistory(entry, profiles));
         }
         catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or
                                       IOException or UnauthorizedAccessException)
@@ -337,37 +355,34 @@ public sealed partial class HostListPanel : UserControl
         Tunnels = [.. profile.Tunnels],
     };
 
-    private static HostInfoModel FromHistory(HostHistoryEntry entry, HostProfile? profile) => new()
+    private static HostInfoModel FromHistory(HostHistoryEntry entry, IReadOnlyList<HostProfile> profiles)
     {
-        Id = entry.Id,
-        HistoryEntryId = entry.Id,
-        ProfileId = profile?.Id,
-        CredentialId = profile?.CredentialId,
-        Alias = entry.Alias,
-        Hostname = entry.Hostname,
-        LastConnected = entry.ConnectedAt,
-        ConnectionCount = entry.ConnectionCount,
-        IsPinned = profile?.IsFavorite == true,
-        Username = entry.Username,
-        Port = entry.Port,
-        AuthMethod = entry.AuthMethod,
-        PrivateKeyPath = entry.PrivateKeyPath,
-        Tags = [.. entry.Tags],
-        GroupName = profile?.GroupName ?? "",
-        Environment = profile?.Environment ?? HostEnvironments.Unclassified,
-        Outcome = entry.Outcome,
-        ErrorCode = entry.ErrorCode,
-        Route = profile?.Route ?? new HostRouteProfile(),
-        Tunnels = profile is null ? [] : [.. profile.Tunnels],
-    };
-
-    private static HostProfile? FindProfile(
-        HostHistoryEntry entry,
-        IReadOnlyDictionary<string, HostProfile> profileByConnection) =>
-        profileByConnection.GetValueOrDefault(ConnectionKey(entry.Hostname, entry.Port, entry.Username));
-
-    private static string ConnectionKey(string host, int port, string username) =>
-        $"{host.Trim().ToLowerInvariant()}\u001f{port}\u001f{username.Trim().ToLowerInvariant()}";
+        var (profile, routeKnown) = entry.FindProfile(profiles);
+        return new()
+        {
+            Id = entry.Id,
+            HistoryEntryId = entry.Id,
+            ProfileId = profile?.Id,
+            CredentialId = profile?.CredentialId,
+            Alias = entry.Alias,
+            Hostname = entry.Hostname,
+            LastConnected = entry.ConnectedAt,
+            ConnectionCount = entry.ConnectionCount,
+            IsPinned = profile?.IsFavorite == true,
+            Username = entry.Username,
+            Port = entry.Port,
+            AuthMethod = entry.AuthMethod,
+            PrivateKeyPath = entry.PrivateKeyPath,
+            Tags = [.. entry.Tags],
+            GroupName = profile?.GroupName ?? "",
+            Environment = profile?.Environment ?? HostEnvironments.Unclassified,
+            Outcome = entry.Outcome,
+            ErrorCode = entry.ErrorCode,
+            Route = profile?.Route ?? new HostRouteProfile(),
+            Tunnels = profile is null ? [] : [.. profile.Tunnels],
+            IsRouteKnown = routeKnown,
+        };
+    }
 
     private Func<bool>? _focusRequest;
 

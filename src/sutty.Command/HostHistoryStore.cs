@@ -26,6 +26,34 @@ public sealed class HostHistoryEntry
     public string Outcome { get; set; } = "Unknown";
     public string? ErrorCode { get; set; }
     public long? DurationMilliseconds { get; set; }
+
+    /// <summary>The saved host used, empty for none. Null in entries written before this was recorded.</summary>
+    public string? ProfileId { get; set; }
+    /// <summary>The route used, such as Direct or SshJump. Null in entries written before this was recorded.</summary>
+    public string? RouteType { get; set; }
+
+    /// <summary>
+    /// The saved host this entry belongs to. <c>RouteKnown</c> is false when connecting from the entry
+    /// would have to guess the route: several saved hosts share the address, the saved host is gone, or
+    /// a jump host or proxy was used that history does not keep. Never fall back to Direct then.
+    /// </summary>
+    public (HostProfile? Profile, bool RouteKnown) FindProfile(IEnumerable<HostProfile> profiles)
+    {
+        if (!string.IsNullOrEmpty(ProfileId))
+        {
+            var used = profiles.FirstOrDefault(profile => profile.Id == ProfileId);
+            return (used, used is not null);
+        }
+        var sameAddress = profiles.Where(profile => !profile.IsExternalCommand && profile.Port == Port &&
+            string.Equals(profile.Host.Trim(), Hostname.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(profile.Username.Trim(), Username.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (ProfileId is null) return (sameAddress.Length == 1 ? sameAddress[0] : null, sameAddress.Length < 2);
+
+        // Not saved at that time. A host saved since then is the same one only if it takes the same way.
+        if (RouteType is not "Direct") return (null, false);
+        var direct = sameAddress.Where(profile => profile.Route.Type == "Direct").ToArray();
+        return (direct.Length == 1 ? direct[0] : null, true);
+    }
 }
 
 /// <summary>
@@ -59,7 +87,9 @@ public static class HostHistoryStore
                         tags_json        TEXT    NOT NULL DEFAULT '[]',
                         outcome          TEXT    NOT NULL DEFAULT 'Unknown',
                         error_code       TEXT,
-                        duration_ms      INTEGER
+                        duration_ms      INTEGER,
+                        profile_id       TEXT,
+                        route_type       TEXT
                     );
                     CREATE INDEX IF NOT EXISTS idx_log_hostname ON connection_log(hostname);
                     CREATE INDEX IF NOT EXISTS idx_log_connected ON connection_log(connected_at);
@@ -89,6 +119,8 @@ public static class HostHistoryStore
             EnsureColumn(conn, "connection_log", "outcome", "TEXT NOT NULL DEFAULT 'Unknown'");
             EnsureColumn(conn, "connection_log", "error_code", "TEXT");
             EnsureColumn(conn, "connection_log", "duration_ms", "INTEGER");
+            EnsureColumn(conn, "connection_log", "profile_id", "TEXT");
+            EnsureColumn(conn, "connection_log", "route_type", "TEXT");
 
             EnsureColumn(conn, "host_pins", "username", "TEXT NOT NULL DEFAULT ''");
             EnsureColumn(conn, "host_pins", "port", "INTEGER NOT NULL DEFAULT 0");
@@ -113,7 +145,9 @@ public static class HostHistoryStore
         IEnumerable<string>? tags = null,
         string outcome = "Unknown",
         string? errorCode = null,
-        long? durationMilliseconds = null)
+        long? durationMilliseconds = null,
+        string? profileId = null,
+        string routeType = "Direct")
     {
         if (string.IsNullOrWhiteSpace(hostname)) return;
 
@@ -127,11 +161,11 @@ public static class HostHistoryStore
             INSERT INTO connection_log (
                 alias, hostname, connected_at,
                 username, port, auth_method, private_key_path, tags_json,
-                outcome, error_code, duration_ms)
+                outcome, error_code, duration_ms, profile_id, route_type)
             VALUES (
                 $alias, $host, $now,
                 $username, $port, $auth, $keyPath, $tags,
-                $outcome, $errorCode, $durationMs);
+                $outcome, $errorCode, $durationMs, $profileId, $routeType);
 
             UPDATE host_pins
             SET alias = $alias,
@@ -158,6 +192,8 @@ public static class HostHistoryStore
         cmd.Parameters.AddWithValue("$durationMs", durationMilliseconds is >= 0
             ? durationMilliseconds.Value
             : DBNull.Value);
+        cmd.Parameters.AddWithValue("$profileId", profileId?.Trim() ?? "");
+        cmd.Parameters.AddWithValue("$routeType", routeType);
         cmd.ExecuteNonQuery();
     }
 
@@ -390,7 +426,9 @@ public static class HostHistoryStore
                    l.tags_json,
                    l.outcome,
                    l.error_code,
-                   l.duration_ms
+                   l.duration_ms,
+                   l.profile_id,
+                   l.route_type
             FROM connection_log AS l
             ORDER BY l.connected_at DESC, l.id DESC
             LIMIT $limit
@@ -416,6 +454,8 @@ public static class HostHistoryStore
                 Outcome = NormalizeOutcome(reader.GetString(10)),
                 ErrorCode = reader.IsDBNull(11) ? null : reader.GetString(11),
                 DurationMilliseconds = reader.IsDBNull(12) ? null : reader.GetInt64(12),
+                ProfileId = reader.IsDBNull(13) ? null : reader.GetString(13),
+                RouteType = reader.IsDBNull(14) ? null : reader.GetString(14),
             });
         }
         return result;
