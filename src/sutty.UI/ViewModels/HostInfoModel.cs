@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using sutty.Command;
 
 namespace sutty.UI.ViewModels;
@@ -17,6 +18,23 @@ public class HostInfoModel
     public string ConnectionLabel => IsExternalCommand
         ? Helpers.Loc.T($"외부 터미널 · {LaunchCommand}", $"External terminal · {LaunchCommand}")
         : IsTelnet ? $"Telnet · {Hostname}:{Port}" : Hostname;
+    /// <summary>The user and port as well, for the row view.</summary>
+    public string FullConnectionLabel => IsExternalCommand || IsTelnet
+        ? ConnectionLabel
+        : $"{(Username.Length > 0 ? $"{Username}@" : "")}{Hostname}:{Port}";
+    /// <summary>Last connection, group and environment, for the row view.</summary>
+    public string DetailLabel => string.Join(" · ", new[]
+    {
+        LastConnectedText,
+        GroupName,
+        HostEnvironments.Normalize(Environment) switch
+        {
+            HostEnvironments.Development => Helpers.Loc.T("개발", "Development"),
+            HostEnvironments.Staging => Helpers.Loc.T("스테이징", "Staging"),
+            HostEnvironments.Production => Helpers.Loc.T("운영", "Production"),
+            _ => "",
+        },
+    }.Where(part => part.Length > 0));
     public long Id { get; set; }
     /// <summary>The exact connection_log row; independent of an optional matching saved profile.</summary>
     public long? HistoryEntryId { get; set; }

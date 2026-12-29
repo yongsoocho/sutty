@@ -175,6 +175,8 @@ try
     Assert(loaded.RestoreWorkspaceOnStartup && loaded.ConfirmWorkspaceRestore,
         "workspace restore settings load");
 
+    Assert(!loaded.HostListAsRows, "settings saved before the host list view keep the cards");
+    loaded.HostListAsRows = true;
     loaded.RightPanelWidth = 420;
     loaded.TerminalTheme = "SlateBlue";
     loaded.TerminalCursorStyle = "bar";
@@ -207,6 +209,7 @@ try
     Assert(!json.ContainsKey("HistoryTopHostCount") && !json.ContainsKey("SettingWindowWidth") &&
            !json.ContainsKey("SettingWindowHeight"), "a file with removed settings loads and drops them on save");
     Assert(json["RightPanelWidth"]?.GetValue<int>() == 420, "panel-width persistence");
+    Assert(json["HostListAsRows"]?.GetValue<bool>() == true, "host list view persistence");
     Assert(json["TerminalTheme"]?.GetValue<string>() == "SlateBlue", "terminal-theme persistence");
     Assert(json["TerminalCursorStyle"]?.GetValue<string>() == "bar", "terminal-cursor persistence");
     Assert(SettingsService.Load().TerminalFontFamily == "Courier New",

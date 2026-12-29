@@ -150,6 +150,7 @@ final class MultiTransfers: ObservableObject {
         }
         active = Set(servers.map(\.session))
         var work: [(Server, TransferRow)] = []
+        let questions = TransferQuestions(), isOneOfSeveral = job.targets.count > 1
         for server in servers {
             var one = job
             one.targets = job.targets.filter { $0.id == server.identity }
@@ -162,7 +163,7 @@ final class MultiTransfers: ObservableObject {
             await withTaskGroup(of: Void.self) { group in
                 for (index, item) in work.enumerated() {
                     if index >= Self.parallel { await group.next() }
-                    group.addTask { await self.copy(job, item.0, item.1) }
+                    group.addTask { await self.copy(job, item.0, item.1, questions.decisions(for: item.0.name, id: item.0.identity, isOneOfSeveral: isOneOfSeveral), continues: retries) }
                 }
             }
         }
@@ -182,9 +183,9 @@ final class MultiTransfers: ObservableObject {
             .appendingPathComponent(name.isEmpty || name == "/" ? "root" : safe(name)).path
     }
 
-    private func copy(_ job: TransferJob, _ server: Server, _ row: TransferRow) async {
-        let queue = queue, meter = Meter(), target = server.identity
-        let finished = job.options.policy == .rename ? FinishedFiles(row.job.targets[0].finished ?? []) : nil
+    private func copy(_ job: TransferJob, _ server: Server, _ row: TransferRow, _ decisions: TransferDecisions, continues: Bool) async {
+        let queue = queue, meter = Meter(), target = server.identity, left = row.job.targets[0]
+        let finished = job.options.policy == .rename || job.options.policy == .ask ? FinishedFiles(left.finished ?? []) : nil
         do {
             // The same gate as in Files, with the real destination, so that no other transfer uses the same partial file.
             var one = job
@@ -194,7 +195,10 @@ final class MultiTransfers: ObservableObject {
             try Task.checkCancellation()
             row.start()
             queue.update(job.id, target, .running)
-            let engine = TransferEngine(connection: server.connection, scope: target, finished: finished)
+            var engine = TransferEngine(connection: server.connection, scope: target, finished: finished)
+            (engine.decisions, engine.continues, engine.folder) = (decisions, continues, left.folder)
+            engine.expectsPartial = continues && left.bytes > 0 && left.state != .completed
+            engine.onFolder = { queue.place(job.id, target, in: $0) }
             let report: TransferEngine.Report = { progress in
                 let (shows, saves) = meter.accept(progress)
                 if shows { Task { @MainActor in row.report(progress) } }
@@ -210,7 +214,10 @@ final class MultiTransfers: ObservableObject {
             row.complete(result)
             queue.update(job.id, target, .completed, bytes: meter.progress.total, total: meter.progress.total, result: result)
         } catch {
-            if Task.isCancelled {
+            if (error as? TransferError)?.kind == .declined {
+                row.stop(.cancelled)
+                queue.update(job.id, target, .cancelled)
+            } else if Task.isCancelled {
                 row.stop(.cancelled)
                 queue.update(job.id, target, .interrupted, finished: finished?.files)
             } else {
@@ -228,13 +235,12 @@ final class MultiTransfers: ObservableObject {
         case .overwrite: T("안전하게 덮어쓰기", "Safely overwrite")
         case .rename: T("새 이름으로 저장", "Keep both with a new name")
         case .newerOnly: T("새 파일일 때만 교체", "Replace only when source is newer")
-        case .ask: T("매번 확인", "Ask every time")
+        case .ask: T("같은 이름이 있을 때마다 확인", "Ask when a name is taken")
         }
     }
 
     private func confirm(_ names: [String], _ direction: TransferDirection, _ source: String, _ destination: String) async -> TransferOptions? {
         let configured = ConflictPolicy(rawValue: SettingsStore.shared.current.sftpConflictPolicy) ?? .ask
-        let policy = Box(configured == .ask ? ConflictPolicy.skip : configured)
         let answer = await DialogCenter.shared.ask(T("다중 SFTP 전송 확인", "Confirm multi-server SFTP transfer"),
                                                    primary: T("\(names.count)개 서버에서 시작", "Start on \(names.count) servers"), width: 520) {
             VStack(alignment: .leading, spacing: 9) {
@@ -243,11 +249,9 @@ final class MultiTransfers: ObservableObject {
                 MonoText(T("원본: \(source)\n대상: \(destination)", "Source: \(source)\nDestination: \(destination)"))
                 Note(T("선택된 서버 (최대 16개)", "Selected servers (up to 16)"))
                 MonoText(names.map { "• \($0)" }.joined(separator: "\n"), .textPrimary)
-                if configured == .ask {
-                    BoxChoice(box: policy, options: [ConflictPolicy.skip, .overwrite, .rename, .newerOnly].map { ($0, Self.title($0)) }, label: T("같은 이름 파일 처리", "File conflict policy"))
-                } else { Note(T("충돌 정책: \(Self.title(configured))", "Conflict policy: \(Self.title(configured))")) }
+                Note(T("충돌 정책: \(Self.title(configured))", "Conflict policy: \(Self.title(configured))"))
             }
         }
-        return answer == .primary ? TransferOptions(SettingsStore.shared.current, policy: policy.value) : nil
+        return answer == .primary ? TransferOptions(SettingsStore.shared.current, policy: configured) : nil
     }
 }

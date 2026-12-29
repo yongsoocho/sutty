@@ -567,6 +567,20 @@ struct SettingsTests {
         #expect(!fresh.isUnread && fresh.save())
     }
 
+    /// A damaged file gives the defaults. The next change replaces it, but what it held is kept beside it.
+    @Test func keepsWhatADamagedFileHeld() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), file = folder.appendingPathComponent("settings.json")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let broken = Data(#"{"DefaultSshPort":2222,"Them"#.utf8)
+        try broken.write(to: file)
+        let store = SettingsStore(file: file)
+        #expect(store.current == AppSettings().normalized && store.damaged == nil)
+        store.change { $0.terminalFontSize = 20 }
+        #expect(try store.save() && Data(contentsOf: #require(store.damaged)) == broken)
+        #expect(SettingsStore(file: file).current.terminalFontSize == 20)
+    }
+
     /// The window stays when its last tab closes, unless the user chose otherwise and no tab is on its way.
     @Test func quittingWithTheLastTabIsAChoice() throws {
         #expect(!AppSettings().closeApplicationWithLastSession)

@@ -112,10 +112,6 @@ extension FileBrowser {
         let hint = T("텍스트 파일(8 MiB 이하)을 선택하고 편집기 설정·SFTP 권한을 확인하세요. 다운로드된 편집본은 보관됩니다.",
                      "Choose a text file up to 8 MiB and check editor settings and SFTP permissions. Downloaded copies are retained.")
         guard item.attributes.isFile, !item.isLink, item.bytes <= RemoteEdit.maximumBytes else { return status = hint }
-        guard !ExternalEditor.rewrites(item.name, program: SettingsStore.shared.current.externalEditorExecutable) else {
-            return status = T("TextEdit은 HTML·RTF 파일의 원본 코드를 바꿔 저장합니다. 설정 › 연결에서 다른 편집기를 지정한 뒤 여세요.",
-                              "TextEdit rewrites the source of HTML and RTF files when it saves them. Choose another editor in Settings › Connection first.")
-        }
         let edit = RemoteEdit(remote: item.path, server: ssh.request.identity, environment: ssh.request.environment.title, version: version)
         edits.append(edit)
         (selectedEdit, showsEdits) = (edit.id, true)
@@ -351,12 +347,6 @@ extension FileBrowser {
 /// The program that opens files for editing.
 @MainActor
 enum ExternalEditor {
-    /// TextEdit shows these files as formatted text and saves markup of its own in their place.
-    static func rewrites(_ name: String, program: String) -> Bool {
-        let editor = program.trimmed.isEmpty || (program.trimmed as NSString).lastPathComponent == "TextEdit.app"
-        return editor && ["html", "htm", "xhtml", "shtml", "rtf"].contains((name as NSString).pathExtension.lowercased())
-    }
-
     static func open(_ file: URL, program: String, arguments: String) throws {
         let template = arguments.trimmed.isEmpty ? "{file}" : arguments
         guard template.count <= 4_096, !template.hasControlCharacters, template.contains("{file}") else {

@@ -1,19 +1,24 @@
 """The SFTP server of this Mac, except that it does not tell the modes of files.
 
-    sftp-without-modes.py LOG [option of sftp-server]...
+    sftp-without-modes.py LOG [--refuse-stat] [option of sftp-server]...
 
 Folders keep theirs, which also says that they are folders. LOG gets a line for every write.
+With --refuse-stat nothing at all is told about a file while it arrives.
 """
 
+import contextlib
 import struct
 import subprocess
 import sys
 import threading
 
-WRITE, ATTRIBUTES = 6, 105
+WRITE, LSTAT, STAT, STATUS, ATTRIBUTES = 6, 7, 17, 101, 105
+DENIED = 3
 SIZE, OWNER, MODE = 1, 2, 4
 
-server = subprocess.Popen(["/usr/libexec/sftp-server", *sys.argv[2:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+options = sys.argv[2:]
+refuses = "--refuse-stat" in options
+server = subprocess.Popen(["/usr/libexec/sftp-server", *(option for option in options if option != "--refuse-stat")], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
 
 def packets(source):
@@ -21,9 +26,13 @@ def packets(source):
         yield source.read(struct.unpack(">I", head)[0])
 
 
+lock = threading.Lock()  # Refusals and the answers of the server share the output.
+
+
 def send(target, packet):
-    target.write(struct.pack(">I", len(packet)) + packet)
-    target.flush()
+    with lock if target is sys.stdout.buffer else contextlib.nullcontext():
+        target.write(struct.pack(">I", len(packet)) + packet)
+        target.flush()
 
 
 def requests():
@@ -31,7 +40,10 @@ def requests():
         for packet in packets(sys.stdin.buffer):
             if packet[0] == WRITE:
                 print("write", file=log, flush=True)
-            send(server.stdin, packet)
+            if refuses and packet[0] in (LSTAT, STAT) and packet.endswith(b".part"):
+                send(sys.stdout.buffer, bytes([STATUS]) + packet[1:5] + struct.pack(">III", DENIED, 0, 0))
+            else:
+                send(server.stdin, packet)
     server.stdin.close()
 
 

@@ -6,6 +6,7 @@
   --foreground: #9fb0c0;
   --muted: #81909d;
   --accent: #2bc7b5;
+  --on-accent: #000000;
   --selection: #143c42;
 }
 
@@ -30,21 +31,64 @@ body {
 }
 
 .copy-toast {
+  --tail-x: 50%;
   position: absolute;
   z-index: 30;
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--foreground);
-  font: 12px/1.4 "Segoe UI", sans-serif;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 600 11px/1.4 "Segoe UI", "Malgun Gothic", sans-serif;
   max-width: calc(100% - 8px);
   overflow-wrap: anywhere;
   pointer-events: none;
+  /* A filter, unlike box-shadow, also follows the tail. */
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)) drop-shadow(0 5px 10px rgba(0, 0, 0, 0.4));
+  opacity: 0;
+  transform: translateY(5px) scale(0.96);
+  transform-origin: var(--tail-x) 100%;
+  transition: opacity 220ms ease-in, transform 220ms ease-in;
+}
+
+.copy-toast::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 1px);
+  left: calc(var(--tail-x) - 10px);
+  width: 20px;
+  height: 9px;
+  background: inherit;
+  clip-path: path("M0 0H20V1C14 1 13 9 10 9C7 9 6 1 0 1Z");
+}
+
+.copy-toast.below {
+  transform: translateY(-5px) scale(0.96);
+  transform-origin: var(--tail-x) 0;
+}
+
+.copy-toast.below::after {
+  top: auto;
+  bottom: calc(100% - 1px);
+  transform: scaleY(-1);
+}
+
+.copy-toast.visible {
+  opacity: 1;
+  transform: none;
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
 }
 
 .copy-toast[hidden] {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy-toast,
+  .copy-toast.below,
+  .copy-toast.visible {
+    transform: none;
+    transition: none;
+  }
 }
 
 #terminal-root {
