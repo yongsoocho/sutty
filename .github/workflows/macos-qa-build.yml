@@ -1,0 +1,53 @@
+name: macOS QA package
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      TAG: ${{ inputs.tag }}
+      VERSION: ${{ inputs.version }}
+    defaults:
+      run:
+        working-directory: macOS
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check platform isolation
+        working-directory: .
+        run: macOS/Scripts/check-isolation.sh
+      - uses: actions/cache@v4
+        with:
+          path: macOS/.dependencies
+          key: libssh2-arm64-${{ hashFiles('macOS/Scripts/build-libssh2.sh') }}
+      - name: Build the SSH library
+        run: Scripts/build-libssh2.sh
+      - name: Build and verify the arm64 Release app
+        run: |
+          set -euo pipefail
+          xcodebuild build -project Sutty.xcodeproj -scheme Sutty -configuration Release -derivedDataPath build \
+            -destination 'generic/platform=macOS' -skipPackagePluginValidation -onlyUsePackageVersionsFromResolvedFile
+          app=build/Build/Products/Release/Sutty.app
+          Scripts/check-bundle.sh "$app"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" == "$VERSION" ]]
+          mkdir -p release
+          ditto -c -k --keepParent "$app" "release/sutty-$TAG-macos-arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-macos-arm64
+          path: macOS/release/*.zip
+          if-no-files-found: error
+
