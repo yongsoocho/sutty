@@ -3233,6 +3233,19 @@ namespace sutty.UI.Views
                 Margin = SessionTabSpacing,
             };
             tab.Tapped += SessionTab_Tapped;
+            if (info.Mode == SessionMode.Integrated && session is IPortForwardingSession)
+            {
+                var tunnels = new MenuFlyoutItem();
+                tunnels.Click += (_, _) =>
+                {
+                    if (!_panes.Contains(tab)) return;
+                    SelectTab(tab);
+                    ActivateWorkspace(workspace, SessionWorkspaceSection.Tunnels);
+                };
+                var menu = new MenuFlyout { Items = { tunnels } };
+                menu.Opening += (_, _) => tunnels.Text = workspace.TunnelMenuText;
+                tab.ContextFlyout = menu;
+            }
             view.RefreshTabIdentity = FollowRemoteHost(tab, title, view.ChatTerminal,
                 Helpers.SshRouteDisplay.FormatEndpoint(info.Host, info.Port),
                 () => Helpers.TerminalPathText.CustomName(info.DisplayName, info.Username, info.Host));
