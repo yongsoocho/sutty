@@ -126,7 +126,8 @@ final class ConnectionForm: ObservableObject {
     }
 
     func moveFocus(to input: Input) {
-        focus = input
+        // The route is a menu and takes no keyboard. It would stay in the terminal, and so would what is typed next.
+        focus = input == .route ? .host : input
         focusCount += 1
     }
 
