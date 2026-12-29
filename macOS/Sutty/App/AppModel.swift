@@ -75,6 +75,8 @@ final class AppModel: ObservableObject {
     /// Whether the window has restored its tabs, so that the snapshot may be written.
     private var isReady = false
     private var isRestoring = false
+    /// Local tabs that opened while the app starts. Their programs wait until the panel has its place.
+    private var waitingTabs: [TerminalSession] = []
     private(set) var hasStarted = false
     /// The last connection that failed, for the support bundle.
     var lastFailure: FailedAttempt?
@@ -180,11 +182,11 @@ final class AppModel: ObservableObject {
     /// Shows the tabs, with what the selected one had open beside it.
     func showSession() { if page != nil { leavePage(); page = nil; panelChanged() } }
 
-    /// A new tab leaves the open page beside it, as only the user closes that. The settings hide the tabs, so they make way.
+    /// A new tab leaves the open page beside it, as only the user closes that. A page that hides the tabs makes way.
     /// The keyboard goes to the new tab, also from a field of the page.
     func makeWayForNewTab() {
-        if page == .settings { showSession() }
-        guard !coversTerminals, let window = NSApp.windows.first(where: { $0.identifier == Self.windowID }), window.firstResponder is NSTextView else { return }
+        if hidesTabs { showSession() }
+        guard let window = NSApp.windows.first(where: { $0.identifier == Self.windowID }), window.firstResponder is NSTextView else { return }
         window.makeFirstResponder(nil)
     }
 
@@ -266,7 +268,7 @@ final class AppModel: ObservableObject {
         if isReady { makeWayForNewTab() }
         let session = workspace.add(kind)
         launch?.adopt(session)
-        session.start()
+        if isReady { session.start() } else { waitingTabs.append(session) }
         workspace.focusActive()
         return session
     }
@@ -440,6 +442,16 @@ final class AppModel: ObservableObject {
         if panel.rightPanelOpen, page == nil {
             open(panel.rightPanelKind == "Files" ? .transfers : panel.rightPanelKind == "Commands" ? .commands : .home)
         }
+        // A shell that starts with more columns than the panel leaves it shows the mark of zsh for a missing line end.
+        if page != nil, !waitingTabs.isEmpty {
+            let area = workspace.area
+            for _ in 0..<20 where workspace.area == area { try? await Task.sleep(for: .milliseconds(10)) }
+        }
+        for session in waitingTabs {
+            workspace.fit(session)
+            session.start()
+        }
+        waitingTabs = []
         workspaceChanged()
     }
 
