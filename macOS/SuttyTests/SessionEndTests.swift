@@ -44,8 +44,8 @@ struct SessionEndTests {
 
     private func isDisconnected(_ session: TerminalSession) -> Bool { if case .disconnected = session.state { true } else { false } }
 
-    private func shell(_ server: SSHServer, _ encoding: TerminalEncoding = .utf8) async throws -> (TerminalSession, Workspace) {
-        let workspace = Workspace(), session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: server.login()))))
+    private func shell(_ server: SSHServer, _ encoding: TerminalEncoding = .utf8, mode: SSHRequest.Mode = .integrated) async throws -> (TerminalSession, Workspace) {
+        let workspace = Workspace(), session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: server.login()), mode: mode)))
         session.encoding = encoding
         try await session.connect(Answers().make())
         return (session, workspace)
@@ -84,7 +84,8 @@ struct SessionEndTests {
 
     /// As with TMOUT=5 after a command: the shell ends well, and Return was pressed a short while ago.
     @Test func aShellThatEndsAWhileAfterReturnStays() async throws {
-        let (session, workspace) = try await shell(SSHServer(extra: "ForceCommand read line; echo last-words; sleep 4; exit 0"))
+        // The command would take the place of SFTP too and wait there for a line.
+        let (session, workspace) = try await shell(SSHServer(extra: "ForceCommand read line; echo last-words; sleep 4; exit 0"), mode: .terminalOnly)
         var hasEnded = false
         session.onEnded = { hasEnded = true }
         session.type("ls\r")
