@@ -2,10 +2,10 @@ import XCTest
 
 extension XCUIApplication {
     /// Starts with a data folder of its own, in English and with the terminal alone in the window.
-    func launchForTest(_ settings: String = "") throws {
+    func launchForTest(_ settings: String = "", panel: Bool = false) throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sutty-ui-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(#"{"Language":"en","RightPanelOpen":false,"RestoreWorkspaceOnStartup":false,"AutoCloseDisconnectedTabs":true\#(settings)}"#.utf8)
+        try Data(#"{"Language":"en","RightPanelOpen":\#(panel),"RestoreWorkspaceOnStartup":false,"AutoCloseDisconnectedTabs":true\#(settings)}"#.utf8)
             .write(to: folder.appendingPathComponent("settings.json"))
         launchEnvironment["SUTTY_DATA"] = folder.path
         launchArguments = ["-AppleLanguages", "(en)", "-ApplePersistenceIgnoreState", "YES"]
@@ -101,6 +101,18 @@ final class TerminalUITests: XCTestCase {
         app.typeKey("v", modifierFlags: .command)
         app.buttons["Yes"].click()
         expectScreen("a confirmed paste runs", "echo pasted\npasted")
+    }
+
+    /// The first screen of a new user has the panel open.
+    func testStartingWithThePanelLeavesACleanScreen() throws {
+        app.terminate()
+        app.launchEnvironment["SHELL"] = "/bin/zsh"
+        try app.launchForTest(panel: true)
+        // The form in the panel has the keyboard, so nothing is typed here.
+        XCTAssertTrue(wait { !self.screen().isEmpty }, "The shell is ready")
+        let first = screen().split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        XCTAssertNotEqual(first.trimmingCharacters(in: .whitespaces), "%", "The mark for a missing line end")
+        keepPicture("Start with the panel")
     }
 
     func testVimAndTheEndOfAShell() {

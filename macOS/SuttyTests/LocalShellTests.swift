@@ -202,6 +202,15 @@ import Testing
         }
     }
 
+    /// At a plain prompt the terminal itself erases, and has to know that a syllable is one character.
+    @Test func backspaceErasesAWholeSyllableAtAPlainPrompt() async throws {
+        let shell = try await TestShell("/bin/bash")
+        await shell.expect("/bin/sh -c 'echo ready-$((1+1)); read -r line; printf \"got=%s=\\n\" \"$line\"'", "ready-2")
+        shell.send("가나\u{7F}다\r")
+        await shell.expect(nil, "got=가다=", seconds: 5)
+        await shell.close()
+    }
+
     @MainActor @Test func startingTwiceOpensOneShell() async throws {
         let before = shellCount()
         let session = TerminalSession(.local)
