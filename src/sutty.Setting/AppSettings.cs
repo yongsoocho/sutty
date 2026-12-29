@@ -32,6 +32,12 @@ public sealed class AppSettings
     /// <summary>Home and End send ESC[1~ and ESC[4~ instead of the xterm sequences.</summary>
     public bool TerminalHomeEndSendsTilde { get; set; }
 
+    /// <summary>
+    /// What a new SSH or Telnet session starts with: UTF-8, EUC-KR, CP949 or ISO-8859-1.
+    /// Each open session keeps its own, which its menu changes.
+    /// </summary>
+    public string TerminalEncoding { get; set; } = "UTF-8";
+
     /// <summary>Splits the active terminal pane to the right. Empty turns the shortcut off; see <see cref="PaneShortcut"/>.</summary>
     public string SplitPaneShortcut { get; set; } = PaneShortcut.DefaultSplit;
 

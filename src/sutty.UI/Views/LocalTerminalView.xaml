@@ -101,6 +101,17 @@
                         Foreground="{ThemeResource TextMuted}"
                         TextTrimming="CharacterEllipsis"
                         Text="CONPTY 120&#x00D7;40" />
+                    <DropDownButton
+                        x:Name="EncodingButton"
+                        Height="30"
+                        MinWidth="0"
+                        MinHeight="0"
+                        Padding="8,0"
+                        VerticalAlignment="Center"
+                        FontFamily="Cascadia Mono, Consolas"
+                        FontSize="10.5"
+                        Visibility="Collapsed"
+                        Content="UTF-8" />
                     <Button
                         x:Name="CopyScreenButton"
                         Width="30"

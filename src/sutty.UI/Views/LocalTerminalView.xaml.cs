@@ -40,6 +40,10 @@ public sealed partial class LocalTerminalView : UserControl
     private int _terminalQueuedBytes;
     private long _terminalDroppedBytes;
     private bool _terminalBacklogResetPending;
+    // R16, Telnet only: how this session's text is read and written. Null is UTF-8.
+    // Decoding keeps half a character between chunks, so it only happens under _terminalOutputGate.
+    private TerminalTextEncoding? _textEncoding;
+    private string _encodingName = TerminalTextEncoding.Utf8;
     private int _terminalDrainQueued;
     private bool _terminalResizeInProgress;
     private int _directLaunchAttempted;
@@ -123,6 +127,15 @@ public sealed partial class LocalTerminalView : UserControl
         if (_workingDirectorySource is not null)
             _workingDirectorySource.WorkingDirectoryChanged += OnWorkingDirectoryChanged;
         TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
+        // R16: only a remote session has an encoding of its own. A local shell stays UTF-8.
+        if (IsTelnet)
+        {
+            EncodingButton.Visibility = Visibility.Visible;
+            TerminalSurface.InputNotRepresentable += (_, name) =>
+                TerminalEncodingMenu.ShowNotSent(EncodingButton, name);
+            TerminalEncodingMenu.Attach(EncodingButton, () => _encodingName, SetTerminalEncoding);
+            SetTerminalEncoding(SettingsService.Current.TerminalEncoding);
+        }
         TerminalSurface.AppShortcutRequested += (_, request) =>
             AppShortcutRequested?.Invoke(this, request);
         TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -203,6 +216,7 @@ public sealed partial class LocalTerminalView : UserControl
     /// <summary>Refresh labels that depend on the current Korean/English setting.</summary>
     public void RefreshLanguage()
     {
+        TerminalEncodingMenu.RefreshLanguage(EncodingButton);
         var copyLabel = Loc.T("현재 화면 텍스트 복사", "Copy visible screen text");
         AutomationProperties.SetName(CopyScreenButton, copyLabel);
         ToolTipService.SetToolTip(CopyScreenButton, copyLabel);
@@ -333,6 +347,12 @@ public sealed partial class LocalTerminalView : UserControl
         lock (_terminalOutputGate)
         {
             if (Volatile.Read(ref _closed) != 0) return;
+            // Text of a Telnet server that does not write UTF-8 becomes UTF-8 here, as it arrives.
+            if (_textEncoding is { } encoding)
+            {
+                data = encoding.Decode(data);
+                if (data.Length == 0) return;
+            }
             if (data.Length > MaxTerminalBacklogBytes)
             {
                 _terminalDroppedBytes += _terminalQueuedBytes + data.LongLength;
@@ -425,10 +445,26 @@ public sealed partial class LocalTerminalView : UserControl
             return _terminalOutputQueue.Count > 0 || _terminalBacklogResetPending;
     }
 
+    /// <summary>
+    /// Changes the encoding of this Telnet session only, without reconnecting. It applies to
+    /// what arrives and what is typed from now on; the screen and scrollback stay as they are.
+    /// </summary>
+    private void SetTerminalEncoding(string? name)
+    {
+        name = TerminalTextEncoding.Normalize(name);
+        var encoding = name == TerminalTextEncoding.Utf8 ? null : new TerminalTextEncoding(name);
+        lock (_terminalOutputGate)
+            _textEncoding = encoding;
+        TerminalSurface.InputEncoding = encoding;
+        _encodingName = name;
+        EncodingButton.Content = name;
+    }
+
     private void ClearTerminalBacklog()
     {
         lock (_terminalOutputGate)
         {
+            _textEncoding?.Reset();
             _terminalOutputQueue.Clear();
             _terminalQueuedBytes = 0;
             _terminalDroppedBytes = 0;
@@ -527,7 +563,14 @@ public sealed partial class LocalTerminalView : UserControl
         var line = ClipboardHelper.NormalizeTerminalPaste(command).TrimEnd('\r') + "\r";
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
             _lifetimeCancellation.Token, cancellationToken);
-        await Terminal.SendTerminalInputAsync(Encoding.UTF8.GetBytes(line), linked.Token);
+        byte[] bytes;
+        if (_textEncoding is not { } encoding)
+            bytes = Encoding.UTF8.GetBytes(line);
+        else if (!encoding.TryEncode(line, out bytes))
+            throw new InvalidOperationException(Loc.T(
+                $"{encoding.Name} 인코딩으로 쓸 수 없는 문자가 있어 명령을 보내지 않았습니다.",
+                $"The command was not sent: it has characters that {encoding.Name} cannot write."));
+        await Terminal.SendTerminalInputAsync(bytes, linked.Token);
     }
 
     /// <summary>

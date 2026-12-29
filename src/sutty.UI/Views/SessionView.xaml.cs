@@ -84,6 +84,10 @@ namespace sutty.UI.Views
         private int _terminalQueuedBytes;
         private long _terminalDroppedBytes;
         private bool _terminalBacklogResetPending;
+        // R16: how this one session's text is read and written. Null is UTF-8. Decoding keeps
+        // half a character between chunks, so it only happens under _terminalOutputGate.
+        private TerminalTextEncoding? _textEncoding;
+        private string _encodingName = TerminalTextEncoding.Utf8;
         private int _cellIndex;
         private string _cwd = "~"; // 현재 원격 작업 디렉터리 (cd로 갱신)
         private int _terminalDrainQueued;
@@ -129,6 +133,11 @@ namespace sutty.UI.Views
             Session.TerminalStateChanged += OnTerminalStateChanged;
             Session.TerminalDataReceived += OnTerminalDataReceived;
             TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
+            TerminalSurface.InputNotRepresentable += (_, name) =>
+                TerminalEncodingMenu.ShowNotSent(EncodingButton, name);
+            TerminalEncodingMenu.Attach(EncodingButton, () => _encodingName, SetTerminalEncoding);
+            // A new session starts with the setting. Later changes of the setting leave it alone.
+            SetTerminalEncoding(SettingsService.Current.TerminalEncoding);
             TerminalSurface.AppShortcutRequested += (_, request) =>
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -233,6 +242,7 @@ namespace sutty.UI.Views
         {
             if (IsDetached) return;
             Bindings.Update();
+            TerminalEncodingMenu.RefreshLanguage(EncodingButton);
             UpdateRouteDisplay();
             UpdateSftpPill(Session.SftpState);
             UpdateTerminalStatus(Session.TerminalState);
@@ -313,6 +323,13 @@ namespace sutty.UI.Views
             lock (_terminalOutputGate)
             {
                 if (IsDetached) return;
+                // Text of a server that does not write UTF-8 becomes UTF-8 here, as it arrives.
+                // So what arrived before the encoding was changed keeps how it was read.
+                if (_textEncoding is { } encoding)
+                {
+                    data = encoding.Decode(data);
+                    if (data.Length == 0) return;
+                }
                 if (data.Length > MaxTerminalBacklogBytes)
                 {
                     _terminalDroppedBytes += _terminalQueuedBytes + data.LongLength;
@@ -402,10 +419,27 @@ namespace sutty.UI.Views
                 return _terminalOutputQueue.Count > 0 || _terminalBacklogResetPending;
         }
 
+        /// <summary>
+        /// Changes the encoding of this session only, without reconnecting. It applies to what
+        /// arrives and what is typed from now on; the screen and scrollback stay as they are.
+        /// </summary>
+        private void SetTerminalEncoding(string? name)
+        {
+            name = TerminalTextEncoding.Normalize(name);
+            var encoding = name == TerminalTextEncoding.Utf8 ? null : new TerminalTextEncoding(name);
+            // A new instance: half a character of the old encoding is not read on in the new one.
+            lock (_terminalOutputGate)
+                _textEncoding = encoding;
+            TerminalSurface.InputEncoding = encoding;
+            _encodingName = name;
+            EncodingButton.Content = name;
+        }
+
         private void ClearTerminalBacklog()
         {
             lock (_terminalOutputGate)
             {
+                _textEncoding?.Reset();
                 _terminalOutputQueue.Clear();
                 _terminalQueuedBytes = 0;
                 _terminalDroppedBytes = 0;

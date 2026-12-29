@@ -180,6 +180,7 @@ ShellTabLifetimeSelfTests.Run();
 LastSessionCloseSelfTests.Run();
 PaneWorkspaceSelfTests.Run();
 WorkspaceRestoreSelfTests.Run();
+TerminalEncodingSelfTests.Run();
 await TelnetSelfTests.RunAsync();
 
 var skipNativeShell = args is ["--skip-native-shell"];
