@@ -98,16 +98,20 @@ struct HostStoreTests {
         #expect(login.method == .password("secret of g"))
     }
 
-    /// The user refused, or an earlier version stored it. What is typed instead is kept, or the host would ask for ever.
-    @MainActor @Test func aRefusedSecretIsStoredAgain() async throws {
+    /// The user refused, or an earlier version stored it. What is typed instead is for this connection. The stored one is
+    /// neither replaced nor forgotten until the user chooses to save.
+    @MainActor @Test func aRefusedSecretIsReplacedOnlyWhenAsked() async throws {
         let store = try Store(), web = try store.hosts.save(Store.host("Web") { $0.credentialID = "old" })
         let request = try await web.request(route: .profile, hosts: store.hosts, read: { _ in throw VaultError(status: -25_293) })
         #expect(request.isSecretMissing)
         let form = ConnectionForm(hosts: store.hosts, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
         form.fill(request)
-        #expect(form.savesHost && form.remembersSecrets)
+        #expect(form.savesHost && !form.remembersSecrets, "Saving is not chosen for the user")
         form.password = "typed again"
-        #expect(try form.request().remembersSecrets)
+        let typed = try form.request()
+        #expect(typed.isSecretMissing && !typed.remembersSecrets && typed.credentialID == "old")
+        form.remembersSecrets = true
+        #expect(try form.request().remembersSecrets, "The user chose to save what was typed")
     }
 
     /// Two accounts of one server, and one account with two ways there, are never taken for each other.

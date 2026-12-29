@@ -164,7 +164,10 @@ extension AppModel {
 
     private func persist(_ request: SSHRequest) async -> HostProfile? {
         do {
-            let saved = try HostStore.shared.save(request.profile, id: request.hostID, secret: request.remembersSecrets ? secret(of: request) : nil)
+            // A sign-in that could not be read was not unticked by the user. What was typed instead is used for this connection only,
+            // and the stored one stays until the user saves another: an empty one keeps it.
+            let credential: CredentialSecret? = request.remembersSecrets ? secret(of: request) : request.isSecretMissing ? CredentialSecret() : nil
+            let saved = try HostStore.shared.save(request.profile, id: request.hostID, secret: credential)
             hosts.reload()
             return saved
         } catch {

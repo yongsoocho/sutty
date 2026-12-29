@@ -71,6 +71,8 @@ final class ConnectionForm: ObservableObject {
 
     private(set) var hostID: String?
     private(set) var credentialID: String?
+    /// The sign-in of the saved host could not be read. That nothing is ticked to be saved is then not the user's choice.
+    private var isSecretUnread = false
     /// The server of the saved host that fills the form.
     private var savedServer: (host: String, port: String, user: String)?
 
@@ -390,8 +392,8 @@ final class ConnectionForm: ObservableObject {
         (hostID, credentialID) = (draft.hostID, draft.credentialID)
         if hostID != nil { savedServer = (host.trimmed, port, user.trimmed) }
         savesHost = draft.savesHost || hostID != nil
-        // A secret that could not be read is typed again, and then takes the place of the old one.
-        remembersSecrets = (draft.remembersSecrets || draft.isSecretMissing) && credentialID != nil
+        remembersSecrets = draft.remembersSecrets && credentialID != nil
+        isSecretUnread = draft.isSecretMissing && credentialID != nil
         (group, isFavorite, environment) = (draft.group.trimmed, draft.isFavorite, draft.environment)
         tags = HostProfile.tags(draft.tags)
         isOrganizing = draft.savesHost || hostID != nil || !displayName.isEmpty || !group.isEmpty || !tags.isEmpty || isFavorite
@@ -445,6 +447,7 @@ final class ConnectionForm: ObservableObject {
         request.savesHost = savesHost && !isOneTimeBastion
         request.remembersSecrets = request.savesHost && remembersSecrets
         (request.hostID, request.credentialID) = (hostID, credentialID)
+        request.isSecretMissing = isSecretUnread && credentialID != nil
         if request.savesHost || isOneTimeBastion {
             (request.group, request.environment, request.isFavorite) = (group.trimmed, environment, isFavorite)
         }
