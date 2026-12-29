@@ -38,6 +38,13 @@ internal static class AiReplyMarkdownSelfTests
         string Cell(int row, int column) => string.Concat(table[0].Rows![row][column].Select(i => i.Text));
         Check(Cell(1, 1) == "x | y" && Cell(2, 1) == "" && Cell(3, 1) == "d | e", "table cells");
 
+        // Models break a line inside a cell with <br>. Elsewhere, and in code, it is text like any other.
+        table = AiReplyMarkdown.Parse("| 이름 | IPv4 |\n|---|---|\n| k8s | 172.28.81.191<br>10.244.0.0 <BR /> **a<br/>b** |\n| `x<br>y` | <broken> |");
+        Check(Cell(1, 1) == "172.28.81.191\n10.244.0.0\na\nb" && Cell(2, 0) == "x<br>y" && Cell(2, 1) == "<broken>", "line breaks in table cells");
+        Check(AiReplyMarkdown.LongestLine(table[0].Rows![1][1]) == 13 && AiReplyMarkdown.LongestLine(table[0].Rows![0][0]) == 4 &&
+              AiReplyMarkdown.LongestLine([]) == 0, "a column is as wide as its longest line");
+        Inline("a<br>b", new AiInline("a<br>b"));
+
         // A reply of the maximum size must not stall the window.
         var watch = System.Diagnostics.Stopwatch.StartNew();
         foreach (var part in new[] { "**a ", "`a ``b ", "[a", "| ", "- ", "**a `b** " })
