@@ -17,7 +17,7 @@ Sutty combines everyday **local terminals, SSH, SFTP, reusable commands, and mul
 
 - It concerns SSH/SFTP server operations on Windows.
 - It is a target for a future GA release, not a claim that the current Alpha is complete.
-- It does not include FTP/FTPS, Telnet/Serial, RDP/VNC/X11, cloud/mobile, or team collaboration.
+- It does not include FTP/FTPS, Serial, RDP/VNC/X11, cloud/mobile, or team collaboration.
 
 The target is the established **Windows SSH and SFTP administrator workflow**, not every protocol or platform available in unrelated client categories. Sutty claims support only for capabilities whose compatibility gates have passed.
 
@@ -95,7 +95,7 @@ GA requires the relevant P0 and P1 rows in [Requirements Traceability](REQUIREME
 ### Explicitly dropped scope
 
 - FTP and FTPS
-- Telnet, Serial, RDP, VNC, and X11 forwarding
+- Serial, RDP, VNC, and X11 forwarding
 - Mobile, macOS, and Linux applications
 - Cloud accounts, cloud sync, Team Vault, RBAC, SSO, and terminal collaboration
 - Built-in IDE, AI command generation for v1, plugin marketplace, and FIPS certification claims
@@ -114,7 +114,7 @@ Sutty는 일상적인 **로컬 터미널, SSH, SFTP, 재사용 명령, 다중 �
 
 - Windows의 SSH/SFTP 서버 운영 작업을 대상으로 합니다.
 - 미래 GA의 목표이며 현재 Alpha가 완성됐다는 뜻은 아닙니다.
-- FTP/FTPS, Telnet/Serial, RDP/VNC/X11, 클라우드·모바일·팀 협업은 포함하지 않습니다.
+- FTP/FTPS, Serial, RDP/VNC/X11, 클라우드·모바일·팀 협업은 포함하지 않습니다.
 
 목표는 Windows에서 널리 쓰이는 **SSH·SFTP 서버 관리 흐름**이며 관련 없는 클라이언트 범주의 모든 프로토콜·플랫폼이 아닙니다. 호환성 게이트를 통과한 기능만 지원한다고 표시합니다.
 
@@ -192,7 +192,7 @@ GA가 되려면 [요구사항 추적표](REQUIREMENTS.md)의 해당 P0·P1 항�
 ### 명시적으로 제외한 범위
 
 - FTP와 FTPS
-- Telnet, Serial, RDP, VNC, X11 포워딩
+- Serial, RDP, VNC, X11 포워딩
 - 모바일, macOS, Linux 앱
 - 클라우드 계정·동기화, Team Vault, RBAC, SSO, 터미널 협업
 - 내장 IDE, v1 AI 명령 생성, plugin marketplace, FIPS 인증 주장

@@ -31,6 +31,7 @@ public sealed class HostHistoryEntry
     public string? ProfileId { get; set; }
     /// <summary>The route used, such as Direct or SshJump. Null in entries written before this was recorded.</summary>
     public string? RouteType { get; set; }
+    public bool IsTelnet { get; set; }
 
     /// <summary>
     /// The saved host this entry belongs to. <c>RouteKnown</c> is false when connecting from the entry
@@ -44,7 +45,7 @@ public sealed class HostHistoryEntry
             var used = profiles.FirstOrDefault(profile => profile.Id == ProfileId);
             return (used, used is not null);
         }
-        var sameAddress = profiles.Where(profile => !profile.IsExternalCommand && profile.Port == Port &&
+        var sameAddress = profiles.Where(profile => !profile.IsExternalCommand && profile.IsTelnet == IsTelnet && profile.Port == Port &&
             string.Equals(profile.Host.Trim(), Hostname.Trim(), StringComparison.OrdinalIgnoreCase) &&
             string.Equals(profile.Username.Trim(), Username.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
         if (ProfileId is null) return (sameAddress.Length == 1 ? sameAddress[0] : null, sameAddress.Length < 2);
@@ -89,7 +90,8 @@ public static class HostHistoryStore
                         error_code       TEXT,
                         duration_ms      INTEGER,
                         profile_id       TEXT,
-                        route_type       TEXT
+                        route_type       TEXT,
+                        protocol         TEXT NOT NULL DEFAULT 'SSH'
                     );
                     CREATE INDEX IF NOT EXISTS idx_log_hostname ON connection_log(hostname);
                     CREATE INDEX IF NOT EXISTS idx_log_connected ON connection_log(connected_at);
@@ -121,6 +123,7 @@ public static class HostHistoryStore
             EnsureColumn(conn, "connection_log", "duration_ms", "INTEGER");
             EnsureColumn(conn, "connection_log", "profile_id", "TEXT");
             EnsureColumn(conn, "connection_log", "route_type", "TEXT");
+            EnsureColumn(conn, "connection_log", "protocol", "TEXT NOT NULL DEFAULT 'SSH'");
 
             EnsureColumn(conn, "host_pins", "username", "TEXT NOT NULL DEFAULT ''");
             EnsureColumn(conn, "host_pins", "port", "INTEGER NOT NULL DEFAULT 0");
@@ -147,7 +150,8 @@ public static class HostHistoryStore
         string? errorCode = null,
         long? durationMilliseconds = null,
         string? profileId = null,
-        string routeType = "Direct")
+        string routeType = "Direct",
+        bool telnet = false)
     {
         if (string.IsNullOrWhiteSpace(hostname)) return;
 
@@ -161,11 +165,11 @@ public static class HostHistoryStore
             INSERT INTO connection_log (
                 alias, hostname, connected_at,
                 username, port, auth_method, private_key_path, tags_json,
-                outcome, error_code, duration_ms, profile_id, route_type)
+                outcome, error_code, duration_ms, profile_id, route_type, protocol)
             VALUES (
                 $alias, $host, $now,
                 $username, $port, $auth, $keyPath, $tags,
-                $outcome, $errorCode, $durationMs, $profileId, $routeType);
+                $outcome, $errorCode, $durationMs, $profileId, $routeType, $protocol);
 
             UPDATE host_pins
             SET alias = $alias,
@@ -194,6 +198,7 @@ public static class HostHistoryStore
             : DBNull.Value);
         cmd.Parameters.AddWithValue("$profileId", profileId?.Trim() ?? "");
         cmd.Parameters.AddWithValue("$routeType", routeType);
+        cmd.Parameters.AddWithValue("$protocol", telnet ? "Telnet" : "SSH");
         cmd.ExecuteNonQuery();
     }
 
@@ -428,7 +433,8 @@ public static class HostHistoryStore
                    l.error_code,
                    l.duration_ms,
                    l.profile_id,
-                   l.route_type
+                   l.route_type,
+                   l.protocol
             FROM connection_log AS l
             ORDER BY l.connected_at DESC, l.id DESC
             LIMIT $limit
@@ -456,6 +462,7 @@ public static class HostHistoryStore
                 DurationMilliseconds = reader.IsDBNull(12) ? null : reader.GetInt64(12),
                 ProfileId = reader.IsDBNull(13) ? null : reader.GetString(13),
                 RouteType = reader.IsDBNull(14) ? null : reader.GetString(14),
+                IsTelnet = reader.GetString(15) == "Telnet",
             });
         }
         return result;

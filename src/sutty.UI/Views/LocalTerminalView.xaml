@@ -102,6 +102,12 @@
                         TextTrimming="CharacterEllipsis"
                         Text="CONPTY 120&#x00D7;40" />
                     <Button
+                        x:Name="ReconnectButton"
+                        MinHeight="30"
+                        Padding="10,3"
+                        Click="ReconnectButton_Click"
+                        Visibility="Collapsed" />
+                    <Button
                         x:Name="CopyScreenButton"
                         Width="30"
                         Height="30"

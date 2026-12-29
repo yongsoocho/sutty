@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         }
 
         Exit(LaunchExit.Cancelled);
-        var endpoint = (target.Host.Contains(':') ? $"[{target.Host}]" : target.Host) + ":" + target.Port;
+        var endpoint = TelnetEndpoint(target.Host, target.Port);
         if (!await ConfirmTelnetPlaintextAsync(endpoint) || _windowClosing) return;
 
         var terminal = new TelnetTerminal(target.Host, target.Port);
@@ -150,7 +150,8 @@ public sealed partial class MainWindow
         };
         Exit(LaunchExit.Connection);
         await OpenLocalTerminalTabAsync(
-            createView: () => new LocalTerminalView(terminal, endpoint), launchOwned: true);
+            createView: () => new LocalTerminalView(terminal, endpoint,
+                new SshConnectionInfo { IsTelnet = true, Host = target.Host, Port = target.Port }), launchOwned: true);
 
         // A connection that never opened ends its request now: refused or timed out is
         // 6, closed while connecting is 3. The tab stays as an ordinary tab so the user
@@ -158,6 +159,90 @@ public sealed partial class MainWindow
         if (!opened && run?.Tab is { } tab && _launchRuns.Remove(tab))
             run.Complete();
     }
+
+    private static string TelnetEndpoint(string host, int port) => (host.Contains(':') ? $"[{host}]" : host) + ":" + port;
+
+    /// <summary>
+    /// Opens Telnet from the connection form, a saved host, the history or a reconnect. As for SSH, the
+    /// host is saved only after it was reached, and only when the user asked for it.
+    /// </summary>
+    private async Task OpenTelnetTabAsync(SshConnectionInfo info, LocalTerminalView? reconnectOf = null)
+    {
+        TelnetTerminal terminal;
+        try { terminal = new TelnetTerminal(info.Host, info.Port); }
+        catch (ArgumentException)
+        {
+            await ShowConnectionDialogAsync(new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = Loc.T("주소 확인", "Check the address"),
+                Content = Loc.T("호스트 이름이나 IP 주소, 포트를 확인하세요.", "Check the host name or IP address and the port."),
+                CloseButtonText = Loc.T("닫기", "Close"),
+            });
+            return;
+        }
+        var endpoint = TelnetEndpoint(info.Host, info.Port);
+        if (!await ConfirmTelnetPlaintextAsync(endpoint) || _windowClosing) return;
+
+        var opened = false;
+        terminal.TerminalStateChanged += (_, state) => opened |= state == TerminalState.Open;
+        var timer = Stopwatch.StartNew();
+        if (!await OpenLocalTerminalTabAsync(createView: () => new LocalTerminalView(terminal, endpoint, info))) return;
+        timer.Stop();
+        try
+        {
+            if (opened)
+            {
+                if (info.SaveProfile)
+                {
+                    // An SSH host that becomes a Telnet host leaves its credential behind.
+                    var credential = string.IsNullOrWhiteSpace(info.SavedHostId) ? null
+                        : sutty.Command.HostProfileStore.GetById(info.SavedHostId)?.CredentialId;
+                    info.SavedHostId = sutty.Command.HostProfileStore.Save(new sutty.Command.HostProfileDraft
+                    {
+                        LaunchKind = sutty.Command.HostProfileStore.TelnetKind,
+                        DisplayName = string.IsNullOrWhiteSpace(info.DisplayName) ? info.Host : info.DisplayName,
+                        Host = info.Host, Port = info.Port, Tags = info.Tags, GroupName = info.GroupName,
+                        Environment = info.Environment, IsFavorite = info.IsFavorite,
+                    }, info.SavedHostId).Id;
+                    if (!string.IsNullOrWhiteSpace(credential)) LocalCredentialVault.Default.Delete(credential);
+                }
+                if (!string.IsNullOrWhiteSpace(info.SavedHostId)) sutty.Command.HostProfileStore.MarkConnected(info.SavedHostId);
+                _homeDashboard?.RememberConnected(info);
+            }
+            sutty.Command.HostHistoryStore.Append(
+                string.IsNullOrWhiteSpace(info.DisplayName) ? info.Host : info.DisplayName, info.Host, port: info.Port, tags: info.Tags,
+                outcome: opened ? "Success" : "Failed", durationMilliseconds: timer.ElapsedMilliseconds,
+                profileId: info.SavedHostId, telnet: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+            InvalidOperationException or Microsoft.Data.Sqlite.SqliteException or
+            System.Security.Cryptography.CryptographicException or System.ComponentModel.Win32Exception)
+        {
+            Debug.WriteLine($"Telnet host was not recorded: {error.GetType().Name}");
+            await ShowConnectionDialogAsync(new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = Loc.T("호스트 저장 실패", "Could not save host"),
+                Content = Loc.T("저장 호스트나 접속 기록을 남기지 못했습니다. 연결은 그대로입니다.",
+                    "The saved host or the history could not be written. The connection is not affected."),
+                CloseButtonText = Loc.T("닫기", "Close"),
+            });
+        }
+        foreach (var panel in _hostPanels) panel.RefreshFromStore();
+        // A tab that never connected shows nothing worth keeping once the server is reached.
+        if (opened && reconnectOf is { WasConnected: false } &&
+            OpenTabs.FirstOrDefault(tab => ReferenceEquals(tab.DataContext, reconnectOf)) is { } failedTab)
+            await CloseShellTabAsync(failedTab, automatic: false);
+    }
+
+    private Task ReconnectTelnetAsync(LocalTerminalView view) => view.TelnetConnection is not { } info
+        ? Task.CompletedTask
+        : OpenTelnetTabAsync(new SshConnectionInfo
+        {
+            IsTelnet = true, Host = info.Host, Port = info.Port, DisplayName = info.DisplayName,
+            Tags = [.. info.Tags], SavedHostId = info.SavedHostId,
+        }, view);
 
     private async Task<bool> ConfirmTelnetPlaintextAsync(string endpoint)
     {

@@ -29,7 +29,8 @@ public sealed partial class HomeDashboardPanel : UserControl
 
     public void ClearTransientSecrets() => QuickConnect.ClearTransientSecrets();
 
-    public void ApplyConnectionDraft(SshConnectionInfo draft) => QuickConnect.ApplyConnectionDraft(draft);
+    public void ApplyConnectionDraft(SshConnectionInfo draft, bool editSaved = false) =>
+        QuickConnect.ApplyConnectionDraft(draft, editSaved);
 
     public void RememberConnected(SshConnectionInfo info) => QuickConnect.RememberConnected(info);
 

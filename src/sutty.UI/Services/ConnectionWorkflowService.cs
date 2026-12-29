@@ -47,6 +47,7 @@ public sealed class ConnectionWorkflowService
         var favorite = host.IsPinned;
         var routeProfile = host.Route ?? new HostRouteProfile();
         var tunnelProfiles = host.Tunnels ?? [];
+        var telnet = host.IsTelnet;
         CredentialSecret? credential = null;
         var savedDataReadFailed = false;
 
@@ -71,6 +72,7 @@ public sealed class ConnectionWorkflowService
                     favorite = profile.IsFavorite;
                     routeProfile = profile.Route;
                     tunnelProfiles = profile.Tunnels;
+                    telnet = profile.IsTelnet;
                 }
 
                 if (!string.IsNullOrWhiteSpace(credentialId) &&
@@ -98,6 +100,7 @@ public sealed class ConnectionWorkflowService
             : SshAuthMethod.Password;
         var draft = new SshConnectionInfo
         {
+            IsTelnet = telnet,
             Host = hostname,
             RequiredHostKey = requiredHostKey,
             TryAgentBeforePassword = tryAgentBeforePassword,

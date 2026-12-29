@@ -10,6 +10,7 @@ internal sealed record SavedHostBinding(string HostId, string? CredentialId, str
     /// a saved host: it can hold that host's password and tunnels, and changing its route edits that host.
     /// </summary>
     public string? TypedRoute { get; init; }
+    public bool IsTelnet { get; init; }
 
     public static SavedHostBinding? Create(string? hostId, string? credentialId, string? host, int port, string? username) =>
         string.IsNullOrWhiteSpace(hostId) ? null : new(
@@ -22,7 +23,8 @@ internal sealed record SavedHostBinding(string HostId, string? CredentialId, str
     /// The same private address behind another jump host or proxy is another server, and the same
     /// account with another key or sign-in method is a profile of its own.
     /// </summary>
-    public bool IsAnotherServer(string host, int port, string username, string route) =>
+    public bool IsAnotherServer(string host, int port, string username, string route, bool telnet = false) =>
+        IsTelnet != telnet ||
         !string.Equals(Host, host, StringComparison.OrdinalIgnoreCase) || Port != port ||
         (Username.Length > 0 && !string.Equals(Username, username, StringComparison.Ordinal)) ||
         (TypedRoute is not null && !string.Equals(TypedRoute, route, StringComparison.OrdinalIgnoreCase));

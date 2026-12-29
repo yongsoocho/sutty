@@ -22,6 +22,10 @@ internal static class SavedHostBindingSelfTests
                typed.IsAnotherServer("a.example", 22, "root", "Direct||0|"),
             "the same address behind another jump host must not replace the saved host");
 
+        Assert(saved.IsAnotherServer("a.example", 22, "root", "", telnet: true) &&
+               !(saved with { IsTelnet = true, Username = "" }).IsAnotherServer("a.example", 22, "", "", telnet: true),
+            "SSH and Telnet at one address are two hosts");
+
         // Imported hosts can lack a username. Completing them is an edit, moving them is not.
         var imported = SavedHostBinding.Create("id", null, "a.example", 22, "")!;
         Assert(!imported.IsAnotherServer("a.example", 22, "root", "") && imported.IsAnotherServer("b.example", 22, "root", ""),

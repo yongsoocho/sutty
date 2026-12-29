@@ -607,6 +607,33 @@ try
            older.FindProfile([]) is (null, true), "an entry from an earlier version matches only a single saved host");
     foreach (var route in routes.Values) HostHistoryStore.DeleteEntry(route.Id);
 
+    // Telnet shares the store with SSH, but nothing that signs in, routes or tunnels.
+    var telnetHost = HostProfileStore.Save(new HostProfileDraft
+    {
+        LaunchKind = HostProfileStore.TelnetKind, DisplayName = "Console", Host = "10.0.0.5", Port = 2323, Username = "ops",
+        AuthMethod = "PublicKey", PrivateKeyPath = "key", CredentialId = "vault", Environment = "Production", Tags = ["lab"],
+        Route = new HostRouteProfile { Id = "east", Type = "SshJump", Host = "jump-east", Port = 22 },
+    });
+    Assert(telnetHost is { IsTelnet: true, IsExternalCommand: false, Port: 2323, Username: "", PrivateKeyPath: "", CredentialId: null } &&
+           telnetHost.Route.Type == "Direct" && telnetHost.Environment == HostEnvironments.Production, "a Telnet host keeps its own port and no SSH data");
+    var telnetDefault = HostProfileStore.Save(new HostProfileDraft { LaunchKind = HostProfileStore.TelnetKind, Host = "console.example", Port = 0 });
+    Assert(telnetDefault.Port == 23, "Telnet has its own default port");
+    var moved = HostProfileStore.ToDraft(telnetHost);
+    moved.Host = "10.0.0.6";
+    Assert(HostProfileStore.Save(moved, telnetHost.Id) is { IsTelnet: true, Host: "10.0.0.6", Port: 2323 } edited && edited.Id == telnetHost.Id,
+        "editing changes the same host");
+    Assert(HostProfileStore.UpdateOrganization(HostProfileStore.GetById(telnetHost.Id)!, "Console 2", "", [], "") &&
+           HostProfileStore.GetById(telnetHost.Id) is { IsTelnet: true, DisplayName: "Console 2" }, "a Telnet host can be renamed");
+    HostHistoryStore.Append("c", "10.0.0.5", port: 23, outcome: "Success", telnet: true);
+    var telnetEntry = HostHistoryStore.GetRecent(1).Single();
+    HostProfile sshTwin = new() { Id = "ssh", Host = "10.0.0.5", Port = 23 };
+    Assert(telnetEntry.IsTelnet && telnetEntry.FindProfile([sshTwin]) is (null, true), "a Telnet entry never opens an SSH host");
+    HostHistoryStore.DeleteEntry(telnetEntry.Id);
+    try { DefinitionSharingService.Export([HostProfileStore.GetById(telnetHost.Id)!], []); throw new Exception("Telnet was shared as SSH"); }
+    catch (ArgumentException) { }
+    HostProfileStore.Delete(telnetHost.Id);
+    HostProfileStore.Delete(telnetDefault.Id);
+
     var frequent = HostHistoryStore.GetMostFrequent(4);
     Assert(frequent[0].Hostname == "api.example", "frequent host ordering");
     Assert(frequent[0].ConnectionCount == 2, "frequent host counts successful attempts");

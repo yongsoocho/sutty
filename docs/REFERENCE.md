@@ -20,8 +20,8 @@
 .\sutty.exe -telnet console.example 23
 ```
 
-**Prefer SSH.** Telnet sends credentials and commands in plaintext. It requires confirmation and provides no SFTP or tunneling.<br>
-**SSH 사용을 권장합니다.** Telnet은 계정 정보와 명령을 평문으로 전송합니다. 연결 전 확인이 필요하며 SFTP와 터널링은 지원하지 않습니다.
+**Prefer SSH.** Telnet sends credentials and commands in plaintext. It requires confirmation and provides no SFTP or tunneling. Home and Hosts open, save and reconnect it like SSH.<br>
+**SSH 사용을 권장합니다.** Telnet은 계정 정보와 명령을 평문으로 전송합니다. 연결 전 확인이 필요하며 SFTP와 터널링은 지원하지 않습니다. Home과 Hosts에서 SSH처럼 열고 저장하고 재연결합니다.
 
 The sections below describe `main`. Some changes may be newer than the release.<br>
 아래 기능 설명은 `main` 기준이며 배포본 이후 변경 사항이 포함될 수 있습니다.

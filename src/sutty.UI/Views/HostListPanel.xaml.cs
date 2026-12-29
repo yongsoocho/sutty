@@ -32,6 +32,7 @@ public sealed partial class HostListPanel : UserControl
     public ObservableCollection<HostInfoModel> FilteredHosts { get; } = [];
 
     public event EventHandler<HostInfoModel>? RouteRequested;
+    public event EventHandler<HostInfoModel>? EditRequested;
     public event EventHandler<HostInfoModel>? ConnectRequested;
 
     public HostListPanel()
@@ -57,6 +58,8 @@ public sealed partial class HostListPanel : UserControl
         card.OrganizeRequested += OnOrganizeRequested;
         card.RouteRequested -= OnRouteRequested;
         card.RouteRequested += OnRouteRequested;
+        card.EditRequested -= OnEditRequested;
+        card.EditRequested += OnEditRequested;
         card.Clicked -= OnCardClicked;
         card.Clicked += OnCardClicked;
         card.PrimaryActionRequested -= OnPrimaryActionRequested;
@@ -69,27 +72,12 @@ public sealed partial class HostListPanel : UserControl
         card.AuthenticationAliasRequested += OnAuthenticationAliasRequested;
     }
 
+    private void OnEditRequested(object? sender, HostInfoModel host) => EditRequested?.Invoke(this, host);
+
     private void OnRouteRequested(object? sender, HostInfoModel host) => RouteRequested?.Invoke(this, host);
 
-    private async void OnCardClicked(object? sender, HostInfoModel host)
-    {
-        if (host.IsRouteKnown) ConnectRequested?.Invoke(this, host);
-        else await ShowUnknownRouteAsync(host);
-    }
-
-    private async Task ShowUnknownRouteAsync(HostInfoModel host) => await new ContentDialog
-    {
-        XamlRoot = XamlRoot,
-        Title = Helpers.Loc.T("접속 경로 확인", "Check the connection route"),
-        Content = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Text = $"{host.Username}@{host.Hostname}:{host.Port}\n\n" + Helpers.Loc.T(
-                "이 기록만으로는 어느 저장 호스트나 경유 서버로 접속했는지 알 수 없습니다. 저장된 호스트에서 선택하거나 Home에서 경로를 입력해 연결하세요.",
-                "This entry does not tell which saved host or jump server was used. Choose the saved host, or enter the route in Home."),
-        },
-        CloseButtonText = Helpers.Loc.T("닫기", "Close"),
-    }.ShowThemedInTurnAsync(() => XamlRoot is not null, default);
+    private void OnCardClicked(object? sender, HostInfoModel host)
+        => ConnectRequested?.Invoke(this, host);
 
     public void RefreshFromStore()
     {
@@ -121,6 +109,7 @@ public sealed partial class HostListPanel : UserControl
 
             HostProfileStore.Save(new HostProfileDraft
             {
+                LaunchKind = host.LaunchKind,
                 DisplayName = host.Alias,
                 Host = host.Hostname,
                 Port = host.Port,
@@ -288,6 +277,21 @@ public sealed partial class HostListPanel : UserControl
         { await ShowStorageActionErrorAsync(); }
     }
 
+    /// <summary>For a history entry that does not tell which route it used. Never guess a direct one.</summary>
+    internal async Task ShowUnknownRouteAsync(HostInfoModel host) => await new ContentDialog
+    {
+        XamlRoot = XamlRoot,
+        Title = Helpers.Loc.T("접속 경로 확인", "Check the connection route"),
+        Content = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Text = $"{host.Username}@{host.Hostname}:{host.Port}\n\n" + Helpers.Loc.T(
+                "이 기록만으로는 어느 저장 호스트나 경유 서버로 접속했는지 알 수 없습니다. 저장된 호스트에서 선택하거나 Home에서 경로를 입력해 연결하세요.",
+                "This entry does not tell which saved host or jump server was used. Choose the saved host, or enter the route in Home."),
+        },
+        CloseButtonText = Helpers.Loc.T("닫기", "Close"),
+    }.ShowThemedInTurnAsync(() => XamlRoot is not null, default);
+
     private async Task ShowStorageActionErrorAsync()
     {
         var dialog = new ContentDialog
@@ -362,6 +366,7 @@ public sealed partial class HostListPanel : UserControl
         {
             Id = entry.Id,
             HistoryEntryId = entry.Id,
+            LaunchKind = entry.IsTelnet ? HostProfileStore.TelnetKind : "SuttySsh",
             ProfileId = profile?.Id,
             CredentialId = profile?.CredentialId,
             Alias = entry.Alias,
