@@ -44,6 +44,7 @@ struct TransferCenterView: View {
                 text(jobs.count == center.jobs.count ? jobs.count.formatted() : "\(jobs.count.formatted()) / \(center.jobs.count.formatted())", .textFaint)
             }
             if let error = center.error { text(T("전송 큐를 읽을 수 없습니다: ", "Could not read the transfer queue: ") + error, .statusRed) }
+            if let damaged = center.damaged { text(Self.describe(damaged), .statusRed).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
             if let status { text(status, .textMuted) }
             if jobs.isEmpty { empty } else {
                 ScrollView {
@@ -54,6 +55,11 @@ struct TransferCenterView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    static func describe(_ damaged: URL) -> String {
+        T("이전 전송 기록이 손상되어 읽을 수 없습니다. 원본은 아래에 보관했으며 새 전송은 계속할 수 있습니다. 중단된 전송은 이어받지 않으니 다시 시작하세요.\n\(damaged.path)",
+          "The earlier transfer records are damaged and cannot be read. The file is kept below, and new transfers go on. Interrupted ones are not resumed. Start them again.\n\(damaged.path)")
     }
 
     private var shown: [TransferJob] {
@@ -211,7 +217,7 @@ private struct JobCard: View {
         case .failed: return T("실패", "Failed")
         case .completed:
             return TransferPhase.result(transferred: job.targets.reduce(0) { $0 + $1.files }, skipped: job.targets.reduce(0) { $0 + $1.skipped },
-                                        resumed: job.targets.reduce(0) { $0 + $1.resumed }).text
+                                        resumed: job.targets.reduce(0) { $0 + $1.resumed }, links: job.targets.reduce(0) { $0 + ($1.links ?? 0) }).text
         case .cancelled: return T("취소됨", "Cancelled")
         }
     }

@@ -19,7 +19,14 @@ enum TransferPhase: String, Codable, Sendable {
         }
     }
 
-    static func result(transferred: Int, skipped: Int, resumed: Int64) -> Bilingual {
+    static func result(transferred: Int, skipped: Int, resumed: Int64, links: Int = 0) -> Bilingual {
+        let result = result(transferred, skipped, resumed)
+        // Links in a folder are left out. Without this the folder looks as if all of it had arrived.
+        guard links > 0 else { return result }
+        return Bilingual("\(result.korean) · 링크 \(links.formatted())개 제외", "\(result.english) · \(links.formatted()) link(s) left out")
+    }
+
+    private static func result(_ transferred: Int, _ skipped: Int, _ resumed: Int64) -> Bilingual {
         if skipped > 0, transferred == 0 { return Bilingual("건너뜀", "Skipped") }
         let status = skipped > 0 ? Bilingual("완료 \(transferred) · 건너뜀 \(skipped)", "Completed \(transferred) · skipped \(skipped)")
             : Bilingual("최종 반영 완료", "Completed")
@@ -61,6 +68,8 @@ struct TransferResult: Equatable, Sendable {
     var skipped = 0
     var bytes: Int64 = 0
     var resumed: Int64 = 0
+    /// The links in a folder, which are not copied.
+    var links = 0
     var sha256: String?
     /// The name it got, which the rename policy may have changed.
     var destination = ""
@@ -68,11 +77,31 @@ struct TransferResult: Equatable, Sendable {
 
 /// What went wrong with the files themselves, not with the server.
 struct TransferError: LocalizedError, Equatable {
-    enum Kind { case changed, mismatch, conflict, unsafeName, link, other }
+    enum Kind {
+        case changed, mismatch, conflict, unsafeName, link, other
+        /// Others could read a private file on this server.
+        case exposed
+        /// What an earlier run has copied cannot be gone on with for certain.
+        case unresumable
+        /// The user was asked and does not want it.
+        case declined
+    }
     let kind: Kind
     let reason: Bilingual
-    init(_ kind: Kind, _ korean: String, _ english: String) { (self.kind, reason) = (kind, Bilingual(korean, english)) }
+    /// The name it is about.
+    let path: String
+    init(_ kind: Kind, _ korean: String, _ english: String, path: String = "") { (self.kind, reason, self.path) = (kind, Bilingual(korean, english), path) }
     var errorDescription: String? { reason.plain }
+}
+
+/// What only the user can decide while a transfer runs.
+struct TransferDecisions: Sendable {
+    /// What to do with a name that is taken. Nil gives up the transfer. Without this a conflict is an error.
+    var conflict: (@Sendable (_ path: String, _ isFolder: Bool) async -> ConflictPolicy?)?
+    /// Whether a private file may go to a server where others could read it.
+    var exposure: @Sendable (_ path: String) async -> Bool
+    /// Whether to copy the file from its beginning, as it cannot be gone on with.
+    var restart: @Sendable (_ reason: Bilingual) async -> Bool
 }
 
 /// Copies files and folders over SFTP. A file first gets a temporary name beside its final one and
@@ -89,6 +118,15 @@ struct TransferEngine: Sendable {
     let scope: String
     /// What an earlier run of the same job has copied. Keeping both of two files, it would copy them again under new names.
     var finished: FinishedFiles?
+    var decisions: TransferDecisions?
+    /// The user goes on with an earlier run. Then nothing starts from its beginning unless the user says so.
+    var continues = false
+    /// The earlier run had copied some of this one file.
+    var expectsPartial = false
+    /// Where the earlier run has put the folder, which can be a new name.
+    var folder: String?
+    /// Tells the place of a folder as soon as it is chosen, so that a later run finds it.
+    var onFolder: @Sendable (String) -> Void = { _ in }
     /// Gives a file a new name on this Mac, or refuses if the name is taken. Not every disk can do that.
     var renameToNew: @Sendable (_ file: String, _ name: String) -> Int32 = { renamex_np($0, $1, UInt32(RENAME_EXCL)) }
 
@@ -96,7 +134,7 @@ struct TransferEngine: Sendable {
 
     func upload(_ local: String, to remote: String, options: TransferOptions, report: @escaping Report) async throws -> TransferResult {
         let source = URL(fileURLWithPath: local)
-        let destination = RemotePath.normalized(remote)
+        var destination = RemotePath.normalized(remote)
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isFolder) else {
             throw TransferError(.other, "업로드 원본이 더 이상 존재하지 않습니다.", "The upload source no longer exists.")
@@ -106,28 +144,33 @@ struct TransferEngine: Sendable {
         }
         let channel = Channel(connection)
         defer { channel.close() }
-        var folders: [String] = [], files = [(path: "", size: try Self.size(source))], places: [Data: String] = [:]
+        var folders: [String] = [], files = [(path: "", size: try Self.size(source))], links = 0, places: [Data: String] = [:]
         if isFolder.boolValue {
+            guard let chosen = try await place(destination, options, exists: { path in
+                try await retrying(channel, options, report) { sftp, _ in try sftp.attributesIfPresent(path, followingLinks: false) != nil }
+            }) else { return TransferResult(skipped: 1, destination: destination) }
+            destination = chosen
             report(TransferProgress(phase: .enumerating))
-            (folders, files) = try Self.contents(of: source)
+            (folders, files, links) = try Self.contents(of: source)
             let (all, wanted) = (folders, files)
             places = try await retrying(channel, options, report) { sftp, _ in
-                try Self.makeFolder(destination, sftp, mode: Self.mode(source))
-                var names = RemoteNames(destination)
+                try Self.makeFolder(chosen, sftp, mode: Self.mode(source))
+                var names = RemoteNames(chosen)
                 for folder in all { try Self.makeFolder(names.place(folder, sftp), sftp, mode: Self.mode(source.appendingPathComponent(folder))) }
                 for file in wanted { _ = try names.place(file.path, sftp) }
                 return names.places
             }
         }
-        return try await copy(files, options, report) { file, report in
-            let target = places[Data(file.path.utf8)] ?? destination
+        let root = destination
+        return try await copy(files, links, options, report) { file, options, permits, report in
+            let target = places[Data(file.path.utf8)] ?? root
             return try await retrying(channel, options, report) { sftp, report in
                 let source = file.path.isEmpty ? source : source.appendingPathComponent(file.path)
                 return try once(file.path, options, of: { try Self.localStamp(source.path) }, copied: { try Self.remoteStamp($0, sftp) }, compared: {
                     report(TransferProgress(phase: .verifying, total: file.size))
                     return try Self.sameContent(source, $0, sftp)
                 }) {
-                    try uploadFile(source, to: target, options, sftp, report)
+                    try uploadFile(source, to: target, options, permits, sftp, report)
                 }
             }
         }
@@ -135,13 +178,17 @@ struct TransferEngine: Sendable {
 
     func download(_ remote: String, to local: String, options: TransferOptions, report: @escaping Report) async throws -> TransferResult {
         let source = RemotePath.normalized(remote)
-        let destination = URL(fileURLWithPath: local).standardizedFileURL
+        var destination = URL(fileURLWithPath: local).standardizedFileURL
         let channel = Channel(connection)
         defer { channel.close() }
         let attributes = try await retrying(channel, options, report) { sftp, _ in try sftp.attributes(source, followingLinks: false) }
         guard !attributes.isLink else { throw Self.link(source) }
-        var files = [(path: "", size: Int64(attributes.size))], places: [Data: URL] = [:]
+        var files = [(path: "", size: Int64(attributes.size))], links = 0, places: [Data: URL] = [:]
         if attributes.isDirectory {
+            guard let chosen = try await place(destination.path, options, exists: { (try? FileManager.default.attributesOfItem(atPath: $0)) != nil }) else {
+                return TransferResult(skipped: 1, destination: destination.path)
+            }
+            destination = URL(fileURLWithPath: chosen)
             report(TransferProgress(phase: .enumerating))
             let tree = try await retrying(channel, options, report) { sftp, _ in try Self.tree(source, sftp) }
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -149,36 +196,127 @@ struct TransferEngine: Sendable {
             let tellsCase = try? destination.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames
             places = try Self.places(tree, in: destination, tellsCase: tellsCase ?? false)
             for entry in tree where entry.item.attributes.isDirectory { try Self.makeFolder(places[Data(entry.path.utf8)] ?? destination, entry.item.attributes) }
+            links = tree.count { $0.item.attributes.isLink }
             // Links and devices are not files to copy.
             files = tree.filter { !$0.item.attributes.isDirectory && !$0.item.attributes.isLink && $0.item.attributes.isFile }
                 .map { ($0.path, Int64($0.item.attributes.size)) }
         }
-        return try await copy(files, options, report) { file, report in
-            let target = places[Data(file.path.utf8)] ?? destination
+        let root = destination
+        return try await copy(files, links, options, report) { file, options, permits, report in
+            let target = places[Data(file.path.utf8)] ?? root
             return try await retrying(channel, options, report) { sftp, report in
                 let source = file.path.isEmpty ? source : RemotePath.join(source, file.path)
                 return try once(file.path, options, of: { try Self.remoteStamp(source, sftp) }, copied: { try Self.localStamp($0) }, compared: {
                     report(TransferProgress(phase: .verifying, total: file.size))
                     return try Self.sameContent(URL(fileURLWithPath: $0), source, sftp)
                 }) {
-                    try downloadFile(source, to: target, options, sftp, report)
+                    try downloadFile(source, to: target, options, permits, sftp, report)
                 }
             }
         }
     }
 
+    // MARK: Decisions
+
+    /// What the user has allowed for one file.
+    private struct Permits: Sendable { var exposes = false, startsOver = false }
+
+    /// Asks when a file meets something that only the user can decide, and then tries that file once more with the answer.
+    private func deciding(_ options: TransferOptions, _ body: (TransferOptions, Permits) async throws -> TransferResult) async throws -> TransferResult {
+        var options = options, permits = Permits()
+        while true {
+            do { return try await body(options, permits) } catch let error as TransferError {
+                guard let decisions else { throw error }
+                switch error.kind {
+                case .conflict where options.policy == .ask:
+                    guard let ask = decisions.conflict else { throw error }
+                    guard let policy = await ask(error.path, false), policy != .ask else { throw Self.declined }
+                    options.policy = policy
+                case .exposed where !permits.exposes:
+                    guard await decisions.exposure(error.path) else { throw Self.declined }
+                    permits.exposes = true
+                case .unresumable where !permits.startsOver:
+                    guard await decisions.restart(error.reason) else { throw error }
+                    permits.startsOver = true
+                default: throw error
+                }
+                try Task.checkCancellation()
+            }
+        }
+    }
+
+    private static let declined = TransferError(.declined, "취소했습니다.", "Cancelled.")
+
+    /// Where a folder goes. If its name is taken and both are to be kept, it gets a new name once and as a whole, and what is in it
+    /// keeps its names. A later run goes on in the same folder. Nil leaves the folder out.
+    private func place(_ wanted: String, _ options: TransferOptions, exists: (String) async throws -> Bool) async throws -> String? {
+        // The record is a file on this Mac. It names this folder, a numbered one beside it, or nothing.
+        if let folder, folder == wanted || folder.hasPrefix(wanted + " (") && folder.hasSuffix(")")
+            && Int(folder.dropFirst(wanted.count + 2).dropLast()) != nil { return folder }
+        var chosen = wanted
+        if options.policy == .ask || options.policy == .rename, try await exists(wanted) {
+            var policy = options.policy
+            if policy == .ask, let ask = decisions?.conflict {
+                guard let answer = await ask(wanted, true) else { throw Self.declined }
+                if answer == .skip { return nil }
+                policy = answer
+            }
+            if policy == .rename {
+                var index = 1
+                while try await exists("\(wanted) (\(index))") {
+                    index += 1
+                    guard index < 10_000 else {
+                        throw TransferError(.other, "사용할 수 있는 이름을 찾지 못했습니다: \(wanted)", "Could not find an available name for: \(wanted)")
+                    }
+                }
+                chosen = "\(wanted) (\(index))"
+            }
+        }
+        onFolder(chosen)
+        return chosen
+    }
+
+    /// Why an earlier run cannot be gone on with, or nil if there is none or nothing of it was copied.
+    private func doubt(_ known: PartialFiles.Record?, _ now: PartialFiles.Record, hasPartial: Bool, _ name: String) -> TransferError? {
+        guard continues else { return nil }
+        func error(_ korean: String, _ english: String) -> TransferError {
+            TransferError(.unresumable, "'\(name)'을(를) 이어받을 수 없습니다. \(korean) 처음부터 다시 전송해야 합니다.",
+                          "'\(name)' cannot be resumed. \(english) It has to be transferred again from the beginning.", path: name)
+        }
+        guard let known else {
+            return hasPartial ? error("이어받기 기록이 없어 임시 파일을 확인할 수 없습니다.", "Without its resume record the temporary file cannot be trusted.")
+                : expectsPartial ? error("이어받기 기록과 임시 파일이 없습니다.", "Its resume record and its temporary file are gone.") : nil
+        }
+        if (known.size, known.modified) != (now.size, now.modified) { return error("중단된 뒤 원본 파일이 바뀌었습니다.", "The source has changed since.") }
+        return hasPartial ? error("임시 파일이 원본과 맞지 않습니다.", "The temporary file does not fit the source.") : error("임시 파일이 없습니다.", "Its temporary file is gone.")
+    }
+
+    /// Whether a file that is there already, with the same size and time, may be the one to copy. It is then compared.
+    private func mayBeDone(_ options: TransferOptions) -> Bool {
+        // An earlier run that ended without notice did not say which files it had finished.
+        guard options.verifies || continues else { return false }
+        return switch options.policy {
+        case .ask, .overwrite: true
+        case .rename: continues && folder != nil
+        case .skip, .newerOnly: false
+        }
+    }
+
     private func copy(
-        _ files: [(path: String, size: Int64)], _ options: TransferOptions, _ report: @escaping Report,
-        _ one: ((path: String, size: Int64), @escaping Report) async throws -> TransferResult
+        _ files: [(path: String, size: Int64)], _ links: Int, _ options: TransferOptions, _ report: @escaping Report,
+        _ one: ((path: String, size: Int64), TransferOptions, Permits, @escaping Report) async throws -> TransferResult
     ) async throws -> TransferResult {
         let total = files.reduce(0) { $0 + $1.size }
         var result = TransferResult()
+        result.links = links
         var done: Int64 = 0
         for file in files {
             try Task.checkCancellation()
             let before = done
-            let copied = try await one(file) { progress in
-                report(TransferProgress(phase: progress.phase, bytes: min(total, before + progress.bytes), total: total))
+            let copied = try await deciding(options) { options, permits in
+                try await one(file, options, permits) { progress in
+                    report(TransferProgress(phase: progress.phase, bytes: min(total, before + progress.bytes), total: total))
+                }
             }
             done += file.size
             result.files += copied.files
@@ -282,7 +420,8 @@ struct TransferEngine: Sendable {
 
     // MARK: One file
 
-    private func uploadFile(_ source: URL, to requested: String, _ options: TransferOptions, _ sftp: SFTPSession, _ report: Report) throws -> TransferResult {
+    private func uploadFile(_ source: URL, to requested: String, _ options: TransferOptions, _ permits: Permits, _ sftp: SFTPSession,
+                            _ report: Report) throws -> TransferResult {
         var destination = requested
         let (size, modified) = try Self.stamp(source)
         try Self.makeFolder(RemotePath.parent(destination), sftp)
@@ -291,10 +430,10 @@ struct TransferEngine: Sendable {
         var existing: RemoteAttributes?
         if let attributes = try sftp.attributesIfPresent(destination, followingLinks: false) {
             let isLink = attributes.isLink
-            guard !attributes.isDirectory else {
-                throw TransferError(.conflict, "같은 이름의 원격 폴더가 있습니다: \(destination)", "A remote directory already exists: \(destination)")
+            guard !attributes.isDirectory || options.policy == .skip || options.policy == .rename else {
+                throw TransferError(.conflict, "같은 이름의 원격 폴더가 있습니다: \(destination)", "A remote directory already exists: \(destination)", path: destination)
             }
-            if options.policy != .skip, options.policy != .newerOnly, options.policy != .rename, options.verifies, attributes.isFile,
+            if mayBeDone(options), attributes.isFile,
                attributes.size == UInt64(size), attributes.modified == modified,
                let hash = try Self.sameContent(source, destination, sftp) {
                 try? sftp.removeFile(partial)
@@ -321,16 +460,19 @@ struct TransferEngine: Sendable {
                 id = PartialFiles.id(scope, .upload, source.path, destination)
                 partial = PartialFiles.name(destination, id)
             case .ask:
-                throw TransferError(.conflict, "같은 이름의 항목이 이미 있습니다: \(destination)", "A transfer conflict requires a decision: \(destination)")
+                throw TransferError(.conflict, "같은 이름의 항목이 이미 있습니다: \(destination)", "A transfer conflict requires a decision: \(destination)", path: destination)
             }
         }
 
         var record = PartialFiles.Record(partial: partial, size: size, modified: modified)
         var offset: Int64 = 0
-        if options.resumes, let known = PartialFiles.shared.record(id), known.isSame(record),
-           let attributes = try sftp.attributesIfPresent(partial, followingLinks: false), attributes.isFile, attributes.size <= UInt64(size) {
-            offset = Int64(attributes.size)
-            record.mode = known.mode
+        if options.resumes, !permits.startsOver {
+            let known = PartialFiles.shared.record(id)
+            let left = known != nil || continues ? try sftp.attributesIfPresent(partial, followingLinks: false) : nil
+            if let known, known.isSame(record), let left, left.isFile, left.size <= UInt64(size) {
+                offset = Int64(left.size)
+                record.mode = known.mode
+            } else if let doubt = doubt(known, record, hasPartial: left != nil, source.lastPathComponent) { throw doubt }
         }
         if offset == 0 { try? sftp.removeFile(partial) }
         PartialFiles.shared.remember(id, record)
@@ -343,7 +485,7 @@ struct TransferEngine: Sendable {
                 if existing == nil, record.mode == nil, let given = try sftp.attributes(partial).mode, given & UInt32(mode) != 0 {
                     record.mode = given & UInt32(mode)
                 }
-                do { try Self.makePrivate(partial, sftp) } catch {
+                do { try Self.makePrivate(partial, sftp, new: existing == nil ? UInt32(mode) : nil, permits, destination) } catch {
                     // It is still empty, and a server that refuses once will do so again.
                     if offset == 0 { try? sftp.removeFile(partial) }
                     throw error
@@ -387,15 +529,24 @@ struct TransferEngine: Sendable {
         }
     }
 
-    /// Nobody else may read a file while it arrives. Without that nothing is written to it.
-    private static func makePrivate(_ partial: String, _ sftp: SFTPSession) throws {
+    /// Nobody else may read a file while it arrives. Not every server can do that. What takes the place of another file is then
+    /// not written at all. A new one gets what the server gives it, but a private one only if the user agrees.
+    /// - Parameter source: The mode of the source of a new file.
+    private static func makePrivate(_ partial: String, _ sftp: SFTPSession, new source: UInt32?, _ permits: Permits, _ destination: String) throws {
         // A server may refuse this and still show a file that only its owner can read.
         do { try sftp.setPermissions(0o600, of: partial) } catch let error as SFTPError where error.code != .lost {}
-        guard let mode = try sftp.attributes(partial).mode else { throw unknownMode(partial) }
-        guard mode & 0o077 == 0 else {
-            throw TransferError(.other, "서버가 임시 파일을 비공개로 만들지 못해 업로드를 중단했습니다: \(partial)",
-                                "The server could not make the temporary file private, so nothing was uploaded: \(partial)")
+        let given = try sftp.attributes(partial).mode
+        if let given, given & 0o077 == 0 { return }
+        if let source {
+            // Who can read it there but not here. Without a mode that can be anyone.
+            let isExposed: Bool = if let given { given & ~source & 0o044 != 0 } else { source & 0o004 == 0 }
+            guard isExposed, !permits.exposes else { return }
+            throw TransferError(.exposed, "서버에서 다른 사용자가 비공개 파일을 읽을 수 있어 업로드하지 않았습니다: \(destination)",
+                                "Others could read this private file on the server, so it was not uploaded: \(destination)", path: destination)
         }
+        guard given != nil else { throw unknownMode(partial) }
+        throw TransferError(.other, "서버가 임시 파일을 비공개로 만들지 못해 업로드를 중단했습니다: \(partial)",
+                            "The server could not make the temporary file private, so nothing was uploaded: \(partial)")
     }
 
     /// A file whose mode the server does not tell may be open to all.
@@ -406,16 +557,19 @@ struct TransferEngine: Sendable {
 
     /// Gives the finished file its owner, mode, time and name.
     private func promote(_ partial: String, to destination: String, replacing existing: RemoteAttributes?, mode: UInt32?, modified: Date, _ sftp: SFTPSession) throws {
+        guard let existing else {
+            // A new file has what the server gives it if the server takes no mode. It is there all the same.
+            do { if let mode, try sftp.attributes(partial).mode != mode { try sftp.setPermissions(mode, of: partial) } } catch let error as SFTPError where error.code != .lost {}
+            try? sftp.setModified(modified, of: partial)
+            return try sftp.rename(partial, to: destination)
+        }
         let staged = try sftp.attributes(partial)
-        if let existing {
-            if staged.user != existing.user || staged.group != existing.group, let user = existing.user, let group = existing.group {
-                try? sftp.setOwner(user, group, of: partial)
-            }
-            if let mode = existing.mode { try sftp.setPermissions(mode, of: partial) }
-        } else if let mode, staged.mode != mode { try sftp.setPermissions(mode, of: partial) }
+        if staged.user != existing.user || staged.group != existing.group, let user = existing.user, let group = existing.group {
+            try? sftp.setOwner(user, group, of: partial)
+        }
+        if let mode = existing.mode { try sftp.setPermissions(mode, of: partial) }
         // Servers in front of a cloud store refuse this. The file is complete all the same.
         try? sftp.setModified(modified, of: partial)
-        guard let existing else { return try sftp.rename(partial, to: destination) }
         let actual = try sftp.attributes(partial)
         guard actual.user == existing.user, actual.group == existing.group, actual.mode == existing.mode else {
             throw TransferError(.other, "서버에서 권한을 확인할 수 없습니다.", "The server did not retain the requested file permissions.")
@@ -431,7 +585,8 @@ struct TransferEngine: Sendable {
         try? sftp.removeFile(backup)
     }
 
-    private func downloadFile(_ source: String, to requested: URL, _ options: TransferOptions, _ sftp: SFTPSession, _ report: Report) throws -> TransferResult {
+    private func downloadFile(_ source: String, to requested: URL, _ options: TransferOptions, _ permits: Permits, _ sftp: SFTPSession,
+                              _ report: Report) throws -> TransferResult {
         let attributes = try sftp.attributes(source, followingLinks: false)
         guard !attributes.isLink else {
             throw Self.link(source)
@@ -445,12 +600,12 @@ struct TransferEngine: Sendable {
         // What a new file gets, or what the file has that will be replaced.
         var mode = Self.localMode(attributes.mode, own: 0o600, usual: 0o666) & ~Self.mask
         if let existing = try? files.attributesOfItem(atPath: destination.path) {
-            guard existing[.type] as? FileAttributeType != .typeDirectory else {
-                throw TransferError(.conflict, "같은 이름의 폴더가 있습니다: \(destination.path)", "A folder already exists: \(destination.path)")
+            guard existing[.type] as? FileAttributeType != .typeDirectory || options.policy == .skip || options.policy == .rename else {
+                throw TransferError(.conflict, "같은 이름의 폴더가 있습니다: \(destination.path)", "A folder already exists: \(destination.path)", path: destination.path)
             }
             let isFile = existing[.type] as? FileAttributeType == .typeRegular
             let stamp = isFile ? try? Self.stamp(destination) : nil
-            if [.ask, .overwrite].contains(options.policy), options.verifies, let stamp, stamp == (size, modified),
+            if mayBeDone(options), let stamp, stamp == (size, modified),
                let hash = try Self.sameContent(destination, source, sftp) {
                 report(TransferProgress(phase: .transferring, bytes: size, total: size))
                 return TransferResult(files: 1, bytes: size, resumed: size, sha256: hash, destination: destination.path)
@@ -465,7 +620,7 @@ struct TransferEngine: Sendable {
             case .rename: destination = URL(fileURLWithPath: try Self.freeName(destination.path) { (try? files.attributesOfItem(atPath: $0)) != nil })
             case .ask:
                 throw TransferError(.conflict, "같은 이름의 항목이 이미 있습니다: \(destination.path)",
-                                    "A transfer conflict requires a decision: \(destination.path)")
+                                    "A transfer conflict requires a decision: \(destination.path)", path: destination.path)
             }
         }
 
@@ -475,7 +630,11 @@ struct TransferEngine: Sendable {
         let partial = URL(fileURLWithPath: PartialFiles.name(destination.path, id))
         let record = PartialFiles.Record(partial: partial.path, size: size, modified: modified)
         var offset: Int64 = 0
-        if options.resumes, PartialFiles.shared.record(id)?.isSame(record) == true, let (length, _) = try? Self.stamp(partial), length <= size { offset = length }
+        if options.resumes, !permits.startsOver {
+            let known = PartialFiles.shared.record(id), length = try? Self.stamp(partial).size
+            if known?.isSame(record) == true, let length, length <= size { offset = length }
+            else if let doubt = doubt(known, record, hasPartial: length != nil, RemotePath.name(source)) { throw doubt }
+        }
         if offset == 0 { try? files.removeItem(at: partial) }
         PartialFiles.shared.remember(id, record)
         report(TransferProgress(phase: .transferring, bytes: offset, total: size))
@@ -527,7 +686,7 @@ struct TransferEngine: Sendable {
             if code == ENOTSUP {
                 guard options.policy == .overwrite else {
                     keepsPartial = true
-                    throw TransferError(.conflict, "이 디스크에서는 기존 파일을 보호하며 저장할 수 없습니다. '다른 이름으로 다운로드'를 쓰거나 설정의 같은 이름 파일 처리를 '안전하게 덮어쓰기'로 바꾼 뒤 다시 받으세요. 받은 데이터는 이 파일에 보존했습니다: \(partial.path)",
+                    throw TransferError(.other, "이 디스크에서는 기존 파일을 보호하며 저장할 수 없습니다. '다른 이름으로 다운로드'를 쓰거나 설정의 같은 이름 파일 처리를 '안전하게 덮어쓰기'로 바꾼 뒤 다시 받으세요. 받은 데이터는 이 파일에 보존했습니다: \(partial.path)",
                                         "This disk cannot save a file without the risk of replacing another. Use Download / Save as, or set the file conflict policy in Settings to Safely overwrite, and download again. The received data was kept in this file: \(partial.path)")
                 }
                 code = Darwin.rename(partial.path, name) == 0 ? 0 : errno
@@ -535,7 +694,7 @@ struct TransferEngine: Sendable {
             if code != 0 {
                 if code == EEXIST {
                     throw TransferError(.conflict, "같은 이름의 항목이 이미 있습니다: \(destination.path)",
-                                        "A transfer conflict requires a decision: \(destination.path)")
+                                        "A transfer conflict requires a decision: \(destination.path)", path: destination.path)
                 }
                 throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
             }
@@ -708,9 +867,9 @@ struct TransferEngine: Sendable {
         throw TransferError(.conflict, "사용할 수 있는 이름을 찾지 못했습니다: \(path)", "Could not find an available name for: \(path)")
     }
 
-    /// Folders before what is in them. Links are left out.
-    private static func contents(of root: URL) throws -> (folders: [String], files: [(path: String, size: Int64)]) {
-        var folders: [String] = [], files: [(path: String, size: Int64)] = []
+    /// Folders before what is in them. Links are left out and only counted.
+    private static func contents(of root: URL) throws -> (folders: [String], files: [(path: String, size: Int64)], links: Int) {
+        var folders: [String] = [], files: [(path: String, size: Int64)] = [], links = 0
         func walk(_ folder: URL, _ prefix: String, _ depth: Int) throws {
             try Task.checkCancellation()
             guard depth < maximumDepth else {
@@ -719,7 +878,10 @@ struct TransferEngine: Sendable {
             for item in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey])
                 .sorted(by: { $0.lastPathComponent.lowercased() < $1.lastPathComponent.lowercased() }) {
                 let values = try item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey])
-                if values.isSymbolicLink == true { continue }
+                if values.isSymbolicLink == true {
+                    links += 1
+                    continue
+                }
                 let path = prefix + item.lastPathComponent
                 if values.isDirectory == true {
                     folders.append(path)
@@ -731,7 +893,7 @@ struct TransferEngine: Sendable {
             }
         }
         try walk(root, "", 0)
-        return (folders, files)
+        return (folders, files, links)
     }
 
     struct Entry: Sendable {

@@ -105,7 +105,7 @@ struct ConnectionSettings: View {
             }
             Labeled(T("같은 이름 파일 처리", "FILE CONFLICT POLICY")) {
                 Choice(selection: settings.binding(\.sftpConflictPolicy), options: [
-                    ("Ask", T("매번 확인 (기본)", "Ask every time (default)")), ("Overwrite", T("안전하게 덮어쓰기", "Safely overwrite")),
+                    ("Ask", T("같은 이름이 있을 때마다 확인 (기본)", "Ask when a name is taken (default)")), ("Overwrite", T("안전하게 덮어쓰기", "Safely overwrite")),
                     ("Skip", T("기존 파일 건너뛰기", "Skip existing files")), ("Rename", T("새 이름으로 저장", "Keep both with a new name")),
                     ("NewerOnly", T("새 파일일 때만 교체", "Replace only when source is newer")),
                 ], label: T("같은 이름 파일 처리", "File conflict policy"))

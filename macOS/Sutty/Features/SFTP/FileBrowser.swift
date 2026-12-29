@@ -88,7 +88,7 @@ final class TransferRow: ObservableObject, Identifiable {
         case .paused: T("일시 정지됨", "Paused")
         case .interrupted: T("복구 필요", "Interrupted")
         case .cancelling: T("취소 중", "Cancelling")
-        case .completed: TransferPhase.result(transferred: result?.files ?? 1, skipped: result?.skipped ?? 0, resumed: result?.resumed ?? 0).text
+        case .completed: TransferPhase.result(transferred: result?.files ?? 1, skipped: result?.skipped ?? 0, resumed: result?.resumed ?? 0, links: result?.links ?? 0).text
         case .cancelled: T("취소됨", "Cancelled")
         case .failed: T("실패", "Failed")
         }
@@ -106,6 +106,74 @@ final class TransferRow: ObservableObject, Identifiable {
         let left = Int(min(Double(progress.total - progress.bytes) / rate, 359_999))
         let time = left >= 3600 ? String(format: "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60) : String(format: "%d:%02d", left / 60, left % 60)
         return "\(direction) · \(FileText.size(Int64(rate)))/s · ETA \(time)"
+    }
+}
+
+/// Asks what comes up while the transfers of one selection run, one question after the other. The answers hold for that
+/// selection only, and nothing is kept for the next one.
+@MainActor
+final class TransferQuestions {
+    private var rest: ConflictPolicy?
+    private var allowsExposure = false
+    private var last: Task<Void, Never>?
+    /// Asks the user about one name. Nil gives up the transfer.
+    private let ask: @MainActor (_ path: String, _ isFolder: Bool, _ server: String?) async -> (policy: ConflictPolicy, appliesToRest: Bool)?
+
+    init(ask: (@MainActor (String, Bool, String?) async -> (policy: ConflictPolicy, appliesToRest: Bool)?)? = nil) { self.ask = ask ?? Self.askUser }
+
+    private func inTurn<Answer: Sendable>(_ body: @escaping @MainActor () async -> Answer) async -> Answer {
+        let previous = last
+        let task = Task { () -> Answer in
+            await previous?.value
+            return await body()
+        }
+        last = Task { _ = await task.value }
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
+    /// - Parameter server: The server, if the selection goes to several.
+    func conflict(_ path: String, isFolder: Bool, on server: String? = nil) async -> ConflictPolicy? {
+        await inTurn { [self] in
+            if let rest { return rest }
+            guard let answer = await ask(path, isFolder, server) else { return nil }
+            if answer.appliesToRest { rest = answer.policy }
+            return answer.policy
+        }
+    }
+
+    private static func askUser(_ path: String, _ isFolder: Bool, _ server: String?) async -> (policy: ConflictPolicy, appliesToRest: Bool)? {
+        let choice = Box(ConflictPolicy.skip), appliesToRest = Box(false)
+        let taken = isFolder ? T("같은 이름의 폴더나 파일이 이미 있습니다.", "A folder or file with this name already exists.")
+            : T("같은 이름의 파일이 이미 있습니다.", "A file with this name already exists.")
+        let answer = await DialogCenter.shared.ask(T("같은 이름이 있습니다", "The name is already taken"), primary: T("계속", "Continue"),
+                                                   close: T("전송 취소", "Cancel transfer")) {
+            ConflictChoice(choice: choice, appliesToRest: appliesToRest, message: (server.map { $0 + "\n" } ?? "") + taken + "\n" + path, isFolder: isFolder)
+        }
+        return answer == .primary ? (choice.value, appliesToRest.value) : nil
+    }
+
+    func exposure(_ path: String, on server: String) async -> Bool {
+        await inTurn { [self] in
+            if allowsExposure { return true }
+            allowsExposure = await DialogCenter.shared.ask(T("비공개 파일 업로드 확인", "Confirm uploading a private file"),
+                "\(server)\n\(path)\n\n" + T("이 파일은 이 Mac에서 비공개지만, 서버에서 같은 권한을 적용하거나 확인할 수 없습니다. 서버의 다른 사용자가 내용을 읽을 수 있습니다. 아직 내용을 보내지 않았습니다.\n\n계속하면 이 전송의 다른 비공개 파일도 서버의 기본 권한으로 업로드합니다.",
+                                                  "This file is private on this Mac, but the server does not take or tell the same permissions. Other users of the server may be able to read it. Nothing of it has been sent yet.\n\nIf you continue, the other private files of this transfer are uploaded with the server's own permissions too."),
+                primary: T("계속 업로드", "Upload anyway")) == .primary
+            return allowsExposure
+        }
+    }
+
+    func restart(_ reason: Bilingual) async -> Bool {
+        await inTurn {
+            await DialogCenter.shared.ask(T("이어받을 수 없습니다", "Cannot resume"), reason.text, primary: T("처음부터 다시 전송", "Transfer from the beginning")) == .primary
+        }
+    }
+
+    /// - Parameter resolvesConflicts: Not for an edited file, whose place on the server has been looked at already.
+    nonisolated func decisions(for server: String, isOneOfSeveral: Bool = false, resolvesConflicts: Bool = true) -> TransferDecisions {
+        var decisions = TransferDecisions(exposure: { path in await self.exposure(path, on: server) }, restart: { reason in await self.restart(reason) })
+        if resolvesConflicts { decisions.conflict = { path, isFolder in await self.conflict(path, isFolder: isFolder, on: isOneOfSeveral ? server : nil) } }
+        return decisions
     }
 }
 
@@ -288,22 +356,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
 
     // MARK: Uploads and downloads
 
-    /// How to treat a file whose name is taken. Nil when the user cancels.
-    private func policy(for name: String, taken: Bool) async -> ConflictPolicy? {
-        if let chosen = ConflictPolicy(rawValue: SettingsStore.shared.current.sftpConflictPolicy), chosen != .ask { return chosen }
-        let choice = Box(ConflictPolicy.skip)
-        let answer = await DialogCenter.shared.ask(T("같은 이름 파일 처리", "File conflict policy"), primary: T("이 정책으로 전송", "Transfer with this policy")) {
-            ConflictChoice(choice: choice, message: taken
-                ? T("'\(name)'과(와) 같은 이름의 항목이 이미 있습니다.", "An item named '\(name)' already exists.")
-                : T("'\(name)' 전송 중 같은 이름의 항목이 발견될 경우 적용할 방법을 선택하세요.",
-                    "Choose what to do if a name conflict is found while transferring '\(name)'."))
-        }
-        return answer == .primary ? choice.value : nil
-    }
-
-    private func busyDestinations(_ direction: TransferDirection) -> Set<String> {
-        Set(rows.filter { $0.isActive && $0.job.direction == direction }.map(\.job.destination))
-    }
+    /// How to treat a name that is taken. "Ask" does so when a transfer really meets one.
+    private var policy: ConflictPolicy { ConflictPolicy(rawValue: SettingsStore.shared.current.sftpConflictPolicy) ?? .ask }
 
     func upload(_ paths: [String], to folder: String? = nil) async {
         guard let sftp, isReady, !paths.isEmpty else { return }
@@ -332,7 +386,6 @@ final class FileBrowser: ObservableObject, TransferWorker {
                 continue
             }
             let destination = RemotePath.join(folder, name)
-            guard let policy = await policy(for: name, taken: names.contains(name) || busyDestinations(.upload).contains(destination)) else { continue }
             jobs.append(job(.upload, path, destination, item.isFolder ? 0 : item.bytes, policy))
         }
         await enqueue(jobs, mine)
@@ -344,17 +397,12 @@ final class FileBrowser: ObservableObject, TransferWorker {
         let mine = version
         status = nil
         var jobs: [TransferJob] = []
-        var reserved: Set<String> = []
         for item in chosen {
-            guard mine == version else { return }
             guard TransferEngine.isSafe(item.name) else {
                 status = T("'\(item.name)'은(는) Mac 파일명으로 안전하게 저장할 수 없습니다.", "'\(item.name)' cannot be stored safely as a Mac filename.")
                 continue
             }
             let destination = (folder as NSString).appendingPathComponent(item.name)
-            let isTaken = !reserved.insert(destination.lowercased()).inserted || FileManager.default.fileExists(atPath: destination)
-                || busyDestinations(.download).contains(destination)
-            guard let policy = await policy(for: item.name, taken: isTaken) else { continue }
             jobs.append(job(.download, item.path, destination, item.attributes.isDirectory ? 0 : item.bytes, policy))
         }
         await enqueue(jobs, mine)
@@ -378,8 +426,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
             destination = url.path
         }
         // The panel for a file has asked whether to replace it.
-        guard mine == version, let policy = item.isFolder ? await policy(for: item.name, taken: FileManager.default.fileExists(atPath: destination)) : .overwrite else { return }
-        await enqueue([job(.download, item.path, destination, item.attributes.isDirectory ? 0 : item.bytes, policy)], mine)
+        guard mine == version else { return }
+        await enqueue([job(.download, item.path, destination, item.attributes.isDirectory ? 0 : item.bytes, item.isFolder ? policy : .overwrite)], mine)
     }
 
     func job(_ direction: TransferDirection, _ source: String, _ destination: String, _ size: Int64, _ policy: ConflictPolicy) -> TransferJob {
@@ -393,7 +441,8 @@ final class FileBrowser: ObservableObject, TransferWorker {
         do { try queue.add(jobs) } catch {
             return report(T("선택한 전송을 큐에 저장하지 못했습니다", "Could not queue this selection"), error)
         }
-        let started = jobs.compactMap { start($0, pendingOnly: true) }
+        let questions = TransferQuestions()
+        let started = jobs.compactMap { start($0, questions, pendingOnly: true) }
         // What was left out of the selection stays on show.
         if status == nil || isNotice { notice(T("\(jobs.count.formatted())개 전송을 큐에 저장했습니다.", "Queued \(jobs.count.formatted()) transfers.")) }
         for row in started { await row.task?.value }
@@ -409,14 +458,14 @@ final class FileBrowser: ObservableObject, TransferWorker {
     }
 
     @discardableResult
-    private func start(_ job: TransferJob, pendingOnly: Bool = false) -> TransferRow? {
+    private func start(_ job: TransferJob, _ questions: TransferQuestions, pendingOnly: Bool = false) -> TransferRow? {
         guard let target = job.targets.first, queue.claim(job.id, target.id, pendingOnly: pendingOnly) else { return nil }
         rows.removeAll { $0.job.id == job.id }
         let row = TransferRow(job)
         rows.append(row)
         live.insert(job.id)
         row.task = Task {
-            _ = try? await work(row)
+            _ = try? await work(row, questions, continues: !pendingOnly)
             queue.release(job.id, target.id)
             live.remove(job.id)
             restore()
@@ -425,10 +474,11 @@ final class FileBrowser: ObservableObject, TransferWorker {
     }
 
     /// Copies what the job says and keeps its row and the queue up to date.
-    private func work(_ row: TransferRow, before: () async throws -> Void = {}) async throws -> TransferResult {
-        let job = row.job, target = job.targets[0].id
+    /// - Parameter continues: The user goes on with what an earlier run has left.
+    private func work(_ row: TransferRow, _ questions: TransferQuestions, continues: Bool = false, before: () async throws -> Void = {}) async throws -> TransferResult {
+        let job = row.job, target = job.targets[0].id, left = job.targets[0]
         let meter = Meter(), queue = queue
-        let finished = job.options.policy == .rename ? FinishedFiles(job.targets[0].finished ?? []) : nil
+        let finished = job.options.policy == .rename || job.options.policy == .ask ? FinishedFiles(left.finished ?? []) : nil
         do {
             let pass = try await TransferGate.shared.enter(job)
             defer { TransferGate.shared.leave(pass) }
@@ -437,7 +487,11 @@ final class FileBrowser: ObservableObject, TransferWorker {
             try Task.checkCancellation()
             row.start()
             queue.update(job.id, target, .running)
-            let engine = TransferEngine(connection: connection, scope: identity, finished: finished)
+            var engine = TransferEngine(connection: connection, scope: identity, finished: finished)
+            engine.decisions = questions.decisions(for: server, resolvesConflicts: !job.needsEditReview)
+            (engine.continues, engine.folder) = (continues, left.folder)
+            engine.expectsPartial = left.bytes > 0 && (left.state == .paused || left.state == .interrupted)
+            engine.onFolder = { queue.place(job.id, target, in: $0) }
             let report: TransferEngine.Report = { progress in
                 let (shows, saves) = meter.accept(progress)
                 if shows { Task { @MainActor in row.report(progress) } }
@@ -453,7 +507,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
             if row.state == .pausing {
                 row.stop(.paused)
                 queue.update(job.id, target, .paused, finished: finished?.files)
-            } else if row.isCancelledByUser {
+            } else if row.isCancelledByUser || (error as? TransferError)?.kind == .declined {
                 row.stop(.cancelled)
                 queue.update(job.id, target, .cancelled)
             } else if Task.isCancelled || sftp == nil || ssh.connection?.isOpen != true {
@@ -477,7 +531,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         rows.append(row)
         live.insert(job.id)
         onRow(row)
-        let task = Task { try await work(row, before: before) }
+        let task = Task { try await work(row, TransferQuestions(), before: before) }
         row.task = Task { await withTaskCancellationHandler { _ = await task.result } onCancel: { task.cancel() } }
         defer {
             queue.release(job.id, job.targets[0].id)
@@ -521,12 +575,20 @@ final class FileBrowser: ObservableObject, TransferWorker {
         let known = Set(jobs.map(\.id))
         rows.removeAll { [.queued, .interrupted].contains($0.state) && !live.contains($0.job.id) && !known.contains($0.job.id) }
         canResumeRestored = jobs.contains { !$0.needsEditReview && !live.contains($0.id) }
+        if let damaged = queue.damaged, damaged != toldOf {
+            toldOf = damaged
+            status = TransferCenterView.describe(damaged)
+        }
     }
+
+    /// The damaged queue that this tab has told about.
+    private var toldOf: URL?
 
     func resumeRestored() {
         var isBusy = false
+        let questions = TransferQuestions()
         for job in unfinished() where !job.needsEditReview && !live.contains(job.id) {
-            if start(job) == nil { isBusy = true }
+            if start(job, questions) == nil { isBusy = true }
         }
         if isBusy { status = T("일부 전송은 이미 실행 중이거나 완료되었습니다.", "Some transfers are already running or finished.") }
         canResumeRestored = false
@@ -549,7 +611,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         guard row.canResume, sftp != nil, let job = try? queue.job(row.job.id) else {
             return status = T("재개할 전송 정보를 찾을 수 없습니다.", "The paused transfer could not be found.")
         }
-        if start(job) == nil {
+        if start(job, TransferQuestions()) == nil {
             status = T("이 전송은 이미 실행 중이거나 완료되었습니다.", "This transfer is already running or finished.")
         }
     }
@@ -583,7 +645,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
             rows.removeAll { $0.job.id == job.id }
             restore()
         case .resume, .retry:
-            if start(job) == nil { return T("이 전송은 다른 실행자가 처리 중입니다.", "Another worker is already handling this transfer.") }
+            if start(job, TransferQuestions()) == nil { return T("이 전송은 다른 실행자가 처리 중입니다.", "Another worker is already handling this transfer.") }
         }
         return nil
     }
