@@ -71,6 +71,9 @@ async def shell(process):
             if command.startswith("exit "):
                 process.exit(int(command[5:]))
                 return
+            if command == "leave":  # The shell ends, and nobody says how.
+                process.close()
+                return
             if command == "drop":
                 process.channel.get_connection().abort()
                 return

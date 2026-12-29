@@ -39,7 +39,15 @@ final class HostList: ObservableObject {
 
         @MainActor var label: String {
             if case .saved(let host) = self, host.isCommand { return T("외부 터미널 · \(server)", "External terminal · \(server)") }
+            if isTelnet { return "Telnet · \(server)" }
             return server
+        }
+
+        private var isTelnet: Bool {
+            switch self {
+            case .saved(let host): host.isTelnet
+            case .visit(let entry, _): entry.isTelnet
+            }
         }
 
         private var username: String {
@@ -105,7 +113,7 @@ final class HostList: ObservableObject {
     /// The saved host behind an entry: the one it was opened from, or the only one with the same server, account and kind of route.
     /// With several, none is better than the wrong one.
     private static func host(of entry: HistoryEntry, in servers: [String: [HostProfile]]) -> HostProfile? {
-        let same = servers[HostProfile.identity(entry.host, entry.port, entry.username)] ?? []
+        let same = (servers[HostProfile.identity(entry.host, entry.port, entry.username)] ?? []).filter { $0.isTelnet == entry.isTelnet }
         if let id = entry.hostID, let host = same.first(where: { $0.id == id }) { return host }
         let fitting = same.filter { $0.route.kind == entry.route && ($0.route.disableDirect || !entry.requiresRoute) }
         return fitting.count == 1 ? fitting[0] : nil
@@ -135,6 +143,7 @@ final class HostList: ObservableObject {
             if let host = item.host { return try hosts.setFavorite(!host.isFavorite, for: host.id) }
             guard case .visit(let entry, _) = item else { return }
             var host = HostProfile()
+            if entry.isTelnet { host.launchKind = HostProfile.telnetKind }
             (host.displayName, host.host, host.port, host.username) = (entry.alias, entry.host, entry.port, entry.username)
             (host.authMethod, host.privateKeyPath, host.tags, host.isFavorite) = (entry.authMethod, entry.privateKeyPath, entry.tags, true)
             // The route has to be chosen again. Until then the host must not be reached without one.
@@ -330,10 +339,11 @@ struct HostCard: View {
     private var menu: some View {
         if case .saved(let host) = item {
             if !host.isCommand {
-                Button(T("내 접속 경로…", "My connection route…")) { Task { await AppModel.shared.chooseRoute(host.id) } }
+                Button(T("연결 정보 편집…", "Edit connection…"), systemImage: "slider.horizontal.3") { Task { await AppModel.shared.editHost(host.id) } }
+                if host.isSSH { Button(T("내 접속 경로…", "My connection route…")) { Task { await AppModel.shared.chooseRoute(host.id) } } }
                 Button(T("이름·그룹·태그 편집…", "Edit name, group and tags…"), systemImage: "pencil") { Task { await list.organize(host) } }
                 Button(T("저장 호스트 복제", "Duplicate saved host"), systemImage: "doc.on.doc") { Task { await list.duplicate(host, alias: item.alias) } }
-                Button(T("인증 별칭 설정", "Set authentication alias")) { Task { await list.setAlias(host) } }
+                if host.isSSH { Button(T("인증 별칭 설정", "Set authentication alias")) { Task { await list.setAlias(host) } } }
             }
         }
         Button(deleteTitle, systemImage: "trash", role: .destructive) { Task { await list.delete(item) } }

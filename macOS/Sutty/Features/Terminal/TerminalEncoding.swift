@@ -27,6 +27,20 @@ enum TerminalEncoding: String, CaseIterable, Sendable {
     }
 }
 
+extension TerminalEncoding {
+    /// Why a command was not sent. In the place of a character that the server cannot read, another one would make another command.
+    @MainActor var refusal: String {
+        T("\(rawValue) 인코딩으로 쓸 수 없는 문자가 있어 보내지 않았습니다.", "Not sent: it has characters that \(rawValue) cannot write.")
+    }
+
+    /// All of a text that has arrived whole.
+    func decode(_ data: Data) -> String {
+        guard self != .utf8 else { return String(decoding: data, as: UTF8.self) }
+        var decoder = TextDecoder(self)
+        return String(decoding: decoder.decode([UInt8](data)[...]) + decoder.finish(), as: UTF8.self)
+    }
+}
+
 /// Reads the text of a server piece by piece, as it arrives. A character can be cut in two between pieces.
 struct TextDecoder {
     let encoding: TerminalEncoding
@@ -35,6 +49,12 @@ struct TextDecoder {
     private static let unknown: [UInt8] = [0xEF, 0xBF, 0xBD]
 
     init(_ encoding: TerminalEncoding) { self.encoding = encoding }
+
+    /// Nothing more comes. Half a character that is left is none.
+    mutating func finish() -> [UInt8] {
+        defer { half = nil }
+        return half == nil ? [] : Self.unknown
+    }
 
     /// The same text as UTF-8. Control sequences are ASCII and pass as they are.
     mutating func decode(_ bytes: ArraySlice<UInt8>) -> [UInt8] {

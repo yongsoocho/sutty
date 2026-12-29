@@ -72,8 +72,8 @@ struct Sharing {
     // MARK: Export
 
     static func export(hosts: [HostProfile], commands: [SavedCommand]) throws -> String {
-        guard !hosts.contains(where: \.isCommand) else {
-            throw InvalidValue("External terminal favorites are local-only and cannot be exported as SSH hosts.")
+        guard hosts.allSatisfy(\.isSSH) else {
+            throw InvalidValue("Telnet hosts and external terminal favorites are local-only and cannot be exported as SSH hosts.")
         }
         guard hosts.count + commands.count <= maximumItems else { throw InvalidValue("Choose at most 1,000 definitions per file.") }
         guard commands.allSatisfy({ isValid($0.name, $0.text) }) else { throw InvalidValue("A command template is too long or invalid.") }
@@ -173,9 +173,9 @@ struct Sharing {
             var row = ImportPreview.HostRow(host: draft, sourceID: id, isShared: isShared)
             row.detail = Self.problem(draft)
             if isShared, !HostProfile.isValid(id: id ?? "") { row.detail = "잘못된 프로필 ID / Invalid profile id" }
-            row.existing = (isShared ? local.first { $0.id == id } : nil) ?? local.first { !$0.isCommand && $0.identity == draft.identity }
-            if row.existing?.isCommand == true {
-                row.detail = "외부 터미널 즐겨찾기는 SSH 정의로 덮어쓸 수 없습니다 / An external terminal favorite cannot be overwritten by an SSH definition"
+            row.existing = (isShared ? local.first { $0.id == id } : nil) ?? local.first { $0.isSSH && $0.identity == draft.identity }
+            if row.existing?.isSSH == false {
+                row.detail = "Telnet 호스트와 외부 터미널 즐겨찾기는 SSH 정의로 덮어쓸 수 없습니다 / A Telnet host or an external terminal favorite cannot be overwritten by an SSH definition"
             }
             let isNew = identities.insert(draft.identity).inserted
             let isRepeated = !(isShared ? ids.insert(id ?? "").inserted && isNew : isNew)
@@ -228,7 +228,7 @@ struct Sharing {
                 switch row.choice {
                 case .update:
                     let unused = try hosts.database.transaction { () -> String? in
-                        guard let previous = row.existing, let current = try hosts.host(previous.id), !current.isCommand,
+                        guard let previous = row.existing, let current = try hosts.host(previous.id), current.isSSH,
                               current.updated == previous.updated else { throw InvalidValue("The host changed after preview. Preview again.") }
                         draft.isFavorite = current.isFavorite
                         // The file of another program does not know how the user files this host. The warning for production goes by it.
@@ -245,7 +245,7 @@ struct Sharing {
                     draft.displayName = Self.copyName(draft.displayName.isEmpty ? draft.host : draft.displayName)
                     try hosts.save(draft)
                 case .add:
-                    guard row.kind == .add, try !hosts.all().contains(where: { !$0.isCommand && $0.identity == draft.identity }) else {
+                    guard row.kind == .add, try !hosts.all().contains(where: { $0.isSSH && $0.identity == draft.identity }) else {
                         throw InvalidValue("A matching host now exists. Preview again.")
                     }
                     if row.isShared, let id = row.sourceID {
@@ -284,7 +284,7 @@ struct Sharing {
     // MARK: Rules
 
     private static func problem(_ host: HostProfile) -> String {
-        if host.isCommand || !host.launchCommand.isEmpty {
+        if !host.isSSH || !host.launchCommand.isEmpty {
             return "외부 명령은 이 Mac에서 직접 저장하세요 / Save external commands locally on this Mac"
         }
         guard host.route.canConnect, HostRoute.Kind(text: host.route.type) != nil else {

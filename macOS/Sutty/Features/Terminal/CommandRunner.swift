@@ -28,6 +28,8 @@ final class CommandRunner: ObservableObject {
     @Published private(set) var suggestions: [String] = []
 
     private weak var session: SSHSession?
+    /// The one that the tab has now.
+    var encoding: () -> TerminalEncoding = { .utf8 }
     private var history: [String] = []
     private var number = 0
     private var last: Task<Void, Never>?
@@ -64,7 +66,9 @@ final class CommandRunner: ObservableObject {
     func run(_ command: String) async -> CommandResult {
         history.append(Self.lines(command).trimmed)
         if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
-        return await inTurn { await self.runNow(command) }
+        // As it was read here, also if the tab gets another encoding while the command waits.
+        let encoding = encoding()
+        return await inTurn { await self.runNow(command, encoding) }
     }
 
     private func inTurn<Result: Sendable>(_ body: @escaping @MainActor () async -> Result) async -> Result {
@@ -77,7 +81,7 @@ final class CommandRunner: ObservableObject {
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
-    private func runNow(_ command: String) async -> CommandResult {
+    private func runNow(_ command: String, _ encoding: TerminalEncoding) async -> CommandResult {
         guard !isClosed else { return CommandResult(error: T("세션이 종료되었습니다.", "The session is closed."), signal: "CANCELLED") }
         guard let connection = session?.connection, session?.isConnected == true else {
             let message = T("연결되어 있지 않습니다.", "Not connected.")
@@ -88,7 +92,7 @@ final class CommandRunner: ObservableObject {
         let cell = CommandCell(command: command, number: number, isRunning: true)
         append(cell)
         let started = Date()
-        let work = Task { await perform(command, on: connection) }
+        let work = Task { await perform(command, encoding, on: connection) }
         running = work
         var result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         running = nil
@@ -105,13 +109,13 @@ final class CommandRunner: ObservableObject {
         return result
     }
 
-    private func perform(_ command: String, on connection: SSHConnection) async -> CommandResult {
+    private func perform(_ command: String, _ encoding: TerminalEncoding, on connection: SSHConnection) async -> CommandResult {
         let text = command.trimmed
         // Only a folder by itself is remembered. What goes on after it, as in `cd /tmp && ls`, is for the shell.
         guard text == "cd" || text.hasPrefix("cd "), text.rangeOfCharacter(from: CharacterSet(charactersIn: "\n;&|")) == nil else {
-            return await execute("cd \(Self.argument(directory)) || exit 1; \(command)", on: connection)
+            return await execute("cd \(Self.argument(directory)) || exit 1; \(command)", encoding, on: connection)
         }
-        let resolved = await resolve(text == "cd" ? "~" : String(text.dropFirst(3)).trimmed)
+        let resolved = await resolve(text == "cd" ? "~" : String(text.dropFirst(3)).trimmed, encoding)
         var result = resolved.result
         if let path = resolved.path { result.output = path } else if result.error.trimmed.isEmpty {
             result.error = T("디렉터리를 변경할 수 없습니다.", "Could not change directory.")
@@ -119,13 +123,13 @@ final class CommandRunner: ObservableObject {
         return result
     }
 
-    private func execute(_ command: String, on connection: SSHConnection) async -> CommandResult {
-        do { return try await connection.execute(command, limit: Self.outputLimit) } catch let failure as ConnectionFailure where failure.isCancelled {
+    private func execute(_ command: String, _ encoding: TerminalEncoding, on connection: SSHConnection) async -> CommandResult {
+        do { return try await connection.execute(command, limit: Self.outputLimit, encoding: encoding) } catch let failure as ConnectionFailure where failure.isCancelled {
             return CommandResult(error: T("명령 실행이 취소되었습니다.", "Command cancelled."), signal: "CANCELLED")
         } catch { return CommandResult(error: "error: \(error.localizedDescription)") }
     }
 
-    private func resolve(_ path: String) async -> (path: String?, result: CommandResult) {
+    private func resolve(_ path: String, _ encoding: TerminalEncoding) async -> (path: String?, result: CommandResult) {
         guard !isClosed, !path.trimmed.isEmpty, let connection = session?.connection else { return (nil, CommandResult()) }
         var target = path.trimmed
         // As a shell would read it: one pair of quotes around the whole name.
@@ -133,7 +137,7 @@ final class CommandRunner: ObservableObject {
         // The folder until now may be gone, which matters only for a path that starts there.
         let isFull = ["/", "~", "$HOME"].contains { target.hasPrefix($0) }
         let start = isFull ? "" : "cd \(Self.argument(directory)) || exit 1; "
-        let result = await execute("\(start)cd \(Self.argument(target)) && pwd", on: connection)
+        let result = await execute("\(start)cd \(Self.argument(target)) && pwd", encoding, on: connection)
         guard let line = result.output.split(whereSeparator: \.isNewline).last.map({ String($0).trimmed }), line.hasPrefix("/") else { return (nil, result) }
         directory = line
         return (line, result)
