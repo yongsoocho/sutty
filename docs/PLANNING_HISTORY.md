@@ -33,6 +33,7 @@
 | **12-29 macOS 지원 범위 재확정** | Apple Silicon M 시리즈(M1 및 이후 arm64)만 지원. Intel 기반 Mac의 현재·향후 지원 및 Universal/x86_64 구현·빌드·테스트·배포 계획은 영구 제외. 기존 macOS 전용 네이티브 구현과 Windows 독립 원칙 유지. | 소유자 확정 · [통합 기획 §2](PRODUCT_SPEC.md#2-플랫폼패키징--platform-and-packaging) · [#287](https://github.com/yongsoocho/sutty/issues/287) |
 | **12-29 M01** | macOS 기존 키체인 유지. 정식 배포/업데이트는 안정된 동일 서명 신원 유지, 접근 실패 안내와 사용자 재입력/명시적 저장, 기존 비밀번호 임의 삭제·평문 저장 금지. 개발용 시험 빌드 서명 제한을 정식 업데이트와 구분. 초기화 비밀번호 삭제 옵션 기본 OFF 유지, 별도 자격증명 시스템·복잡한 마이그레이션 금지. 정식 서명/공증은 별도 배포 승인. | 소유자 확정 · [#262](https://github.com/yongsoocho/sutty/issues/262) · [#287](https://github.com/yongsoocho/sutty/issues/287) · [통합 기획](PRODUCT_SPEC.md) |
 | **12-29 M02** | macOS 최소 지원 버전 14 확정, 13 이하 제외. M 시리즈 arm64 전용 유지, 칩 세대별 구현·불필요한 OS 분기/호환 계층 금지. 실제 호환성 결함만 최소 대응, 전 OS/칩 세대 CI 반복 금지(R08), 실제 검증 범위 별도 표시. | 소유자 확정 · [#287](https://github.com/yongsoocho/sutty/issues/287) · [통합 기획](PRODUCT_SPEC.md) |
+| **12-29 R16** | **v0.8.0 원격 인코딩 확정:** 공통 UTF-8 기본값, 새 세션 상속, 세션 헤더 선택 즉시 해당 세션의 이후 디코딩·입력 반영, 이전 화면/스크롤백 유지 및 복구 안 함. 실제 EUC-KR 한글 깨짐과 변환 후 정상 출력에 근거. 호스트별 저장/자동 감지/원본 저장 제외. | 소유자 확정 · [#312](https://github.com/yongsoocho/sutty/issues/312) · [#286](https://github.com/yongsoocho/sutty/issues/286) · [#287](https://github.com/yongsoocho/sutty/issues/287) · [PRODUCT_SPEC §5](PRODUCT_SPEC.md#5-터미널클립보드--terminal) |
 
 
 ## 최근 GitHub 근거 인덱스 (2026-12-22~29 UTC 생성 기준)

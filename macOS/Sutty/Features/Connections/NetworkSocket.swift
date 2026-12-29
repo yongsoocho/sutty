@@ -136,6 +136,17 @@ enum NetworkSocket {
         setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
     }
 
+    /// Has the system ask a silent peer for a sign of life. A firewall then does not forget an idle connection,
+    /// and a peer that is gone is noticed after the third question. The other side's program sees nothing of it.
+    static func keepAlive(_ descriptor: Int32, every seconds: Int) {
+        guard seconds > 0 else { return }
+        for (level, option, value) in [(SOL_SOCKET, SO_KEEPALIVE, 1), (IPPROTO_TCP, TCP_KEEPALIVE, seconds),
+                                       (IPPROTO_TCP, TCP_KEEPINTVL, seconds), (IPPROTO_TCP, TCP_KEEPCNT, 3)] {
+            var value = Int32(value)
+            setsockopt(descriptor, level, option, &value, socklen_t(MemoryLayout<Int32>.size))
+        }
+    }
+
     static func milliseconds(until deadline: Date) -> Int32 {
         Int32(min(max(deadline.timeIntervalSinceNow * 1000, 0) + 1, 3_600_000))
     }

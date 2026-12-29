@@ -194,6 +194,26 @@ struct ScreenTests {
         await workspace.closeAll()
     }
 
+    /// macOS 26 sometimes places a box only after it was to get the keyboard.
+    @Test func aBoxPlacedLateTakesTheKeyboard() async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView), box = TextBox.Scroll.Box(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        box.string = "한글"
+        box.awaitsKeyboard = true
+        box.takeKeyboard()
+        content.addSubview(box)
+        try await eventually("the box has the keyboard") { window.firstResponder === box }
+        #expect(box.selectedRange() == NSRange(location: 2, length: 0), "The cursor is at the end")
+        // It gets it once.
+        window.makeFirstResponder(nil)
+        box.removeFromSuperview()
+        content.addSubview(box)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!(window.firstResponder === box))
+        window.close()
+    }
+
     /// The page covers the terminals, so nothing that is typed there may reach them.
     @Test func theMultiPageTakesTheKeyboard() async throws {
         let model = AppModel.shared
