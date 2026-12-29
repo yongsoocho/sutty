@@ -481,6 +481,8 @@ namespace sutty.UI.Views
             SftpPill.Visibility = Visibility.Visible;
             var (label, resourceKey) = state switch
             {
+                SftpConnectionState.Ready when Session.IsSftpConnectionLost =>
+                    (Loc.T("SFTP 끊김 · 다음 요청 때 재연결", "SFTP disconnected · reconnects on next use"), "StatusAmber"),
                 SftpConnectionState.Ready => (Loc.T("SFTP 준비됨", "SFTP ready"), "AccentTeal"),
                 SftpConnectionState.Unavailable => (Loc.T("SFTP 사용 불가", "SFTP unavailable"), "StatusRed"),
                 _ => (Loc.T("SFTP 연결 중", "SFTP connecting"), "StatusAmber"),

@@ -47,6 +47,10 @@ public sealed partial class SshNetSftpService
     public Task DeletePathRecursiveAsync(string path, CancellationToken ct = default)
         => SerializedAsync(() => DeletePathRecursively(Client, path, ct), ct);
 
+    public Task<int> GetPermissionsAsync(string path, CancellationToken ct = default) => SerializedAsync(
+        () => Convert.ToInt32(SftpFileMetadata.Mode(Client.GetAttributes(RemotePath.Normalize(path))).ToString(CultureInfo.InvariantCulture), 8),
+        ct);
+
     public Task ChangePermissionsAsync(
         string path,
         int unixMode,
@@ -88,6 +92,7 @@ public sealed partial class SshNetSftpService
         await _operationGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await EnsureConnectedAsync(ct).ConfigureAwait(false);
             if (File.Exists(localPath))
             {
                 var info = new FileInfo(localPath);
@@ -242,6 +247,7 @@ public sealed partial class SshNetSftpService
         await _operationGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await EnsureConnectedAsync(ct).ConfigureAwait(false);
             var attributes = await RunWithRetryAsync(
                 SftpTransferDirection.Download,
                 RemotePath.GetName(source),
@@ -1425,10 +1431,19 @@ public sealed partial class SshNetSftpService
         {
             client.RenameFile(partialPath, destinationPath);
         }
-        catch
+        catch (Exception error) when (backupPath is not null)
         {
-            if (backupPath is not null && client.Exists(backupPath) && !client.Exists(destinationPath))
-                client.RenameFile(backupPath, destinationPath);
+            try
+            {
+                if (client.Exists(backupPath) && !client.Exists(destinationPath))
+                    client.RenameFile(backupPath, destinationPath);
+            }
+            catch (Exception restoreError)
+            {
+                // Often the connection is gone. The user has to know where the original is.
+                throw new SftpOriginalRetainedException(destinationPath, backupPath,
+                    new AggregateException(error, restoreError));
+            }
             throw;
         }
 
@@ -1478,6 +1493,20 @@ public sealed partial class SshNetSftpService
     private sealed record LocalDirectory(DirectoryInfo Info, string RelativePath);
     private sealed record LocalFile(FileInfo Info, string RelativePath);
     private sealed record LocalTree(List<LocalDirectory> Directories, List<LocalFile> Files);
+}
+
+/// <summary>
+/// Replacing a remote file stopped halfway, and the original could not be put back under its name.
+/// Never retried by itself: another attempt would leave the original behind unnoticed.
+/// </summary>
+public sealed class SftpOriginalRetainedException(string destinationPath, string backupPath, Exception inner)
+    : Exception($"덮어쓰기가 중단되었습니다. 원본은 서버에 '{backupPath}' 이름으로 남아 있을 수 있습니다. " +
+        $"다시 연결한 뒤 '{destinationPath}'이(가) 없으면 이 파일의 이름을 되돌리세요. / " +
+        $"Overwriting was interrupted. The original can still be on the server as '{backupPath}'. " +
+        $"Reconnect and, if '{destinationPath}' is missing, rename that file back.", inner)
+{
+    public string DestinationPath { get; } = destinationPath;
+    public string BackupPath { get; } = backupPath;
 }
 
 public sealed class SftpChecksumMismatchException(string sourcePath, string destinationPath)

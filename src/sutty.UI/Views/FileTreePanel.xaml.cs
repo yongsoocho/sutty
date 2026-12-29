@@ -1277,8 +1277,13 @@ public sealed partial class FileTreePanel : UserControl
                 {
                     XamlRoot = XamlRoot,
                     Title = Loc.T("원격 파일 삭제", "Delete remote file"),
-                    Content = Loc.T($"파일 '{node.Name}'을(를) 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
-                        $"Delete '{node.Name}'? This cannot be undone."),
+                    Content = new TextBlock
+                    {
+                        TextWrapping = TextWrapping.Wrap,
+                        Text = $"{RemoteTargetText.Text}\n{node.FullPath}\n\n" + Loc.T(
+                            "이 파일을 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
+                            "Delete this file? This cannot be undone."),
+                    },
                     PrimaryButtonText = Loc.T("삭제", "Delete"),
                     CloseButtonText = Loc.T("취소", "Cancel"),
                     DefaultButton = ContentDialogButton.Close,
@@ -1337,9 +1342,20 @@ public sealed partial class FileTreePanel : UserControl
             _sftp is not { } sftp) return;
         var version = _sessionVersion;
         var token = _sessionCts.Token;
+        int? currentMode = null;
+        try { currentMode = await sftp.GetPermissionsAsync(node.FullPath, token); }
+        catch (OperationCanceledException) { return; }
+        catch (Exception error)
+        {
+            // The user can still enter a mode, but nothing is suggested that would open up the file.
+            System.Diagnostics.Debug.WriteLine($"Remote permissions unknown: {error.GetType().Name}");
+        }
+        if (!_isAvailable || token.IsCancellationRequested ||
+            !ReferenceEquals(_sftp, sftp) || version != _sessionVersion) return;
+        var currentText = currentMode is { } known ? Convert.ToString(known, 8).PadLeft(4, '0') : "";
         var modeBox = new TextBox
         {
-            Text = node.IsDirectory ? "0755" : "0644",
+            Text = currentText,
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
             Header = Loc.T("Unix 권한 (8진수)", "Unix permissions (octal)"),
             PlaceholderText = "0755",
@@ -1356,8 +1372,8 @@ public sealed partial class FileTreePanel : UserControl
         content.Children.Add(new TextBlock
         {
             Text = Loc.T(
-                $"{node.FullPath}의 권한을 변경합니다. 서버 권한 정책에 따라 실패할 수 있습니다.",
-                $"Change permissions for {node.FullPath}. Server permissions can reject this operation."),
+                $"{node.FullPath}의 권한을 변경합니다. 현재 권한: {(currentText.Length > 0 ? currentText : "확인할 수 없음")}. 서버 권한 정책에 따라 실패할 수 있습니다.",
+                $"Change permissions for {node.FullPath}. Current: {(currentText.Length > 0 ? currentText : "unknown")}. Server permissions can reject this operation."),
             TextWrapping = TextWrapping.Wrap,
         });
         content.Children.Add(modeBox);
@@ -1964,8 +1980,8 @@ public sealed partial class FileTreePanel : UserControl
         content.Children.Add(new TextBlock
         {
             Text = Loc.T(
-                $"'{node.FullPath}'에서 파일 {preview.FileCount:N0}개, 폴더 {preview.DirectoryCount:N0}개를 삭제합니다. 총 {FormatBytes(preview.TotalBytes)}입니다.",
-                $"Delete {preview.FileCount:N0} file(s) and {preview.DirectoryCount:N0} folder(s) from '{node.FullPath}' ({FormatBytes(preview.TotalBytes)} total)."),
+                $"{RemoteTargetText.Text}\n'{node.FullPath}'에서 파일 {preview.FileCount:N0}개, 폴더 {preview.DirectoryCount:N0}개를 삭제합니다. 총 {FormatBytes(preview.TotalBytes)}입니다.",
+                $"Delete {preview.FileCount:N0} file(s) and {preview.DirectoryCount:N0} folder(s) from '{node.FullPath}' on {RemoteTargetText.Text} ({FormatBytes(preview.TotalBytes)} total)."),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
         });

@@ -333,11 +333,17 @@ public sealed partial class SshNetSftpService : ISftpService
         }
     }
 
+    // Under _operationGate and before anything is sent, so nothing can run twice.
+    private Task EnsureConnectedAsync(CancellationToken ct) =>
+        _reconnectAsync is null || _clientProvider() is { IsConnected: true }
+            ? Task.CompletedTask : ReconnectForRetryAsync(ct);
+
     private async Task SerializedAsync(Action operation, CancellationToken ct)
     {
         await _operationGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await EnsureConnectedAsync(ct).ConfigureAwait(false);
             await Task.Run(operation, ct).ConfigureAwait(false);
         }
         finally
@@ -351,6 +357,7 @@ public sealed partial class SshNetSftpService : ISftpService
         await _operationGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await EnsureConnectedAsync(ct).ConfigureAwait(false);
             return await Task.Run(operation, ct).ConfigureAwait(false);
         }
         finally
