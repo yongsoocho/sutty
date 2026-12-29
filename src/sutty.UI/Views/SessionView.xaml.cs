@@ -64,6 +64,16 @@ namespace sutty.UI.Views
         /// </summary>
         public bool HasOpenInteractiveTerminal => Session.TerminalState == TerminalState.Open;
 
+        /// <summary>A shell was open in this tab, so it can hold output worth keeping.</summary>
+        internal bool HadShell => !_shellLifetime.CanStartAutomatically;
+
+        /// <summary>
+        /// The state to show. A server can end the shell, for example after an idle limit, and leave the
+        /// SSH connection open. For the user this tab is disconnected then.
+        /// </summary>
+        internal SessionState ShownState => Session.State == SessionState.Connected && _shellLifetime.HasEnded
+            ? SessionState.Disconnected : Session.State;
+
         /// <summary>Set by the tab owner. Call it after the connection got a saved name.</summary>
         internal Action? RefreshTabIdentity { get; set; }
 
@@ -193,13 +203,13 @@ namespace sutty.UI.Views
 
         private void UptimeTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
         {
-            if (!IsDetached) UpdateStatusPill(Session.State);
+            if (!IsDetached) UpdateStatusPill(ShownState);
         }
 
         private void SessionView_ActualThemeChanged(FrameworkElement sender, object args)
         {
             if (IsDetached) return;
-            UpdateStatusPill(Session.State);
+            UpdateStatusPill(ShownState);
             UpdateSftpPill(Session.SftpState);
         }
 
@@ -301,6 +311,8 @@ namespace sutty.UI.Views
                     TerminalSurface.Reset();
                 }
                 UpdateTerminalStatus(state);
+                UpdateStatusPill(ShownState);
+                UpdateReconnectAction(ShownState);
                 if (state == TerminalState.Open)
                     TerminalSurface.FocusOnReady();
             });
@@ -457,7 +469,8 @@ namespace sutty.UI.Views
                 SessionState.Connecting => "CONNECTING",
                 SessionState.Connected => $"CONNECTED {DateTime.Now - _connectedAt:hh\\:mm\\:ss}",
                 SessionState.Disconnecting => "DISCONNECTING",
-                SessionState.Disconnected => "DISCONNECTED",
+                SessionState.Disconnected => Loc.T("연결 끊김", "DISCONNECTED"),
+                SessionState.Failed when HadShell => Loc.T("연결 끊김", "DISCONNECTED"),
                 SessionState.Failed => "FAILED",
                 _ => "READY",
             };
@@ -465,7 +478,8 @@ namespace sutty.UI.Views
             var foreground = ThemeResources.Brush(this, resourceKey);
 
             StatusPillText.Text = label;
-            ToolTipService.SetToolTip(StatusPill, label);
+            ToolTipService.SetToolTip(StatusPill, state == SessionState.Failed && !string.IsNullOrWhiteSpace(Session.LastError)
+                ? $"{label} · {Session.LastError}" : label);
             StatusPillText.Foreground = foreground;
             StatusPill.Background = ThemeResources.Brush(this, resourceKey + "Bg");
         }
@@ -615,15 +629,16 @@ namespace sutty.UI.Views
                 _uptimeTimer.Stop();
             }
 
-            UpdateStatusPill(state);
+            UpdateStatusPill(ShownState);
             UpdateSftpPill(Session.SftpState);
             UpdateConnectionInfo(state);
-            UpdateReconnectAction(state);
+            UpdateReconnectAction(ShownState);
 
             var connected = state == SessionState.Connected;
             CommandBox.IsEnabled = connected;
             RunButton.IsEnabled = connected;
-            TerminalSurface.IsEnabled = connected;
+            // An ended shell takes no input, but its output can still be read, searched and copied.
+            TerminalSurface.IsEnabled = connected || _connectedAt != default;
 
             if (initial) return;
 
@@ -649,6 +664,10 @@ namespace sutty.UI.Views
 
                 case SessionState.Failed:
                     AddSystemCell($"Connection failed: {Session.LastError ?? "unknown error"}");
+                    if (_connectedAt != default)
+                        TerminalSurface.Write(Encoding.UTF8.GetBytes(Loc.T(
+                            "\r\n\x1b[0m[sutty: 서버와의 연결이 끊겼습니다. 재연결을 누르면 새 셸을 엽니다.]\r\n",
+                            "\r\n\x1b[0m[sutty: The connection to the server was lost. Reconnect opens a new shell.]\r\n")));
                     break;
             }
         }
@@ -659,7 +678,7 @@ namespace sutty.UI.Views
             ReconnectButton.Content = pending
                 ? Loc.T("재연결 중…", "Reconnecting…")
                 : Loc.T("재연결", "Reconnect");
-            UpdateReconnectAction(Session.State);
+            UpdateReconnectAction(ShownState);
         }
 
         private void UpdateReconnectAction(SessionState state)
@@ -676,7 +695,7 @@ namespace sutty.UI.Views
         internal void RequestReconnect()
         {
             if (_reconnectPending ||
-                ReconnectPolicy.GetDisposition(Session.State, Session.Info) ==
+                ReconnectPolicy.GetDisposition(ShownState, Session.Info) ==
                 ReconnectDisposition.Unavailable)
             {
                 return;

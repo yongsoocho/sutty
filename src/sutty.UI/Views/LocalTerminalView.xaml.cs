@@ -155,6 +155,9 @@ public sealed partial class LocalTerminalView : UserControl
     /// <summary>A plaintext Telnet connection. It has no SFTP, tunnels or batch commands.</summary>
     public bool IsTelnet => _telnetEndpoint is not null;
 
+    /// <summary>The shell in this terminal runs on a server, so its end can also be a lost connection.</summary>
+    public bool IsRemoteShell => IsTelnet || _launchPlan?.Kind == LocalTerminalLaunchKind.OpenSsh;
+
     /// <summary>
     /// This terminal is not a local shell and not a Sutty SSH session: an external
     /// program or a Telnet connection owns it.
@@ -744,6 +747,8 @@ public sealed partial class LocalTerminalView : UserControl
                 ("STARTING", Loc.T($"{transport} · 시작 중", $"{transport} · starting"), "StatusAmber"),
             TerminalState.Open =>
                 ("RUNNING", $"{transport} {_requestedTerminalSize.Columns}\u00D7{_requestedTerminalSize.Rows}", "StatusGreen"),
+            TerminalState.Closed or TerminalState.Failed when IsRemoteShell && _shellLifetime.HasEnded =>
+                (Loc.T("연결 끊김", "DISCONNECTED"), Loc.T($"{transport} · 연결 끊김", $"{transport} · disconnected"), "StatusRed"),
             TerminalState.Failed =>
                 ("FAILED", Loc.T($"{transport} · 오류", $"{transport} · error"), "StatusRed"),
             _ =>

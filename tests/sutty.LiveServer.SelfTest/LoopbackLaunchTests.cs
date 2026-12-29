@@ -157,6 +157,7 @@ internal static class LoopbackLaunchTests
         foreach (var name in new[] { "denied", "pty-denied", "shell-denied", "logout", "rapid", "slow-sftp" })
         {
             var launch = new InteractiveLaunch();
+            var tab = new ShellTabLifetimePolicy();
             var session = CreateSession(name);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var ct = timeout.Token;
@@ -165,11 +166,13 @@ internal static class LoopbackLaunchTests
             session.StateChanged += (_, state) =>
             {
                 launch.ObserveSession(state);
+                tab.ObserveSession(state);
                 if (state == SessionState.Connected) connected.TrySetResult();
             };
             session.TerminalStateChanged += (_, state) =>
             {
                 launch.ObserveTerminal(state);
+                tab.ObserveTerminal(state);
                 if (state == TerminalState.Closed) closed.TrySetResult();
             };
             launch.RendererReady();
@@ -189,7 +192,11 @@ internal static class LoopbackLaunchTests
                     var expected = name.EndsWith("-denied", StringComparison.Ordinal)
                         ? InteractiveLaunchResult.TerminalFailed : InteractiveLaunchResult.Ready;
                     Check(await launch.Completion.WaitAsync(ct) == expected, name);
-                    if (expected == InteractiveLaunchResult.Ready) await closed.Task.WaitAsync(ct);
+                    if (expected == InteractiveLaunchResult.Ready)
+                    {
+                        await closed.Task.WaitAsync(ct);
+                        Check(tab.TryRequestClose(true), "a logout closes its tab: " + name);
+                    }
                     Check(File.Exists(Path.Combine(root, name)), "server did not observe " + name);
                     if (name == "slow-sftp") Check(!connection.IsCompleted, "SFTP did not overlap logout");
                     await connection;

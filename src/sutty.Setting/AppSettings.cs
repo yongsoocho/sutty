@@ -65,7 +65,7 @@ public sealed class AppSettings
     /// </summary>
     public bool TelnetPlaintextAcknowledged { get; set; }
 
-    /// <summary>Close a shell tab after logout/process exit or an established SSH connection ends.</summary>
+    /// <summary>Close a shell tab after logout or process exit. A tab that lost its connection stays.</summary>
     public bool AutoCloseDisconnectedTabs { get; set; } = true;
 
     /// <summary>Close Sutty when its last session tab closes. Off keeps the window open.</summary>

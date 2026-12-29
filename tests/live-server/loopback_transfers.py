@@ -100,11 +100,16 @@ async def echo_line(reader, writer):
 
 
 def destination_command(process):
-    if process.command == "sutty-test-disconnect":
+    if process.command is None:
+        process.stdout.write("fixture shell\r\n")  # Stays open until its connection ends.
+    elif process.command == "sutty-test-disconnect":
         process.channel.get_connection().abort()
     elif process.command == "sutty-test-goodbye":
         # A disconnect message, as a server sends it after an idle limit, instead of a lost socket.
-        process.channel.get_connection().disconnect(asyncssh.DISC_BY_APPLICATION, "idle limit")
+        # disconnect() would close the open shell first, which is what a logout looks like.
+        connection = process.channel.get_connection()
+        connection._send_disconnect(asyncssh.DISC_BY_APPLICATION, "idle limit", "en-US")
+        connection._force_close(None)
     elif process.command == "sutty-test-endpoint":
         process.stdout.write("destination\n")
         process.exit(0)

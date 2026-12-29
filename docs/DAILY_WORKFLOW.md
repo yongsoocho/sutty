@@ -35,7 +35,7 @@ Transfers나 `Alt+9`의 파일 탐색은 현재 선택한 셸을 따릅니다. S
 
 전송은 기존 충돌 확인·대기열·부분 파일·검증·최종 반영 절차를 거칩니다. 다른 탭으로 이동해도 전송 대상 서버와 경로는 고정됩니다. 보통 전송의 일시정지·재개·재시도는 Transfers에서 처리합니다. 연결되지 않은 서버에는 실행할 수 없는 동작을 활성화하지 않습니다.
 
-셸 사용 후 로그아웃·연결 종료 시 기본적으로 해당 탭만 자동으로 닫습니다. 설정에서 자동 닫기를 끄면 종료된 탭을 유지합니다. 마지막 탭이 닫히면 직접 닫았든 자동으로 닫혔든 Home으로 돌아가며 셸을 다시 실행하지 않습니다. 설정에서 **마지막 세션을 닫으면 Sutty 종료**를 켜면(기본 꺼짐) 마지막 탭이 닫힐 때 Sutty도 종료합니다. 로컬 탭에서 연 편집기 등 자기 창이 있는 프로그램은 탭이나 Sutty를 닫아도 계속 실행됩니다. 그 프로그램이 따로 연 명령과 콘솔은 탭과 함께 끝납니다. 설정에서 탭과 함께 종료하도록 바꿀 수 있습니다. 최초 연결 실패는 진단하도록 남겨두고, 전송·편집 복구가 필요하면 기존 확인창을 유지합니다. 입력한 logout 문자열이 아닌 실제 PTY·프로세스·연결 상태를 사용합니다.
+셸 사용 후 로그아웃하면 기본적으로 해당 탭만 자동으로 닫습니다. 연결이 끊겼거나 서버가 유휴 상태의 셸을 끝낸 탭은 닫지 않고 출력과 재연결 버튼을 남깁니다. 설정에서 자동 닫기를 끄면 종료된 탭을 유지합니다. 마지막 탭이 닫히면 직접 닫았든 자동으로 닫혔든 Home으로 돌아가며 셸을 다시 실행하지 않습니다. 설정에서 **마지막 세션을 닫으면 Sutty 종료**를 켜면(기본 꺼짐) 마지막 탭이 닫힐 때 Sutty도 종료합니다. 로컬 탭에서 연 편집기 등 자기 창이 있는 프로그램은 탭이나 Sutty를 닫아도 계속 실행됩니다. 그 프로그램이 따로 연 명령과 콘솔은 탭과 함께 끝납니다. 설정에서 탭과 함께 종료하도록 바꿀 수 있습니다. 최초 연결 실패는 진단하도록 남겨두고, 전송·편집 복구가 필요하면 기존 확인창을 유지합니다. 입력한 logout 문자열이 아닌 실제 PTY·프로세스·연결 상태를 사용합니다.
 
 A 서버 터미널에서 `ssh B`를 실행해도 Files는 A에 연결된 상태입니다. B 파일을 보려면 새 연결의 목적지를 B로 입력하고 **고급 연결 옵션 → 연결 경로 → SSH Jump**에서 A를 경유 서버로 지정하세요. 그러면 Terminal과 Files가 모두 B에 연결됩니다. A가 TCP forwarding과 B 접근을 허용하고 B가 SFTP를 제공해야 합니다. 목적지 인증은 이 PC에서 사용할 수 있어야 하며 A에만 있는 키는 자동 재사용하지 않습니다. Files 상단에서 실제 SFTP 대상을 확인할 수 있습니다.
 
@@ -102,7 +102,7 @@ Files의 **터미널에서 열기**는 안전하게 인용한 `cd` 명령을 준
 
 ### Central shell and supporting panes
 
-After a working shell logs out or disconnects, its tab closes automatically by default. Disable automatic close in Settings to retain the ended tab. Programs with a window of their own that were started from a local tab, such as an editor, go on running after the tab or Sutty closes, while commands and consoles they have opened end with the tab; Settings can end them with the tab as well. Automatic last-tab closure returns to Home without a replacement shell; initial failures remain visible and pending transfers or edits retain close confirmation. This follows actual PTY/process/connection state, never typed logout text.
+After a working shell logs out, its tab closes automatically by default. A tab whose connection was lost, or whose idle shell the server ended, stays open with its output and a reconnect button. Disable automatic close in Settings to retain the ended tab. Programs with a window of their own that were started from a local tab, such as an editor, go on running after the tab or Sutty closes, while commands and consoles they have opened end with the tab; Settings can end them with the tab as well. Automatic last-tab closure returns to Home without a replacement shell; initial failures remain visible and pending transfers or edits retain close confirmation. This follows actual PTY/process/connection state, never typed logout text.
 
 A fresh start opens PowerShell in the center. Use `+` or `Ctrl+T` to add **Local PowerShell** or **Local CMD** tabs. Closing the last tab returns to Home without starting a shell. Optional workspace restoration preserves each local tab's shell choice; older entries without a shell value restore PowerShell.
 
