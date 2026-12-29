@@ -296,12 +296,6 @@ namespace sutty.UI.Views
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (IsDetached) return;
-                if (state == TerminalState.Opening)
-                {
-                    // Retire output queued by the previous PTY generation before the new
-                    // stream can publish its startup prompt.
-                    TerminalSurface.Reset();
-                }
                 UpdateTerminalStatus(state);
                 UpdateStatusPill(ShownState);
                 UpdateReconnectAction(ShownState);
@@ -1011,6 +1005,8 @@ namespace sutty.UI.Views
             if (!_shellLifetime.CanStartAutomatically) return;
 
             _requestedTerminalSize = TerminalSurface.ViewportSize;
+            // Only here, before the new shell can send anything. The Opening notice is handled
+            // later, when its first output can already be waiting for the page.
             TerminalSurface.Reset();
 
             try

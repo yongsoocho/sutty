@@ -298,11 +298,6 @@ public sealed partial class LocalTerminalView : UserControl
             if (Volatile.Read(ref _closed) != 0)
                 return;
 
-            if (state == TerminalState.Opening)
-            {
-                TerminalSurface.Reset();
-            }
-
             UpdateTerminalStatus(state);
             if (state == TerminalState.Open)
                 TerminalSurface.FocusOnReady();
@@ -340,6 +335,8 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _requestedTerminalSize = TerminalSurface.ViewportSize;
+        // Only here, before anything can arrive. The Opening notice is handled later, when the
+        // first output of a fast connection is already waiting for the page.
         TerminalSurface.Reset();
 
         try
