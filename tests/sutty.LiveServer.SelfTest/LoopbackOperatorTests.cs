@@ -190,7 +190,7 @@ internal static class LoopbackOperatorTests
 
     private static async Task CheckParallelTransfersAsync(SshNetSftpService sftp, string scratch, string route, CancellationToken ct)
     {
-        var admission = new SftpQueueAdmission(scratch);
+        var admission = new SftpQueueAdmission();
         var data = System.Security.Cryptography.RandomNumberGenerator.GetBytes(256 * 1024);
         var source = Path.Combine(scratch, "parallel-source.bin");
         await File.WriteAllBytesAsync(source, data, ct);

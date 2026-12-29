@@ -33,6 +33,25 @@ public sealed class SftpTransferCheckpointStore
         _lockPath = _path + ".lock";
     }
 
+    /// <summary>
+    /// Holds one partial file while it is written. Another app instance that starts the same transfer
+    /// is refused instead of writing into the same file. The system releases it if the app ends.
+    /// </summary>
+    internal IDisposable ClaimStagedFile(string id)
+    {
+        var directory = Path.ChangeExtension(_path, null) + "-active";
+        Directory.CreateDirectory(directory);
+        try
+        {
+            return new FileStream(Path.Combine(directory, id + ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        // Sharing or lock violation on Windows, EAGAIN on Unix. Anything else is a real storage problem.
+        catch (IOException error) when ((error.HResult & 0xffff) is 32 or 33 or 11) { throw new SftpTransferBusyException(error); }
+        // A file that is just being deleted on close.
+        catch (UnauthorizedAccessException error) { throw new SftpTransferBusyException(error); }
+    }
+
     /// <summary>Where <see cref="SftpTransferJobRecord"/> keeps its files, next to this document.</summary>
     internal string JobRecordDirectory => Path.ChangeExtension(_path, null) + "-jobs";
 
