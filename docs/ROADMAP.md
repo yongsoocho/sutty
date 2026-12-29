@@ -1,5 +1,8 @@
 # Sutty Roadmap / Sutty 로드맵
 
+> **Historical / 이전 기획 (2026-12-29 superseded).** 이 문서는 당시 상태와 결정 근거를 보존한다. 최신 확정 제품 기획(Windows/macOS 공통, Apple Silicon arm64 전용)은 [PRODUCT_SPEC.md](PRODUCT_SPEC.md)를 따른다. 아래의 플랫폼 제외·과거 범위·검증 목표가 상충하면 통합 기획이 우선한다.
+
+
 This roadmap follows reliability gates, not calendar promises. Each stage must ship as complete vertical slices with Core behavior, tests, UI, and honest documentation.
 
 이 로드맵은 날짜 약속이 아니라 신뢰성 게이트를 따릅니다. 각 단계는 Core 동작, 테스트, UI, 정직한 문서를 갖춘 완결된 Vertical Slice로 제공해야 합니다.
