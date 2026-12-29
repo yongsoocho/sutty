@@ -23,4 +23,22 @@ struct RemoteTerminalTests {
         #expect(output.text.contains("got=가다="))
         await connection.close()
     }
+
+    /// A tab of another encoding must not say that its text is UTF-8: the bytes of 가나다 in EUC-KR then count as the rest of
+    /// one character, and the second Backspace erases the whole line. Without it each one erases a byte, two of them a syllable.
+    @MainActor @Test func backspaceLeavesTheOtherSyllablesOfAnEucKrTab() async throws {
+        let server = try SSHServer(), workspace = Workspace()
+        let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: server.login()))))
+        session.encoding = .eucKR
+        try await session.connect(Answers().make())
+        func wait(for text: String) async throws {
+            for _ in 0..<200 where !session.view.visibleText.contains(text) { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        session.type("/bin/sh -c 'echo ready-$((1+1)); head -n 1 | xxd -p; echo over-$((1+1))'\r")
+        try await wait(for: "ready-2")
+        session.type("가나다\u{7F}\u{7F}\r")
+        try await wait(for: "over-2")
+        #expect(session.view.visibleText.contains("b0a1b3aa0a"), "가나 is left: \(session.view.visibleText)")
+        await workspace.closeAll()
+    }
 }

@@ -176,7 +176,8 @@ final class TerminalSession: ObservableObject, Identifiable {
         measure()
         return await withCheckedContinuation { continuation in
             opening = continuation
-            backend = SSHShell(connection, size: size, erase: view.backspaceSendsControlH ? 0x08 : 0x7F, onOutput: output) { [weak self] in self?.receive($0) }
+            backend = SSHShell(connection, size: size, erase: view.backspaceSendsControlH ? 0x08 : 0x7F, isUTF8: encoding == .utf8,
+                               onOutput: output) { [weak self] in self?.receive($0) }
         }
     }
 

@@ -40,7 +40,7 @@
 | 한글 출력, 붙여넣기 | Implemented |
 | 한글 입력기 조합, 조합 중 영역 이동과 다른 키, 한글 자판의 Ctrl·Option 조합 | 조합 신호와 한글 자판의 키 값을 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
 | 스크롤백, 글꼴, 커서, Ctrl+H, Home/End 코드 설정 | Implemented |
-| 원격 세션별 문자 인코딩(R16): UTF-8, EUC-KR, CP949, ISO-8859-1 | Implemented(설정의 기본값, 탭별 메뉴, 받는 글자와 보내는 글자의 변환). 실제 EUC-KR 서버와 화면은 Not Tested. 명령 패널과 Multi Command의 SSH exec 출력에는 적용하지 않는다 |
+| 원격 세션별 문자 인코딩(R16): UTF-8, EUC-KR, CP949, ISO-8859-1 | Implemented(설정의 기본값, 탭별 메뉴, 받는 글자와 보내는 글자의 변환). `read`처럼 서버가 줄을 편집하는 곳의 Backspace는 SSH 탭이 연결될 때의 인코딩을 따른다. 실제 EUC-KR 서버와 화면은 Not Tested. 명령 패널과 Multi Command의 SSH exec 출력에는 적용하지 않는다 |
 | 놓으면 복사, 더블클릭 단어, 세 번 클릭 줄 | Not Tested |
 | Alt+드래그 사각형 선택 | Implemented. ⌥+드래그 |
 | 우클릭 붙여넣기 | Not Tested |
