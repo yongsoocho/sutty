@@ -85,6 +85,35 @@ struct HostStoreTests {
         #expect(try !plain.request(route: .profile, hosts: store.hosts, vault: vault).isSecretMissing)
     }
 
+    /// After an update macOS asks before it gives a secret. The terminals must not wait for the answer.
+    @MainActor @Test func secretsAreReadOffTheMainThread() async throws {
+        let store = try Store()
+        let web = try store.hosts.save(Store.host("Web") { $0.credentialID = "w" }), gate = try store.hosts.save(Store.host("Gate") { $0.credentialID = "g" })
+        let request = try await web.request(route: .bastion(gate.id), hosts: store.hosts, read: { id in
+            #expect(!Thread.isMainThread)
+            return CredentialSecret(password: "secret of \(id)")
+        })
+        #expect(request.target.login.method == .password("secret of w") && !request.isSecretMissing)
+        guard case .jump(let login) = request.target.route else { Issue.record("The bastion is missing"); return }
+        #expect(login.method == .password("secret of g"))
+    }
+
+    /// The user refused, or an earlier version stored it. What is typed instead is for this connection. The stored one is
+    /// neither replaced nor forgotten until the user chooses to save.
+    @MainActor @Test func aRefusedSecretIsReplacedOnlyWhenAsked() async throws {
+        let store = try Store(), web = try store.hosts.save(Store.host("Web") { $0.credentialID = "old" })
+        let request = try await web.request(route: .profile, hosts: store.hosts, read: { _ in throw VaultError(status: -25_293) })
+        #expect(request.isSecretMissing)
+        let form = ConnectionForm(hosts: store.hosts, settings: SettingsStore(file: store.folder.appendingPathComponent("settings.json")))
+        form.fill(request)
+        #expect(form.savesHost && !form.remembersSecrets, "Saving is not chosen for the user")
+        form.password = "typed again"
+        let typed = try form.request()
+        #expect(typed.isSecretMissing && !typed.remembersSecrets && typed.credentialID == "old")
+        form.remembersSecrets = true
+        #expect(try form.request().remembersSecrets, "The user chose to save what was typed")
+    }
+
     /// Two accounts of one server, and one account with two ways there, are never taken for each other.
     @MainActor @Test func aVisitOpensTheRightHost() throws {
         let store = try Store(), history = HistoryStore(database: store.database)
@@ -336,6 +365,17 @@ struct SharingTests {
         let saved = try #require(try target.hosts.all().first)
         #expect(saved.displayName == "Web" && saved.tunnels == host.tunnels && saved.privateKeyPath.isEmpty && !saved.isFavorite && saved.tags == ["edge"])
         #expect(try sharing.preview(json: Data(json.utf8)).commands.map(\.kind) == [.duplicate])
+    }
+
+    /// An OpenSSH file says nothing about the environment, so an update must not take the production mark away.
+    @Test func anUpdateFromAnotherProgramKeepsHowAHostIsFiled() throws {
+        let store = try Store(), sharing = Sharing(hosts: store.hosts, commands: CommandLibrary(database: store.database))
+        let host = try store.hosts.save(Store.host("Web") { $0.environment = .production; $0.tags = ["edge"]; $0.groupName = "Seoul" })
+        var preview = try sharing.preview(HostImport(hosts: [Store.host("Web") { $0.authMethod = .agent; $0.tags = ["imported"]; $0.groupName = "OpenSSH import" }]))
+        preview.hosts[0].choice = .update
+        #expect(sharing.apply(preview) == .init(updated: 1))
+        let updated = try #require(try store.hosts.host(host.id))
+        #expect(updated.authMethod == .agent && updated.environment == .production && updated.tags == ["edge"] && updated.groupName == "Seoul")
     }
 
     /// The key path stays at home, so the form has to ask for the one of this Mac.
