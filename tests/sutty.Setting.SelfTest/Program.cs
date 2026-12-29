@@ -160,6 +160,7 @@ try
     Assert(loaded.EnableStructuredTextHighlighting, "structured highlighting setting load");
     Assert(loaded.EnableSeverityHighlighting, "severity highlighting setting load");
     Assert(loaded.EnableCommandSuggestions, "suggestion setting load");
+    Assert(loaded.TerminalAutosuggestLevel == 1, "settings saved before inline suggestions start with the built-in list only");
     Assert(loaded.TerminalTheme == "FollowApplication", "terminal theme allowlist normalization");
     Assert(loaded.TerminalCursorStyle == "bar", "terminal cursor normalization");
     Assert(loaded.TerminalScrollbackLines == 50_000, "terminal scrollback upper bound");

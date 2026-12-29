@@ -6,6 +6,8 @@ namespace sutty.Core.Terminal;
 /// <summary>
 /// Runtime-only prompt boundaries and filesystem location. User profiles and
 /// machine environment settings are never edited. Child sessions may override them.
+/// PowerShell also reports, with the session's nonce, whether the last command succeeded
+/// (#300 draft, suggestion level 2). CMD has no prompt code for that and reports nothing.
 /// </summary>
 internal static class LocalShellIntegration
 {
@@ -14,6 +16,8 @@ internal static class LocalShellIntegration
         var script = $$"""
             $global:__SuttyOriginalPrompt = $function:prompt
             function global:prompt {
+                $suttySucceeded = $global:?
+                [Console]::Write([string][char]27 + ']777;sutty-cmd;{{directoryNonce}};' + $(if ($suttySucceeded) { '0' } else { '1' }) + [char]7)
                 [Console]::Write([string][char]27 + ']133;A' + [char]7)
                 $suttyPromptText = [string[]]@(& $global:__SuttyOriginalPrompt)
                 $suttyLocation = $ExecutionContext.SessionState.Path.CurrentLocation

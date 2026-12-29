@@ -276,6 +276,7 @@ public static class SettingsService
             _ => "UTF-8",
         };
         settings.TerminalScrollbackLines = Math.Clamp(settings.TerminalScrollbackLines, 100, 50_000);
+        settings.TerminalAutosuggestLevel = Math.Clamp(settings.TerminalAutosuggestLevel, 0, 2);
         settings.TerminalLongPasteLines = Math.Clamp(settings.TerminalLongPasteLines, 2, 10_000);
         settings.TerminalLongPasteCharacters = Math.Clamp(settings.TerminalLongPasteCharacters, 100, 1_000_000);
         NormalizePaneShortcuts(settings, source);

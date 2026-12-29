@@ -83,6 +83,9 @@ namespace sutty.UI.Views
         private readonly CancellationTokenSource _lifetimeCancellation = new();
         private readonly CancellationToken _lifetimeToken;
         private readonly ShellTabLifetimePolicy _shellLifetime = new();
+        // DRAFT (#300): inline suggestions in this session's terminal.
+        private readonly sutty.UI.Services.TerminalAutosuggestBinding _autosuggest;
+        private string _shellIntegrationNonce = string.Empty;
         private readonly CommandSuggestionEngine _suggestionEngine = new();
         private readonly List<string> _commandHistory = [];
         private IReadOnlyList<string> _savedCommandSuggestions = [];
@@ -112,6 +115,8 @@ namespace sutty.UI.Views
             var user = string.IsNullOrWhiteSpace(session.Info.Username) ? "root" : session.Info.Username;
             _prompt = $"{user}@{session.Info.Host}";
             InitializeComponent();
+            _autosuggest = new sutty.UI.Services.TerminalAutosuggestBinding(TerminalSurface);
+            UpdateAutosuggestTarget();
 
             ReloadSavedCommandSuggestions();
 
@@ -232,6 +237,7 @@ namespace sutty.UI.Views
             CommandBox.FontFamily = family;
             CommandBox.FontSize = size;
             TerminalSurface.ApplyCurrentSettings();
+            _autosuggest.Refresh();
             InputPrompt.FontFamily = family;
             InputPrompt.FontSize = size;
             Controls.TerminalHighlight.Refresh(CellsList);
@@ -311,8 +317,58 @@ namespace sutty.UI.Views
                 UpdateStatusPill(ShownState);
                 UpdateReconnectAction(ShownState);
                 if (state == TerminalState.Open)
+                {
+                    // A new shell has none of the previous shell's prompt hooks, and only now
+                    // is the server's key known.
+                    _shellIntegrationNonce = string.Empty;
+                    UpdateAutosuggestTarget();
                     TerminalSurface.FocusOnReady();
+                }
             });
+        }
+
+        // DRAFT (#300). Which suggestions this terminal may show, and where learned commands belong.
+        private void UpdateAutosuggestTarget()
+        {
+            if (IsDetached) return;
+            // Nothing is run on the server to find out what it is. A Saved Host tagged "aix"
+            // gets the AIX list; every other SSH server gets the Linux one.
+            var shell = Session.Info.Tags.Any(tag =>
+                string.Equals(tag?.Trim(), "aix", StringComparison.OrdinalIgnoreCase)) ? "aix" : "linux";
+            // Learned commands belong to the verified server key and the account, not to a display
+            // name or an address, so two servers that share a name never share them.
+            var fingerprint = Session.NegotiatedInfo?.HostKeySha256Fingerprint;
+            var user = string.IsNullOrWhiteSpace(Session.Info.Username) ? "root" : Session.Info.Username;
+            var scope = string.IsNullOrWhiteSpace(fingerprint) ? null : $"ssh:{fingerprint}:{user}";
+            _autosuggest.SetTarget(shell, echo: true, _shellIntegrationNonce, scope);
+        }
+
+        // DRAFT (#300). A remote shell says nothing about whether a command succeeded, so level 2
+        // has nothing to learn from it. The user can turn reporting on for this one shell, after
+        // seeing the exact line that will be typed. Sutty never sends it on its own.
+        private async void LearnCommands_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsDetached || Session.TerminalState != TerminalState.Open) return;
+            var nonce = RemoteShellIntegration.NewNonce();
+            var line = RemoteShellIntegration.BashLine(nonce);
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = Loc.T("이 세션에서 성공한 명령 학습", "Learn successful commands in this session"),
+                Content = Loc.T(
+                    "아래 한 줄을 지금 이 셸에 입력합니다. Bash 프롬프트가 비어 있을 때만 사용하세요. 파일을 바꾸지 않으며 이 셸을 나가면 사라집니다. 셸 설정에 따라 이 줄이 셸 이력에 남을 수 있습니다. 자동완성 설정이 \"기본 사전 + 성공 이력\"일 때만 학습합니다.",
+                    "The line below is typed into this shell now. Use it only at an empty Bash prompt. No file is changed, and it is gone when this shell exits. Depending on the shell's settings the line may stay in its history. Commands are learned only while the suggestion setting is \"Built-in + successful history\".")
+                    + "\n\n" + line.Trim(),
+                PrimaryButtonText = Loc.T("입력", "Type it"),
+                CloseButtonText = Loc.T("취소", "Cancel"),
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary ||
+                IsDetached || Session.TerminalState != TerminalState.Open) return;
+            _shellIntegrationNonce = nonce;
+            UpdateAutosuggestTarget();
+            // Ctrl+U first, so the line never joins something already typed.
+            await SendTerminalBytesAsync(Encoding.ASCII.GetBytes("\u0015" + line + "\r"));
         }
 
         private void OnTerminalDataArriving(object? sender, EventArgs e) => TerminalSurface.WaitForRoom();

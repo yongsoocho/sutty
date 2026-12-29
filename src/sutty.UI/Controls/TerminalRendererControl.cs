@@ -251,6 +251,33 @@ public sealed class TerminalRendererControl : UserControl
     public event EventHandler? RecordingStopped;
     /// <summary>Raised before a paste that the user asked for in this terminal is read.</summary>
     internal event EventHandler? PasteRequested;
+    /// <summary>
+    /// DRAFT (#300). A line this terminal's shell integration reported as successful, already
+    /// filtered by the page. Raised only at suggestion level 2.
+    /// </summary>
+    internal event EventHandler<string>? CommandSucceeded;
+    private TerminalBridgeMessage? _autosuggest;
+
+    /// <summary>
+    /// DRAFT (#300). Tells the page what it may suggest here. level 0 turns suggestions off.
+    /// shell selects the built-in list. echo allows lines without a prompt marker. nonce is the
+    /// secret of this session's shell integration, or empty. items are learned commands, best first.
+    /// </summary>
+    internal void ConfigureAutosuggest(int level, string shell, bool echo, string nonce, string[]? items)
+    {
+        if (IsClosed) return;
+        _autosuggest = new TerminalBridgeMessage
+        {
+            Type = "autosuggest",
+            Level = Math.Clamp(level, 0, 2),
+            Shell = shell,
+            Echo = echo,
+            Nonce = nonce,
+            Items = items,
+        };
+        if (_rendererReady)
+            Post(_autosuggest);
+    }
 
     internal async Task<string> TranscriptActionAsync(string action)
     {
@@ -699,6 +726,8 @@ public sealed class TerminalRendererControl : UserControl
                     _rendererReady = true;
                     _output.PageReady();
                     ApplyCurrentSettings();
+                    // Before the first output, so the page sees the first prompt marker.
+                    if (_autosuggest is not null) Post(_autosuggest);
                     SendNextWrite();
                     RendererReady?.Invoke(this, EventArgs.Empty);
                     FocusOnReady();
@@ -735,6 +764,13 @@ public sealed class TerminalRendererControl : UserControl
                     if (message.Data is not { Length: > 0 and <= TerminalPaste.MaxInputLength }) break;
                     if (message.User) ReceiveUserInput(message.Data);
                     else SendText(message.Data);
+                    break;
+
+                case "commandSucceeded":
+                    // One short printable line. The store checks it again before writing.
+                    if (message.Text is { Length: >= 3 and <= 200 } succeeded &&
+                        !succeeded.AsSpan().ContainsAnyExceptInRange(' ', '~'))
+                        CommandSucceeded?.Invoke(this, succeeded);
                     break;
 
                 case "binaryInput":

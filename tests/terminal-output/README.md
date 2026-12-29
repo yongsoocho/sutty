@@ -6,6 +6,13 @@ Run the packaged xterm.js capture tests with Node.js:
 node --test tests/terminal-output/terminal-output.test.cjs
 ```
 
+Inline command suggestions (#300, draft) have their own cases against the same packaged
+xterm.js. They need no browser:
+
+```powershell
+node --test tests/terminal-output/autosuggest.test.cjs
+```
+
 On Windows, capture real PowerShell and CMD ConPTY traffic and replay it through
 the same renderer used in the app:
 

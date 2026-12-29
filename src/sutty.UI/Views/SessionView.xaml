@@ -291,6 +291,10 @@
                                     Text="{x:Bind h:Loc.T('선택한 텍스트 저장…', 'Save selected text…')}" />
                                 <MenuFlyoutItem x:Name="ClearTranscript" Tag="clear" Click="Transcript_Click" IsEnabled="False"
                                     Text="{x:Bind h:Loc.T('메모리에서 기록 삭제', 'Discard recording from memory')}" />
+                                <!-- DRAFT (#300): placement is a placeholder until the owner decides (D4). -->
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Click="LearnCommands_Click"
+                                    Text="{x:Bind h:Loc.T('이 세션에서 성공한 명령 학습…', 'Learn successful commands in this session…')}" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>

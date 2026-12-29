@@ -34,6 +34,12 @@ internal sealed class TerminalBridgeMessage
     public bool ScreenReaderMode { get; set; }
     public string? Language { get; set; }
     public TerminalThemePayload? Theme { get; set; }
+    // Inline suggestions (#300, draft): "autosuggest" to the page.
+    public int Level { get; set; }
+    public string? Shell { get; set; }
+    public bool Echo { get; set; }
+    public string? Nonce { get; set; }
+    public string[]? Items { get; set; }
 }
 
 internal sealed class TerminalThemePayload

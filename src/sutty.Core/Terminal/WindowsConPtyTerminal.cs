@@ -28,6 +28,12 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
     {
     }
 
+    /// <summary>
+    /// DRAFT (#300). Secret of the running shell's success reports, or empty when the shell
+    /// sends none. A new one is made each time the terminal opens.
+    /// </summary>
+    public string CommandStatusNonce { get; private set; } = string.Empty;
+
     public WindowsConPtyTerminal(LocalShellKind shellKind, bool loadProfile = false)
     {
         if (!Enum.IsDefined(shellKind))
@@ -72,6 +78,10 @@ public sealed class WindowsConPtyTerminal : IInteractiveTerminal, ILocalWorkingD
             try
             {
                 var directoryNonce = Guid.NewGuid().ToString("N");
+                // Only the integrated PowerShell prompt reports command success with this nonce.
+                CommandStatusNonce = _launchPlan is null && _shellKind == LocalShellKind.PowerShell
+                    ? directoryNonce
+                    : string.Empty;
                 var directoryTracker = _launchPlan is null
                     ? new LocalWorkingDirectoryTracker(directoryNonce, SetWorkingDirectory)
                     : null;

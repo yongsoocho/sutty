@@ -222,6 +222,12 @@ namespace sutty.UI.Views
                     StringComparison.OrdinalIgnoreCase))
                 ?? CursorStyleCombo.Items[0];
 
+            AutosuggestLevelCombo.Items.Clear();
+            AutosuggestLevelCombo.Items.Add(new ComboBoxItem { Content = Loc.T("끔", "Off") });
+            AutosuggestLevelCombo.Items.Add(new ComboBoxItem { Content = Loc.T("기본 사전 (기본값)", "Built-in commands (default)") });
+            AutosuggestLevelCombo.Items.Add(new ComboBoxItem { Content = Loc.T("기본 사전 + 성공 이력", "Built-in + successful history") });
+            AutosuggestLevelCombo.SelectedIndex = Math.Clamp(settings.TerminalAutosuggestLevel, 0, 2);
+
             TerminalEncodingCombo.Items.Clear();
             foreach (var name in sutty.Core.Terminal.TerminalTextEncoding.Names)
                 TerminalEncodingCombo.Items.Add(new ComboBoxItem { Content = name, Tag = name });
@@ -232,6 +238,33 @@ namespace sutty.UI.Views
                     settings.TerminalEncoding,
                     StringComparison.OrdinalIgnoreCase))
                 ?? TerminalEncodingCombo.Items[0];
+        }
+
+        // DRAFT (#300). Applied through the appearance change, the one kind that reaches local
+        // terminals as well as SSH sessions.
+        private void AutosuggestLevelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || AutosuggestLevelCombo.SelectedIndex < 0)
+                return;
+
+            SettingsService.Current.TerminalAutosuggestLevel = Math.Clamp(AutosuggestLevelCombo.SelectedIndex, 0, 2);
+            CommitChangesNow(SettingChangeKind.TerminalAppearance);
+        }
+
+        // Saved Hosts, saved Commands and the shells' own history files are other data.
+        private async void ClearLearnedCommands_Click(object sender, RoutedEventArgs e)
+        {
+            ClearLearnedCommandsButton.IsEnabled = false;
+            try
+            {
+                await Task.Run(() => sutty.Command.TerminalCommandHistoryStore.Clear());
+            }
+            catch (Exception)
+            {
+                // Nothing was learned yet, or the database cannot be opened.
+            }
+            ClearLearnedCommandsButton.IsEnabled = true;
+            CommitChangesNow(SettingChangeKind.TerminalAppearance);
         }
 
         private void AddCursorChoice(string id, string displayName) =>

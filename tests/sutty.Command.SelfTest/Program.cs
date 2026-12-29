@@ -666,6 +666,7 @@ try
         "other environments and tags that only look alike do not");
     SharingTests.Run(Assert);
     DatabaseResetSelfTests.Run(Assert, scratch);
+    TerminalCommandHistorySelfTests.Run(Assert);
     Console.WriteLine("Saved-host and connection-history self-tests passed.");
 }
 finally

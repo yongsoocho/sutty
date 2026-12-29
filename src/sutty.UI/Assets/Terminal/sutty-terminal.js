@@ -35,7 +35,8 @@
   const searchClose = document.getElementById('search-close');
   const copyToast = document.getElementById('copy-toast');
 
-  if (!bridge || !terminalElement || !window.Terminal || !window.FitAddon || !window.SearchAddon) {
+  if (!bridge || !terminalElement || !window.Terminal || !window.FitAddon || !window.SearchAddon ||
+      !window.SuttyAutosuggest) {
     return;
   }
 
@@ -100,6 +101,49 @@
       return text.length <= 1024 * 1024 ? text : null;
     }
   });
+
+  // Inline command suggestions (#300, draft). The suggestion is a decoration over empty cells:
+  // it is never in the buffer, so copying, searching and recording do not see it.
+  let ghostDecoration = null;
+  let ghostMarker = null;
+  function renderGhost(ghost) {
+    ghostDecoration?.dispose();
+    ghostMarker?.dispose();
+    ghostDecoration = ghostMarker = null;
+    if (!ghost) return;
+    const buffer = terminal.buffer.active;
+    ghostMarker = terminal.registerMarker(ghost.line - buffer.baseY - buffer.cursorY);
+    ghostDecoration = ghostMarker && terminal.registerDecoration({
+      marker: ghostMarker, x: ghost.x, width: ghost.text.length, layer: 'top'
+    });
+    ghostDecoration?.onRender(element => {
+      if (element.dataset.ghost === ghost.text) return;
+      element.dataset.ghost = ghost.text;
+      element.classList.add('sutty-ghost');
+      element.setAttribute('aria-hidden', 'true');
+      element.style.fontFamily = terminal.options.fontFamily;
+      element.style.fontSize = terminal.options.fontSize + 'px';
+      element.style.lineHeight = element.style.height;
+      // One box per cell, so the text lines up with the cells whatever the font's own width is.
+      element.replaceChildren(...Array.from(ghost.text, character => {
+        const cell = document.createElement('span');
+        cell.textContent = character;
+        return cell;
+      }));
+    });
+  }
+  const autosuggest = new window.SuttyAutosuggest(terminal, {
+    send: text => post({ type: 'input', data: text, user: true }),
+    learn: text => post({ type: 'commandSucceeded', text: text }),
+    render: renderGhost
+  });
+  let autosuggestConfig = null;
+  function applyAutosuggest() {
+    // A screen reader would not announce the suggestion, and Shift+Tab must not type unseen text.
+    autosuggest.configure(terminal.options.screenReaderMode ? null : autosuggestConfig);
+  }
+  window.addEventListener('blur', () => autosuggest.pause());
+  window.addEventListener('focus', () => autosuggest.resume());
 
   // The cursor selected in Settings is authoritative. DECSCUSR otherwise leaves
   // a shell-owned shape override in xterm even after its options are updated.
@@ -441,6 +485,8 @@
     rootStyle.setProperty('--border', mixColor(background, terminalForeground, 0.24));
     rootStyle.setProperty('--muted', readableColor(mixColor(background, terminalForeground, 0.80), surfaces, 4.5));
     rootStyle.setProperty('--accent', accent);
+    // Fainter than typed text, yet readable on every packaged theme.
+    rootStyle.setProperty('--ghost', readableColor(mixColor(background, terminalForeground, 0.55), [background], 3));
     searchPalette = {
       matchBackground: mixColor(background, terminalForeground, 0.10),
       matchBorder: accent,
@@ -650,6 +696,12 @@
       return true;
     }
 
+    // Shift+Tab accepts a visible suggestion. Tab itself always goes to the shell.
+    if (autosuggest.key(event)) {
+      event.preventDefault();
+      return false;
+    }
+
     // Optional key codes for remote systems that expect them. Off by default.
     if (!event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
       let sequence = null;
@@ -706,12 +758,14 @@
   // example with its cursor position, and those answers start with Esc like an arrow key does.
   function sendKey(data, id = move) {
     post(id ? { type: 'moveKey', id, data } : { type: 'input', data, user: true });
+    if (!id) autosuggest.input(data, 'typed');
   }
 
   // Bind a composition to its starting pane, even if another move starts before commit.
   // Without a move (id 0) that pane is this one.
   const textarea = terminal.textarea;
   textarea.addEventListener('compositionstart', () => {
+    autosuggest.pause();
     composition = { id: move, blurred: false };
   });
   textarea.addEventListener('compositionend', event => {
@@ -766,7 +820,10 @@
       }
     }
     if (typeof data === 'string' && data.length <= maxInputLength) {
-      post({ type: 'input', data: data, user: typed || pasting || !data.startsWith('\x1b') });
+      const user = typed || pasting || !data.startsWith('\x1b');
+      post({ type: 'input', data: data, user: user });
+      // The terminal's own replies to a program are not typing.
+      if (user) autosuggest.input(data, pasting ? 'paste' : 'typed');
     }
   });
 
@@ -859,6 +916,7 @@
             post({ type: 'recordingStopped' });
           }
           terminal.reset();
+          autosuggest.reset();
           post(titleMessage(''));
           terminal.clear();
           if (typeof message.text === 'string' && message.text.length > 0) {
@@ -888,8 +946,16 @@
           paneNavigation = message.paneNavigation === true;
           if (!paneNavigation) endMove();
           break;
+        case 'autosuggest':
+          autosuggestConfig = {
+            level: message.level, shell: message.shell, echo: message.echo === true,
+            nonce: message.nonce, items: message.items
+          };
+          applyAutosuggest();
+          break;
         case 'options':
           applyOptions(message);
+          applyAutosuggest();
           // Lets the host remove its loading logo once the selected theme is painted.
           post({ type: 'optionsApplied' });
           break;

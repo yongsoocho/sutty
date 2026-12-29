@@ -89,6 +89,13 @@ public sealed class AppSettings
     /// <summary>Allow Tab, in addition to Right Arrow, to accept a visible suggestion.</summary>
     public bool AcceptSuggestionWithTab { get; set; } = true;
 
+    /// <summary>
+    /// DRAFT (#300). Inline suggestions in the terminal itself: 0 off, 1 built-in commands,
+    /// 2 built-in commands plus the ones a shell reported as successful. Shift+Tab accepts.
+    /// Independent of the two REPL settings above. Nothing is learned below level 2.
+    /// </summary>
+    public int TerminalAutosuggestLevel { get; set; } = 1;
+
     public int DefaultSshPort { get; set; } = 22;
     public int DefaultKeepAliveSeconds { get; set; } = 30;
 

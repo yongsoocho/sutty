@@ -7,6 +7,7 @@
   --muted: #81909d;
   --accent: #2bc7b5;
   --selection: #143c42;
+  --ghost: #6c7884;
 }
 
 * {
@@ -116,4 +117,18 @@ body {
 .search button:focus-visible {
   border-color: var(--accent);
   color: var(--foreground);
+}
+
+/* Inline command suggestion (#300, draft): drawn over empty cells, never part of the text. */
+.xterm .sutty-ghost {
+  display: flex;
+  overflow: hidden;
+  color: var(--ghost);
+  white-space: pre;
+  pointer-events: none;
+}
+
+.xterm .sutty-ghost span {
+  flex: 1 0 0;
+  overflow: hidden;
 }

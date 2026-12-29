@@ -1687,3 +1687,50 @@ test('multi-click never copies an older selection, a single click, or a program-
     assert.deepEqual(copiedText(await takeClipboardEvents(page)), [['copy', 'beta']], 'Shift double click');
   } finally { await f.close(); }
 });
+
+// DRAFT for #300. Needs Playwright, like every case in this file.
+test('an inline suggestion is drawn outside the text and only Shift+Tab types it', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const { page } = f;
+    const inputs = () => page.evaluate(() => window.__suttyTest.messages
+      .filter(message => message.type === 'input').map(message => message.data));
+    const ghost = () => page.evaluate(() => document.querySelector('.sutty-ghost')?.textContent ?? null);
+    await f.send({ type: 'autosuggest', level: 1, shell: 'linux', echo: true });
+    await f.send({ type: 'focus' });
+    await f.write('$ ');
+    for (const character of 'df') {
+      await page.keyboard.press(character);
+      await f.write(character);
+    }
+    await page.waitForFunction(() => document.querySelector('.sutty-ghost')?.textContent === ' -h');
+    assert.equal(await f.copy(), '$ df', 'the suggestion is not part of the screen text');
+    const colors = await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector('.sutty-ghost'));
+      return [style.color, getComputedStyle(document.body).backgroundColor];
+    });
+    assert.ok(contrastRatio(colors[0], colors[1]) >= 3, 'readable on the theme background');
+
+    await page.keyboard.press('Shift+Tab');
+    assert.deepEqual(await inputs(), ['d', 'f', ' -h'], 'only the rest of the command, no Tab and no Enter');
+    await f.write(' -h');
+    await page.waitForFunction(() => !document.querySelector('.sutty-ghost'));
+
+    // Tab is the shell's own key, with or without a suggestion on screen.
+    await page.keyboard.press('Enter');
+    await f.write('\r\n$ ');
+    for (const character of 'do') {
+      await page.keyboard.press(character);
+      await f.write(character);
+    }
+    await page.waitForFunction(() => document.querySelector('.sutty-ghost')?.textContent === 'cker ps');
+    await page.keyboard.press('Tab');
+    assert.equal((await inputs()).at(-1), '\t');
+    assert.equal(await ghost(), null);
+
+    // A full-screen program keeps Shift+Tab.
+    await f.write('\x1b[?1049h');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal((await inputs()).at(-1), '\x1b[Z');
+  } finally { await f.close(); }
+});

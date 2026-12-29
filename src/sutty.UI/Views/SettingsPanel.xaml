@@ -512,6 +512,26 @@
                                     OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
                                     OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                     Toggled="TerminalFeatureToggle_Toggled" />
+                                <!-- DRAFT (#300): inline suggestions in the terminal itself. -->
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        Style="{StaticResource SettingsLabel}"
+                                        Text="{x:Bind h:Loc.T('터미널 명령 자동완성 (초안)', 'TERMINAL COMMAND AUTOSUGGESTIONS (DRAFT)')}" />
+                                    <ComboBox
+                                        x:Name="AutosuggestLevelCombo"
+                                        AutomationProperties.Name="{x:Bind h:Loc.T('터미널 명령 자동완성', 'Terminal command autosuggestions')}"
+                                        HorizontalAlignment="Stretch"
+                                        CornerRadius="7"
+                                        FontSize="12.5"
+                                        MinHeight="36"
+                                        SelectionChanged="AutosuggestLevelCombo_SelectionChanged" />
+                                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
+                                        Text="{x:Bind h:Loc.T('터미널에서 입력 중인 명령 뒤에 나머지를 흐린 글자로 보여 줍니다. Shift+Tab으로 입력줄에 넣고, 실행은 Enter로 직접 합니다. Tab은 항상 셸로 전달됩니다. 성공 이력은 이 PC에만 저장합니다.', 'Shows the rest of a command in faint text after what you type in the terminal. Shift+Tab puts it on the line, and you still press Enter to run it. Tab always goes to the shell. Successful history is kept on this PC only.')}" />
+                                    <Button
+                                        x:Name="ClearLearnedCommandsButton"
+                                        Content="{x:Bind h:Loc.T('학습 이력 지우기', 'Clear learned commands')}"
+                                        Click="ClearLearnedCommands_Click" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>

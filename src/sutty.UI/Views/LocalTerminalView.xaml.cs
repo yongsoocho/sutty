@@ -30,6 +30,8 @@ public sealed partial class LocalTerminalView : UserControl
     private string _lastNotifiedWorkingDirectory = string.Empty;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly ShellTabLifetimePolicy _shellLifetime = new();
+    // DRAFT (#300): inline suggestions in this terminal.
+    private readonly sutty.UI.Services.TerminalAutosuggestBinding _autosuggest;
     private readonly SemaphoreSlim _broadcastCommandGate = new(1, 1);
     private readonly object _broadcastCaptureGate = new();
     private TerminalBroadcastCapture? _broadcastCapture;
@@ -117,6 +119,8 @@ public sealed partial class LocalTerminalView : UserControl
         _launchPlan = launchPlan;
         ShellKind = shellKind;
         InitializeComponent();
+        _autosuggest = new sutty.UI.Services.TerminalAutosuggestBinding(TerminalSurface);
+        UpdateAutosuggestTarget();
         TerminalSurface.UsesConPty = Terminal is WindowsConPtyTerminal;
         SizeChanged += (_, args) =>
         {
@@ -222,6 +226,22 @@ public sealed partial class LocalTerminalView : UserControl
         TerminalPathLabel.Refit();
         TerminalStatusText.FontFamily = family;
         TerminalSurface.ApplyCurrentSettings();
+        _autosuggest.Refresh();
+    }
+
+    // DRAFT (#300). A local shell is used only at the prompts Sutty's own integration marks.
+    // A program started by a launch plan and a Telnet host have no such marks, and stay as they are.
+    private void UpdateAutosuggestTarget()
+    {
+        if (IsTelnet || _launchPlan is not null || Terminal is not WindowsConPtyTerminal local)
+        {
+            _autosuggest.SetTarget(string.Empty, echo: false, null, null);
+            return;
+        }
+        // CMD has no prompt code for the exit status, so nothing is learned there.
+        var powerShell = ShellKind == LocalShellKind.PowerShell;
+        _autosuggest.SetTarget(powerShell ? "powershell" : "cmd", echo: false,
+            local.CommandStatusNonce, powerShell ? "local:powershell" : null);
     }
 
     /// <summary>Refresh labels that depend on the current Korean/English setting.</summary>
@@ -342,7 +362,11 @@ public sealed partial class LocalTerminalView : UserControl
             if (IsTelnet && state == TerminalState.Failed)
                 TerminalSurface.Write(Encoding.UTF8.GetBytes($"\r\n[sutty: {TelnetFailure()}]\r\n"));
             if (state == TerminalState.Open)
+            {
+                // Each start of the shell has a new nonce.
+                UpdateAutosuggestTarget();
                 TerminalSurface.FocusOnReady();
+            }
         });
     }
 
