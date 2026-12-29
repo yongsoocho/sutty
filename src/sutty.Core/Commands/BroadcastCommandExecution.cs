@@ -1,3 +1,5 @@
+using sutty.Core.Models;
+using sutty.Core.Routing;
 using sutty.Core.Sessions;
 using sutty.Core.Terminal;
 
@@ -30,6 +32,27 @@ public sealed record BroadcastCommandResult(
 /// </summary>
 public static class BroadcastCommandExecution
 {
+    // Terminal input belongs to each foreground program, even when two tabs look alike.
+    public static IEnumerable<T> SelectTargets<T>(IEnumerable<T> selected, Func<T, SshConnectionInfo?> sshInfo)
+    {
+        var seen = new HashSet<(string Host, int Port, string User, ConnectionRouteType Type,
+            string Gateway, int GatewayPort, string GatewayUser, string ProxyCommand)>();
+        foreach (var target in selected)
+        {
+            var info = sshInfo(target);
+            if (info is null)
+            {
+                yield return target;
+                continue;
+            }
+
+            var route = info.Route;
+            if (seen.Add((info.Host.Trim().ToUpperInvariant(), info.Port, info.Username,
+                route.Type, route.Host.Trim().ToUpperInvariant(), route.Port, route.Username, route.Command)))
+                yield return target;
+        }
+    }
+
     /// <summary>Selection expresses intent; terminal-input dispatch still needs separate approval.</summary>
     public static bool CanSelectTarget(SessionState? sshState, TerminalState? terminalState) =>
         sshState is { } state ? state == SessionState.Connected : terminalState == TerminalState.Open;

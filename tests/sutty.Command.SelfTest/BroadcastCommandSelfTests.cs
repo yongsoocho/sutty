@@ -1,11 +1,29 @@
 using sutty.Core.Commands;
+using sutty.Core.Models;
+using sutty.Core.Routing;
 using sutty.Core.Sessions;
 using sutty.Core.Terminal;
 
 internal static class BroadcastCommandSelfTests
 {
+    private static void SshTabsRunOncePerDestination()
+    {
+        var first = new SshConnectionInfo { Host = "node", Username = "ubuntu" };
+        var duplicate = new SshConnectionInfo { Host = "NODE", Username = "ubuntu" };
+        var otherUser = new SshConnectionInfo { Host = "node", Username = "Ubuntu" };
+        var otherPort = new SshConnectionInfo { Host = "node", Username = "ubuntu", Port = 2222 };
+        var otherHost = new SshConnectionInfo { Host = "node2", Username = "ubuntu" };
+        var jump = new SshConnectionInfo { Host = "node", Username = "ubuntu",
+            Route = new ConnectionRoute { Type = ConnectionRouteType.SshJump, Host = "gateway", Port = 22 } };
+        SshConnectionInfo?[] selected = [first, duplicate, null, otherUser, otherPort, otherHost, jump, null];
+        var targets = BroadcastCommandExecution.SelectTargets(selected, info => info);
+        Assert(targets.SequenceEqual([first, null, otherUser, otherPort, otherHost, jump, null]),
+            "only the first SSH tab runs per destination, preserving separate terminal inputs");
+    }
+
     public static async Task RunAsync()
     {
+        SshTabsRunOncePerDestination();
         await MixedTargetsRequireFreshTerminalApprovalAsync();
         var zero = await RunResultAsync(Result(0));
         Assert(zero.Outcome == BroadcastCommandOutcome.Completed, "exit zero completes");
