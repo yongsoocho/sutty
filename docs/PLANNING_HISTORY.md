@@ -108,6 +108,7 @@
 | **12-29 P06 / R20** | 손상된 전송 기록은 보존·안내하고 정상 기록과 신규 전송을 보호; 불확실한 중단 작업 자동 복구 금지. | 소유자 확정 · [#287 N10](https://github.com/yongsoocho/sutty/issues/287) |
 | **12-29 P07 / R21** | 기존 폴더 전송 링크 제외 동작 유지; 결과에 제외 개수 표시. 링크 전송 엔진 확대 금지. | 소유자 확정 · [#287 N11](https://github.com/yongsoocho/sutty/issues/287) |
 | **12-29 P08 / R22** | 외부 편집기 저장 동작은 사용자 선택에 맡기고 별도 경고/형식별 열기 차단 없음. 기존 명시적 서버 반영 및 원본 보호 유지, 실제 Sutty 자체 내용 변형만 수정. #295 차단 정책 대체. | 소유자 결정 · [#295](https://github.com/yongsoocho/sutty/pull/295) · [#287 N4](https://github.com/yongsoocho/sutty/issues/287) |
+| **12-29 R23 · 공통 UI 기준** | Windows/macOS 화면 간 일관성을 위해 공통 레이아웃·메뉴/버튼·명칭·동작을 표준 화면과 짧은 명세로 관리. 네이티브 디자인 차이는 허용, 픽셀 일치/새 CI/코드 공통화 없음. R10의 문서 관리 원칙을 보완하며 기존 기능 및 R05/R13/R15 유지. 목표: v0.8.0 QA에서 첫 기준 선정, 이후 UI 개발에 적용. | 소유자 확정 · Standard Windows/macOS · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · [UI 표준](ui/README.md) · 본 기록 추가 PR(링크 작성 예정). 문서 뼈대만, 스크린샷 승인/구현/실기 QA/정식 배포 미완. |
 
 후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 
