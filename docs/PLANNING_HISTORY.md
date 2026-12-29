@@ -26,6 +26,7 @@
 | **12-29 R09** | 실제 미사용 코드·리소스만 사용처 검증 후 삭제, 테스트 전용은 필요한 검증 유지하며 이동 검토. 정상 기능·설정/데이터 보존, 코드 줄 수/큰 파일만을 이유로 대규모 리팩토링 금지. 성능·실제 버그·유지보수에 명확한 효용이 있는 최소 변경만. | 소유자 확정 · [#284](https://github.com/yongsoocho/sutty/issues/284) · [#285](https://github.com/yongsoocho/sutty/issues/285) · [#286](https://github.com/yongsoocho/sutty/issues/286) · [#287](https://github.com/yongsoocho/sutty/issues/287) |
 | **12-29 R10** | 제품/UX 기획은 PRODUCT_SPEC 단일 기준, 결정 이력은 PLANNING_HISTORY, 이슈는 구현/QA, PR은 R번호·명세 절·영향 플랫폼을 참조. Windows/macOS 코드는 네이티브 독립 유지하고 플랫폼 구현 PR·CI·배포 분리. 문서 중복 정리, 필수 고지·기존 이력 보존. | 소유자 확정 · [#286](https://github.com/yongsoocho/sutty/issues/286) · [#287](https://github.com/yongsoocho/sutty/issues/287) · [공통 기획](PRODUCT_SPEC.md) |
 | **12-29 R11** | Multi Command 임의 60초 중단 금지, 실제 연결/실행 정상 중 사용자가 선택한 장시간 작업 계속 실행, 명시 취소/실제 종료·실패·끊김 구분. 기본 대상 0개, 선택된 대상에만 실행, PROD 환경/태그 포함 시 대상과 명령 추가 확인. 비운영 대상 불필요 확인 확대 금지. | 소유자 확정 · [#282](https://github.com/yongsoocho/sutty/issues/282) · [#285](https://github.com/yongsoocho/sutty/issues/285) · [#286](https://github.com/yongsoocho/sutty/issues/286) · [#287](https://github.com/yongsoocho/sutty/issues/287) |
+| **12-29 R12** | 동일 앱 내 전송 큐 공유, 별도 앱의 활성 큐는 독립; 설정/중단 전송 기록 보존, 명시적 수동 재개는 R03. 동일 작업 중복 실행·기록/파일 손상만 최소한의 소유권/잠금으로 방지. 실시간 프로세스 간 큐 동기화·분산 잠금 확대 금지, 독립 실행 허용. | 소유자 확정 · [#281](https://github.com/yongsoocho/sutty/issues/281) · [#286](https://github.com/yongsoocho/sutty/issues/286) · [#287](https://github.com/yongsoocho/sutty/issues/287) |
 
 
 ## 최근 GitHub 근거 인덱스 (2026-12-22~29 UTC 생성 기준)
