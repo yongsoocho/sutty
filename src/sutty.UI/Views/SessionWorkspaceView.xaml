@@ -17,70 +17,28 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!--  Only for a tab without a terminal. The terminal has a line of its own with the same details.  -->
         <Border
+            x:Name="FilesOnlyHeader"
             Grid.Row="0"
             Padding="16,7"
+            Visibility="Collapsed"
             Background="{ThemeResource AppBg}"
             BorderBrush="{ThemeResource ShellBorder}"
             BorderThickness="0,0,0,1">
-            <Grid x:Name="WorkspaceHeader" ColumnSpacing="12" RowSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <StackPanel VerticalAlignment="Center" Spacing="1">
-                    <TextBlock
-                        FontSize="13"
-                        FontWeight="SemiBold"
-                        Foreground="{ThemeResource TextPrimary}"
-                        Text="{x:Bind ViewModel.DisplayName}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock
-                        AutomationProperties.Name="{x:Bind ViewModel.ConnectionIdentity}"
-                        FontFamily="Cascadia Mono, Consolas"
-                        FontSize="10.5"
-                        Foreground="{ThemeResource TextMuted}"
-                        Text="{x:Bind ViewModel.ConnectionIdentity}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <controls:WrapPanel x:Name="WorkspaceNavigation" Grid.Column="1" Spacing="4"
-                    SizeChanged="Workspace_SizeChanged">
-                    <ToggleButton
-                        x:Name="TerminalButton"
-                        MinHeight="34"
-                        Padding="12,5"
-                        AutomationProperties.Name="{x:Bind h:Loc.T('세션 터미널', 'Session terminal')}"
-                        Click="TerminalButton_Click"
-                        Content="{x:Bind h:Loc.T('터미널', 'Terminal')}"
-                        ToolTipService.ToolTip="Alt+8" />
-                    <ToggleButton
-                        x:Name="FilesButton"
-                        MinHeight="34"
-                        Padding="12,5"
-                        AutomationProperties.Name="{x:Bind h:Loc.T('세션 파일', 'Session files')}"
-                        Click="FilesButton_Click"
-                        Content="{x:Bind h:Loc.T('파일', 'Files')}"
-                        ToolTipService.ToolTip="Alt+9" />
-                    <ToggleButton
-                        x:Name="CommandsButton"
-                        MinHeight="34"
-                        Padding="12,5"
-                        AutomationProperties.Name="{x:Bind h:Loc.T('세션 명령', 'Session commands')}"
-                        Click="CommandsButton_Click"
-                        Content="{x:Bind h:Loc.T('명령', 'Commands')}"
-                        ToolTipService.ToolTip="{x:Bind h:Loc.T('저장 명령과 구조화된 실행 결과', 'Saved commands and structured results')}" />
-                    <ToggleButton
-                        x:Name="TunnelsButton"
-                        MinHeight="34"
-                        Padding="12,5"
-                        AutomationProperties.Name="{x:Bind h:Loc.T('세션 터널 관리', 'Manage session tunnels')}"
-                        Click="TunnelsButton_Click"
-                        Content="{x:Bind h:Loc.T('터널', 'Tunnels')}"
-                        ToolTipService.ToolTip="{x:Bind h:Loc.T('포트 포워딩 목록, 시작, 중지와 오류', 'Port forwarding list, start, stop and errors')}" />
-                </controls:WrapPanel>
-            </Grid>
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+                <TextBlock
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TextPrimary}"
+                    Text="{x:Bind ViewModel.DisplayName}" TextTrimming="CharacterEllipsis" />
+                <TextBlock
+                    AutomationProperties.Name="{x:Bind ViewModel.ConnectionIdentity}"
+                    FontFamily="Cascadia Mono, Consolas"
+                    FontSize="10.5"
+                    Foreground="{ThemeResource TextMuted}"
+                    Text="{x:Bind ViewModel.ConnectionIdentity}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
         </Border>
 
         <Grid x:Name="WorkspaceBody" Grid.Row="1">
@@ -93,20 +51,8 @@
                 <RowDefinition x:Name="AuxiliaryRow" Height="0" />
             </Grid.RowDefinitions>
             <Grid x:Name="InteractivePane">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Button x:Name="OpenFilesPathButton"
-                    Margin="12,5"
-                    HorizontalAlignment="Right"
-                    AutomationProperties.Name="{x:Bind h:Loc.T('같은 서버의 원격 경로를 Files에서 열기', 'Open a remote path in Files on this server')}"
-                    Content="{x:Bind h:Loc.T('Files에서 경로 열기…', 'Open path in Files…')}"
-                    ToolTipService.ToolTip="{x:Bind h:Loc.T('절대 경로를 직접 입력하거나 붙여넣어 이동', 'Enter or paste an absolute remote path')}"
-                    Click="OpenFilesPath_Click" />
                 <ContentControl
                     x:Name="SessionContent"
-                    Grid.Row="1"
                     HorizontalContentAlignment="Stretch"
                     VerticalContentAlignment="Stretch" />
             </Grid>

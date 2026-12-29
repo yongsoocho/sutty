@@ -59,7 +59,7 @@ This is a Windows GUI application. The version dialog identifies Sutty even unde
 | `-hostkey SHA256:…` | Supported subset | One unpadded SHA-256 pin constrains target SSH and SFTP in addition to normal trust checks. Relaunch with the pin to reconnect. |
 | `-load "Test Server"`, `@Test Server` | Supported subset | A leading `@name` may contain unquoted spaces when no option follows. Unique case-insensitive Sutty SSH profile or read-only PuTTY HKCU session. Reject collisions across both stores, unsupported settings and external command favorites. |
 | `-L port:host:port`, `-R port:host:port`, `-D port` | Supported subset | Interactive direct connections only. Up to 16 loopback listeners, DNS or IPv4 destinations. Duplicate listeners rejected. |
-| `-m "C:\Scripts\test.txt"` with optional `-T` | Supported subset | Direct SSH exec without PTY or forwarding. Local UTF-8 file up to 64 KiB, absolute or relative to the caller’s working directory. Review the snapshot and type the target host before connecting. Connect and exec share a 60-second cancellation timer. The session disconnects before the GUI shows the exit status and up to 16,384 characters of output. Check remote state after cancellation. |
+| `-m "C:\Scripts\test.txt"` with optional `-T` | Supported subset | Direct SSH exec without PTY or forwarding. Local UTF-8 file up to 64 KiB, absolute or relative to the caller’s working directory. Review the snapshot and type the target host before connecting. Connecting is limited to 60 seconds. The command has no time limit and runs until it ends, the connection is lost or the window is closed. The session disconnects before the GUI shows the exit status and up to 16,384 characters of output. Check remote state after cancellation. |
 | `-pw`, `-pwfile`, `-N`, standalone `-T`, `-v`, `-t -m`, other protocol switches, unknown flags and duplicate scalar options | Unsupported | Reject before connection. Never put passwords in process arguments. Verbose mode is unavailable. Use `--version` for version information. |
 | HWND embedding, Plink streams/exit codes, unattended execution | Unsupported | No emulation of process identity, UI classes or publisher. GUI lifetime includes user prompts and result dismissal. |
 | Single-file x64 candidate | Blocked | CI checks the main resource index, EXE-only startup and unsigned rename on a disposable runner. Signed rename, clean Windows 11 startup and actual caller equivalence still require acceptance. The regular ZIP apphost depends on adjacent files. |
@@ -86,7 +86,7 @@ These are Sutty GUI outcomes. They do not reproduce PuTTY or Plink exit codes. I
 | 0 | Renderer and first PTY opened, then closed, command succeeded, or help/version dismissed | SSH 연결 후 종료, 명령 성공 또는 도움말·버전 확인 |
 | 2 | Invalid or unsupported arguments | 실행 인자 오류 |
 | 3 | Cancelled before execution or closed during command execution | 실행 전 취소 또는 명령 실행 중 창 닫기 |
-| 4 | Command connection or execution timeout | 명령 연결·실행 시간 초과 |
+| 4 | Connection for a command file timed out | 명령 파일 실행을 위한 연결 시간 초과 |
 | 5 | Command file unreadable or invalid | 명령 파일 읽기·형식 오류 |
 | 6 | SSH connection, preflight or authentication failure | SSH 사전 검사·연결·인증 실패 |
 | 7 | Remote command returned a nonzero status, was signalled or failed during execution | 원격 명령 비정상 종료 또는 실행 실패 |
@@ -122,7 +122,7 @@ Update shortcuts and automation from the old `sutty.UI.exe` to `sutty.exe`. For 
 
 기존 바로 가기와 자동화는 `sutty.exe`로 변경하세요. 새 버전은 단일 파일 ZIP을 새 폴더에 풀고 그 안의 `sutty.exe`를 실행합니다. 이전 일반 ZIP을 계속 쓴다면 폴더 전체를 함께 두세요. 일반 ZIP의 `sutty.exe`는 옆의 파일이 있어야 하므로 따로 옮기면 시작하지 않습니다. 그 EXE를 단일 파일 설치에 덮어쓰거나 반대로 하지 마세요. 호출 앱의 실행 파일을 바꾸는 시험은 격리한 Windows 환경에서 원본을 백업한 후 단일 파일 EXE로 교체하고 서명과 해시를 확인하세요. 승인된 환경에서 호출 앱을 종료하고 원본 PuTTY 폴더를 별도 백업한 뒤 해시를 확인하세요. 같은 경로에 ZIP 전체를 새로 배치하고 실행 파일만 `putty.exe`로 바꾼 뒤 해시와 서명을 다시 확인하세요. 서명·제품 검사가 실패하면 중단하세요. 복원 시 두 앱을 종료하고 시험 폴더를 분리한 뒤 원본 폴더와 바로 가기를 복원하세요. MSIX 내부 파일과 사용자 데이터는 그대로 둡니다.
 
-직접 호스트 지정은 Direct 연결입니다. Bastion이 필요하면 경로를 설정한 Sutty SSH 프로필을 `-load`로 여세요. PuTTY 세션은 읽기 전용으로 조회하며, 이름이 중복되거나 지원하지 않는 설정이 있으면 연결을 중단합니다. `-m`은 로컬 UTF-8 파일을 검토하고 호스트 이름을 직접 입력한 뒤 전용 세션에서 한 번만 실행합니다. 취소 후 원격 상태를 확인하세요. 비밀번호 인자와 무인 실행은 지원하지 않습니다.
+직접 호스트 지정은 Direct 연결입니다. Bastion이 필요하면 경로를 설정한 Sutty SSH 프로필을 `-load`로 여세요. PuTTY 세션은 읽기 전용으로 조회하며, 이름이 중복되거나 지원하지 않는 설정이 있으면 연결을 중단합니다. `-m`은 로컬 UTF-8 파일을 검토하고 호스트 이름을 직접 입력한 뒤 전용 세션에서 한 번만 실행합니다. 연결은 60초로 제한하지만 명령 실행에는 시간 제한이 없으며, 창을 닫으면 취소됩니다. 취소 후 원격 상태를 확인하세요. 비밀번호 인자와 무인 실행은 지원하지 않습니다.
 
 ### Acceptance / 검증 (#16, #23, #68, #71, #72)
 

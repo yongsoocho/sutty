@@ -37,7 +37,7 @@ The replacement must:
 
 - Pinned third-party bytes and their MIT license are recorded beside the packaged assets.
 - The WebView2 origin is local-only, navigation and permissions are denied, no host object is exposed, and the typed versioned bridge validates message types and bounds.
-- Output uses bounded queues and one acknowledged in-flight write; overflow resets the screen with an explicit notice instead of slicing UTF-8 or VT sequences.
+- Output uses one bounded queue and one acknowledged in-flight write. While the page is behind, the thread that reads the shell waits, so the remote program slows down and no output is lost. Only a page that is not ready or stops answering for 5 seconds lets the queue overflow, which resets the screen with an explicit notice instead of slicing UTF-8 or VT sequences.
 - Documentation and release notes continue to say **Alpha, not GA** until the compatibility, security, latency, and soak criteria have evidence.
 
 Traceability: [TERM-001 through TERM-006](../REQUIREMENTS.md#terminal--터미널) remain Partial until the required matrix has evidence.

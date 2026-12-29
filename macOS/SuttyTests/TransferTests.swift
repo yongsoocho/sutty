@@ -696,15 +696,39 @@ struct TransferTests {
         let queue = first.queue, identity = try #require(first.identity)
         let job = first.job(.upload, local.path + "/a", remote + "/a", 3, .skip)
         try queue.add([job])
-        queue.update(job.id, identity, .interrupted)
+        queue.update(job.id, identity, .interrupted, bytes: 2, total: 4)
         let second = try await browser("two")
         let row = try #require(second.rows.first { $0.job.id == job.id })
+        #expect(row.fraction == 0.5, "It goes on from there, so it shows that")
         #expect(row.state == .interrupted && !row.canPause && row.canResume && !row.isActive)
         second.cancel(row)
         #expect(row.state == .cancelled && !second.canResumeRestored)
         #expect(try queue.job(job.id)?.state == .cancelled && !queue.unfinished().contains { $0.id == job.id })
         first.close()
         second.close()
+    }
+
+    /// What was left out used to vanish behind the news about the rest.
+    @MainActor @Test func aProblemStaysOnShow() async throws {
+        let browser = try await browser("one")
+        SettingsStore.shared.change { $0.sftpConflictPolicy = "Skip" }
+        try write(Data("a".utf8), local.path + "/a")
+        await browser.upload([local.path + "/a"], to: remote)
+        #expect(browser.rows.last?.state == .completed && (browser.status == nil || browser.isNotice))
+        await browser.upload([local.path + "/missing", local.path + "/a"], to: remote)
+        #expect(browser.status?.contains("missing") == true && !browser.isNotice)
+        await browser.refresh()
+        #expect(browser.status == nil)
+        browser.close()
+    }
+
+    /// TextEdit saves its own markup in place of the source.
+    @MainActor @Test func theStandardEditorGetsNoMarkup() {
+        for name in ["index.html", "A.HTM", "note.rtf"] {
+            #expect(ExternalEditor.rewrites(name, program: "") && ExternalEditor.rewrites(name, program: "/System/Applications/TextEdit.app"))
+            #expect(!ExternalEditor.rewrites(name, program: "/Applications/Visual Studio Code.app"))
+        }
+        for name in ["nginx.conf", "run.sh", "html"] { #expect(!ExternalEditor.rewrites(name, program: "")) }
     }
 
     /// What failed for good must not come back with every connection.
@@ -787,16 +811,22 @@ struct TransferTests {
 
     @Test func keepsTheQueueOnDisk() throws {
         let file = local.appendingPathComponent("queue.json")
-        let queue = TransferQueue(file)
         let job = TransferJob(direction: .upload, source: "/a/b", destination: "/c/b", options: TransferOptions(), targets: [
             .init(id: "one", source: "/a/b", destination: "/c/b"), .init(id: "two", source: "/a/b", destination: "/c/b"),
         ])
-        try queue.add([job])
-        #expect(queue.claim(job.id, "one") && !queue.claim(job.id, "one"))
-        queue.update(job.id, "one", .running, bytes: 5, total: 10)
-        #expect(try queue.job(job.id)?.state == .running)
-        // After a restart nobody works on it.
         let next = TransferQueue(file)
+        do {
+            let queue = TransferQueue(file)
+            try queue.add([job])
+            #expect(queue.claim(job.id, "one") && !queue.claim(job.id, "one"))
+            queue.update(job.id, "one", .running, bytes: 5, total: 10)
+            #expect(try queue.job(job.id)?.state == .running)
+            // Another Sutty that runs at the same time leaves alone what this one copies or has waiting.
+            #expect(try next.unfinished().isEmpty && !next.claim(job.id, "one") && !next.claim(job.id, "two"))
+            #expect(try next.job(job.id)?.targets.map(\.state) == [.running, .pending])
+            #expect(queue.isClaimed(job.id, "one"))
+        }
+        // After that one has ended nobody works on it.
         #expect(try next.unfinished().first?.targets.map(\.state) == [.interrupted, .pending])
         next.update(job.id, "one", .completed, result: TransferResult(files: 1))
         next.update(job.id, "one", .running, bytes: 1, phase: .transferring)
@@ -820,6 +850,25 @@ struct TransferTests {
         try Data("not json".utf8).write(to: file)
         #expect(throws: (any Error).self) { try TransferQueue(file).add([job]) }
         #expect(try String(contentsOf: file, encoding: .utf8) == "not json")
+    }
+
+    /// Two Suttys share the file. Neither writes over what the other has saved since, and what one has paused the other can take.
+    @Test func twoSuttysKeepWhatTheOtherSaved() throws {
+        let file = local.appendingPathComponent("shared-queue.json"), one = TransferQueue(file), two = TransferQueue(file)
+        func job(_ name: String) -> TransferJob {
+            TransferJob(direction: .upload, source: "/a/\(name)", destination: "/c/\(name)", options: TransferOptions(),
+                        targets: [.init(id: "server", source: "/a/\(name)", destination: "/c/\(name)")])
+        }
+        let first = job("first"), second = job("second")
+        try one.add([first])
+        #expect(try two.all().map(\.id) == [first.id] && one.claim(first.id, "server"))
+        one.update(first.id, "server", .running, bytes: 1, total: 2)
+        try two.add([second])
+        #expect(try two.job(first.id)?.state == .running && one.all().map(\.id) == [first.id, second.id])
+        one.update(first.id, "server", .paused)
+        one.release(first.id, "server")
+        #expect(two.claim(first.id, "server") && !one.claim(first.id, "server"))
+        two.release(first.id, "server")
     }
 
     /// The server of a transfer that waits can be gone for good. It is given up without a connection, and only then forgotten.

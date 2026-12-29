@@ -51,6 +51,20 @@ public sealed partial class SessionWorkspaceView
         public string StopName => Loc.T("터널 중지: ", "Stop tunnel: ") + Description;
     }
 
+    /// <summary>The menu entry that opens the tunnels of this session, with what they do right now.</summary>
+    internal string TunnelMenuText
+    {
+        get
+        {
+            var tunnels = (SessionView.Session as IPortForwardingSession)?.Tunnels ?? [];
+            var running = tunnels.Count(tunnel => tunnel.State == TunnelState.Running);
+            var failed = tunnels.Count(tunnel => tunnel.State == TunnelState.Failed);
+            return Loc.T("포트 포워딩…", "Port forwarding…") +
+                (running > 0 ? Loc.T($" · 실행 {running}", $" · {running} running") : "") +
+                (failed > 0 ? Loc.T($" · 오류 {failed}", $" · {failed} failed") : "");
+        }
+    }
+
     private void Tunnels_Changed(object? sender, EventArgs e) =>
         DispatcherQueue.TryEnqueue(RefreshTunnels);
 
@@ -66,7 +80,6 @@ public sealed partial class SessionWorkspaceView
         if (capable is not null)
             foreach (var tunnel in capable.Tunnels)
                 Tunnels.Add(new TunnelRow(tunnel, connected, _tunnelBusy));
-        TunnelsButton.Visibility = capable is null ? Visibility.Collapsed : Visibility.Visible;
         AddTunnelButton.IsEnabled = capable is not null && connected && !_tunnelBusy && Tunnels.Count < 32;
         ToolTipService.SetToolTip(AddTunnelButton, !connected
             ? Loc.T("SSH 연결 후 추가할 수 있습니다.", "Connect SSH before adding a tunnel.")

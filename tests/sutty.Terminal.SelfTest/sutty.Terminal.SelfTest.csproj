@@ -14,6 +14,7 @@
     <Compile Include="..\..\src\sutty.UI\Helpers\InstalledFontCatalog.cs" Link="InstalledFontCatalog.cs" />
     <Compile Include="..\..\src\sutty.UI\Helpers\TerminalFontCatalog.cs" Link="TerminalFontCatalog.cs" />
     <Compile Include="..\..\src\sutty.Core\Terminal\LocalWorkingDirectoryTracker.cs" Link="LocalWorkingDirectoryTracker.cs" />
+    <Compile Include="..\..\src\sutty.UI\Helpers\TerminalOutputQueue.cs" Link="TerminalOutputQueue.cs" />
     <ProjectReference Include="..\..\src\sutty.Core\sutty.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
