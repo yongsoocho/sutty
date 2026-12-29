@@ -113,6 +113,28 @@ public sealed partial class AssistantPanel : UserControl
     private AiEffort CurrentEffort => Effort.SelectedIndex >= 0 && Effort.SelectedIndex < _levels.Length
         ? _levels[Effort.SelectedIndex] : AiEffort.Default;
 
+    /// <summary>Follows the display language. The conversation, the provider and its key stay.</summary>
+    internal void RefreshLanguage()
+    {
+        Bindings.Update();
+        ShowProviderTexts();
+        UpdateLabels();
+    }
+
+    private void ShowProviderTexts()
+    {
+        var cloud = AiAssistantClient.IsCloud(Selected);
+        Key.Header = Selected == AiProvider.Vllm
+            ? T("API 키 (서버가 요구할 때만) · 메모리에만 유지", "API key (only if your server requires one) · in memory only")
+            : T("API 키 · 메모리에만 유지", "API key · in memory only");
+        Refresh.Content = cloud ? T("API 키로 모델 목록 가져오기", "Fetch models with API key")
+                                : T("로컬 서버에서 모델 찾기", "Find models on local server");
+        Question.PlaceholderText = cloud
+            ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
+                "Ask about your terminal\nAPI charges may apply.")
+            : T("터미널에 대해 질문하세요", "Ask about your terminal");
+    }
+
     private void ChangeProvider()
     {
         string draft = Question.Text;
@@ -123,23 +145,16 @@ public sealed partial class AssistantPanel : UserControl
         bool vllm = Selected == AiProvider.Vllm;
         KeyWarning.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
         Key.Visibility = cloud || vllm ? Visibility.Visible : Visibility.Collapsed;
-        Key.Header = vllm ? T("API 키 (서버가 요구할 때만) · 메모리에만 유지", "API key (only if your server requires one) · in memory only")
-                          : T("API 키 · 메모리에만 유지", "API key · in memory only");
         Server.Visibility = ServerHint.Visibility = vllm ? Visibility.Visible : Visibility.Collapsed;
         Server.Text = _server;
         KeyWarning.IsExpanded = false;
         EffortHint.Visibility = cloud ? Visibility.Collapsed : Visibility.Visible;
-        Refresh.Content = cloud ? T("API 키로 모델 목록 가져오기", "Fetch models with API key")
-                                : T("로컬 서버에서 모델 찾기", "Find models on local server");
+        ShowProviderTexts();
         ShowCatalogStatus(cloud
             ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.",
                 "Discovery uses your key only. No messages or files are sent.")
             : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.",
                 "Start your server and fetch models or enter an installed model ID."));
-        Question.PlaceholderText = cloud
-            ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
-                "Ask about your terminal\nAPI charges may apply.")
-            : T("터미널에 대해 질문하세요", "Ask about your terminal");
         Notice.Text = Provider.SelectedItem + Selected switch
         {
             AiProvider.Ollama => " · 127.0.0.1:11434",

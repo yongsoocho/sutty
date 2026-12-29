@@ -44,6 +44,7 @@ public sealed partial class HostListPanel : UserControl
         SavedRepeater.ElementPrepared += OnElementPrepared;
         TopRepeater.ElementPrepared += OnElementPrepared;
         HostRepeater.ElementPrepared += OnElementPrepared;
+        SearchBox.GotFocus += (_, _) => KeepsKeyboard = true;
         Loaded += (_, _) => { HostProfileStore.Changed -= HostProfiles_Changed; HostProfileStore.Changed += HostProfiles_Changed; RefreshFromStore(); };
         Unloaded += (_, _) => HostProfileStore.Changed -= HostProfiles_Changed;
     }
@@ -76,8 +77,17 @@ public sealed partial class HostListPanel : UserControl
 
     private void OnRouteRequested(object? sender, HostInfoModel host) => RouteRequested?.Invoke(this, host);
 
+    /// <summary>
+    /// False from opening a host until the search is used again. The terminal of that host may take
+    /// the keyboard then, while a search that goes on meanwhile keeps it.
+    /// </summary>
+    internal bool KeepsKeyboard { get; private set; } = true;
+
     private void OnCardClicked(object? sender, HostInfoModel host)
-        => ConnectRequested?.Invoke(this, host);
+    {
+        KeepsKeyboard = false;
+        ConnectRequested?.Invoke(this, host);
+    }
 
     public void RefreshFromStore()
     {
@@ -420,8 +430,20 @@ public sealed partial class HostListPanel : UserControl
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-            ApplyFilter(sender.Text);
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        KeepsKeyboard = true;
+        ApplyFilter(sender.Text);
+    }
+
+    // Enter opens the host that the search found. With several left, guessing could reach the wrong server.
+    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (string.IsNullOrWhiteSpace(args.QueryText)) return;
+        ApplyFilter(args.QueryText);
+        var saved = TopHosts.Concat(SavedHosts).Take(2).ToArray();
+        var found = saved.Length > 0 ? saved : FilteredHosts
+            .DistinctBy(host => (host.Hostname.ToLowerInvariant(), host.Port, host.Username)).Take(2).ToArray();
+        if (found.Length == 1) OnCardClicked(sender, found[0]);
     }
 
     private void ApplyFilter(string query)

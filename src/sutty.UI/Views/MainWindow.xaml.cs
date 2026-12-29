@@ -341,18 +341,24 @@ namespace sutty.UI.Views
                 {
                     XamlRoot = Content.XamlRoot,
                     Title = Helpers.Loc.T("이전 작업공간 복원", "Restore previous workspace"),
-                    Content = Helpers.Loc.T(
+                    Content = sshCount == 0 ? Helpers.Loc.T(
+                        $"로컬 탭 {localCount}개를 복원할까요?\n\n새 셸을 열며 이전 명령은 재실행하지 않습니다.",
+                        $"Restore {localCount} local tab(s)?\n\nThey open new shells. Commands will not replay.") : Helpers.Loc.T(
                         $"로컬 탭 {localCount}개와 SSH 탭 {sshCount}개를 복원할까요?\n\nSSH 탭은 저장 호스트로 새 셸을 엽니다. 이전 명령을 재실행하거나 터널을 시작하지 않습니다.",
                         $"Restore {localCount} local tab(s) and {sshCount} SSH tab(s)?\n\nSSH tabs open new shells via Saved Hosts. Commands will not replay and tunnels will stay stopped."),
                     PrimaryButtonText = Helpers.Loc.T("복원", "Restore"),
-                    CloseButtonText = Helpers.Loc.T("새로 시작", "Start fresh"),
-                    DefaultButton = ContentDialogButton.Close,
+                    SecondaryButtonText = Helpers.Loc.T("새로 시작", "Start fresh"),
+                    DefaultButton = ContentDialogButton.Primary,
                 };
-                if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
-                {
-                    WorkspaceStateStore.Clear();
-                    return;
-                }
+                // "Start fresh" forgets the list. Only its button may do that, not a stray Enter or Esc.
+                dialog.Closing += (_, args) => args.Cancel = args.Result == ContentDialogResult.None && !_windowClosing;
+                // Nor may closing the window now, which would save the tabs that are open: none.
+                _restoringWorkspace = true;
+                var answer = ContentDialogResult.None;
+                try { answer = await dialog.ShowThemedAsync(); }
+                finally { _restoringWorkspace = false; }
+                if (answer == ContentDialogResult.Secondary) WorkspaceStateStore.Clear();
+                if (answer != ContentDialogResult.Primary) return;
             }
 
             _restoringWorkspace = true;
@@ -2556,6 +2562,12 @@ namespace sutty.UI.Views
                     chat.FocusQuestion(() => !_windowClosing && revision == _navigation.Revision &&
                         _navigation.IsGlobalPageOpen(AppGlobalPage.Assistant) && RightPanelHost.Visibility == Visibility.Visible);
                 }
+                // The control that had the keyboard is gone with its panel or covered by the new page.
+                // WinUI would give the keyboard to the first control of the window, where Enter opens Home.
+                else if (page == AppGlobalPage.Settings)
+                    FullPageHost.Focus(FocusState.Programmatic);
+                else if (page == AppGlobalPage.MultiCommand || !TerminalRendererHasFocus())
+                    RightPanel.Focus(FocusState.Programmatic);
                 return;
             }
 
@@ -3436,6 +3448,7 @@ namespace sutty.UI.Views
                 Foreground = Helpers.ThemeResources.Brush(Root, "TextPrimary"),
                 TextWrapping = TextWrapping.Wrap,
             });
+            content.Children.Add(identity);
             content.Children.Add(CreateDiagnosticDetails(correlationId, diagnosis));
             content.Children.Add(new TextBlock
             {
@@ -4865,6 +4878,8 @@ namespace sutty.UI.Views
                     commands.RefreshLanguage();
                 }
                 _multiCommandPanel?.RefreshLanguage();
+                if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var chatPage) && chatPage is ChatWorkspace chats)
+                    chats.RefreshLanguage();
 
                 // 입력 중인 Home 폼이나 검색 상태를 잃지 않고 현재 패널의
                 // one-time localization binding만 다시 평가한다.

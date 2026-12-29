@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -128,7 +129,7 @@ public sealed partial class FileTreePanel : UserControl
         if (session.State == SessionState.Failed)
             ShowStatus(Loc.T("SSH 연결에 실패했습니다.", "SSH connection failed."));
         else if (session.State == SessionState.Connected && session.SftpState == SftpConnectionState.Connecting)
-            ShowStatus(Loc.T("SFTP에 연결하는 중입니다…", "Connecting to SFTP…"));
+            ShowStatus(Loc.T("SFTP에 연결하는 중입니다…", "Connecting to SFTP…"), failed: false);
         else if (session.State == SessionState.Connected &&
                  session.SftpState == SftpConnectionState.Unavailable &&
                  string.IsNullOrWhiteSpace(session.LastSftpError))
@@ -256,7 +257,7 @@ public sealed partial class FileTreePanel : UserControl
                 RemoteItems.Clear();
                 FileTree.IsEnabled = false;
                 LoadingRing.IsActive = true;
-                ShowStatus(Loc.T("SFTP에 연결하는 중입니다…", "Connecting to SFTP…"));
+                ShowStatus(Loc.T("SFTP에 연결하는 중입니다…", "Connecting to SFTP…"), failed: false);
                 break;
         }
         UpdateTransferButtons();
@@ -551,7 +552,7 @@ public sealed partial class FileTreePanel : UserControl
         UpdateTransferButtons();
         ShowStatus(Loc.T(
             $"'{query}' 파일명을 검색하는 중…",
-            $"Searching filenames for '{query}'…"));
+            $"Searching filenames for '{query}'…"), failed: false);
         try
         {
             var matches = await sftp.SearchByNameAsync(searchDirectory, query, 500, cts.Token);
@@ -561,7 +562,7 @@ public sealed partial class FileTreePanel : UserControl
             {
                 ShowStatus(Loc.T(
                     $"'{query}'과(와) 일치하는 파일명이 없습니다.",
-                    $"No filenames match '{query}'."));
+                    $"No filenames match '{query}'."), failed: false);
                 return;
             }
 
@@ -963,10 +964,8 @@ public sealed partial class FileTreePanel : UserControl
 
     private void CopyLocalPath_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not LocalFileItemViewModel item) return;
-        var package = new DataPackage();
-        package.SetText(item.FullPath);
-        Clipboard.SetContent(package);
+        // The helper copes with a clipboard that another program holds open.
+        if ((sender as FrameworkElement)?.Tag is LocalFileItemViewModel item) ClipboardHelper.CopyText(item.FullPath);
     }
 
     private void ShowLocalStatus(string? message)
@@ -1077,9 +1076,16 @@ public sealed partial class FileTreePanel : UserControl
                 folderPicker.FileTypeFilter.Add("*");
                 InitializeWithWindow.Initialize(folderPicker, OwnerWindowHandle);
                 var selectedFolder = await folderPicker.PickSingleFolderAsync();
-                localPath = selectedFolder is null || string.IsNullOrWhiteSpace(selectedFolder.Path)
-                    ? null
-                    : Path.Combine(selectedFolder.Path, node.Name);
+                // The server chose the name. It must not lead out of the folder that was picked.
+                localPath = null;
+                if (!string.IsNullOrWhiteSpace(selectedFolder?.Path) &&
+                    !LocalFilePathRules.TryResolveDirectChild(selectedFolder.Path, node.Name, out localPath))
+                {
+                    ShowStatus(Loc.T(
+                        $"'{node.Name}'은(는) Windows 파일명으로 안전하게 저장할 수 없습니다.",
+                        $"'{node.Name}' cannot be stored safely as a Windows filename."));
+                    return;
+                }
             }
             else
             {
@@ -1147,7 +1153,7 @@ public sealed partial class FileTreePanel : UserControl
             if (row is not null && !_liveWorkerJobIds.Contains(job.Id))
                 workers.Add(ResumeSingleQueuedJobAsync(job, row, sftp, version, null, batch: true));
         }
-        ShowStatus(Loc.T($"{jobs.Count:N0}개 전송을 큐에 저장했습니다.", $"Queued {jobs.Count:N0} transfers."));
+        ShowStatus(Loc.T($"{jobs.Count:N0}개 전송을 큐에 저장했습니다.", $"Queued {jobs.Count:N0} transfers."), failed: false);
         await Task.WhenAll(workers);
         if (ReferenceEquals(sftp, _sftp) && version == _sessionVersion)
         {
@@ -1395,10 +1401,7 @@ public sealed partial class FileTreePanel : UserControl
 
     private void CopyPath_Click(object sender, RoutedEventArgs e)
     {
-        if (NodeFrom(sender) is not { } node || !IsNodeCurrent(node)) return;
-        var package = new DataPackage();
-        package.SetText(node.FullPath);
-        Clipboard.SetContent(package);
+        if (NodeFrom(sender) is { } node && IsNodeCurrent(node)) ClipboardHelper.CopyText(node.FullPath);
     }
 
     private void OpenTerminalHere_Click(object sender, RoutedEventArgs e)
@@ -1452,7 +1455,7 @@ public sealed partial class FileTreePanel : UserControl
                 out var targetLease))
         {
             ShowStatus(Loc.T("이 전송은 이미 실행 중이거나 완료되었습니다.",
-                "This transfer is already running or finished."));
+                "This transfer is already running or finished."), failed: false);
             return;
         }
 
@@ -1544,6 +1547,7 @@ public sealed partial class FileTreePanel : UserControl
                 target.TotalBytes,
                 direction,
                 job.Id);
+            restoredTransfer?.RestoreProgress(target.BytesTransferred);
             if (job.RequiresEditReview && restoredTransfer is not null)
             {
                 restoredTransfer.AllowsPause = false;
@@ -1634,7 +1638,7 @@ public sealed partial class FileTreePanel : UserControl
 
         if (alreadyResuming)
             ShowStatus(Loc.T("일부 전송은 이미 실행 중이거나 완료되었습니다.",
-                "Some transfers are already running or finished."));
+                "Some transfers are already running or finished."), failed: false);
     }
 
     private void ReconcileRestoredTransferRows(IReadOnlyList<SftpQueuedJob> jobs)
@@ -1957,6 +1961,7 @@ public sealed partial class FileTreePanel : UserControl
     private async Task<string?> PromptForNameAsync(string title, string initial, string primaryText)
     {
         var input = new TextBox { Text = initial, MinWidth = 250 };
+        AutomationProperties.SetName(input, title);
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
@@ -2373,9 +2378,10 @@ public sealed partial class FileTreePanel : UserControl
     private void ShowOperationError(string action, Exception error)
         => ShowStatus($"{action}: {error.Message}");
 
-    private void ShowStatus(string? message)
+    private void ShowStatus(string? message, bool failed = true)
     {
         StatusText.Text = message ?? "";
+        StatusText.Foreground = ThemeResources.Brush(this, failed ? "StatusRed" : "TextMuted");
         StatusText.Visibility = string.IsNullOrWhiteSpace(message)
             ? Visibility.Collapsed
             : Visibility.Visible;

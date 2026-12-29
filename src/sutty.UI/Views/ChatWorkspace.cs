@@ -86,12 +86,24 @@ internal sealed class ChatWorkspace : UserControl
         _number++;
         var tab = new TabViewItem
         {
-            Header = T($"대화 {_number}", $"Chat {_number}"),
+            Header = ChatTitle(_number),
+            Tag = _number,
             IsClosable = true,
             DataContext = chat
         };
         _tabs.TabItems.Add(tab);
         _tabs.SelectedItem = tab;
+    }
+
+    private static string ChatTitle(int number) => T($"대화 {number}", $"Chat {number}");
+
+    internal void RefreshLanguage()
+    {
+        foreach (TabViewItem tab in _tabs.TabItems)
+        {
+            if (tab.Tag is int number) tab.Header = ChatTitle(number);
+            (tab.DataContext as AssistantPanel)?.RefreshLanguage();
+        }
     }
 
     private void Delete(TabViewItem tab)
