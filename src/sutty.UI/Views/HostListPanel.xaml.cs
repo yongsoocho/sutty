@@ -25,6 +25,8 @@ public sealed partial class HostListPanel : UserControl
     private string _currentQuery = "";
     private bool _storeUnavailable;
     private bool _deleteActionInProgress;
+    private bool? _asRows;
+    private Grid? _viewSwitchRow;
     public IntPtr OwnerWindowHandle { get; set; }
 
     public ObservableCollection<HostInfoModel> SavedHosts { get; } = [];
@@ -38,6 +40,7 @@ public sealed partial class HostListPanel : UserControl
     public HostListPanel()
     {
         InitializeComponent();
+        ApplyView();
         LoadFromStore();
         ApplyFilter("");
 
@@ -45,7 +48,7 @@ public sealed partial class HostListPanel : UserControl
         TopRepeater.ElementPrepared += OnElementPrepared;
         HostRepeater.ElementPrepared += OnElementPrepared;
         SearchBox.GotFocus += (_, _) => KeepsKeyboard = true;
-        Loaded += (_, _) => { HostProfileStore.Changed -= HostProfiles_Changed; HostProfileStore.Changed += HostProfiles_Changed; RefreshFromStore(); };
+        Loaded += (_, _) => { HostProfileStore.Changed -= HostProfiles_Changed; HostProfileStore.Changed += HostProfiles_Changed; ApplyView(); RefreshFromStore(); };
         Unloaded += (_, _) => HostProfileStore.Changed -= HostProfiles_Changed;
     }
 
@@ -55,6 +58,8 @@ public sealed partial class HostListPanel : UserControl
     {
         if (args.Element is not Controls.HostCard card) return;
 
+        card.IsRow = _asRows == true;
+        card.ReserveTagLine = sender.ItemsSource is IEnumerable<HostInfoModel> hosts && hosts.Any(host => host.HasTags);
         card.OrganizeRequested -= OnOrganizeRequested;
         card.OrganizeRequested += OnOrganizeRequested;
         card.RouteRequested -= OnRouteRequested;
@@ -71,6 +76,59 @@ public sealed partial class HostListPanel : UserControl
         card.DuplicateRequested += OnDuplicateRequested;
         card.AuthenticationAliasRequested -= OnAuthenticationAliasRequested;
         card.AuthenticationAliasRequested += OnAuthenticationAliasRequested;
+    }
+
+    private void CardsToggle_Click(object sender, RoutedEventArgs args) => ChooseView(asRows: false);
+
+    private void RowsToggle_Click(object sender, RoutedEventArgs args) => ChooseView(asRows: true);
+
+    private void ChooseView(bool asRows)
+    {
+        if (SettingsService.Current.HostListAsRows != asRows)
+        {
+            SettingsService.Current.HostListAsRows = asRows;
+            // A failed save still changes this window. Only the next start falls back to the old view.
+            if (SettingsService.Save() is { Succeeded: false } failed)
+                System.Diagnostics.Debug.WriteLine($"Host view save failed: {failed.Error?.GetType().Name}");
+        }
+        ApplyView();
+    }
+
+    private void ApplyView()
+    {
+        var asRows = SettingsService.Current.HostListAsRows;
+        // A click on the chosen button turns it off, so both are always set again.
+        CardsToggle.IsChecked = !asRows;
+        RowsToggle.IsChecked = asRows;
+        if (_asRows == asRows) return;
+
+        _asRows = asRows;
+        foreach (var repeater in new[] { TopRepeater, SavedRepeater, HostRepeater })
+        {
+            for (var index = 0; index < (repeater.ItemsSourceView?.Count ?? 0); index++)
+                if (repeater.TryGetElement(index) is Controls.HostCard card) card.IsRow = asRows;
+            repeater.Layout = asRows
+                ? new StackLayout { Spacing = 6 }
+                : new UniformGridLayout
+                {
+                    ItemsStretch = UniformGridLayoutItemsStretch.Fill,
+                    MinColumnSpacing = 6,
+                    MinItemWidth = 136,
+                    MinRowSpacing = 6,
+                };
+        }
+    }
+
+    private void PlaceViewSwitch()
+    {
+        var header = new[] { TopHeader, SavedHeader, RecentHeader }
+            .FirstOrDefault(row => row.Visibility == Visibility.Visible);
+        // FrameworkElement.Parent is still null while the constructor runs, so the row is kept here.
+        var current = _viewSwitchRow ?? TopHeader;
+        if (header is null || header == current) return;
+        current.Children.Remove(ViewSwitch);
+        header.Children.Add(ViewSwitch);
+        _viewSwitchRow = header;
     }
 
     private void OnEditRequested(object? sender, HostInfoModel host) => EditRequested?.Invoke(this, host);
@@ -466,6 +524,7 @@ public sealed partial class HostListPanel : UserControl
         SavedHeader.Visibility = SavedHosts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TopHeader.Visibility = TopHosts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RecentHeader.Visibility = FilteredHosts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PlaceViewSwitch();
         StoreErrorState.Visibility = _storeUnavailable ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Text = normalizedQuery.Length > 0
             ? Helpers.Loc.T("검색 결과가 없습니다", "No matching hosts")

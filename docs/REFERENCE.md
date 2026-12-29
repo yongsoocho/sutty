@@ -44,7 +44,7 @@ covers the shell while existing sessions keep running. Multi Command displays a 
 session grid with the reused command library on the right. Global navigation has six destinations:
 
 - **Home** — separate Quick Connect and one-line connection cards. One-line saves appear in Hosts favorites.
-- **Hosts** — Saved Hosts, favorites, and recent connections.
+- **Hosts** — Saved Hosts, favorites, and recent connections. The two buttons at the right of the first heading switch between cards and one detailed row per host.
 - **Transfers** — the cross-session transfer view.
 - **Commands** — reusable commands for the selected session.
 - **Multi Command** — a 3×3 session grid and broadcasts to explicitly checked sessions.
@@ -215,7 +215,7 @@ Multi Command는 중앙에 3×3 세션 그리드를 표시하고 오른쪽에 �
 전역 이동 목적지는 여섯 개입니다.
 
 - **Home** — 새 연결과 한 줄 연결의 독립 카드. 한 줄 연결 저장은 Hosts 즐겨찾기에 추가
-- **Hosts** — 저장 Host·즐겨찾기·최근 연결
+- **Hosts** — 저장 Host·즐겨찾기·최근 연결. 첫 제목 줄 오른쪽 버튼으로 블록형과 한 줄에 하나씩 자세히 보는 목록형을 전환
 - **Transfers** — 세션 전체의 전송 화면
 - **Commands** — 선택한 세션에서 실행할 재사용 명령
 - **Multi Command** — 3×3 세션 그리드와 명시적으로 체크한 세션 대상 명령 방송
