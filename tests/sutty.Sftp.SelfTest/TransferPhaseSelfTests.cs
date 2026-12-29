@@ -30,6 +30,55 @@ internal static class TransferPhaseSelfTests
                 "verification and promotion precede completed progress");
             Assert(await File.ReadAllTextAsync(destination) == "new content", "completed transfer has promoted new data");
 
+            // A queue that makes no sense is kept as it was, and new transfers go on without it.
+            var damagedPath = Path.Combine(scratch, "damaged", "queue.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(damagedPath)!);
+            const string damagedText = "{\"Jobs\":[{\"Id\":";
+            await File.WriteAllTextAsync(damagedPath, damagedText);
+            var damagedQueue = new SftpTransferQueueStore(damagedPath);
+            Assert(damagedQueue.RecoverIncomplete().Count == 0 && damagedQueue.DamagedCopyPath is not null &&
+                   await File.ReadAllTextAsync(damagedQueue.DamagedCopyPath) == damagedText, "a damaged queue is set aside unchanged");
+            damagedQueue.Upsert(new SftpQueuedJob
+            {
+                SourcePath = source, DestinationPath = destination,
+                Targets = [new SftpQueuedTarget { Id = "host-a", SourcePath = source, DestinationPath = destination }],
+            });
+            var otherWindow = new SftpTransferQueueStore(damagedPath);
+            Assert(otherWindow.GetAll().Count == 1 && otherWindow.DamagedCopyPath is null, "new transfers are stored after a damaged queue");
+
+            // A null is no empty queue. It is kept as it was too.
+            foreach (var text in new[] { "null", "{\"jobs\":null}" })
+            {
+                await File.WriteAllTextAsync(damagedPath, text);
+                var nullQueue = new SftpTransferQueueStore(damagedPath);
+                Assert(nullQueue.GetAll().Count == 0 && nullQueue.DamagedCopyPath is not null &&
+                       await File.ReadAllTextAsync(nullQueue.DamagedCopyPath) == text, $"a queue of {text} is set aside unchanged");
+            }
+
+            // The file is damaged while one job is copied, one waits and one has failed.
+            var livePath = Path.Combine(scratch, "live", "queue.json");
+            var live = new SftpTransferQueueStore(livePath);
+            SftpQueuedJob Job(string id) => new()
+            {
+                Id = id, SourcePath = source, DestinationPath = destination,
+                Targets = [new SftpQueuedTarget { Id = "host-a", SourcePath = source, DestinationPath = destination }],
+            };
+            live.EnqueueBatch([Job("running"), Job("waiting"), Job("failed")]);
+            live.UpdateTarget("failed", "host-a", SftpQueueTargetState.Failed, error: "over");
+            Assert(live.TryAcquireTargetLease("running", "host-a", "worker", out var lease), "the running job has its lease");
+            using (lease)
+            {
+                live.UpdateTarget("running", "host-a", SftpQueueTargetState.Running, 40, 100);
+                await File.WriteAllTextAsync(livePath, damagedText);
+                live.UpdateTarget("running", "host-a", SftpQueueTargetState.Paused, 50, 100);
+                Assert(live.DamagedCopyPath is not null && await File.ReadAllTextAsync(live.DamagedCopyPath) == damagedText,
+                    "a queue that is damaged during a transfer is set aside unchanged");
+            }
+            var afterDamage = new SftpTransferQueueStore(livePath).GetAll();
+            Assert(afterDamage.Select(item => item.Id).Order().SequenceEqual(["running", "waiting"]) &&
+                   afterDamage.Single(item => item.Id == "running").Targets[0] is { State: SftpQueueTargetState.Paused, BytesTransferred: 50 },
+                "what is copied or waits keeps its record, and nothing else comes back");
+
             var queue = new SftpTransferQueueStore(Path.Combine(scratch, "queue.json"));
             var job = new SftpQueuedJob
             {

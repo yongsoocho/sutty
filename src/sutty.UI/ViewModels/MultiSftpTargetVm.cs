@@ -54,7 +54,7 @@ public sealed class MultiSftpTargetVm : ObservableObject
     {
         MultiSftpTargetState.Pending => Loc.T("대기", "Pending"),
         MultiSftpTargetState.Transferring => TransferPhaseLabels.Active(_phase, Progress),
-        MultiSftpTargetState.Succeeded => TransferPhaseLabels.Result(_result?.FilesTransferred ?? 0, _result?.FilesSkipped ?? 0, _result?.ResumedBytes ?? 0),
+        MultiSftpTargetState.Succeeded => TransferPhaseLabels.Result(_result?.FilesTransferred ?? 0, _result?.FilesSkipped ?? 0, _result?.ResumedBytes ?? 0, _result?.LinksExcluded ?? 0),
         MultiSftpTargetState.Failed => Loc.T("실패", "Failed"),
         MultiSftpTargetState.Cancelled => Loc.T("취소됨", "Cancelled"),
         _ => "",
