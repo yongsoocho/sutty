@@ -87,6 +87,27 @@ try
             "an underline chosen after migration survives save and reload");
     }
 
+    // R16: what a new SSH or Telnet session starts with. Only a known encoding is kept.
+    Assert(new AppSettings().TerminalEncoding == "UTF-8", "a new remote session reads UTF-8 by default");
+    foreach (var (settingsJson, expectedEncoding) in new[]
+    {
+        ("{}", "UTF-8"),
+        ("{\"TerminalEncoding\":\"euc-kr\"}", "EUC-KR"),
+        ("{\"TerminalEncoding\":\" CP949 \"}", "CP949"),
+        ("{\"TerminalEncoding\":\"ISO-8859-1\"}", "ISO-8859-1"),
+        ("{\"TerminalEncoding\":\"KOI8-R\"}", "UTF-8"),
+    })
+    {
+        File.WriteAllText(SettingsService.SettingsPath, settingsJson);
+        var encodingSettings = SettingsService.Load();
+        Assert(encodingSettings.TerminalEncoding == expectedEncoding,
+            "a file from before the setting or with an unknown encoding starts with UTF-8, a known one is kept");
+        encodingSettings.TerminalEncoding = "EUC-KR";
+        Assert(SettingsService.Save(encodingSettings).Succeeded &&
+               SettingsService.Load().TerminalEncoding == "EUC-KR",
+            "a chosen terminal encoding survives save and reload");
+    }
+
     File.WriteAllText(SettingsService.SettingsPath, """
         {
           "Theme": "Dark",

@@ -87,6 +87,11 @@ namespace sutty.UI.Views
         private readonly List<string> _commandHistory = [];
         private IReadOnlyList<string> _savedCommandSuggestions = [];
         private string? _activeSuggestion;
+        // R16: how this one session's text is read and written. Null is UTF-8. Decoding keeps
+        // half a character between chunks, so it only happens under _textEncodingGate.
+        private readonly object _textEncodingGate = new();
+        private TerminalTextEncoding? _textEncoding;
+        private string _encodingName = TerminalTextEncoding.Utf8;
         private int _cellIndex;
         private string _cwd = "~"; // 현재 원격 작업 디렉터리 (cd로 갱신)
         private int _detached;
@@ -132,6 +137,11 @@ namespace sutty.UI.Views
             Session.TerminalDataArriving += OnTerminalDataArriving;
             Session.TerminalDataReceived += OnTerminalDataReceived;
             TerminalSurface.InputReceived += (_, data) => _ = SendTerminalBytesAsync(data);
+            TerminalSurface.InputNotRepresentable += (_, name) =>
+                TerminalEncodingMenu.ShowNotSent(EncodingButton, name);
+            TerminalEncodingMenu.Attach(EncodingButton, () => _encodingName, SetTerminalEncoding);
+            // A new session starts with the setting. Later changes of the setting leave it alone.
+            SetTerminalEncoding(SettingsService.Current.TerminalEncoding);
             TerminalSurface.AppShortcutRequested += (_, request) =>
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -236,6 +246,7 @@ namespace sutty.UI.Views
         {
             if (IsDetached) return;
             Bindings.Update();
+            TerminalEncodingMenu.RefreshLanguage(EncodingButton);
             UpdateRouteDisplay();
             UpdateSftpPill(Session.SftpState);
             UpdateTerminalStatus(Session.TerminalState);
@@ -300,7 +311,7 @@ namespace sutty.UI.Views
                 {
                     // Retire output queued by the previous PTY generation before the new
                     // stream can publish its startup prompt.
-                    TerminalSurface.Reset();
+                    ResetTerminal();
                 }
                 UpdateTerminalStatus(state);
                 UpdateStatusPill(ShownState);
@@ -314,7 +325,39 @@ namespace sutty.UI.Views
 
         private void OnTerminalDataReceived(object? sender, TerminalDataReceivedEventArgs e)
         {
-            if (!IsDetached) TerminalSurface.Write(e.Data);
+            if (IsDetached) return;
+            var data = e.Data;
+            // Text of a server that does not write UTF-8 becomes UTF-8 here, as it arrives.
+            // So what arrived before the encoding was changed keeps how it was read.
+            lock (_textEncodingGate)
+            {
+                if (_textEncoding is { } encoding) data = encoding.Decode(data.Span);
+            }
+            TerminalSurface.Write(data);
+        }
+
+        /// <summary>
+        /// Changes the encoding of this session only, without reconnecting. It applies to what
+        /// arrives and what is typed from now on; the screen and scrollback stay as they are.
+        /// </summary>
+        private void SetTerminalEncoding(string? name)
+        {
+            name = TerminalTextEncoding.Normalize(name);
+            var encoding = name == TerminalTextEncoding.Utf8 ? null : new TerminalTextEncoding(name);
+            // A new instance: half a character of the old encoding is not read on in the new one.
+            lock (_textEncodingGate)
+                _textEncoding = encoding;
+            TerminalSurface.InputEncoding = encoding;
+            _encodingName = name;
+            EncodingButton.Content = name;
+        }
+
+        /// <summary>For a new shell: clears the screen and forgets half a character of the last one.</summary>
+        private void ResetTerminal()
+        {
+            lock (_textEncodingGate)
+                _textEncoding?.Reset();
+            TerminalSurface.Reset();
         }
 
         private void UpdateTerminalStatus(TerminalState state)
@@ -951,7 +994,7 @@ namespace sutty.UI.Views
             if (!_shellLifetime.CanStartAutomatically) return;
 
             _requestedTerminalSize = TerminalSurface.ViewportSize;
-            TerminalSurface.Reset();
+            ResetTerminal();
 
             try
             {

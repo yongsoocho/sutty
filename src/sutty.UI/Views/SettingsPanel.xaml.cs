@@ -221,6 +221,17 @@ namespace sutty.UI.Views
                     settings.TerminalCursorStyle,
                     StringComparison.OrdinalIgnoreCase))
                 ?? CursorStyleCombo.Items[0];
+
+            TerminalEncodingCombo.Items.Clear();
+            foreach (var name in sutty.Core.Terminal.TerminalTextEncoding.Names)
+                TerminalEncodingCombo.Items.Add(new ComboBoxItem { Content = name, Tag = name });
+            TerminalEncodingCombo.SelectedItem = TerminalEncodingCombo.Items
+                .OfType<ComboBoxItem>()
+                .FirstOrDefault(item => string.Equals(
+                    item.Tag as string,
+                    settings.TerminalEncoding,
+                    StringComparison.OrdinalIgnoreCase))
+                ?? TerminalEncodingCombo.Items[0];
         }
 
         private void AddCursorChoice(string id, string displayName) =>
@@ -399,6 +410,17 @@ namespace sutty.UI.Views
                 settings.TerminalCursorStyle = cursorStyle;
             }
 
+            CommitChangesNow(SettingChangeKind.TerminalAppearance);
+        }
+
+        // R16: only what a new SSH or Telnet session starts with. Open sessions keep their own.
+        private void TerminalEncodingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading)
+                return;
+
+            if (TerminalEncodingCombo.SelectedItem is ComboBoxItem { Tag: string name })
+                SettingsService.Current.TerminalEncoding = name;
             CommitChangesNow(SettingChangeKind.TerminalAppearance);
         }
 

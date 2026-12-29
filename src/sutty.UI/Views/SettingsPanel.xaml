@@ -301,6 +301,20 @@
                                             ValueChanged="NumberBox_ValueChanged"
                                             Style="{StaticResource SettingsNumber}" />
                                     </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock
+                                            Style="{StaticResource SettingsLabel}"
+                                            Text="{x:Bind h:Loc.T('터미널 인코딩 (새 SSH·Telnet 세션)', 'TERMINAL ENCODING (NEW SSH AND TELNET SESSIONS)')}" />
+                                        <ComboBox
+                                            x:Name="TerminalEncodingCombo"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('터미널 인코딩', 'Terminal encoding')}"
+                                            ToolTipService.ToolTip="{x:Bind h:Loc.T('열려 있는 탭은 바뀌지 않습니다. 탭마다 터미널 옆의 메뉴에서 바꿀 수 있습니다.', 'Open tabs keep theirs. Each tab can change its own in the menu beside its terminal.')}"
+                                            HorizontalAlignment="Stretch"
+                                            CornerRadius="7"
+                                            FontSize="12.5"
+                                            MinHeight="36"
+                                            SelectionChanged="TerminalEncodingCombo_SelectionChanged" />
+                                    </StackPanel>
                                 </Grid>
                                 <ToggleSwitch
                                     x:Name="ContrastCorrectionToggle"

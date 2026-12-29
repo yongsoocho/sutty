@@ -231,6 +231,13 @@ public sealed class TerminalRendererControl : UserControl
     }
 
     public event EventHandler<byte[]>? InputReceived;
+    /// <summary>Text was not sent because the session's encoding, named here, cannot write a character of it.</summary>
+    public event EventHandler<string>? InputNotRepresentable;
+    /// <summary>
+    /// How typed and pasted text is written for a remote session that does not read UTF-8.
+    /// Null is UTF-8. Raw mouse bytes are not text and never pass through it.
+    /// </summary>
+    public TerminalTextEncoding? InputEncoding { get; set; }
     /// <summary>The person typed or pasted here. Not raised for a terminal's own replies to its program.</summary>
     public event EventHandler? UserInputReceived;
     public event EventHandler<TerminalSize>? TerminalSizeChanged;
@@ -503,7 +510,19 @@ public sealed class TerminalRendererControl : UserControl
     private void ReceiveUserInput(string text)
     {
         UserInputReceived?.Invoke(this, EventArgs.Empty);
-        InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(text));
+        SendText(text);
+    }
+
+    // A character the remote encoding cannot write is not replaced by another one: a command
+    // with a different character in it is a different command. Nothing is sent instead.
+    private void SendText(string text)
+    {
+        if (InputEncoding is not { } encoding)
+            InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(text));
+        else if (encoding.TryEncode(text, out var bytes))
+            InputReceived?.Invoke(this, bytes);
+        else
+            InputNotRepresentable?.Invoke(this, encoding.Name);
     }
 
     // A web view that was hidden, for example behind Settings, refuses the keyboard until it is
@@ -715,7 +734,7 @@ public sealed class TerminalRendererControl : UserControl
                 case "input":
                     if (message.Data is not { Length: > 0 and <= TerminalPaste.MaxInputLength }) break;
                     if (message.User) ReceiveUserInput(message.Data);
-                    else InputReceived?.Invoke(this, Encoding.UTF8.GetBytes(message.Data));
+                    else SendText(message.Data);
                     break;
 
                 case "binaryInput":
