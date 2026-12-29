@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using sutty.Core.Plugins;
@@ -30,7 +31,7 @@ namespace sutty.UI.Views
     /// 탭 하나에 대응하는 세션 화면 (Deep Field 리디자인).
     /// - Persistent ShellStream PTY + bounded VT screen buffer, always visible.
     /// - Structured commands are hosted separately in the workspace's tool panel.
-    /// - 헤더의 CONNECTED 필은 업타임을 실시간 카운트
+    /// - 헤더는 로컬 탭과 같은 한 줄이고, 연결 정보와 작업 기록은 그 줄의 오른쪽 클릭 메뉴에 있다
     /// </summary>
     public sealed partial class SessionView : UserControl
     {
@@ -104,8 +105,7 @@ namespace sutty.UI.Views
         private long _workingDirectoryRequestVersion;
         private TerminalSize _requestedTerminalSize = new(120, 40, 0, 0);
 
-        private DateTime _connectedAt;
-        private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _uptimeTimer;
+        private bool _wasConnected;
 
         public SessionView(ISshSession session)
         {
@@ -123,21 +123,12 @@ namespace sutty.UI.Views
             ApplyTerminalSettings();
             ActualThemeChanged += SessionView_ActualThemeChanged;
 
-            // The name is in the tab and in this tooltip. The line keeps its width for the directory.
             TitleText.Text = $"SSH · {user}@{SshRouteDisplay.FormatEndpoint(Session.Info.Host, Session.Info.Port)}";
-            ToolTipService.SetToolTip(TitleText, $"{TitleText.Text} · {Session.Info.Title}");
             UpdateRouteDisplay();
             UpdatePrompt();
 
-            // 업타임 카운터 (연결 중일 때 1초마다 갱신)
-            _uptimeTimer = DispatcherQueue.CreateTimer();
-            _uptimeTimer.Interval = TimeSpan.FromSeconds(1);
-            _uptimeTimer.IsRepeating = true;
-            _uptimeTimer.Tick += UptimeTimer_Tick;
-
             // StateChanged는 백그라운드 스레드에서 올 수 있으므로 UI 스레드로 마샬링
             Session.StateChanged += OnStateChanged;
-            Session.SftpStateChanged += OnSftpStateChanged;
             Session.TerminalStateChanged += OnTerminalStateChanged;
             Session.TerminalDataArriving += OnTerminalDataArriving;
             Session.TerminalDataReceived += OnTerminalDataReceived;
@@ -145,8 +136,9 @@ namespace sutty.UI.Views
             TerminalSurface.InputNotRepresentable += (_, name) =>
                 TerminalEncodingMenu.ShowNotSent(EncodingButton, name);
             TerminalEncodingMenu.Attach(EncodingButton, () => _encodingName, SetTerminalEncoding);
-            // A new session starts with the setting. Later changes of the setting leave it alone.
-            SetTerminalEncoding(SettingsService.Current.TerminalEncoding);
+            // A new session starts with the setting, a reconnected one with what its last tab had.
+            // Later changes of the setting leave it alone.
+            SetTerminalEncoding(session.Info.TerminalEncoding ?? SettingsService.Current.TerminalEncoding);
             TerminalSurface.AppShortcutRequested += (_, request) =>
                 AppShortcutRequested?.Invoke(this, request);
             TerminalSurface.TerminalSizeChanged += TerminalSurface_TerminalSizeChanged;
@@ -169,9 +161,10 @@ namespace sutty.UI.Views
                 {
                     if (IsDetached) return;
                     SetTranscriptState(false, false);
-                    TranscriptButton.IsEnabled = false;
+                    _transcriptAvailable = false;
+                    UpdateTranscriptItems();
                     TerminalStatusText.Text = Loc.T("터미널 렌더러 오류", "Terminal renderer error");
-                    ToolTipService.SetToolTip(TerminalStatus, message);
+                    ToolTipService.SetToolTip(TerminalStatusText, message);
                 });
             };
             ApplyState(Session.State, initial: true);
@@ -187,12 +180,9 @@ namespace sutty.UI.Views
             OpenAssistant = null;
             RefreshTabIdentity = null;
             Session.StateChanged -= OnStateChanged;
-            Session.SftpStateChanged -= OnSftpStateChanged;
             Session.TerminalStateChanged -= OnTerminalStateChanged;
             Session.TerminalDataArriving -= OnTerminalDataArriving;
             Session.TerminalDataReceived -= OnTerminalDataReceived;
-            _uptimeTimer.Stop();
-            _uptimeTimer.Tick -= UptimeTimer_Tick;
             ActualThemeChanged -= SessionView_ActualThemeChanged;
             TerminalSurface.Loaded -= TerminalSurface_Loaded;
             TerminalSurface.TerminalSizeChanged -= TerminalSurface_TerminalSizeChanged;
@@ -209,16 +199,10 @@ namespace sutty.UI.Views
             finally { _lifetimeCancellation.Dispose(); }
         }
 
-        private void UptimeTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
-        {
-            if (!IsDetached) UpdateStatusPill(ShownState);
-        }
-
         private void SessionView_ActualThemeChanged(FrameworkElement sender, object args)
         {
             if (IsDetached) return;
             UpdateStatusPill(ShownState);
-            UpdateSftpPill(Session.SftpState);
         }
 
         /// <summary>Apply terminal-related settings to this already-open session.</summary>
@@ -254,9 +238,9 @@ namespace sutty.UI.Views
             Bindings.Update();
             TerminalEncodingMenu.RefreshLanguage(EncodingButton);
             UpdateRouteDisplay();
-            UpdateSftpPill(Session.SftpState);
             UpdateTerminalStatus(Session.TerminalState);
             UpdateConnectionInfo(Session.State);
+            UpdateTranscriptItems();
             SetReconnectPending(_reconnectPending);
         }
 
@@ -291,19 +275,13 @@ namespace sutty.UI.Views
             }
         }
 
-        // ── 세션 상태 / 업타임 필 ──
+        // ── 세션 상태 ──
 
         private void OnStateChanged(object? sender, SessionState state)
         {
             LaunchStartup?.ObserveSession(state);
             if (!IsDetached) DispatcherQueue.TryEnqueue(() => ApplyState(state));
         }
-
-        private void OnSftpStateChanged(object? sender, SftpConnectionState state)
-            => DispatcherQueue.TryEnqueue(() =>
-            {
-                if (!IsDetached) UpdateSftpPill(state);
-            });
 
         private void OnTerminalStateChanged(object? sender, TerminalState state)
         {
@@ -390,6 +368,8 @@ namespace sutty.UI.Views
         /// Changes the encoding of this session only, without reconnecting. It applies to what
         /// arrives and what is typed from now on; the screen and scrollback stay as they are.
         /// </summary>
+        internal string EncodingName => _encodingName;
+
         private void SetTerminalEncoding(string? name)
         {
             name = TerminalTextEncoding.Normalize(name);
@@ -429,7 +409,7 @@ namespace sutty.UI.Views
             TerminalStatusText.Text = label;
             TerminalStatusText.Foreground = ThemeResources.Brush(this, resourceKey);
             ToolTipService.SetToolTip(
-                TerminalStatus,
+                TerminalStatusText,
                 state == TerminalState.Failed
                     ? Session.LastTerminalError ?? Loc.T("알 수 없는 오류", "Unknown error")
                     : !Session.SupportsTerminalResize && state == TerminalState.Open
@@ -452,7 +432,7 @@ namespace sutty.UI.Views
             var label = state switch
             {
                 SessionState.Connecting => "CONNECTING",
-                SessionState.Connected => $"CONNECTED {DateTime.Now - _connectedAt:hh\\:mm\\:ss}",
+                SessionState.Connected => "CONNECTED",
                 SessionState.Disconnecting => "DISCONNECTING",
                 SessionState.Disconnected => Loc.T("연결 끊김", "DISCONNECTED"),
                 SessionState.Failed when HadShell => Loc.T("연결 끊김", "DISCONNECTED"),
@@ -467,35 +447,14 @@ namespace sutty.UI.Views
                 ? $"{label} · {Session.LastError}" : label);
             StatusPillText.Foreground = foreground;
             StatusPill.Background = ThemeResources.Brush(this, resourceKey + "Bg");
-        }
-
-        private void UpdateSftpPill(SftpConnectionState state)
-        {
-            if (Session.State != SessionState.Connected || state == SftpConnectionState.NotConnected)
-            {
-                SftpPill.Visibility = Visibility.Collapsed;
-                return;
-            }
-
-            SftpPill.Visibility = Visibility.Visible;
-            var (label, resourceKey) = state switch
-            {
-                SftpConnectionState.Ready when Session.IsSftpConnectionLost =>
-                    (Loc.T("SFTP 끊김 · 다음 요청 때 재연결", "SFTP disconnected · reconnects on next use"), "StatusAmber"),
-                SftpConnectionState.Ready => (Loc.T("SFTP 준비됨", "SFTP ready"), "AccentTeal"),
-                SftpConnectionState.Unavailable => (Loc.T("SFTP 사용 불가", "SFTP unavailable"), "StatusRed"),
-                _ => (Loc.T("SFTP 연결 중", "SFTP connecting"), "StatusAmber"),
-            };
-            SftpPillText.Text = label;
-            ToolTipService.SetToolTip(SftpPill, label);
-            SftpPillText.Foreground = ThemeResources.Brush(this, resourceKey);
+            FitHeader(SessionLayout.ActualWidth);
         }
 
         private void UpdateConnectionInfo(SessionState state)
         {
             var negotiated = Session.NegotiatedInfo;
             var available = state == SessionState.Connected && negotiated is not null;
-            ConnectionInfoButton.IsEnabled = available || IsBastionRoute;
+            ConnectionInfoItem.IsEnabled = available || IsBastionRoute;
             CopyConnectionInfoButton.IsEnabled = available;
             ConnectionInfoTextBox.Text = negotiated is null
                 ? Loc.T(
@@ -503,39 +462,27 @@ namespace sutty.UI.Views
                     "Negotiated information is available after the SSH connection completes.")
                 : FormatConnectionInfo(negotiated);
             CopyConnectionInfoStatus.Visibility = Visibility.Collapsed;
-            UpdateConnectionInfoToolTip();
-        }
-
-        private void UpdateConnectionInfoToolTip()
-        {
-            var action = Session.NegotiatedInfo is null
-                ? Loc.T("연결 뒤 SSH 협상 정보를 확인할 수 있습니다.",
-                    "SSH negotiation details are available after connecting.")
-                : Loc.T("협상된 SSH 알고리즘과 호스트 키 지문을 확인합니다.",
-                    "Inspect negotiated SSH algorithms and the host-key fingerprint.");
-            var route = IsBastionRoute ? RouteDetailsText.Text + Environment.NewLine : "";
-            var details = $"{route}{action}\nroute={Session.CorrelationContext.RouteId} · " +
-                $"correlation={Session.CorrelationContext.CorrelationId}";
-            ToolTipService.SetToolTip(ConnectionInfoButton, details);
-            AutomationProperties.SetHelpText(ConnectionInfoButton, details);
         }
 
         private bool IsBastionRoute => Session.Info.Route?.Type == ConnectionRouteType.SshJump;
 
         private void UpdateRouteDisplay()
         {
-            RoutePillText.Text = IsBastionRoute
-                ? Loc.T("Bastion · 베타", "Bastion · Beta")
-                : Session.Info.Route?.DisplayName ??
-                    Session.CorrelationContext.RouteType.ToString().ToUpperInvariant();
             RouteDetailsPanel.Visibility = IsBastionRoute ? Visibility.Visible : Visibility.Collapsed;
             RouteDetailsText.Text = IsBastionRoute
                 ? SshRouteDisplay.FormatPath(Session.Info, Loc.T("내 PC", "This PC"))
                 : "";
-            AutomationProperties.SetName(ConnectionInfoButton, IsBastionRoute
-                ? Loc.T("Bastion 베타 연결 경로와 SSH 연결 정보", "Bastion Beta route and SSH connection information")
-                : Loc.T("SSH 연결 정보", "SSH connection information"));
-            UpdateConnectionInfoToolTip();
+            // The name is in the tab and in this tooltip. The line keeps its width for the directory.
+            var route = IsBastionRoute
+                ? $"{Loc.T("Bastion · 베타", "Bastion · Beta")}: {RouteDetailsText.Text}"
+                : Session.Info.Route?.DisplayName ?? Session.CorrelationContext.RouteType.ToString().ToUpperInvariant();
+            ToolTipService.SetToolTip(TitleText, $"{TitleText.Text} · {Session.Info.Title}\n{route}\n" +
+                $"route={Session.CorrelationContext.RouteId} · correlation={Session.CorrelationContext.CorrelationId}");
+        }
+
+        private void ConnectionInfo_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsDetached) FlyoutBase.ShowAttachedFlyout(SessionHeader);
         }
 
         private void ConnectionInfoFlyout_Opening(object sender, object e)
@@ -544,24 +491,23 @@ namespace sutty.UI.Views
             ConnectionInfoPanel.Width = Math.Clamp(availableWidth - 48, 120, 420);
         }
 
-        private void SessionLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+        private void SessionLayout_SizeChanged(object sender, SizeChangedEventArgs e) => FitHeader(e.NewSize.Width);
+
+        /// <summary>
+        /// A narrow split keeps the address, the encoding and the buttons, and the tab's dot shows that all is well.
+        /// A lost or failed connection is always written out beside Reconnect. The rest makes way for it, down to
+        /// the narrowest split.
+        /// </summary>
+        private void FitHeader(double width)
         {
-            if (SessionHeaderGrid is null) return;
-            var compact = e.NewSize.Width < 560;
-            SessionHeaderGrid.RowSpacing = compact ? 4 : 0;
-            SessionHeaderGrid.ColumnDefinitions[1].Width = compact
-                ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-            SessionHeaderGrid.ColumnDefinitions[2].Width = compact ? new GridLength(0) : GridLength.Auto;
-            SessionHeaderGrid.ColumnDefinitions[3].Width = compact ? new GridLength(0) : GridLength.Auto;
-            Grid.SetColumnSpan(SessionIdentity, compact ? 4 : 1);
-            Grid.SetRow(SftpPill, compact ? 1 : 0);
-            Grid.SetColumn(SftpPill, compact ? 0 : 1);
-            SftpPill.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-            Grid.SetRow(ConnectionInfoButton, compact ? 1 : 0);
-            Grid.SetColumn(ConnectionInfoButton, compact ? 1 : 2);
-            ConnectionInfoButton.HorizontalAlignment = compact ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
-            Grid.SetRow(ReconnectButton, compact ? 2 : 0);
-            Grid.SetColumn(ReconnectButton, compact ? 1 : 3);
+            static Visibility When(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+
+            var lost = ShownState is SessionState.Disconnected or SessionState.Failed;
+            StatusPill.Visibility = When(lost || width >= 460);
+            StatusPill.MaxWidth = width >= 360 ? 180 : 84;
+            TerminalStatusText.Visibility = When(width >= (lost ? 460 : 360));
+            EncodingButton.Visibility = When(!lost || width >= 400);
+            HeaderIcon.Visibility = When(!lost || width >= 360);
         }
 
         private static string FormatConnectionInfo(SshNegotiatedConnectionInfo info)
@@ -603,21 +549,9 @@ namespace sutty.UI.Views
             if (IsDetached) return;
             var info = Session.Info;
 
-            if (state == SessionState.Connected)
-            {
-                if (!_uptimeTimer.IsRunning)
-                {
-                    _connectedAt = DateTime.Now;
-                    _uptimeTimer.Start();
-                }
-            }
-            else
-            {
-                _uptimeTimer.Stop();
-            }
+            if (state == SessionState.Connected) _wasConnected = true;
 
             UpdateStatusPill(ShownState);
-            UpdateSftpPill(Session.SftpState);
             UpdateConnectionInfo(state);
             UpdateReconnectAction(ShownState);
 
@@ -625,7 +559,7 @@ namespace sutty.UI.Views
             CommandBox.IsEnabled = connected;
             RunButton.IsEnabled = connected;
             // An ended shell takes no input, but its output can still be read, searched and copied.
-            TerminalSurface.IsEnabled = connected || _connectedAt != default;
+            TerminalSurface.IsEnabled = connected || _wasConnected;
 
             if (initial) return;
 
@@ -651,7 +585,7 @@ namespace sutty.UI.Views
 
                 case SessionState.Failed:
                     AddSystemCell($"Connection failed: {Session.LastError ?? "unknown error"}");
-                    if (_connectedAt != default)
+                    if (_wasConnected)
                         TerminalSurface.Write(Encoding.UTF8.GetBytes(Loc.T(
                             "\r\n\x1b[0m[sutty: 서버와의 연결이 끊겼습니다. 재연결을 누르면 새 셸을 엽니다.]\r\n",
                             "\r\n\x1b[0m[sutty: The connection to the server was lost. Reconnect opens a new shell.]\r\n")));
@@ -740,13 +674,15 @@ namespace sutty.UI.Views
         {
             if (IsDetached) return ClosedCommandResult(command);
             RememberCommand(command);
+            // As it is now, also if the tab gets another encoding while the command waits for its turn.
+            var encoding = _encodingName;
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
                 cancellationToken, _lifetimeToken);
             try { await _commandGate.WaitAsync(cancellation.Token); }
             catch (OperationCanceledException) when (IsDetached) { return ClosedCommandResult(command); }
             try
             {
-                return await RunCommandCoreLockedAsync(command, cancellation.Token);
+                return await RunCommandCoreLockedAsync(command, encoding, cancellation.Token);
             }
             finally
             {
@@ -756,6 +692,7 @@ namespace sutty.UI.Views
 
         private async Task<CommandExecutionResult> RunCommandCoreLockedAsync(
             string command,
+            string encoding,
             CancellationToken cancellationToken)
         {
             if (IsDetached) return ClosedCommandResult(command);
@@ -796,7 +733,7 @@ namespace sutty.UI.Views
                     var marker = $"__sutty_cwd_{Guid.NewGuid():N}__";
                     result = await Session.ExecuteCommandAsync(
                         TerminalDirectoryCommand.Follow(command, ShellDirectoryArgument(_cwd), marker),
-                        cancellationToken);
+                        cancellationToken, encoding);
                     output = result.StandardOutput;
                     var folder = TerminalDirectoryCommand.ReadFollowed(marker, ref output);
                     // A plain cd prints nothing. Show where it led.
@@ -814,7 +751,7 @@ namespace sutty.UI.Views
                 {
                     result = await Session.ExecuteCommandAsync(
                         $"cd {ShellDirectoryArgument(_cwd)} 2>/dev/null || exit $?; {command}",
-                        cancellationToken);
+                        cancellationToken, encoding);
                     output = result.CombinedOutput;
                 }
 

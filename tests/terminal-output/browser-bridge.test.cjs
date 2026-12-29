@@ -741,6 +741,45 @@ test('paste limits preserve one complete input across bracketed mode and buffer 
   } finally { await f.close(); }
 });
 
+test('the paste limit bubble points at the cursor and follows the theme and text size', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const toast = f.page.locator('#copy-toast');
+    const theme = { background: '#ffffff', foreground: '#000000', cursor: '#0451a5' };
+    const inputs = () => f.page.evaluate(() =>
+      window.__suttyTest.messages.filter(m => ['input', 'copy'].includes(m.type)).length);
+    for (const [language, fontSize, text] of [['ko', 13, /붙여넣기 한도.*전송하지 않았습니다/], ['en', 20, /Nothing was sent/]]) {
+      await f.send({ type: 'options', language, fontSize, theme });
+      await f.write('\x1bc' + '\r\n'.repeat(8) + 'x'.repeat(30));
+      const before = await inputs();
+      await f.send({ type: 'pasteTooLarge' });
+      assert.match(await toast.innerText(), text);
+      await f.page.waitForFunction(() =>
+        getComputedStyle(document.getElementById('copy-toast')).opacity === '1', null, { timeout: 2500 });
+      const state = await f.page.evaluate(() => {
+        const { terminal } = window.__suttyTest;
+        const element = document.getElementById('copy-toast');
+        const style = getComputedStyle(element);
+        const box = element.getBoundingClientRect();
+        const screen = document.querySelector('.xterm-screen').getBoundingClientRect();
+        const cell = { width: screen.width / terminal.cols, height: screen.height / terminal.rows };
+        return { fontSize: style.fontSize, background: style.backgroundColor, color: style.color, bottom: box.bottom,
+          tail: box.left + parseFloat(style.getPropertyValue('--tail-x')),
+          cursorX: screen.left + (terminal.buffer.active.cursorX + 0.5) * cell.width,
+          cursorTop: screen.top + terminal.buffer.active.cursorY * cell.height };
+      });
+      assert.equal(state.fontSize, fontSize - 2 + 'px');
+      assert.equal(state.background, 'rgb(4, 81, 165)');
+      assert.equal(state.color, 'rgb(255, 255, 255)');
+      assert.ok(Math.abs(state.tail - state.cursorX) <= 2, JSON.stringify(state));
+      assert.ok(state.bottom < state.cursorTop, 'the cursor row stays visible');
+      assert.equal(await inputs(), before, 'nothing is sent');
+    }
+    await f.send({ type: 'reset' });
+    assert.equal(await toast.isVisible(), false);
+  } finally { await f.close(); }
+});
+
 test('active IME bridge preserves split UTF-8, mixed-width search and a single bracketed paste', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
@@ -1363,7 +1402,19 @@ test('selection gestures, Insert and copy acknowledgements use the clipboard bri
     assert.equal(await toast.isVisible(), false);
     await f.send({ type: 'copied', id });
     assert.equal(await toast.isVisible(), true);
+    await f.page.waitForFunction(() =>
+      getComputedStyle(document.getElementById('copy-toast')).opacity === '1', null, { timeout: 2500 });
+    await f.page.waitForFunction(() => {
+      const element = document.getElementById('copy-toast');
+      const value = Number(getComputedStyle(element).opacity);
+      return !element.hidden && value > 0 && value < 1;
+    }, null, { timeout: 2500 });
     await toast.waitFor({ state: 'hidden', timeout: 2500 });
+    for (const [fontSize, expected] of [[8, '6px'], [13, '11px'], [32, '30px']]) {
+      await f.send({ type: 'options', fontSize });
+      assert.equal(await toast.evaluate(element => getComputedStyle(element).fontSize), expected);
+    }
+    await f.send({ type: 'options', fontSize: 13 });
     await f.send({ type: 'copied', id });
     assert.equal(await toast.isVisible(), false, 'duplicate acknowledgement stays hidden');
     await gestures('copy');

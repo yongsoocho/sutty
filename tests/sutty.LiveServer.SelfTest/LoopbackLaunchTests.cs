@@ -49,10 +49,35 @@ internal static class LoopbackLaunchTests
                     $"Direct OpenSSH connection failed: {session.LastDiagnostic?.ErrorCode}");
                 var reply = await session.ExecuteCommandAsync("sutty-probe", timeout.Token);
                 Check(reply.Succeeded && reply.StandardOutput.Trim() == "sutty-ready", "OpenSSH exec response");
+                await CheckCommandEncodingAsync(session, timeout.Token);
                 Console.WriteLine($"Direct OpenSSH key and exec passed: {identity}");
             }
             finally { await session.DisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
         }
+    }
+
+    // R16: what the server gets and what it answers are both in the encoding of the tab. Commands of
+    // one connection run at the same time, each in its own encoding.
+    private static async Task CheckCommandEncodingAsync(ISshSession session, CancellationToken ct)
+    {
+        await Task.WhenAll(new[] { ("EUC-KR", "c7d1b1db"), ("CP949", "c7d1b1db"), ("UTF-8", "ed959ceab880"), (null, "ed959ceab880") }
+            .Select(async item =>
+            {
+                var (encoding, bytes) = item;
+                var reply = await session.ExecuteCommandAsync("sutty-echo 한글", ct, encoding);
+                Check(reply.Succeeded && reply.StandardOutput == $"73757474792d6563686f20{bytes}\nsutty-echo 한글" &&
+                      reply.StandardError == "sutty-echo 한글", $"a command and its output in {encoding ?? "the default encoding"}");
+            }));
+        // Nothing in a text makes it a command in another encoding.
+        const string marked = "sutty-echo \uFFFFEUC-KR\uFFFF한글";
+        var plain = await session.ExecuteCommandAsync(marked, ct);
+        Check(plain.Succeeded && plain.StandardOutput ==
+              $"{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(marked)).ToLowerInvariant()}\n{marked}", "a UTF-8 command is sent as it is");
+        var refused = false;
+        try { await session.ExecuteCommandAsync("sutty-echo 한글", ct, "ISO-8859-1"); }
+        catch (InvalidOperationException) { refused = true; }
+        Check(refused, "a command that the encoding cannot write is not sent");
+        Console.WriteLine("Command encodings passed.");
     }
 
     // A real login that waits for an SSH agent whose user never answers. Cancelling the attempt
@@ -157,7 +182,7 @@ internal static class LoopbackLaunchTests
         foreach (var name in new[] { "denied", "pty-denied", "shell-denied", "logout", "rapid", "slow-sftp" })
         {
             var launch = new InteractiveLaunch();
-            var tab = new ShellTabLifetimePolicy();
+            var tab = new ShellTabLifetimePolicy(remote: true);
             var session = CreateSession(name);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var ct = timeout.Token;
@@ -195,7 +220,7 @@ internal static class LoopbackLaunchTests
                     if (expected == InteractiveLaunchResult.Ready)
                     {
                         await closed.Task.WaitAsync(ct);
-                        Check(tab.TryRequestClose(true), "a logout closes its tab: " + name);
+                        Check(tab.HasEnded && !tab.TryRequestClose(true), "an ended shell keeps its tab: " + name);
                     }
                     Check(File.Exists(Path.Combine(root, name)), "server did not observe " + name);
                     if (name == "slow-sftp") Check(!connection.IsCompleted, "SFTP did not overlap logout");

@@ -48,6 +48,33 @@ struct HostStoreTests {
         #expect(throws: (any Error).self) { try store.hosts.save(Store.host("Bad") { $0.host = "" }) }
     }
 
+    /// A saved password for a proxy or a bastion stays with it. Nothing typed keeps what is stored, but not for another way there.
+    @Test func aRoutePasswordStaysWithItsServer() throws {
+        let store = try Store(), vault = CredentialVault(service: "sutty.test.\(UUID().uuidString)")
+        defer { try? vault.deleteAll() }
+        var host = Store.host("Behind") { $0.route = HostRoute(.socks5); ($0.route.host, $0.route.port, $0.route.username) = ("proxy", 1080, "me") }
+        var saved = try store.hosts.save(host, id: nil, secret: CredentialSecret(password: "main", routePassword: "route"), in: vault)
+        host.displayName = "Renamed"
+        saved = try store.hosts.save(host, id: saved.id, secret: CredentialSecret(), in: vault)
+        #expect(try saved.credentialID.flatMap(vault.read)?.routePassword == "route")
+        host.route.host = "other"
+        saved = try store.hosts.save(host, id: saved.id, secret: CredentialSecret(), in: vault)
+        #expect(try saved.credentialID.flatMap(vault.read) == CredentialSecret(password: "main"))
+        #expect(try vault.ids().count == 1)
+    }
+
+    @Test func aTelnetHostHasNoSignIn() throws {
+        let store = try Store()
+        let saved = try store.hosts.save(Store.host("Switch") {
+            ($0.launchKind, $0.port, $0.authMethod, $0.privateKeyPath, $0.credentialID) = (HostProfile.telnetKind, 2323, .key, "/k", "a1")
+            $0.tunnels = [HostTunnel(.dynamic, bindPort: 1080)]
+        })
+        #expect(saved.isTelnet && !saved.isCommand && saved.port == 2323 && saved.credentialID == nil && saved.privateKeyPath.isEmpty && saved.tunnels.isEmpty)
+        #expect(!saved.canBeBastion)
+        #expect(try store.hosts.organize(saved, name: "Core", group: "", tags: ["prod"], environment: .production))
+        #expect(throws: (any Error).self) { try Sharing.export(hosts: [saved], commands: []) }
+    }
+
     @Test func personalRoutes() throws {
         let store = try Store()
         let gateway = try store.hosts.save(Store.host("Gate")), web = try store.hosts.save(Store.host("Web"))
@@ -538,6 +565,20 @@ struct SettingsTests {
         try FileManager.default.removeItem(at: file)
         let fresh = SettingsStore(file: file)
         #expect(!fresh.isUnread && fresh.save())
+    }
+
+    /// A damaged file gives the defaults. The next change replaces it, but what it held is kept beside it.
+    @Test func keepsWhatADamagedFileHeld() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), file = folder.appendingPathComponent("settings.json")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let broken = Data(#"{"DefaultSshPort":2222,"Them"#.utf8)
+        try broken.write(to: file)
+        let store = SettingsStore(file: file)
+        #expect(store.current == AppSettings().normalized && store.damaged == nil)
+        store.change { $0.terminalFontSize = 20 }
+        #expect(try store.save() && Data(contentsOf: #require(store.damaged)) == broken)
+        #expect(SettingsStore(file: file).current.terminalFontSize == 20)
     }
 
     /// The window stays when its last tab closes, unless the user chose otherwise and no tab is on its way.

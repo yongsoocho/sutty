@@ -85,6 +85,8 @@ final class SettingsStore: ObservableObject {
     /// The file was there at the start but could not be read. It may be sound, so the defaults do not replace it:
     /// every save tries to read it first, and fails as long as that is not possible.
     private(set) var isUnread = false
+    /// The copy of a damaged file that this process has replaced.
+    @Published private(set) var damaged: URL?
 
     init(file: URL = SettingsStore.file) {
         self.file = file
@@ -160,8 +162,17 @@ final class SettingsStore: ObservableObject {
             if AppFolder.isMissing(error) { return current }
             throw error
         }
-        // A damaged file holds nothing to keep.
-        guard let saved = AppSettings.read(data), saved != unchanged,
+        guard let saved = AppSettings.read(data) else {
+            // It makes no sense, but the user may still get something out of it. Without a copy it is not written over.
+            let copy = file.path + ".damaged"
+            if (try? Data(contentsOf: URL(fileURLWithPath: copy))) != data {
+                let place = FileManager.default.fileExists(atPath: copy) ? "\(copy)-\(Int(Date.now.timeIntervalSince1970))" : copy
+                try AppFolder.write(data, to: URL(fileURLWithPath: place))
+                damaged = URL(fileURLWithPath: place)
+            }
+            return current
+        }
+        guard saved != unchanged,
               let mine = Self.values(current), let before = Self.values(unchanged), var merged = Self.values(saved) else { return current }
         for (name, value) in mine where !value.isEqual(before[name]) { merged[name] = value }
         guard let data = try? JSONSerialization.data(withJSONObject: merged), let settings = AppSettings.read(data) else { return current }

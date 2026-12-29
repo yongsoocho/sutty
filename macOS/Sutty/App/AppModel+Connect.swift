@@ -32,6 +32,7 @@ extension AppModel {
 
         makeWayForNewTab()
         let session = workspace.add(.ssh(request))
+        if let encoding = request.encoding { session.encoding = encoding }
         guard let ssh = session.ssh else { return nil }
         launch?.adopt(session)
         let began = Date.now
@@ -122,7 +123,7 @@ extension AppModel {
         var request = original
         if !request.isOneTimeBastion, !request.savesHost, request.hostID == nil, request.target.requiredHostKey == nil {
             // A server that is saved already is not offered again. The same way in is the saved host, with its name and environment.
-            let profile = request.profile, known = ((try? HostStore.shared.all()) ?? []).filter { !$0.isCommand && $0.identity == profile.identity }
+            let profile = request.profile, known = ((try? HostStore.shared.all()) ?? []).filter { $0.isSSH && $0.identity == profile.identity }
             if let host = known.first(where: { ($0.route, $0.authMethod, $0.privateKeyPath) == (profile.route, profile.authMethod, profile.privateKeyPath) }) {
                 session.displayName = host.displayName
                 savedHost(host, for: session)
@@ -222,6 +223,10 @@ extension AppModel {
             guard let endpoint = Endpoint(host: entry.host, port: entry.port) else {
                 return await routeError(T("서버 주소를 확인하세요.", "Check the server address."))
             }
+            if entry.isTelnet {
+                await openTelnet(TelnetRequest(endpoint: endpoint, displayName: entry.alias == entry.host ? "" : entry.alias, tags: entry.tags))
+                return
+            }
             let method: SSHMethod = switch entry.authMethod {
             case .password: .password("")
             case .key: .key(path: entry.privateKeyPath, passphrase: "")
@@ -266,6 +271,7 @@ extension AppModel {
             return nil
         }
         if host.isCommand { return await openCommand(host, purpose) }
+        if host.isTelnet { return await openTelnetHost(host, purpose) }
         guard host.route.canConnect else {
             await showRouteIssue(host)
             return nil
@@ -297,6 +303,7 @@ extension AppModel {
         request.savesHost = false
         if case .restore = purpose { request.target.startsTunnels = false }
         if case .reconnect(let old) = purpose {
+            request.encoding = old.encoding
             request.target.startsTunnels = false
             guard !request.isSecretMissing, !isIncomplete, let previous = old.ssh?.request, previous.isSameTarget(request) else {
                 await routeError(T("저장된 대상, 인증 또는 경로를 확인하세요.", "Review the saved target, credentials and route."))
@@ -311,6 +318,21 @@ extension AppModel {
         }
         if case .reconnect(let old) = purpose, !canReconnect(old) { return nil }
         return await open(request, launch: launch)
+    }
+
+    private func openTelnetHost(_ host: HostProfile, _ purpose: HostPurpose) async -> TerminalSession? {
+        guard let request = host.telnetRequest else {
+            await routeError(T("서버 주소를 확인하세요.", "Check the server address."))
+            return nil
+        }
+        switch purpose {
+        case .open: return await openTelnet(request)
+        case .launch(let run): return await openTelnet(request, launch: run)
+        case .restore: return nil
+        case .reconnect:
+            await routeError(T("SSH 프로필이 변경되었습니다.", "The SSH profile changed."))
+            return nil
+        }
     }
 
     private func openCommand(_ host: HostProfile, _ purpose: HostPurpose) async -> TerminalSession? {
@@ -357,9 +379,26 @@ extension AppModel {
     }
 
     /// Opens the form with a connection to look at first.
-    func edit(_ request: SSHRequest) {
-        home.fill(request)
+    func edit(_ request: SSHRequest, editing: Bool = false) {
+        home.fill(request, editing: editing)
         open(.home)
+    }
+
+    /// Opens the form with a saved host. It changes once the connection that the form then describes succeeds.
+    func editHost(_ id: String) async {
+        do {
+            guard let host = try HostStore.shared.host(id) else { return await routeError(T("저장된 호스트가 삭제되었습니다.", "The saved host was deleted.")) }
+            if host.isTelnet {
+                guard let request = host.telnetRequest else { return await routeError(T("서버 주소를 확인하세요.", "Check the server address.")) }
+                home.fill(request)
+                return open(.home)
+            }
+            guard host.isSSH else { return }
+            guard host.route.canConnect else { return await showRouteIssue(host) }
+            var request = try await host.request(route: .profile, hosts: .shared)
+            request.savesHost = true
+            if !isQuitting { edit(request, editing: true) }
+        } catch { await routeError(error.localizedDescription) }
     }
 
     private func askPassword(_ request: inout SSHRequest) async -> Bool {
@@ -438,14 +477,22 @@ extension AppModel {
     // MARK: - Again
 
     func canReconnect(_ session: TerminalSession) -> Bool {
-        guard !isQuitting, workspace.sessions[session.id] != nil, let ssh = session.ssh else { return false }
-        return ssh.request.mode == .integrated && ssh.request.target.requiredHostKey == nil && (ssh.state == .failed || ssh.state == .disconnected)
+        guard !isQuitting, workspace.sessions[session.id] != nil else { return false }
+        // The shell can end while transfers still use the connection.
+        var hasEnded: Bool { if case .disconnected = session.state { true } else { false } }
+        guard let ssh = session.ssh else {
+            if case .failed = session.state { return session.isTelnet }
+            return session.isTelnet && (hasEnded || session.state == .closed)
+        }
+        return ssh.request.mode == .integrated && ssh.request.target.requiredHostKey == nil && (ssh.state == .failed || ssh.state == .disconnected || hasEnded)
     }
 
     func reconnect(_ session: TerminalSession) async {
-        guard canReconnect(session), !session.isReconnecting, let ssh = session.ssh else { return }
+        guard canReconnect(session), !session.isReconnecting else { return }
         session.isReconnecting = true
         defer { session.isReconnecting = false }
+        if case .telnet(let endpoint) = session.kind { return await reconnectTelnet(session, endpoint) }
+        guard let ssh = session.ssh else { return }
         if let id = ssh.request.hostID {
             let answer = await DialogCenter.shared.ask(T("새 SSH 셸 열기", "Open a new SSH shell"),
                 "\(ssh.request.title) · \(ssh.request.identity)\n\n" + T("명령과 입력을 재생하지 않습니다. 전송은 파일에서 재개하고 터널은 직접 시작하세요.",
@@ -465,9 +512,23 @@ extension AppModel {
             primary: T("연결 정보 확인", "Review connection"), standard: .primary)
         guard answer == .primary, canReconnect(session) else { return }
         var draft = ssh.request.withoutSecrets
+        draft.encoding = session.encoding
         draft.target.tunnels = []
         (draft.isOneTimeBastion, draft.savesHost) = (false, false)
         edit(draft)
+    }
+
+    /// A new connection to the same server. Nothing that was typed is sent again.
+    private func reconnectTelnet(_ session: TerminalSession, _ endpoint: Endpoint) async {
+        var request = TelnetRequest(endpoint: endpoint, displayName: session.displayName)
+        if let id = session.telnetHostID, let host = try? HostStore.shared.host(id), host.isTelnet, host.host == endpoint.host, host.port == endpoint.port {
+            (request.hostID, request.tags) = (id, host.tags)
+        }
+        request.encoding = session.encoding
+        guard let new = await openTelnet(request, reconnecting: session), new.opened == nil, workspace.sessions[session.id] != nil else { return }
+        // Another dead tab for every try would soon take all places.
+        workspace.close(new.id)
+        workspace.select(session.id)
     }
 
     // MARK: - Questions while signing in

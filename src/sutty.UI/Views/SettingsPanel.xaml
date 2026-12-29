@@ -301,21 +301,21 @@
                                             ValueChanged="NumberBox_ValueChanged"
                                             Style="{StaticResource SettingsNumber}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock
-                                            Style="{StaticResource SettingsLabel}"
-                                            Text="{x:Bind h:Loc.T('터미널 인코딩 (새 SSH·Telnet 세션)', 'TERMINAL ENCODING (NEW SSH AND TELNET SESSIONS)')}" />
-                                        <ComboBox
-                                            x:Name="TerminalEncodingCombo"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('터미널 인코딩', 'Terminal encoding')}"
-                                            ToolTipService.ToolTip="{x:Bind h:Loc.T('열려 있는 탭은 바뀌지 않습니다. 탭마다 터미널 옆의 메뉴에서 바꿀 수 있습니다.', 'Open tabs keep theirs. Each tab can change its own in the menu beside its terminal.')}"
-                                            HorizontalAlignment="Stretch"
-                                            CornerRadius="7"
-                                            FontSize="12.5"
-                                            MinHeight="36"
-                                            SelectionChanged="TerminalEncodingCombo_SelectionChanged" />
-                                    </StackPanel>
                                 </Grid>
+                                <StackPanel>
+                                    <TextBlock
+                                        Style="{StaticResource SettingsLabel}"
+                                        Text="{x:Bind h:Loc.T('터미널 인코딩 (새 SSH·Telnet 세션)', 'TERMINAL ENCODING (NEW SSH AND TELNET SESSIONS)')}" />
+                                    <ComboBox
+                                        x:Name="TerminalEncodingCombo"
+                                        AutomationProperties.Name="{x:Bind h:Loc.T('터미널 인코딩', 'Terminal encoding')}"
+                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('열려 있는 탭은 바뀌지 않습니다. 탭마다 터미널 옆의 메뉴에서 바꿀 수 있습니다.', 'Open tabs keep theirs. Each tab can change its own in the menu beside its terminal.')}"
+                                        HorizontalAlignment="Stretch"
+                                        CornerRadius="7"
+                                        FontSize="12.5"
+                                        MinHeight="36"
+                                        SelectionChanged="TerminalEncodingCombo_SelectionChanged" />
+                                </StackPanel>
                                 <ToggleSwitch
                                     x:Name="ContrastCorrectionToggle"
                                     Header="{x:Bind h:Loc.T('흐린 터미널 글자색 보정', 'Correct faint terminal text colors')}"
@@ -474,12 +474,12 @@
                                     Text="{x:Bind h:Loc.T('가운데 화면은 항상 셸입니다. + 메뉴에서 PowerShell 또는 CMD를 열고, 명령 도구는 옆 패널에서 사용하세요.', 'The center always shows the shell. Open PowerShell or CMD from the + menu and use command tools in the side panel.')}" />
                                 <ToggleSwitch
                                     x:Name="AutoCloseDisconnectedTabsToggle"
-                                    Header="{x:Bind h:Loc.T('셸이 끝나면 해당 탭 자동 닫기', 'Automatically close the tab when its shell exits')}"
+                                    Header="{x:Bind h:Loc.T('로컬 셸·프로그램이 끝나면 해당 탭 자동 닫기', 'Automatically close the tab when its local shell or program exits')}"
                                     OnContent="{x:Bind h:Loc.T('자동 닫기 (기본)', 'Close automatically (default)')}"
                                     OffContent="{x:Bind h:Loc.T('종료된 탭 유지', 'Keep ended tabs open')}"
                                     Toggled="AutoCloseDisconnectedTabsToggle_Toggled" />
                                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('SSH 로그아웃과 로컬·외부 프로그램 종료에 적용됩니다. 연결이 끊기거나 처음 연결에 실패한 탭은 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다.', 'Applies to SSH logout and to local or external program exits. Tabs that lost their connection or never connected stay open. Transfers or editor copies require confirmation with their recovery location before closing.')}" />
+                                    Text="{x:Bind h:Loc.T('로컬 셸과 외부 프로그램 종료에 적용됩니다. SSH·Telnet은 로그아웃과 시간 초과를 확실히 구별할 수 없어 탭과 출력을 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다.', 'Applies to local shells and external programs. SSH and Telnet tabs stay with their output, as a logout cannot be told from a timeout for certain. Transfers or editor copies require confirmation with their recovery location before closing.')}" />
                                 <ToggleSwitch
                                     x:Name="CloseApplicationWithLastSessionToggle"
                                     Header="{x:Bind h:Loc.T('마지막 세션을 닫으면 Sutty 종료', 'Close Sutty when the last session is closed')}"

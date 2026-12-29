@@ -55,6 +55,20 @@ struct AppFlowTests {
         #expect(model.workspace.sessions[session.id] == nil)
     }
 
+    /// Whoever waits for the shell gets its result when the shell ends, however it ends. The tab stays for the user.
+    @Test(arguments: ["exit 0\r", "exit 3\r", "kill -9 $$\r"]) func anEndedShellAnswersItsCallerAndKeepsItsTab(_ typed: String) async throws {
+        SettingsStore.shared.change { $0.autoCloseDisconnectedTabs = true }
+        let server = try trusted()
+        let (run, _) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")], [:])
+        let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        async let result = run.result
+        session.type(typed)
+        #expect(await result == .success, "A shell that has opened is a success")
+        for _ in 0..<200 where session.ssh?.state != .disconnected { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.workspace.sessions[session.id] === session && model.canReconnect(session))
+        await model.close(session.id)
+    }
+
     /// Asking again used to save the same server twice, and its tab did not know that the server is a production one.
     @Test func aSavedServerIsNotOfferedAgain() async throws {
         let server = try trusted(), arguments = ["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")]
@@ -194,8 +208,8 @@ struct AppFlowTests {
         if let id = run.sessionID { await model.close(id) }
     }
 
-    /// Whoever started the tab waits for the reconnected one, not for a tab that has gone.
-    @Test func areconnectedTabKeepsItsCaller() async throws {
+    /// Whoever started the tab waits for the reconnected one, not for a tab that has gone. The end of its shell is enough.
+    @Test(arguments: [false, true]) func areconnectedTabKeepsItsCaller(_ endsShell: Bool) async throws {
         let server = try trusted()
         var host = HostProfile()
         (host.displayName, host.host, host.port, host.username) = ("Again", "127.0.0.1", server.port, SSHServer.user)
@@ -207,11 +221,81 @@ struct AppFlowTests {
         async let result = run.result
         _ = try? await old.ssh?.connection?.execute("kill -9 $PPID")
         while !model.canReconnect(old) { try await Task.sleep(for: .milliseconds(20)) }
+        old.encoding = .cp949
         _ = await answering([T("새 SSH 셸 열기", "Open a new SSH shell"): .primary, credentials: .primary]) { await model.reconnect(old) }
+        #expect(run.sessionID.flatMap { model.workspace.sessions[$0] }?.encoding == .cp949)
         let new = try #require(run.sessionID)
-        #expect(new != old.id && model.workspace.sessions[old.id] == nil && model.workspace.sessions[new]?.ssh?.isConnected == true)
-        await model.close(new)
+        #expect(new != old.id && model.workspace.sessions[new]?.ssh?.isConnected == true && model.workspace.activeSession?.id == new)
+        #expect(model.workspace.sessions[old.id] === old, "What the lost tab shows stays")
+        if endsShell { model.workspace.sessions[new]?.type("exit 3\r") } else { await model.close(new) }
         #expect(await result == .success)
+        #expect(model.workspace.sessions[old.id] === old && (model.workspace.sessions[new] != nil) == endsShell, "Both tabs keep their output")
+        await model.close(new)
+        await model.close(old.id)
+    }
+
+    // MARK: Telnet and saved hosts
+
+    /// From the form to a saved host, its end and a new connection. Nothing of an SSH sign-in is kept with it.
+    @Test func aTelnetHostIsSavedFoundAndReconnected() async throws {
+        SettingsStore.shared.change { ($0.telnetPlaintextAcknowledged, $0.autoCloseDisconnectedTabs) = (true, true) }
+        let server = try PlainServer(), form = model.home
+        form.port = "22"
+        form.isTelnet = true
+        #expect(form.port == "23")
+        (form.host, form.port, form.displayName, form.savesHost, form.environment) = ("127.0.0.1", "\(server.port)", "Switch", true, .production)
+        let before = Set(model.workspace.sessions.keys)
+        await form.submit()
+        let first = try #require(model.workspace.sessions.values.first { !before.contains($0.id) })
+        let id = try #require(first.telnetHostID), saved = try #require(try HostStore.shared.host(id))
+        defer { _ = try? HostStore.shared.delete(id) }
+        #expect(saved.isTelnet && saved.port == server.port && saved.username.isEmpty && saved.credentialID == nil && saved.environment == .production)
+        #expect(first.state == .open && first.name == "Switch (127.0.0.1)" && form.hostID == nil)
+        #expect(try HistoryStore.shared.recent().first.map { $0.isTelnet && $0.hostID == id && $0.outcome == .success } == true)
+
+        first.encoding = .eucKR
+        server.hangUp()
+        while first.state == .open { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.canReconnect(first))
+        await model.reconnect(first)
+        let second = try #require(model.workspace.activeSession)
+        #expect(second !== first && second.state == .open && second.encoding == .eucKR && second.telnetHostID == id)
+        #expect(model.workspace.sessions[first.id] === first)
+        let other = try #require(await model.openHost(id))
+        #expect(other.state == .open && other.encoding == .standard, "A tab of its own has the encoding of the settings")
+        for session in [first, second, other] { await model.close(session.id) }
+        form.isTelnet = false
+        (form.host, form.port) = ("", "22")
+    }
+
+    /// Editing changes that host and no other, once the connection works. The password was for the old address.
+    @Test func editingAHostMovesItToItsNewServer() async throws {
+        let server = try trusted(), form = model.home
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username, host.groupName) = ("Moved", "192.0.2.1", 22, SSHServer.user, "Seoul")
+        (host.authMethod, host.privateKeyPath) = (.key, server.key("locked"))
+        let saved = try HostStore.shared.save(host, id: nil, secret: CredentialSecret(privateKeyPassphrase: "old secret"))
+        defer { _ = try? HostStore.shared.delete(saved.id); try? HostStore.shared.discardCredential(saved.credentialID) }
+        await model.editHost(saved.id)
+        #expect(form.hostID == saved.id && form.passphrase == "old secret" && form.savesHost)
+        (form.host, form.port) = ("127.0.0.1", "\(server.port)")
+        #expect(form.hostID == saved.id && form.passphrase.isEmpty && form.credentialID == nil && form.group == "Seoul")
+        form.passphrase = SSHServer.phrase
+        let before = Set(model.workspace.sessions.keys)
+        #expect(try HostStore.shared.host(saved.id)?.host == "192.0.2.1", "Nothing is written before it works")
+        _ = await answering([:]) { await form.submit() }
+        let session = try #require(model.workspace.sessions.values.first { !before.contains($0.id) })
+        let changed = try #require(try HostStore.shared.host(saved.id))
+        #expect(changed.host == "127.0.0.1" && changed.port == server.port && changed.displayName == "Moved" && changed.groupName == "Seoul" && changed.credentialID == nil)
+        await model.close(session.id)
+
+        // Without saving, another address is just another server.
+        await model.editHost(saved.id)
+        form.host = "192.0.2.9"
+        form.savesHost = false
+        #expect(try form.request().hostID == nil)
+        form.host = ""
+        model.closePage()
     }
 
     /// The question that closing a tab by hand asks. What is broken off can go on over the next connection.
@@ -228,7 +312,10 @@ struct AppFlowTests {
         while browser.rows.first?.state != .running { try await Task.sleep(for: .milliseconds(5)) }
         let titles = await answering([question: .primary]) {
             session.type("exit\r")
-            for _ in 0..<500 where model.workspace.sessions[session.id] != nil { try? await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<500 where session.state == .open { try? await Task.sleep(for: .milliseconds(20)) }
+            // Only the user closes the tab of a server, and only that breaks the transfer off.
+            #expect(model.workspace.sessions[session.id] === session && model.canReconnect(session) && session.ssh?.isConnected == true)
+            await model.close(session.id)
         }
         #expect(titles == [question] && model.workspace.sessions[session.id] == nil)
         await upload.value

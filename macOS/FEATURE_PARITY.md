@@ -40,7 +40,7 @@
 | 한글 출력, 붙여넣기 | Implemented |
 | 한글 입력기 조합, 조합 중 영역 이동과 다른 키, 한글 자판의 Ctrl·Option 조합 | 조합 신호와 한글 자판의 키 값을 넣은 테스트는 통과했다. 실제 두벌식 입력은 Not Tested |
 | 스크롤백, 글꼴, 커서, Ctrl+H, Home/End 코드 설정 | Implemented |
-| 원격 세션별 문자 인코딩(R16): UTF-8, EUC-KR, CP949, ISO-8859-1 | Implemented(설정의 기본값, 탭별 메뉴, 받는 글자와 보내는 글자의 변환). `read`처럼 서버가 줄을 편집하는 곳의 Backspace는 SSH 탭이 연결될 때의 인코딩을 따른다. 실제 EUC-KR 서버와 화면은 Not Tested. 명령 패널과 Multi Command의 SSH exec 출력에는 적용하지 않는다 |
+| 원격 세션별 문자 인코딩(R16): UTF-8, EUC-KR, CP949, ISO-8859-1 | Implemented(설정의 기본값, 탭별 메뉴, 받는 글자와 보내는 글자의 변환). `read`처럼 서버가 줄을 편집하는 곳의 Backspace는 SSH 탭이 연결될 때의 인코딩을 따른다. 재연결한 탭은 이전 탭의 인코딩을 이어받는다. 명령 패널과 Multi Command의 SSH exec는 대상 탭의 인코딩으로 명령을 보내고 결과를 읽으며, 쓸 수 없는 문자가 있으면 그 대상에는 보내지 않는다. 실제 EUC-KR 서버와 화면은 Not Tested |
 | 놓으면 복사, 더블클릭 단어, 세 번 클릭 줄 | Not Tested |
 | Alt+드래그 사각형 선택 | Implemented. ⌥+드래그 |
 | 우클릭 붙여넣기 | Not Tested |
@@ -50,7 +50,7 @@
 | 출력 검색 | Not Tested. SwiftTerm 검색 막대를 쓴다 |
 | 출력이 너무 많으면 버리고 안내 | macOS Specific. 버리지 않고 읽는 속도를 늦춘다 |
 | 화면 낭독 모드 | Not Tested |
-| 셸이 끝나면 탭 자동 닫기, 끄기 | Implemented |
+| 셸이 끝나면 탭 자동 닫기, 끄기 | Implemented. 로컬 셸과 프로그램에만 적용한다 |
 | 마지막 탭을 닫으면 새 셸 없이 Home, 설정을 켜면 Sutty 종료 | Implemented. 종료 여부 판단과 설정 저장은 자동 테스트가 통과했다. 직접 닫는 조작은 Not Tested |
 | 확인창에 답한 뒤 터미널로 입력 복귀 | Implemented. 자동 테스트가 통과했다 |
 | 닫을 때 프로세스 트리 종료(Job Object) | macOS Specific. 셸과 작업에 종료를 알리고 1초 뒤 강제로 끝낸다. tmux 서버와 nohup 프로세스는 남는다 |
@@ -84,9 +84,9 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | SSH Jump, HTTP CONNECT, SOCKS4·5, ProxyCommand | Implemented |
 | 경로를 강제하고 직접 연결 차단 | Implemented |
 | 로컬·원격·동적 터널, 터널별 오류 | Implemented |
-| 끊김 감지, 재연결 | Implemented |
+| 끊김 감지, 재연결 | Implemented. 원격 셸의 종료는 종료 코드나 직전 입력과 관계없이 로그아웃으로 추정하지 않고 탭과 출력을 남긴다(R06 B안). 다른 프로그램이 연 탭은 셸이 끝나면 호출자에게 결과를 돌려주고 탭은 남긴다. Windows는 #338에서 맞춘다. 재연결하면 출력이 있는 이전 탭은 그대로 두고 옆에 새 탭을 연다 |
 | 연결 진단 9단계, 오류 코드, 연결 정보 | Implemented |
-| Telnet, 평문 경고 | Implemented |
+| Telnet, 평문 경고, Home 양식의 SSH/Telnet 선택, 저장·기록·재연결 | Implemented. 공유 JSON과 작업공간 복원에서는 제외한다 |
 | 한 줄 연결(`ssh worker1`, `multipass …`) | Implemented |
 | `--host`, `--version`, `--help`, PuTTY 형식 인자, `sftp://` | Implemented. 터미널에서 실행하면 터미널에 답한다 |
 | 없음 | macOS Specific. `ssh://`와 `telnet://`도 연다. 다른 앱이 연 주소는 먼저 확인한다 |
@@ -98,24 +98,24 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | Windows v0.7.1 | macOS |
 |---|---|
 | 로컬·원격 두 패널, 정렬, 숨김 항목, 즐겨찾는 폴더, 폴더 비교 | 원격 작업은 Implemented, 화면은 Drawn. 손으로 하는 조작은 Not Tested |
-| 업로드·다운로드, 폴더 전송, 링크 제외 | Implemented. 직접 고른 링크도 전송하지 않는다. 내려받아 교체한 파일은 원래 권한을 유지하고, 새로 만든 파일과 폴더는 양방향 모두 원본의 권한에서 받는 쪽의 umask를 뺀 권한을 갖는다. 전송 중에는 소유자만 읽을 수 있고, 서버가 그렇게 만들지 못하거나 권한을 알려 주지 않으면 올리지 않는다 |
-| 충돌 확인, 임시 이름으로 올린 뒤 교체, SHA-256·시각·권한 보존 | Implemented |
-| 전송 큐, 일시 정지, 재시도, 이어받기, 재시작 뒤 복구 | Implemented. 이어받기 기록은 다른 Sutty 프로세스의 것을 지우지 않는다. 전송 큐는 저장할 때 다른 Sutty가 저장한 내용을 지키고, 실행 중인 다른 Sutty의 전송은 이어받지 않는다. 두 앱을 함께 띄운 실기는 Not Tested |
+| 업로드·다운로드, 폴더 전송, 링크 제외 | Implemented. 직접 고른 링크도 전송하지 않는다. 폴더에서 제외한 링크는 개수를 결과에 표시한다. 내려받아 교체한 파일은 원래 권한을 유지하고, 새로 만든 파일과 폴더는 양방향 모두 원본의 권한에서 받는 쪽의 umask를 뺀 권한을 갖는다. 전송 중에는 소유자만 읽을 수 있다. 서버가 그렇게 만들지 못하면 새 파일은 서버의 기본 권한으로 올리고, 다른 사용자가 비공개 파일을 읽을 수 있을 때만 내용을 보내기 전에 묻는다. 기존 파일은 권한을 지킬 수 없으면 덮어쓰지 않는다 |
+| 충돌 확인, 임시 이름으로 올린 뒤 교체, SHA-256·시각·권한 보존 | Implemented. 실제로 같은 이름을 만났을 때만 묻고, 폴더의 새 이름은 한 번만 정한다 |
+| 전송 큐, 일시 정지, 재시도, 이어받기, 재시작 뒤 복구 | Implemented. 이어받기 기록은 다른 Sutty 프로세스의 것을 지우지 않는다. 전송 큐는 저장할 때 다른 Sutty가 저장한 내용을 지키고, 실행 중인 다른 Sutty의 전송은 이어받지 않는다. 이어받을 근거가 맞지 않으면 이유를 알리고 처음부터 다시 전송할지 묻는다. 손상된 큐 파일은 따로 보관하고 새 전송을 계속한다. 두 앱을 함께 띄운 실기는 Not Tested |
 | 새 폴더, 이름 바꾸기, 삭제, 권한 변경 | Implemented. macOS Specific: 권한 창은 고정값 대신 그 항목의 현재 권한으로 시작한다 |
 | 끌어서 놓기, Finder에서 놓기 | Not Tested. Windows처럼 원격 파일을 Finder로 끌 수는 없다 |
 | Multi SFTP 1→N, N→1 | Not Tested. 설정의 동시 전송 수를 단일 전송과 함께 지킨다. 같은 파일을 쓰는 전송이 끝나기를 기다리는 것은 자동 테스트가 통과했다 |
-| 외부 편집기로 원격 파일 편집(8 MiB) | Not Tested. 기본 편집기는 텍스트 편집기다. 텍스트 편집기는 HTML·RTF의 원본 코드를 바꾸므로 이 파일들은 다른 편집기를 지정해야 열린다 |
+| 외부 편집기로 원격 파일 편집(8 MiB) | Not Tested. 기본 편집기는 텍스트 편집기다. 파일을 어떻게 해석하고 저장하는지는 편집기에 맡긴다 |
 
 ## 호스트, 명령, 설정
 
 | Windows v0.7.1 | macOS |
 |---|---|
-| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented. 경유 경로를 썼던 기록은 직접 연결하지 않고 편집기에서 경로를 다시 확인한다 |
+| 저장 호스트, 그룹, 환경, 태그, 즐겨찾기, 기록 | Implemented. 경유 경로를 썼던 기록은 직접 연결하지 않고 편집기에서 경로를 다시 확인한다. 호스트 메뉴의 `연결 정보 편집…`은 연결에 성공해야 저장하며, 대상이 바뀌면 이전 비밀번호를 쓰지 않는다 |
 | 비밀번호 보관(DPAPI) | macOS Specific. 키체인에 저장하며 이 Mac 밖으로 옮겨지지 않는다. Windows의 암호화 데이터는 옮길 수 없다 |
 | 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
 | 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |
 | Multi Command 3×3, 대상 확인, PROD 경고, 결과 | 명령 전달과 결과 읽기, 카드의 선택과 결과 표시는 Implemented, 나머지 화면은 Drawn. 이 화면이 열린 동안 터미널은 키보드 입력을 받지 않는다 |
-| 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn. 다른 Sutty 프로세스가 저장한 값은 유지하고, 시작할 때 읽지 못한 설정 파일은 초기화하기 전까지 덮어쓰지 않는다 |
+| 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn. 다른 Sutty 프로세스가 저장한 값은 유지하고, 시작할 때 읽지 못한 설정 파일은 초기화하기 전까지 덮어쓰지 않는다. 내용이 손상된 파일은 `.damaged`로 보관한 뒤 새로 쓴다 |
 | 지원 ZIP(호스트·계정 이름 제외) | Implemented. `macOSBuild` 항목이 추가된다 |
 
 데이터는 `~/Library/Application Support/sutty`에 있습니다. `SUTTY_DATA`로 다른 폴더를 지정하면 별도의 앱처럼 동작합니다.

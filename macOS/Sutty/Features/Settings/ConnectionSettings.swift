@@ -105,7 +105,7 @@ struct ConnectionSettings: View {
             }
             Labeled(T("같은 이름 파일 처리", "FILE CONFLICT POLICY")) {
                 Choice(selection: settings.binding(\.sftpConflictPolicy), options: [
-                    ("Ask", T("매번 확인 (기본)", "Ask every time (default)")), ("Overwrite", T("안전하게 덮어쓰기", "Safely overwrite")),
+                    ("Ask", T("같은 이름이 있을 때마다 확인 (기본)", "Ask when a name is taken (default)")), ("Overwrite", T("안전하게 덮어쓰기", "Safely overwrite")),
                     ("Skip", T("기존 파일 건너뛰기", "Skip existing files")), ("Rename", T("새 이름으로 저장", "Keep both with a new name")),
                     ("NewerOnly", T("새 파일일 때만 교체", "Replace only when source is newer")),
                 ], label: T("같은 이름 파일 처리", "File conflict policy"))
@@ -328,7 +328,9 @@ enum SharedDefinitions {
         @ViewBuilder
         private func host(_ host: HostProfile) -> some View {
             let name = host.displayName.isEmpty ? host.host : host.displayName
-            if host.isCommand {
+            if host.isTelnet {
+                DialogText(T("\(name) · Telnet 호스트 (공유에서 제외)", "\(name) · Telnet host (excluded from sharing)"))
+            } else if host.isCommand {
                 DialogText(T("\(name) · 외부 터미널 즐겨찾기 (이 Mac 전용, 공유에서 제외)", "\(name) · external terminal favorite (local to this Mac; excluded from sharing)"))
             } else {
                 VStack(alignment: .leading, spacing: 3) {

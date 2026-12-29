@@ -84,7 +84,11 @@ public sealed partial class LocalTerminalView : UserControl
         : this(terminal, null, LocalShellKind.PowerShell, endpoint)
     {
         TelnetConnection = connection;
+        // A reconnected session goes on with what its last tab had.
+        if (connection.TerminalEncoding is { } encoding) SetTerminalEncoding(encoding);
     }
+
+    internal string EncodingName => _encodingName;
 
     /// <summary>What a Telnet tab connects to, and the saved host it belongs to. Holds no secret.</summary>
     internal SshConnectionInfo? TelnetConnection { get; }

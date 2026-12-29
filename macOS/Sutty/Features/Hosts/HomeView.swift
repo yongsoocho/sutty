@@ -26,15 +26,22 @@ struct ConnectionFormView: View {
                 Title(T("새 연결", "New connection"))
                 Note(T("SSH와 SFTP를 하나의 작업 공간에서 시작합니다.", "Start SSH and SFTP in one workspace."))
             }
+            Labeled(T("연결 방식", "PROTOCOL")) {
+                Choice(selection: $form.isTelnet, options: [(false, "SSH"), (true, T("Telnet (암호화 안 됨)", "Telnet (not encrypted)"))], label: T("연결 방식", "Protocol"))
+                    .disabled(form.isConnecting).accessibilityIdentifier("form.protocol")
+            }
             Labeled(T("주소", "ADDRESS")) { input(.host, "hostname or IP", $form.host, T("서버 주소", "Server address")) }
             HStack(spacing: 8) {
-                Labeled(T("사용자", "USERNAME")) { input(.user, "root", $form.user, T("사용자 이름", "User name")) }
-                Labeled(T("포트", "PORT")) { input(.port, "22", $form.port, T("SSH 포트", "SSH port")) }.frame(width: 90)
+                // The server of a Telnet connection asks for a sign-in itself, in the terminal.
+                if !form.isTelnet { Labeled(T("사용자", "USERNAME")) { input(.user, "root", $form.user, T("사용자 이름", "User name")) } }
+                Labeled(T("포트", "PORT")) { input(.port, form.isTelnet ? "23" : "22", $form.port, T("포트", "Port")) }.frame(width: 90)
             }
-            Labeled(T("인증", "AUTHENTICATION")) { methods }
-            signIn
+            if !form.isTelnet {
+                Labeled(T("인증", "AUTHENTICATION")) { methods }
+                signIn
+            }
             Expander(T("저장 및 분류 (선택)", "Save and organize (optional)"), isOpen: $form.isOrganizing) { organizing }
-            Expander(T("고급 연결 옵션", "Advanced connection options"), isOpen: $form.isAdvanced) { advanced }
+            if !form.isTelnet { Expander(T("고급 연결 옵션", "Advanced connection options"), isOpen: $form.isAdvanced) { advanced } }
             VStack(alignment: .leading, spacing: 5) {
                 if let problem = form.problem { Note(problem.text, .statusRed, size: 10.5).accessibilityIdentifier("form.problem") }
                 Button { submit() } label: {
@@ -109,10 +116,13 @@ struct ConnectionFormView: View {
         VStack(alignment: .leading, spacing: 12) {
             Labeled(T("표시 이름", "DISPLAY NAME")) { Field("Production API", text: $form.displayName).accessibilityLabel(T("표시 이름", "Display name")) }
             VStack(alignment: .leading, spacing: 9) {
-                Check(T("이 연결을 저장된 호스트로 보관", "Save this connection as a host"), isOn: $form.savesHost)
+                Check(form.hostID == nil ? T("이 연결을 저장된 호스트로 보관", "Save this connection as a host")
+                        : T("연결에 성공하면 저장된 호스트를 이 내용으로 갱신", "Update the saved host with these details after connecting"), isOn: $form.savesHost)
                     .disabled(form.isConnecting || form.isOneTimeBastion).accessibilityIdentifier("form.save")
-                Check(T("자격 증명을 이 Mac의 키체인에 저장", "Save the credential in this Mac's Keychain"), isOn: $form.remembersSecrets)
-                    .disabled(!form.canRememberSecrets)
+                if !form.isTelnet {
+                    Check(T("자격 증명을 이 Mac의 키체인에 저장", "Save the credential in this Mac's Keychain"), isOn: $form.remembersSecrets)
+                        .disabled(!form.canRememberSecrets)
+                }
                 if form.savesHost, !form.isOneTimeBastion {
                     Labeled(T("그룹", "GROUP")) { Field("", text: $form.group).accessibilityLabel(T("그룹", "Group")) }
                     Labeled(T("환경", "ENVIRONMENT")) {
@@ -120,8 +130,10 @@ struct ConnectionFormView: View {
                     }
                     Check(T("즐겨찾기에 표시", "Show in favorites"), isOn: $form.isFavorite)
                 }
-                Note(T("자격 증명 저장은 선택 사항입니다. 비밀정보는 설정 파일이나 호스트 데이터베이스에 기록되지 않습니다.",
-                       "Credential storage is optional. Secrets are never written to settings or the host database."), size: 10.5)
+                if !form.isTelnet {
+                    Note(T("자격 증명 저장은 선택 사항입니다. 비밀정보는 설정 파일이나 호스트 데이터베이스에 기록되지 않습니다.",
+                           "Credential storage is optional. Secrets are never written to settings or the host database."), size: 10.5)
+                }
             }
             .card(padding: 10, radius: 8)
             Labeled(T("태그", "TAGS")) {

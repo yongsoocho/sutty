@@ -21,6 +21,8 @@ struct SSHRequest: Equatable {
     var isOneTimeBastion = false
     /// The folder that the file browser shows first.
     var initialPath = "/"
+    /// What the tab had that this one takes over from. Nil for the one of the settings. Kept in memory only.
+    var encoding: TerminalEncoding?
 
     var identity: String { "\(target.login.user)@\(target.login.endpoint)" }
     /// What the user calls it, or user@server.
@@ -30,6 +32,37 @@ struct SSHRequest: Equatable {
         var request = self
         request.target = target.withoutSecrets
         return request
+    }
+}
+
+/// What the user chose for one Telnet connection.
+struct TelnetRequest: Equatable {
+    var endpoint: Endpoint
+    var displayName = ""
+    var tags: [String] = []
+    var group = ""
+    var environment = HostEnvironment.unclassified
+    var isFavorite = false
+    var savesHost = false
+    var hostID: String?
+    /// As in `SSHRequest`.
+    var encoding: TerminalEncoding?
+
+    /// What is kept when it is saved as a host.
+    var profile: HostProfile {
+        var host = HostProfile()
+        (host.launchKind, host.host, host.port, host.displayName) = (HostProfile.telnetKind, endpoint.host, endpoint.port, displayName)
+        (host.tags, host.groupName, host.environment, host.isFavorite) = (tags, group, environment, isFavorite)
+        return host
+    }
+}
+
+extension HostProfile {
+    /// Nil if the address cannot be one.
+    var telnetRequest: TelnetRequest? {
+        Endpoint(host: host, port: port).map {
+            TelnetRequest(endpoint: $0, displayName: displayName, tags: tags, group: groupName, environment: environment, isFavorite: isFavorite, hostID: id)
+        }
     }
 }
 

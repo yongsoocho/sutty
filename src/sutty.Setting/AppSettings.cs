@@ -171,6 +171,9 @@ public sealed class AppSettings
     /// </summary>
     public string RightPanelKind { get; set; } = "";
 
+    /// <summary>Hosts shows one full-width row per host instead of small cards.</summary>
+    public bool HostListAsRows { get; set; }
+
     /// <summary>Remember local tabs and Saved Host ids for the next launch.</summary>
     public bool RestoreWorkspaceOnStartup { get; set; } = true;
 

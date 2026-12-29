@@ -23,6 +23,10 @@ struct TransferJob: Codable, Identifiable, Equatable, Sendable {
         var files = 0
         var skipped = 0
         var resumed: Int64 = 0
+        /// The links in a folder, which were not copied.
+        var links: Int?
+        /// Where a folder went, which can be a new name. The job goes on in it.
+        var folder: String?
         var error: String?
         var updated = Date()
         /// The files that were copied before a job stopped which keeps both of two files.
@@ -80,6 +84,7 @@ final class TransferQueue: @unchecked Sendable {
     private let file: URL
     private let lock = NSLock()
     private var loaded: [TransferJob]?
+    private var setAside: URL?
     /// What the file was like when it was read or written last. Another Sutty may have written it since.
     private var stamp: [Int64] = []
     /// The targets that a worker of this process has.
@@ -97,7 +102,16 @@ final class TransferQueue: @unchecked Sendable {
         close(presence)
     }
 
-    func all() throws -> [TransferJob] { try lock.withLock { try load() } }
+    func all() throws -> [TransferJob] {
+        do { return try lock.withLock { try load() } } catch let error where Self.isDamage(error) {
+            // Set aside with the file locked, so that no other Sutty saves meanwhile.
+            try change { _ in }
+            return try lock.withLock { try load() }
+        }
+    }
+
+    /// Where the file is kept that could not be read, if there was one since the start. New transfers go on without it.
+    var damaged: URL? { lock.withLock { setAside } }
     func job(_ id: String) throws -> TransferJob? { try all().first { $0.id == id } }
 
     /// The unfinished ones that can go on here. What was running when its Sutty ended is marked as interrupted.
@@ -150,10 +164,18 @@ final class TransferQueue: @unchecked Sendable {
             item.phase = state == .completed ? .completed : state == .running ? phase ?? .preparing : item.phase
             item.error = error.map { String($0.prefix(2_048)) }
             item.finished = state.isOver ? nil : finished ?? item.finished
-            if let result { (item.files, item.skipped, item.resumed) = (result.files, result.skipped, result.resumed) }
+            if let result { (item.files, item.skipped, item.resumed, item.links) = (result.files, result.skipped, result.resumed, result.links > 0 ? result.links : nil) }
             item.updated = .now
             jobs[job].targets[index] = item
             jobs[job].updated = .now
+        }
+    }
+
+    /// Keeps where a folder went, before anything is copied into it.
+    func place(_ id: String, _ target: String, in folder: String) {
+        _ = try? change { jobs in
+            guard let job = jobs.firstIndex(where: { $0.id == id }), let index = jobs[job].targets.firstIndex(where: { $0.id == target }) else { return }
+            jobs[job].targets[index].folder = folder
         }
     }
 
@@ -268,13 +290,27 @@ final class TransferQueue: @unchecked Sendable {
         return jobs
     }
 
+    /// Whether the content of the file is what is wrong. One that cannot be reached for now may be sound.
+    private static func isDamage(_ error: Error) -> Bool { error is DecodingError }
+
+    /// Moves a file that makes no sense beside the queue, under a name of its own. It is never deleted or written over. What it held
+    /// cannot be trusted, so nothing in it goes on. What this Sutty knew of it before stays.
+    private func loadOrSetAside() throws -> [TransferJob] {
+        do { return try load() } catch let error where Self.isDamage(error) {
+            let copy = URL(fileURLWithPath: "\(file.path).damaged-\(Int(Date.now.timeIntervalSince1970))-\(UUID().uuidString.prefix(4))")
+            try FileManager.default.moveItem(at: file, to: copy)
+            (setAside, stamp) = (copy, [])
+            return []
+        }
+    }
+
     private func change(_ body: (inout [TransferJob]) throws -> Void) throws {
         try lock.withLock {
             // No other Sutty reads and saves meanwhile, so neither writes over what the other has just saved.
             let descriptor = try AppFolder.lock(file)
             defer { AppFolder.unlock(descriptor) }
-            let old = try load()
-            var jobs = old
+            let known = loaded ?? [], before = setAside, old = try loadOrSetAside()
+            var jobs = before == setAside ? old : known
             try body(&jobs)
             guard jobs != old else { return }
             let encoder = JSONEncoder()
@@ -379,6 +415,8 @@ final class TransferCenter: ObservableObject {
     @Published private(set) var jobs: [TransferJob] = []
     @Published private(set) var updated = Date()
     @Published private(set) var error: String?
+    /// The queue of before could not be read and is kept in this file.
+    @Published private(set) var damaged: URL?
     @Published private(set) var busy: Set<String> = []
     private let queue: TransferQueue
     private var workers: [(target: String, worker: () -> TransferWorker?)] = []
@@ -418,6 +456,7 @@ final class TransferCenter: ObservableObject {
             jobs = try queue.all().sorted { ($0.updated, $0.created) > ($1.updated, $1.created) }
             error = nil
         } catch { self.error = error.localizedDescription }
+        if damaged != queue.damaged { damaged = queue.damaged }
         updated = .now
     }
 

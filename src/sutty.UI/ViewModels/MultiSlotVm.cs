@@ -173,7 +173,7 @@ public sealed class MultiSlotVm : ObservableObject
         CancellationToken cancellationToken = default,
         bool terminalInputApproved = false) => CanBroadcast
         ? View is not null
-            ? View.Session.ExecuteCommandAsync(command, cancellationToken)
+            ? View.Session.ExecuteCommandAsync(command, cancellationToken, View.EncodingName)
             : terminalInputApproved
                 ? LocalView!.RunExternalCommandDetailedAsync(command, cancellationToken)
                 : Task.FromException<CommandExecutionResult>(

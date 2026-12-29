@@ -44,11 +44,13 @@ public sealed partial class HomePanel : UserControl
     private void AuthenticationChoices_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var compact = e.NewSize.Width < 420;
-        AuthenticationChoices.ColumnDefinitions[2].Width = new GridLength(compact ? 0 : 1, GridUnitType.Star);
-        AuthenticationChoices.ColumnDefinitions[3].Width = new GridLength(compact ? 0 : 1, GridUnitType.Star);
+        // An empty column still adds its spacing, so two buttons share the four columns instead.
+        foreach (var button in new[] { AuthPasswordBtn, AuthKeyBtn, AuthAgentBtn, AuthKeyboardBtn })
+            Grid.SetColumnSpan(button, compact ? 2 : 1);
+        Grid.SetColumn(AuthKeyBtn, compact ? 2 : 1);
         Grid.SetColumn(AuthAgentBtn, compact ? 0 : 2);
         Grid.SetRow(AuthAgentBtn, compact ? 1 : 0);
-        Grid.SetColumn(AuthKeyboardBtn, compact ? 1 : 3);
+        Grid.SetColumn(AuthKeyboardBtn, compact ? 2 : 3);
         Grid.SetRow(AuthKeyboardBtn, compact ? 1 : 0);
     }
 
@@ -119,6 +121,8 @@ public sealed partial class HomePanel : UserControl
     {
         EndOneTimeBastion();
         _submitted = null; // A connection that is still being made belongs to what the form held before.
+        _reconnected = draft.TerminalEncoding is { } encoding
+            ? (draft.Host?.Trim() ?? "", draft.Port, draft.Username.Trim(), encoding) : null;
         ProtocolCombo.SelectedIndex = draft.IsTelnet ? 1 : 0;
         HostBox.Text = draft.Host?.Trim() ?? "";
         PortBox.Text = (draft.Port is >= 1 and <= 65535 ? draft.Port : 22).ToString();
@@ -985,6 +989,8 @@ public sealed partial class HomePanel : UserControl
             },
         };
 
+        if (_reconnected is { } tab && (tab.Host, tab.Port, tab.Username) == (host, port, info.Username))
+            info.TerminalEncoding = tab.Encoding;
         if (_oneTimeBastionBaseline is not null)
             sutty.Command.BastionConnectionService.PrepareOneTimeConnection(info);
         await InvokeConnectRequestedAsync(info);
@@ -1025,7 +1031,9 @@ public sealed partial class HomePanel : UserControl
     /// </summary>
     public void RememberConnected(SshConnectionInfo info)
     {
-        if (!ReferenceEquals(info, _submitted) || info.IsOneTimeBastion) return;
+        if (!ReferenceEquals(info, _submitted)) return;
+        _reconnected = null; // The next connection from here is one of its own.
+        if (info.IsOneTimeBastion) return;
         var filledFromHost = _saved is { TypedRoute: null };
         _saved = SavedHostBinding.Create(info.SavedHostId, info.CredentialId, info.Host, info.Port, info.Username)
             is { } saved ? saved with
@@ -1043,6 +1051,9 @@ public sealed partial class HomePanel : UserControl
         $"{route.Type}|{route.Host}|{route.Port}|{route.Username}|{route.Command}|{auth}|{keyPath}";
 
     private SshConnectionInfo? _submitted;
+
+    // The server and the encoding of the lost tab that this form is to connect again.
+    private (string Host, int Port, string Username, string Encoding)? _reconnected;
 
     private async Task InvokeConnectRequestedAsync(SshConnectionInfo info)
     {

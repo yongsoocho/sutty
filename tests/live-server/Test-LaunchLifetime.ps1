@@ -641,6 +641,8 @@ try {
         if (!(Test-Path -LiteralPath (Join-Path $Root "direct-shell-$index"))) {
             throw 'No authenticated direct SSH PTY observed for this executable'
         }
+        # The caller has its result. The tab stays, so the window is still there to be closed.
+        Close-SharedWindow
         Write-Host "Direct SSH PEM and PTY passed for $(Split-Path -Leaf $candidate)"
     }
     # The ordinary fixture identity is valid for other users but not this one.
@@ -652,7 +654,7 @@ try {
     $terminal = Start-FixtureSession terminal '' ssh
     Wait-FixtureSession $terminal terminal-open
     # Every launch is a tab in the shared window and has no window of its own. Each
-    # process ends with its own tab, in either order, and leaves the others alone.
+    # process ends with its own session, in either order, and leaves the others alone.
     $files = Start-FixtureSession files '' sftp
     Wait-FixtureSession $files listed
     foreach ($launch in $terminal, $files) {
@@ -706,7 +708,7 @@ try {
     Wait-FixtureSession (Start-FixtureSession denied failure) '' 6 -ResultDialog
     Wait-FixtureSession (Start-FixtureSession command success) '' 0 -ResultDialog
     Wait-FixtureSession (Start-FixtureSession command failure) '' 7 -ResultDialog
-    Wait-FixtureSession (Start-FixtureSession command timeout) '' 4 90 -ResultDialog
+    Wait-FixtureSession (Start-FixtureSession command long) '' 0 100 -ResultDialog
 
     if ($TelnetPort) {
         $telnet = "-telnet 127.0.0.1 $TelnetPort"
@@ -719,7 +721,7 @@ try {
         Wait-TelnetLaunch (Start-TelnetLaunch $telnet) '^(취소|Cancel)$' 3
         Assert-TelnetConnections 0 'declined warning'
         # Accepting it opens exactly one connection, and only after the answer. The
-        # fixture ends the session, which closes the caller's window with exit code 0.
+        # fixture ends the session, which ends the caller with exit code 0 and keeps the tab.
         Wait-TelnetLaunch (Start-TelnetLaunch $telnet) '^(이해했으며 연결|I understand, connect)$' 0
         if ($script:telnetBeforeAnswer -ne 0) { throw 'Telnet connected before the warning was answered' }
         Assert-TelnetConnections 1 'accepted warning'
@@ -727,6 +729,8 @@ try {
         Wait-TelnetLaunch (Start-TelnetLaunch "telnet://127.0.0.1:$TelnetPort/") '' 0
         Assert-TelnetConnections 2 'remembered acceptance'
     }
+    # The tabs of ended sessions are still there. The titles are checked in a window of their own.
+    Close-SharedWindow
     Test-WindowTitle
 }
 finally {

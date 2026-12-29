@@ -87,6 +87,11 @@ struct HostRoute: Codable, Equatable {
     var canConnect: Bool { state == .valid }
     var kind: Kind { Kind(text: type) ?? .direct }
 
+    /// Whether a password for the way there goes to the same server and account.
+    func hasSameServer(as other: HostRoute) -> Bool {
+        (kind, host.trimmed.lowercased(), port, username.trimmed) == (other.kind, other.host.trimmed.lowercased(), other.port, other.username.trimmed)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, type, host, port, username, authMethod, privateKeyPath, command, proxyDns, disableDirect
     }
@@ -196,6 +201,9 @@ struct HostTunnel: Codable, Equatable, Hashable {
 struct HostProfile: Identifiable, Equatable {
     /// A host Sutty connects to itself, or a command that runs in a local terminal.
     static let sshKind = "SuttySsh"
+    /// An address and a port, reached in plain text. It has no sign-in, route or tunnels. Windows uses the same name.
+    static let telnetKind = "Telnet"
+    static let telnetPort = 23
 
     var id = ""
     var launchKind = HostProfile.sshKind
@@ -220,7 +228,9 @@ struct HostProfile: Identifiable, Equatable {
     var updated = Date.distantPast
     var lastConnected: Date?
 
-    var isCommand: Bool { launchKind != Self.sshKind }
+    var isSSH: Bool { launchKind == Self.sshKind }
+    var isTelnet: Bool { launchKind == Self.telnetKind }
+    var isCommand: Bool { !isSSH && !isTelnet }
     /// One server and account, however the profile is named.
     var identity: String { Self.identity(host, port, username) }
 
@@ -241,6 +251,7 @@ struct HostProfile: Identifiable, Equatable {
 
     func normalized() throws -> HostProfile {
         if isCommand { return try normalizedCommand() }
+        if isTelnet { return try normalizedTelnet() }
         var profile = self
         guard launchCommand.trimmed.isEmpty else { throw InvalidValue("An SSH profile cannot contain an external launch command.") }
         profile.launchCommand = ""
@@ -258,6 +269,21 @@ struct HostProfile: Identifiable, Equatable {
         profile.authenticationAlias = try (authenticationAlias ?? "").clean(64, "authentication alias")
         profile.route = try route.normalized()
         profile.tunnels = try tunnels.prefix(32).map { try $0.normalized() }
+        return profile
+    }
+
+    private func normalizedTelnet() throws -> HostProfile {
+        var profile = HostProfile()
+        (profile.id, profile.launchKind, profile.environment, profile.isFavorite) = (id, launchKind, environment, isFavorite)
+        profile.host = host.trimmed
+        guard Endpoint(host: profile.host, port: Self.telnetPort) != nil, profile.host.count <= 255, !profile.host.hasControlCharacters else {
+            throw InvalidValue("A valid host name or address is required.")
+        }
+        profile.port = (1...65_535).contains(port) ? port : Self.telnetPort
+        profile.displayName = displayName.trimmed.isEmpty ? profile.host : try displayName.clean(128, "saved host name")
+        profile.groupName = try groupName.clean(64, "group name")
+        profile.tags = Self.tags(tags)
+        profile.authenticationAlias = ""
         return profile
     }
 

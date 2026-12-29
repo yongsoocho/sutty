@@ -2,12 +2,14 @@
     x:Class="sutty.UI.Controls.HostCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:sutty.UI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
     <!--
-        작은 반응형 카드 (UniformGridLayout에서 한 줄에 여러 개).
+        작은 반응형 카드 (UniformGridLayout에서 한 줄에 여러 개) 또는
+        한 줄에 하나씩 이름·주소·태그·그룹을 넓게 보여 주는 행 (IsRow).
         alias / hostname / tags / 마지막 접속을 표시한다.
     -->
     <Border
@@ -42,6 +44,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock
+                    x:Name="AliasText"
+                    VerticalAlignment="Center"
                     FontSize="12.5"
                     FontWeight="SemiBold"
                     Foreground="{ThemeResource TextPrimary}"
@@ -93,46 +97,61 @@
                 </StackPanel>
             </Grid>
             <TextBlock
+                x:Name="ConnectionText"
                 FontSize="11"
                 FontFamily="Cascadia Mono, Consolas"
                 Foreground="{ThemeResource TextMuted}"
-                Text="{x:Bind Host.ConnectionLabel}"
                 TextTrimming="CharacterEllipsis" />
-            <ItemsControl
-                ItemsSource="{x:Bind Host.Tags}"
-                Visibility="{x:Bind Host.HasTags}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <ItemsWrapGrid Orientation="Horizontal" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border
-                            Margin="0,1,5,1"
-                            Padding="6,1"
-                            Background="{ThemeResource AccentTint}"
-                            CornerRadius="8">
-                            <TextBlock
-                                FontSize="9.5"
-                                Foreground="{ThemeResource SelectionForeground}"
-                                Text="{Binding}" />
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <StackPanel Orientation="Horizontal" Spacing="5">
+            <controls:TagArea x:Name="TagArea">
+                <!--  Invisible tag: cards in one section share a height, so all of them keep room for one line of tags.  -->
+                <Border Margin="0,1,5,1" Padding="6,1" HorizontalAlignment="Left"
+                        AutomationProperties.AccessibilityView="Raw" IsHitTestVisible="False" Opacity="0">
+                    <TextBlock AutomationProperties.AccessibilityView="Raw" FontSize="9.5" Text="Ag" />
+                </Border>
+                <ItemsControl
+                    x:Name="TagList"
+                    ItemsSource="{x:Bind Host.Tags}"
+                    Visibility="{x:Bind Host.HasTags}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <controls:WrapPanel Spacing="0" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border
+                                Margin="0,1,5,1"
+                                Padding="6,1"
+                                Background="{ThemeResource AccentTint}"
+                                CornerRadius="8">
+                                <TextBlock
+                                    FontSize="9.5"
+                                    Foreground="{ThemeResource SelectionForeground}"
+                                    Text="{Binding}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </controls:TagArea>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <Ellipse
                     x:Name="OutcomeDot"
+                    Margin="0,0,5,0"
                     Width="6"
                     Height="6"
                     VerticalAlignment="Center"
                     Visibility="Collapsed" />
                 <TextBlock
+                    x:Name="DetailText"
+                    Grid.Column="1"
                     FontSize="10"
                     Foreground="{ThemeResource TextFaint}"
-                    Text="{x:Bind Host.LastConnectedText}" />
-            </StackPanel>
+                    TextTrimming="CharacterEllipsis" />
+            </Grid>
         </StackPanel>
     </Border>
 </UserControl>

@@ -1242,6 +1242,7 @@ namespace sutty.UI.Views
                                 "저장된 대상, 인증 또는 경로를 확인하세요.", "Review the saved target, credentials and route."));
                         draft.SaveProfile = false;
                         draft.StartForwardingsOnConnect = false;
+                        draft.TerminalEncoding = reconnect.EncodingName;
                     }
                     if (draft.SaveProfile == false)
                     {
@@ -1657,25 +1658,27 @@ namespace sutty.UI.Views
                     return;
                 }
 
-                var leasedTargetIds = leasedTargets.Targets
-                    .Select(target => target.PersistenceId)
-                    .ToHashSet(StringComparer.Ordinal);
-                var leasedFailures = new MultiSftpBatchResult(
-                    _lastMultiSftpBatch.Failed
-                        .Where(status => leasedTargetIds.Contains(status.Target.PersistenceId))
-                        .ToArray());
+                var leasedFailures = new MultiSftpBatchResult(leasedTargets.Targets
+                    .Select(target => new MultiSftpTargetStatus(target, MultiSftpTargetState.Failed))
+                    .ToArray());
                 var progress = CreateMultiSftpProgress(panel, _lastMultiSftpQueueJobId);
                 _lastMultiSftpBatch = _lastMultiSftpOperation == MultiSftpOperation.Upload
                     ? await _multiSftpCoordinator.RetryFailedAsync(
                         _lastMultiSftpSourcePath,
                         leasedFailures,
-                        _lastMultiSftpOptions ?? CreateSftpTransferOptions(SftpConflictPolicy.Skip),
+                        (_lastMultiSftpOptions ?? CreateSftpTransferOptions(SftpConflictPolicy.Skip)) with
+                        {
+                            AskRestart = SftpConflictDialog.CreateRestartQuestion(DispatcherQueue, () => Content.XamlRoot),
+                        },
                         progress)
                     : await _multiSftpCoordinator.RetryFailedDownloadAsync(
                         _lastMultiSftpSourcePath,
                         _lastMultiSftpDestinationPath,
                         leasedFailures,
-                        _lastMultiSftpOptions ?? CreateSftpTransferOptions(SftpConflictPolicy.Skip),
+                        (_lastMultiSftpOptions ?? CreateSftpTransferOptions(SftpConflictPolicy.Skip)) with
+                        {
+                            AskRestart = SftpConflictDialog.CreateRestartQuestion(DispatcherQueue, () => Content.XamlRoot),
+                        },
                         progress);
                 PersistMultiSftpBatch(_lastMultiSftpQueueJobId, _lastMultiSftpBatch);
                 panel.CompleteSftpBatch(_lastMultiSftpBatch);
@@ -1756,6 +1759,7 @@ namespace sutty.UI.Views
                 {
                     JobId = job.Id,
                     AskConflict = SftpConflictDialog.CreateAnswers(DispatcherQueue, () => Content.XamlRoot).DecideAsync,
+                    AskRestart = SftpConflictDialog.CreateRestartQuestion(DispatcherQueue, () => Content.XamlRoot),
                 };
                 var progress = CreateMultiSftpProgress(panel, job.Id);
                 using var leasedTargets = AcquireMultiSftpTargetLeases(
@@ -1846,8 +1850,13 @@ namespace sutty.UI.Views
                     if (!acquired || lease is null)
                         continue;
 
-                    claimedTargets.Add(target);
                     leases.Add(lease);
+                    var earlier = retryOnly
+                        ? _sftpTransferQueue.Get(jobId)?.Targets.FirstOrDefault(item => item.Id == target.PersistenceId) : null;
+                    claimedTargets.Add(target with
+                    {
+                        ExpectsPartial = earlier is not null && SftpTransferQueueStore.HasEarlierProgress(earlier),
+                    });
                     // Establish the attempt synchronously under its execution lease.
                     // Posted Progress<T> callbacks are observations, never retry authority.
                     _sftpTransferQueue.UpdateTarget(jobId, target.PersistenceId, SftpQueueTargetState.Running);
@@ -2108,7 +2117,7 @@ namespace sutty.UI.Views
 
         private sealed record BroadcastTarget(
             MultiSlotVm Slot, ISshSession? Session, LocalTerminalView? LocalView,
-            BroadcastCommandMode Mode, string Identity, string Title, bool IsProduction, string TabSuffix)
+            BroadcastCommandMode Mode, string Identity, string Title, bool IsProduction, string TabSuffix, string? Encoding)
         {
             public string CommandHeader(string command) =>
                 TabSuffix.Length == 0 ? $"$ {command}" : $"{Title} · {Identity}\n$ {command}";
@@ -2200,7 +2209,7 @@ namespace sutty.UI.Views
 
             var targets = selected.Select(slot => new BroadcastTarget(
                 slot, slot.View?.Session, slot.LocalView, slot.ExecutionMode,
-                slot.HostText, slot.DisplayTitle, slot.IsProduction, slot.TabSuffix)).ToArray();
+                slot.HostText, slot.DisplayTitle, slot.IsProduction, slot.TabSuffix, slot.View?.EncodingName)).ToArray();
             var terminalInputCount = targets.Count(target => target.Mode == BroadcastCommandMode.TerminalInput);
             var sshExecCount = targets.Length - terminalInputCount;
             var review = new StackPanel { Spacing = 10 };
@@ -2350,10 +2359,19 @@ namespace sutty.UI.Views
             BroadcastTarget target, string command, bool terminalInputApproved, CancellationToken cancellationToken)
         {
             var slot = target.Slot;
+            // Only this target reads it otherwise. The others get the command.
+            if (target.Session is not null && !new sutty.Core.Terminal.TerminalTextEncoding(target.Encoding).TryEncode(command, out _))
+            {
+                slot.ResultText = Helpers.Loc.T("미실행", "not started");
+                slot.LastOutput = $"{target.CommandHeader(command)}\n\n" + Helpers.Loc.T(
+                    $"{target.Encoding} 인코딩으로 쓸 수 없는 문자가 있어 보내지 않았습니다.",
+                    $"Not sent: it has characters that {target.Encoding} cannot write.");
+                return;
+            }
             slot.ResultText = Helpers.Loc.T("실행 중", "running");
             var result = await BroadcastCommandExecution.RunApprovedAsync(
                 token => target.Session is { } session
-                    ? session.ExecuteCommandAsync(command, token)
+                    ? session.ExecuteCommandAsync(command, token, target.Encoding)
                     : target.LocalView!.RunExternalCommandDetailedAsync(command, token),
                 target.Mode, terminalInputApproved, cancellationToken);
             slot.ResultText = result.Outcome switch
@@ -3350,6 +3368,7 @@ namespace sutty.UI.Views
                 draft.SavedHostId = null;
                 draft.CredentialId = null;
                 draft.PortForwardings.Clear();
+                draft.TerminalEncoding = sourceView.EncodingName;
 
                 var dialog = new ContentDialog
                 {
