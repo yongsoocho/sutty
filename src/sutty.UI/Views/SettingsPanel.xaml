@@ -301,6 +301,20 @@
                                             ValueChanged="NumberBox_ValueChanged"
                                             Style="{StaticResource SettingsNumber}" />
                                     </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock
+                                            Style="{StaticResource SettingsLabel}"
+                                            Text="{x:Bind h:Loc.T('터미널 인코딩 (새 SSH·Telnet 세션)', 'TERMINAL ENCODING (NEW SSH AND TELNET SESSIONS)')}" />
+                                        <ComboBox
+                                            x:Name="TerminalEncodingCombo"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('터미널 인코딩', 'Terminal encoding')}"
+                                            ToolTipService.ToolTip="{x:Bind h:Loc.T('열려 있는 탭은 바뀌지 않습니다. 탭마다 터미널 옆의 메뉴에서 바꿀 수 있습니다.', 'Open tabs keep theirs. Each tab can change its own in the menu beside its terminal.')}"
+                                            HorizontalAlignment="Stretch"
+                                            CornerRadius="7"
+                                            FontSize="12.5"
+                                            MinHeight="36"
+                                            SelectionChanged="TerminalEncodingCombo_SelectionChanged" />
+                                    </StackPanel>
                                 </Grid>
                                 <ToggleSwitch
                                     x:Name="ContrastCorrectionToggle"
@@ -522,7 +536,7 @@
                                         Style="{StaticResource SettingsNumber}" />
                                 </StackPanel>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="KEEP-ALIVE INTERVAL (SECONDS)" />
+                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'KEEP-ALIVE INTERVAL (SECONDS)')}" />
                                     <NumberBox
                                         x:Name="KeepAliveBox"
                                         AutomationProperties.Name="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'Keep-alive interval in seconds')}"
@@ -684,7 +698,9 @@
                     <!--  ── Security / Known Hosts ──  -->
                     <StackPanel
                         x:Name="SecurityPane"
+                        Spacing="12"
                         Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('보안', 'Security')}" />
                         <Expander Header="{x:Bind h:Loc.T('고급 · Known Hosts 관리', 'Advanced · Known Hosts management')}">
                             <local:KnownHostsManagerPanel x:Name="KnownHostsPanel" />
                         </Expander>
@@ -743,7 +759,7 @@
                                     Foreground="{ThemeResource TextMuted}"
                                     Text="{x:Bind h:Loc.T('입력값과 드래그 변경 모두 자동 저장되며 즉시 적용됩니다.', 'Typed and dragged size changes save automatically and apply immediately.')}"
                                     TextWrapping="Wrap" />
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="MAIN WINDOW (WIDTH × HEIGHT)" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('기본 창 크기 (너비 × 높이)', 'MAIN WINDOW (WIDTH × HEIGHT)')}" />
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -770,7 +786,7 @@
                                         ValueChanged="NumberBox_ValueChanged"
                                         Style="{StaticResource SettingsNumber}" />
                                 </Grid>
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="RIGHT PANEL WIDTH (PX, 300~800)" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('오른쪽 패널 너비 (픽셀, 300~800)', 'RIGHT PANEL WIDTH (PX, 300~800)')}" />
                                 <NumberBox
                                     x:Name="PanelWidthBox"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽 패널 너비', 'Right panel width')}"
@@ -802,11 +818,13 @@
                                         Height="64"
                                         Background="{ThemeResource AccentTint}"
                                         CornerRadius="14">
+                                        <!--  The logo in the left rail already draws the geometry of the style, which only one Path can.  -->
                                         <Path
                                             Width="36"
                                             Height="36"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
+                                            Data="F0 M44 24 H212 A20 20 0 0 1 232 44 V212 A20 20 0 0 1 212 232 H44 A20 20 0 0 1 24 212 V44 A20 20 0 0 1 44 24 Z M75.6 121 H65 C64 117 62 116 58.5 116 C55 116 53 117 53 119 C53 124 76.6 120 76.6 136 C76.6 144 70 149.3 59 149.3 C48 149.3 41 144 40.7 135 H52 C52 139 55 140.7 59 140.7 C63 140.7 65.5 139 65.5 137 C65.5 131 42 136 42 120 C42 112 49 107 59 107 C69 107 75 112 75.6 121 Z M80.6 108 H91.6 V131.5 C91.6 137 94 139.5 98.4 139.5 C104 139.5 107 136 107 130 V108 H118 V148 H107 V145 C104 148 101 149 96 149 C86 149 80.6 143 80.6 133 Z M121.4 108 H127.4 V97 L138.3 93.8 V108 H151.5 V97 L162.4 93.8 V108 H171 V117.4 H162.4 V134 Q162.4 140 172 138.8 V148 Q151.5 152 151.5 135 V117.4 H138.3 V134 Q138.3 140 148 138.8 V148 Q127.4 152 127.4 135 V117.4 H121.4 Z M174 108 H185.3 L194.7 132.3 L203.8 108 H215.3 L193.8 162 H182.5 L188.7 146 Z"
                                             Style="{StaticResource AppLogo}" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">

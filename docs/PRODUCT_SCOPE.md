@@ -83,7 +83,7 @@ The planned GitHub catalog (#50) lists reviewed packages for explicit import, in
 
 ### Explicitly unsupported
 
-- FTP/FTPS, Telnet, Serial, RDP, VNC, and a built-in X server
+- FTP/FTPS, Serial, RDP, VNC, and a built-in X server
 - cloud accounts, cloud sync, hosted vaults, or a central control plane
 - centralized identity, access policy, activity collection, or remote configuration enforcement
 - terminal collaboration, mobile clients, and non-Windows desktop clients
@@ -182,7 +182,7 @@ GitHub 카탈로그(#50)에서 검토된 패키지를 찾아 직접 가져오기
 
 ### 명시적 미지원
 
-- FTP/FTPS, Telnet, Serial, RDP, VNC, 내장 X Server
+- FTP/FTPS, Serial, RDP, VNC, 내장 X Server
 - 클라우드 계정·동기화, 호스팅 Vault, 중앙 제어면
 - 중앙 사용자 관리·접근 정책·활동 수집·원격 설정 강제
 - 터미널 협업, 모바일 클라이언트, Windows 이외 데스크톱 클라이언트

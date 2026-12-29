@@ -27,13 +27,13 @@ Settings → Terminal의 **터미널 글꼴**은 Consolas, Cascadia Mono, Cascad
 
 Transfers나 `Alt+9`의 파일 탐색은 현재 선택한 셸을 따릅니다. SSH에서는 같은 세션의 Local/Remote Files를, PowerShell/CMD에서는 프롬프트가 알린 현재 작업 폴더를 표시합니다. 다른 서버를 대신 선택하지 않으며 외부 탭이나 선택한 셸이 없으면 이 PC의 로컬 홈 폴더를 표시하고 별도 SSH 연결을 안내합니다. 로컬 탐색기의 폴더 이동은 셸의 디렉터리를 바꾸지 않고 **현재 셸 폴더**로 다시 따라갈 수 있습니다. 직접 실행한 SSH/Multipass는 터미널 전용이며 원격 Files·Tunnels를 통합하지 않습니다. 호스트 가져오기 또는 저장 호스트 연결로 통합 도구를 사용하세요.
 
-1. Home 패널에서 빠른 연결을 하거나 Hosts에서 저장 호스트를 엽니다. 처음 보는 SSH 호스트 키는 지문을 확인합니다.
+1. Home 패널에서 빠른 연결을 하거나 Hosts에서 저장 호스트를 엽니다. 저장 호스트를 오른쪽 클릭하고 **연결 정보 편집**을 누르면 Home 양식에서 주소·포트·계정을 고칠 수 있으며, 연결에 성공하면 갱신합니다. 처음 보는 SSH 호스트 키는 지문을 확인합니다.
 2. 서버 탭의 Files를 터미널 옆이나 아래에 엽니다. 넓은 Files 화면에서는 왼쪽이 이 PC, 오른쪽이 선택한 서버이며, 좁아지면 두 패널을 위아래로 배치합니다.
 3. 각 패널의 경로 입력, 뒤로/앞으로, 상위 폴더, 새로고침으로 이동합니다. 이름·크기·수정일 정렬, 역순, 숨김 항목 표시를 선택할 수 있습니다. 폴더가 먼저 표시됩니다.
 4. 원격 즐겨찾기 메뉴에서 현재 경로를 저장하거나 삭제합니다. 즐겨찾기는 저장 호스트별로 구분되며 로컬에만 보관됩니다.
 5. 파일·폴더를 선택하고 반대쪽 패널 또는 폴더로 드래그합니다. 업로드·다운로드 버튼과 Windows 탐색기에서 원격 패널로 드롭하는 방법도 사용할 수 있습니다. 드롭은 복사이며 원본을 삭제하지 않습니다.
 
-전송은 기존 충돌 확인·대기열·부분 파일·검증·최종 반영 절차를 거칩니다. 다른 탭으로 이동해도 전송 대상 서버와 경로는 고정됩니다. 보통 전송의 일시정지·재개·재시도는 Transfers에서 처리합니다. 연결되지 않은 서버에는 실행할 수 없는 동작을 활성화하지 않습니다.
+전송은 대기열·부분 파일·검증·최종 반영 절차를 거칩니다. 같은 이름이 실제로 있을 때만 건너뛰기·덮어쓰기·새 이름을 묻고, **이 전송 작업의 나머지 충돌에도 적용**을 체크한 경우에만 같은 선택을 이어서 씁니다. 폴더는 새 이름을 한 번만 정하고 안의 이름은 그대로 둡니다. 따로 실행한 Sutty는 자기 대기열을 쓰며 같은 전송을 동시에 실행하지 않습니다. 다른 탭으로 이동해도 전송 대상 서버와 경로는 고정됩니다. 보통 전송의 일시정지·재개·재시도는 Transfers에서 처리합니다. 연결되지 않은 서버에는 실행할 수 없는 동작을 활성화하지 않습니다.
 
 셸 사용 후 로그아웃하면 기본적으로 해당 탭만 자동으로 닫습니다. 연결이 끊겼거나 서버가 유휴 상태의 셸을 끝낸 탭은 닫지 않고 출력과 재연결 버튼을 남깁니다. 설정에서 자동 닫기를 끄면 종료된 탭을 유지합니다. 마지막 탭이 닫히면 직접 닫았든 자동으로 닫혔든 Home으로 돌아가며 셸을 다시 실행하지 않습니다. 설정에서 **마지막 세션을 닫으면 Sutty 종료**를 켜면(기본 꺼짐) 마지막 탭이 닫힐 때 Sutty도 종료합니다. 로컬 탭이나 Sutty를 닫으면 그 탭의 셸과 콘솔을 끝냅니다. 셸에서 따로 실행한 프로그램이 계속 실행될지는 Windows와 셸의 기본 동작을 따릅니다. 최초 연결 실패는 진단하도록 남겨두고, 전송·편집 복구가 필요하면 기존 확인창을 유지합니다. 입력한 logout 문자열이 아닌 실제 PTY·프로세스·연결 상태를 사용합니다.
 
@@ -78,9 +78,9 @@ Home의 **한 줄 연결**은 열기에 성공하면 입력을 비웁니다. 여
 
 ## 터미널과 터널
 
-Files의 **터미널에서 열기**는 안전하게 인용한 `cd` 명령을 준비하고 복사합니다. 터미널에 입력하거나 실행하지 않습니다. 사용자는 정상 셸 프롬프트인지 확인한 뒤 직접 붙여넣고 실행합니다. 터미널 화면의 **파일 경로 열기**에 절대 경로를 입력하면 같은 서버의 Files로 이동합니다. 서버 출력을 자동으로 읽거나 주기적으로 `pwd`를 실행하지 않습니다.
+Files의 **터미널에서 열기**는 안전하게 인용한 `cd` 명령을 준비하고 복사합니다. 터미널에 입력하거나 실행하지 않습니다. 사용자는 정상 셸 프롬프트인지 확인한 뒤 직접 붙여넣고 실행합니다. `Alt+9`로 같은 서버의 Files를 열어 경로 칸에 절대 경로를 입력하면 그곳으로 이동합니다. 서버 출력을 자동으로 읽거나 주기적으로 `pwd`를 실행하지 않습니다.
 
-서버 탭의 Tunnels에서 Local·Remote·Dynamic 규칙의 시작·중지·실패 상태를 확인합니다. **추가**는 이번 세션에 중지 상태로 규칙을 만들고 **시작**으로 실행합니다. 기본 수신 주소는 `127.0.0.1`이며 외부 주소는 노출 경고를 확인해야 합니다. 포트 충돌이나 목적지 연결 오류는 해당 터널에 표시되고 정상 SSH 연결은 유지됩니다. 세션 종료 시 수신 포트를 정리합니다. 실행 중 추가한 규칙은 이번 세션에만 적용되며, 계속 사용할 규칙은 저장 호스트의 연결 설정에서 구성합니다.
+서버 탭을 오른쪽 클릭하고 **포트 포워딩**을 열어 Local·Remote·Dynamic 규칙의 시작·중지·실패 상태를 확인합니다. **추가**는 이번 세션에 중지 상태로 규칙을 만들고 **시작**으로 실행합니다. 기본 수신 주소는 `127.0.0.1`이며 외부 주소는 노출 경고를 확인해야 합니다. 포트 충돌이나 목적지 연결 오류는 해당 터널에 표시되고 정상 SSH 연결은 유지됩니다. 세션 종료 시 수신 포트를 정리합니다. 실행 중 추가한 규칙은 이번 세션에만 적용되며, 계속 사용할 규칙은 저장 호스트의 연결 설정에서 구성합니다.
 
 ## 호스트 정리와 공유
 
@@ -146,6 +146,6 @@ Use **★ Save** to keep a validated command, then select a favorite or recent e
 
 This development build adds folder navigation history, sorting, hidden-file controls, per-host remote bookmarks and copy-only pane-to-pane drag and drop. Remote text editing uses a local executable, explicit upload by default, an optional per-file save-upload switch, immutable upload copies, size/time and bounded remote SHA-256 content conflict checks and the existing verified transfer queue. Files remain recoverable under `%LOCALAPPDATA%\sutty\edits`; close the external editor and remove sensitive copies yourself when finished. Generic queue retry cannot bypass edit review after failure/restart. Edited files are limited to 8 MiB, with eight open copies per session.
 
-Files → Terminal prepares/copies a quoted command without injecting or executing it. Open file path navigates the same session's Files explicitly. Tunnels provides session-local add/start/stop and real listener/error states with loopback defaults and explicit external-bind consent. Host menus provide duplication and authentication aliases; Settings retains host import. The Hosts/History sharing/import button is removed; sharing storage/preview code remains in the source. Each host/history card has an upper-right X with confirmation. Deleting a recent record preserves saved hosts, favorites, and other records. Export omits credentials, local key paths, trust records and history. External ProxyCommand profiles must be configured manually on the receiving PC.
+Files → Terminal prepares/copies a quoted command without injecting or executing it. `Alt+9` opens the same session's Files, whose path box accepts an absolute path. **Port forwarding** in the tab's right-click menu provides session-local add/start/stop and real listener/error states with loopback defaults and explicit external-bind consent. Host menus provide duplication and authentication aliases; Settings retains host import. The Hosts/History sharing/import button is removed; sharing storage/preview code remains in the source. Each host/history card has an upper-right X with confirmation. Deleting a recent record preserves saved hosts, favorites, and other records. Export omits credentials, local key paths, trust records and history. External ProxyCommand profiles must be configured manually on the receiving PC.
 
 Use the existing Windows Alpha build/publish commands. This is still an Alpha implementation: real-server/editor/drag-and-drop acceptance, the terminal compatibility matrix and production-signed installation remain unverified for these changes. **Windows UI automation on 2026-09-22 was stopped by the user's Escape input**, before acceptance of the rebuilt layout and manual clipboard interaction. The earlier live-server attempt was blocked by the unavailable local Docker engine. No new account service, cloud backend or central administration has been introduced.

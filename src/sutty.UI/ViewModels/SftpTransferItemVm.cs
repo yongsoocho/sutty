@@ -77,6 +77,12 @@ public sealed class SftpTransferItemVm : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Shows how far a transfer of an earlier connection got, before it is resumed.</summary>
+    public void RestoreProgress(long bytesTransferred)
+    {
+        if (TotalBytes > 0) Progress = (double)bytesTransferred / TotalBytes;
+    }
+
     public SftpTransferState State
     {
         get => _state;

@@ -30,7 +30,13 @@ public sealed partial class PaneView : UserControl
     {
         PaneId = paneId;
         InitializeComponent();
-        TabStrip.SizeChanged += (_, _) => FitTabHeaders();
+        TabStrip.SizeChanged += (_, args) =>
+        {
+            FitTabHeaders();
+            // A strip that got narrower keeps its scroll position, which can leave the selected tab outside.
+            if (args.NewSize.Width < args.PreviousSize.Width)
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ShowSelectedTab);
+        };
         RefreshLanguage();
     }
 
@@ -51,6 +57,12 @@ public sealed partial class PaneView : UserControl
         // never stays with the session of another pane.
         IsTabStop = !onlyPane;
         FitTabHeaders();
+    }
+
+    private void ShowSelectedTab()
+    {
+        if (TabStrip.SelectedItem is TabViewItem { IsLoaded: true } tab)
+            tab.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     // SizeToContent otherwise lets a long header push its own close button out

@@ -47,6 +47,10 @@ public sealed partial class SshNetSftpService
     public Task DeletePathRecursiveAsync(string path, CancellationToken ct = default)
         => SerializedAsync(() => DeletePathRecursively(Client, path, ct), ct);
 
+    public Task<int> GetPermissionsAsync(string path, CancellationToken ct = default) => SerializedAsync(
+        () => Convert.ToInt32(SftpFileMetadata.Mode(Client.GetAttributes(RemotePath.Normalize(path))).ToString(CultureInfo.InvariantCulture), 8),
+        ct);
+
     public Task ChangePermissionsAsync(
         string path,
         int unixMode,
@@ -88,22 +92,23 @@ public sealed partial class SshNetSftpService
         await _operationGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await EnsureConnectedAsync(ct).ConfigureAwait(false);
             if (File.Exists(localPath))
             {
                 var info = new FileInfo(localPath);
                 using var fileRecord = OpenJobRecord(normalizedOptions, SftpTransferDirection.Upload, info.FullName, destination);
-                var file = await UploadFileWithRetryAsync(
+                var file = await AskOnConflictAsync(normalizedOptions, fileOptions => UploadFileWithRetryAsync(
                     info.FullName,
                     destination,
                     info.Name,
-                    normalizedOptions,
+                    fileOptions,
                     progress,
                     previousBytes: 0,
                     totalBytes: info.Length,
                     filesCompleted: 0,
                     totalFiles: 1,
-                    KeepBoth.For(normalizedOptions, fileRecord, info.Name),
-                    ct).ConfigureAwait(false);
+                    KeepBoth.For(fileOptions, fileRecord, info.Name),
+                    ct), ct).ConfigureAwait(false);
                 fileRecord.Complete();
                 ReportCompleted(
                     progress,
@@ -129,6 +134,10 @@ public sealed partial class SshNetSftpService
 
             var root = new DirectoryInfo(localPath);
             using var record = OpenJobRecord(normalizedOptions, SftpTransferDirection.Upload, root.FullName, destination);
+            if (await ChooseFolderAsync(normalizedOptions, record, root.FullName, destination, path => Client.Exists(path), ct)
+                    .ConfigureAwait(false) is not { } uploadFolder)
+                return SkippedFolder(SftpTransferDirection.Upload, root.FullName, destination, record, started);
+            destination = uploadFolder;
             progress?.Report(new SftpTransferProgress(
                 SftpTransferDirection.Upload,
                 SftpTransferPhase.Enumerating,
@@ -180,18 +189,18 @@ public sealed partial class SshNetSftpService
             {
                 ct.ThrowIfCancellationRequested();
                 var remoteFile = CombineRelative(destination, localFile.RelativePath);
-                var result = await UploadFileWithRetryAsync(
+                var result = await AskOnConflictAsync(normalizedOptions, fileOptions => UploadFileWithRetryAsync(
                     localFile.Info.FullName,
                     remoteFile,
                     localFile.RelativePath,
-                    normalizedOptions,
+                    fileOptions,
                     progress,
                     transferredBytes,
                     totalBytes,
                     filesCompleted,
                     tree.Files.Count,
-                    KeepBoth.For(normalizedOptions, record, localFile.RelativePath),
-                    ct).ConfigureAwait(false);
+                    KeepBoth.For(fileOptions, record, localFile.RelativePath),
+                    ct), ct).ConfigureAwait(false);
                 transferredBytes += localFile.Info.Length;
                 copiedBytes += result.Bytes;
                 resumedBytes += result.ResumedBytes;
@@ -242,6 +251,7 @@ public sealed partial class SshNetSftpService
         await _operationGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await EnsureConnectedAsync(ct).ConfigureAwait(false);
             var attributes = await RunWithRetryAsync(
                 SftpTransferDirection.Download,
                 RemotePath.GetName(source),
@@ -258,19 +268,19 @@ public sealed partial class SshNetSftpService
             if (!attributes.IsDirectory)
             {
                 var name = Path.GetFileName(destination);
-                var file = await DownloadFileWithRetryAsync(
+                var file = await AskOnConflictAsync(normalizedOptions, fileOptions => DownloadFileWithRetryAsync(
                     source,
                     destination,
                     RemotePath.GetName(source),
-                    normalizedOptions,
+                    fileOptions,
                     progress,
                     previousBytes: 0,
                     totalBytes: attributes.Size,
                     filesCompleted: 0,
                     totalFiles: 1,
-                    KeepBoth.For(normalizedOptions, record, name, () =>
+                    KeepBoth.For(fileOptions, record, name, () =>
                         new LocalDownloadNames(Path.GetDirectoryName(destination)!, [name], record)),
-                    ct).ConfigureAwait(false);
+                    ct), ct).ConfigureAwait(false);
                 record.Complete();
                 ReportCompleted(
                     progress,
@@ -291,6 +301,10 @@ public sealed partial class SshNetSftpService
                     file.Skipped ? 1 : 0);
             }
 
+            if (await ChooseFolderAsync(normalizedOptions, record, source, destination,
+                    path => Directory.Exists(path) || File.Exists(path), ct).ConfigureAwait(false) is not { } downloadFolder)
+                return SkippedFolder(SftpTransferDirection.Download, source, destination, record, started);
+            destination = downloadFolder;
             progress?.Report(new SftpTransferProgress(
                 SftpTransferDirection.Download,
                 SftpTransferPhase.Enumerating,
@@ -332,10 +346,10 @@ public sealed partial class SshNetSftpService
                 ct.ThrowIfCancellationRequested();
                 var (localFile, taken) = names.AddFile(remoteFile.RelativePath);
                 // Nobody agreed to replace what has the numbered name, so there it always keeps both.
-                var fileOptions = taken
+                var namedOptions = taken
                     ? normalizedOptions with { ConflictPolicy = SftpConflictPolicy.Rename }
                     : normalizedOptions;
-                var result = await DownloadFileWithRetryAsync(
+                var result = await AskOnConflictAsync(namedOptions, fileOptions => DownloadFileWithRetryAsync(
                     remoteFile.Entry.FullPath,
                     localFile,
                     remoteFile.RelativePath,
@@ -346,7 +360,7 @@ public sealed partial class SshNetSftpService
                     filesCompleted,
                     files.Count,
                     KeepBoth.For(fileOptions, record, remoteFile.RelativePath, () => names, taken),
-                    ct).ConfigureAwait(false);
+                    ct), ct).ConfigureAwait(false);
                 transferredBytes += remoteFile.Entry.Size;
                 copiedBytes += result.Bytes;
                 resumedBytes += result.ResumedBytes;
@@ -378,6 +392,63 @@ public sealed partial class SshNetSftpService
         {
             _operationGate.Release();
         }
+    }
+
+    /// <summary>
+    /// Sends one file. If its name is taken and nobody has decided about that yet, asks, then sends it
+    /// once more with the answer. Files without a conflict cost no question and no extra request.
+    /// </summary>
+    private static async Task<FileTransferResult> AskOnConflictAsync(
+        SftpTransferOptions options, Func<SftpTransferOptions, Task<FileTransferResult>> transfer, CancellationToken ct)
+    {
+        try { return await transfer(options).ConfigureAwait(false); }
+        catch (SftpTransferConflictException conflict) when (options.AskConflict is not null)
+        {
+            if (await options.AskConflict(new SftpConflict(conflict.SourcePath, conflict.DestinationPath), ct)
+                    .ConfigureAwait(false) is not { } answer) throw;
+            return await transfer(options with { ConflictPolicy = answer }).ConfigureAwait(false);
+        }
+    }
+
+    // No file of a folder has this name, so the record can hold the folder itself beside them.
+    private const string FolderItself = "/";
+
+    /// <summary>
+    /// Where a folder goes when its name can be taken. A new name is chosen once, for the folder. What
+    /// is inside keeps its names. An interrupted job finds its folder again. Null skips the folder.
+    /// </summary>
+    private static async Task<string?> ChooseFolderAsync(
+        SftpTransferOptions options, SftpTransferJobRecord record, string source, string destination,
+        Func<string, bool> exists, CancellationToken ct)
+    {
+        if (options.EffectiveConflictPolicy != SftpConflictPolicy.Ask || options.AskConflict is not { } ask) return destination;
+        // The record is a file on this PC. It names this folder, a numbered one beside it, or nothing.
+        if (record.Chosen(FolderItself) is { } chosen && (chosen == destination || NumberedFolders(destination).Contains(chosen)))
+            return chosen;
+        if (await Task.Run(() => exists(destination), ct).ConfigureAwait(false))
+        {
+            switch (await ask(new SftpConflict(source, destination, IsDirectory: true), ct).ConfigureAwait(false))
+            {
+                case null: throw new SftpTransferConflictException(source, destination);
+                case SftpConflictPolicy.Skip: return null;
+                case SftpConflictPolicy.Rename:
+                    destination = await Task.Run(() => NumberedFolders(destination).First(path => !exists(path)), ct).ConfigureAwait(false);
+                    break;
+            }
+        }
+        record.Choose(FolderItself, destination);
+        return destination;
+    }
+
+    // A folder has no extension: "v1.2" becomes "v1.2 (1)".
+    private static IEnumerable<string> NumberedFolders(string path) =>
+        Enumerable.Range(1, 9_999).Select(index => $"{path} ({index})");
+
+    private static SftpTransferResult SkippedFolder(
+        SftpTransferDirection direction, string source, string destination, SftpTransferJobRecord record, long started)
+    {
+        record.Complete();
+        return new SftpTransferResult(direction, source, destination, 0, 0, 0, null, Stopwatch.GetElapsedTime(started), FilesSkipped: 1);
     }
 
     private async Task<FileTransferResult> UploadFileWithRetryAsync(
@@ -482,6 +553,7 @@ public sealed partial class SshNetSftpService
         }
 
         var (id, partialPath) = StagedNames(SftpTransferDirection.Upload, source.FullName, remotePath);
+        using var claim = _checkpointStore.ClaimStagedFile(id);
         var checkpoint = _checkpointStore.Load(id, ct);
         var offset = 0L;
 
@@ -493,7 +565,8 @@ public sealed partial class SshNetSftpService
             if (destinationAttributes.IsDirectory)
                 throw new IOException($"A remote directory already exists: {remotePath}");
 
-            if (options.VerifyChecksum && options.EffectiveConflictPolicy is not (SftpConflictPolicy.Skip or SftpConflictPolicy.NewerOnly or SftpConflictPolicy.Rename) &&
+            // A job that asks has not noted which files it finished before an interruption.
+            if ((options.VerifyChecksum || options.AskConflict is not null) && options.EffectiveConflictPolicy is not (SftpConflictPolicy.Skip or SftpConflictPolicy.NewerOnly or SftpConflictPolicy.Rename) &&
                 destinationAttributes.IsRegularFile && destinationAttributes.Size == source.Length &&
                 destinationAttributes.LastWriteTimeUtc == SftpFileMetadata.WholeSecondUtc(source.LastWriteTimeUtc))
             {
@@ -666,7 +739,7 @@ public sealed partial class SshNetSftpService
         }
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         var replaceExistingDestination = false;
-        if (File.Exists(destination) && options.VerifyChecksum &&
+        if (File.Exists(destination) && (options.VerifyChecksum || options.AskConflict is not null) &&
             options.EffectiveConflictPolicy is not (SftpConflictPolicy.Skip or SftpConflictPolicy.NewerOnly or SftpConflictPolicy.Rename))
         {
             var existing = new FileInfo(destination);
@@ -711,6 +784,7 @@ public sealed partial class SshNetSftpService
         }
 
         var (id, partialPath) = StagedNames(SftpTransferDirection.Download, remotePath, destination);
+        using var claim = _checkpointStore.ClaimStagedFile(id);
         var checkpoint = _checkpointStore.Load(id, ct);
         var offset = 0L;
         if (options.Resume && checkpoint is not null &&
@@ -933,6 +1007,7 @@ public sealed partial class SshNetSftpService
     private static bool IsTransient(Exception error) => error switch
     {
         OperationCanceledException => false,
+        SftpTransferConflictException => false,
         SftpPathNotFoundException => false,
         SftpPermissionDeniedException => false,
         SshAuthenticationException => false,
@@ -944,6 +1019,7 @@ public sealed partial class SshNetSftpService
         EndOfStreamException => true,
         ObjectDisposedException => true,
         IOException => true,
+        InvalidOperationException { Message: NotConnected } => true,
         InvalidOperationException invalid when invalid.Message.Contains(
             "not connected", StringComparison.OrdinalIgnoreCase) => true,
         _ => false,
@@ -1424,10 +1500,19 @@ public sealed partial class SshNetSftpService
         {
             client.RenameFile(partialPath, destinationPath);
         }
-        catch
+        catch (Exception error) when (backupPath is not null)
         {
-            if (backupPath is not null && client.Exists(backupPath) && !client.Exists(destinationPath))
-                client.RenameFile(backupPath, destinationPath);
+            try
+            {
+                if (client.Exists(backupPath) && !client.Exists(destinationPath))
+                    client.RenameFile(backupPath, destinationPath);
+            }
+            catch (Exception restoreError)
+            {
+                // Often the connection is gone. The user has to know where the original is.
+                throw new SftpOriginalRetainedException(destinationPath, backupPath,
+                    new AggregateException(error, restoreError));
+            }
             throw;
         }
 
@@ -1479,6 +1564,20 @@ public sealed partial class SshNetSftpService
     private sealed record LocalTree(List<LocalDirectory> Directories, List<LocalFile> Files);
 }
 
+/// <summary>
+/// Replacing a remote file stopped halfway, and the original could not be put back under its name.
+/// Never retried by itself: another attempt would leave the original behind unnoticed.
+/// </summary>
+public sealed class SftpOriginalRetainedException(string destinationPath, string backupPath, Exception inner)
+    : Exception($"덮어쓰기가 중단되었습니다. 원본은 서버에 '{backupPath}' 이름으로 남아 있을 수 있습니다. " +
+        $"다시 연결한 뒤 '{destinationPath}'이(가) 없으면 이 파일의 이름을 되돌리세요. / " +
+        $"Overwriting was interrupted. The original can still be on the server as '{backupPath}'. " +
+        $"Reconnect and, if '{destinationPath}' is missing, rename that file back.", inner)
+{
+    public string DestinationPath { get; } = destinationPath;
+    public string BackupPath { get; } = backupPath;
+}
+
 public sealed class SftpChecksumMismatchException(string sourcePath, string destinationPath)
     : IOException($"SHA-256 verification failed: {sourcePath} -> {destinationPath}")
 {
@@ -1486,9 +1585,14 @@ public sealed class SftpChecksumMismatchException(string sourcePath, string dest
     public string DestinationPath { get; } = destinationPath;
 }
 
+/// <summary>Another window or app instance runs this transfer. Not retried: the other one finishes it.</summary>
+public sealed class SftpTransferBusyException(Exception inner)
+    : Exception("다른 Sutty 창에서 같은 파일을 전송하고 있습니다. 끝난 뒤 다시 시도하세요. / " +
+        "Another Sutty window is transferring this file. Try again when it has finished.", inner);
+
 /// <summary>Raised when a job retained the interactive Ask policy but reaches a collision.</summary>
 public sealed class SftpTransferConflictException(string sourcePath, string destinationPath)
-    : IOException($"A transfer conflict requires a decision: {sourcePath} -> {destinationPath}")
+    : IOException($"같은 이름이 있어 처리 방법을 선택해야 합니다. / The name is taken and needs a decision: {sourcePath} -> {destinationPath}")
 {
     public string SourcePath { get; } = sourcePath;
     public string DestinationPath { get; } = destinationPath;

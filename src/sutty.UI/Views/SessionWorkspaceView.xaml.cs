@@ -55,13 +55,9 @@ public sealed partial class SessionWorkspaceView : UserControl
                 SettingsService.Current.TerminalMode));
 
         InitializeComponent();
-        if (info.Mode != SessionMode.Integrated)
-        {
-            WorkspaceNavigation.Visibility = Visibility.Collapsed;
-            OpenFilesPathButton.Visibility = Visibility.Collapsed;
-        }
         if (info.Mode == SessionMode.SftpOnly)
         {
+            FilesOnlyHeader.Visibility = Visibility.Visible;
             InteractivePane.Visibility = Visibility.Collapsed;
             FilesPanel.PreferRemotePane = true;
         }
@@ -80,7 +76,6 @@ public sealed partial class SessionWorkspaceView : UserControl
         RefreshTunnels();
 
         NavigateTo(ViewModel.CurrentSection);
-        ActualThemeChanged += (_, _) => UpdateNavigationVisuals();
     }
 
     public void NavigateTo(SessionWorkspaceSection section)
@@ -118,7 +113,6 @@ public sealed partial class SessionWorkspaceView : UserControl
             _filesBindingTask = BindFilesAsync();
         }
 
-        UpdateNavigationVisuals();
         if (CurrentSection != previousSection)
             SectionChanged?.Invoke(this, CurrentSection);
     }
@@ -128,15 +122,6 @@ public sealed partial class SessionWorkspaceView : UserControl
     private void UpdateWorkspaceLayout()
     {
         if (AuxiliaryBorder is null) return;
-        var navigationWidth = 0d;
-        foreach (var item in WorkspaceNavigation.Children)
-            navigationWidth += item.DesiredSize.Width;
-        navigationWidth += WorkspaceNavigation.Spacing * (WorkspaceNavigation.Children.Count - 1);
-        var compactHeader = ActualWidth < Math.Max(740, navigationWidth + 280);
-        Grid.SetRow(WorkspaceNavigation, compactHeader ? 1 : 0);
-        Grid.SetColumn(WorkspaceNavigation, compactHeader ? 0 : 1);
-        Grid.SetColumnSpan(WorkspaceNavigation, compactHeader ? 2 : 1);
-
         if (SessionView.Session.Info.Mode == SessionMode.SftpOnly)
         {
             AuxiliaryBorder.Visibility = Visibility.Visible;
@@ -265,15 +250,6 @@ public sealed partial class SessionWorkspaceView : UserControl
     private void TerminalButton_Click(object sender, RoutedEventArgs e) =>
         NavigateTo(SessionWorkspaceSection.Terminal);
 
-    private void FilesButton_Click(object sender, RoutedEventArgs e) =>
-        NavigateTo(SessionWorkspaceSection.Files);
-
-    private void CommandsButton_Click(object sender, RoutedEventArgs e) =>
-        NavigateTo(SessionWorkspaceSection.Commands);
-
-    private void TunnelsButton_Click(object sender, RoutedEventArgs e) =>
-        NavigateTo(SessionWorkspaceSection.Tunnels);
-
     private async void CommandLibrary_RunRequested(object? sender, string command) =>
         await RunCommandIfAttachedAsync(command);
 
@@ -371,47 +347,6 @@ public sealed partial class SessionWorkspaceView : UserControl
         TerminalActivationRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    private async void OpenFilesPath_Click(object sender, RoutedEventArgs e)
-    {
-        if (_detached || DialogRoot is not { } root) return;
-        var path = new TextBox
-        {
-            Header = Loc.T("원격 절대 경로", "Absolute remote path"),
-            PlaceholderText = "/var/www",
-            Text = SessionView.WorkingDirectory.StartsWith("/", StringComparison.Ordinal)
-                ? SessionView.WorkingDirectory : "",
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(path,
-            Loc.T("Files에서 열 원격 절대 경로", "Absolute remote path to open in Files"));
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(new TextBlock { Text = ViewModel.ConnectionIdentity, TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(path);
-        content.Children.Add(error);
-        var dialog = new ContentDialog
-        {
-            XamlRoot = root,
-            Title = Loc.T("Files에서 경로 열기", "Open path in Files"),
-            Content = content,
-            PrimaryButtonText = Loc.T("열기", "Open"),
-            CloseButtonText = Loc.T("취소", "Cancel"),
-        };
-        dialog.PrimaryButtonClick += (_, args) =>
-        {
-            try { TerminalDirectoryCommand.ValidateAbsolutePath(path.Text); }
-            catch (ArgumentException)
-            {
-                args.Cancel = true;
-                error.Text = Loc.T("/로 시작하며 제어 문자가 없는 경로를 입력하세요.",
-                    "Enter a path beginning with / and without control characters.");
-            }
-        };
-        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || _detached) return;
-        NavigateTo(SessionWorkspaceSection.Files);
-        if (_filesBindingTask is not null) await _filesBindingTask;
-        if (!_detached) await FilesPanel.NavigateToPathAsync(path.Text);
-    }
-
     private async Task ShowWorkspaceMessageAsync(string title, string message)
     {
         if (_detached || DialogRoot is not { } root) return;
@@ -421,20 +356,4 @@ public sealed partial class SessionWorkspaceView : UserControl
             CloseButtonText = Loc.T("닫기", "Close"),
         }.ShowThemedAsync();
     }
-
-    private void UpdateNavigationVisuals()
-    {
-        SetButtonState(TerminalButton, CurrentSection == SessionWorkspaceSection.Terminal);
-        SetButtonState(FilesButton, CurrentSection == SessionWorkspaceSection.Files);
-        SetButtonState(CommandsButton, CurrentSection == SessionWorkspaceSection.Commands);
-        SetButtonState(TunnelsButton, CurrentSection == SessionWorkspaceSection.Tunnels);
-    }
-
-    private void SetButtonState(ToggleButton button, bool selected)
-    {
-        button.IsChecked = selected;
-        button.Background = ThemeResources.Brush(this, selected ? "AccentTint" : "PillBg");
-        button.Foreground = ThemeResources.Brush(this, selected ? "TextPrimary" : "TextMuted");
-    }
-
 }

@@ -116,7 +116,7 @@ public sealed class BastionConnectionService(
 
     public static bool IsEligible(HostProfile? profile)
     {
-        if (profile is null || profile.IsExternalCommand || !string.IsNullOrWhiteSpace(profile.LaunchCommand) ||
+        if (profile is null || profile.IsExternalCommand || profile.IsTelnet || !string.IsNullOrWhiteSpace(profile.LaunchCommand) ||
             !IsValidId(profile.Id) || !IsValidText(profile.Host, 255) || profile.Host.Any(char.IsWhiteSpace) ||
             profile.Port is < 1 or > 65_535 || !IsValidText(profile.Username, 128) ||
             (!string.IsNullOrWhiteSpace(profile.DisplayName) && !IsValidText(profile.DisplayName, 128)) ||

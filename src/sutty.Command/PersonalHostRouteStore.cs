@@ -55,7 +55,7 @@ public static class PersonalHostRouteStore
 
     public static void Validate(HostProfile host, PersonalRouteChoice choice)
     {
-        if (host.IsExternalCommand || !host.Route.CanConnect)
+        if (host.IsExternalCommand || host.IsTelnet || !host.Route.CanConnect)
             throw new InvalidOperationException("Review the saved SSH route before connecting.");
         if (choice.Mode == PersonalRouteMode.Direct && (host.Route.DisableDirect || host.Route.LegacyDisableDirect == true))
             throw new InvalidOperationException("This host requires an indirect route.");

@@ -182,7 +182,7 @@ public sealed class MultiSftpTransferCoordinator
                 var result = await target.Service.UploadPathAsync(
                     localPath,
                     destination,
-                    options,
+                    ForTarget(options, target),
                     targetProgress,
                     ct).ConfigureAwait(false);
                 results[index] = new MultiSftpTargetStatus(
@@ -270,7 +270,7 @@ public sealed class MultiSftpTransferCoordinator
                 var result = await target.Service.DownloadPathAsync(
                     remotePath,
                     destination,
-                    options,
+                    ForTarget(options, target),
                     targetProgress,
                     ct).ConfigureAwait(false);
                 results[index] = new MultiSftpTargetStatus(
@@ -298,6 +298,13 @@ public sealed class MultiSftpTransferCoordinator
 
         return new MultiSftpBatchResult(results);
     }
+
+    // The question has to say which of the servers has the name already.
+    private static SftpTransferOptions? ForTarget(SftpTransferOptions? options, MultiSftpTarget target) =>
+        options?.AskConflict is not { } ask ? options : options with
+        {
+            AskConflict = (conflict, ct) => ask(conflict with { Server = target.DisplayName }, ct),
+        };
 
     private static string CreateServerDirectoryName(MultiSftpTarget target)
     {

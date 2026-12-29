@@ -95,8 +95,9 @@ public static class DefinitionSharingService
         ArgumentNullException.ThrowIfNull(selectedHosts);
         ArgumentNullException.ThrowIfNull(selectedCommands);
         var hosts = selectedHosts.Take(MaxItems + 1).ToList();
-        if (hosts.Any(host => host.IsExternalCommand))
-            throw new ArgumentException("External terminal favorites are local-only and cannot be exported as SSH hosts.");
+        // The file format describes SSH hosts only.
+        if (hosts.Any(host => host.IsExternalCommand || host.IsTelnet))
+            throw new ArgumentException("Telnet hosts and external terminal favorites are local-only and cannot be exported as SSH hosts.");
         var commands = selectedCommands.Take(MaxItems + 1).ToList();
         if (hosts.Count + commands.Count > MaxItems)
             throw new ArgumentException("Choose at most 1,000 definitions per file.");
@@ -235,8 +236,8 @@ public static class DefinitionSharingService
             if (shared && !ValidId(id)) error = "잘못된 프로필 ID / Invalid profile id";
             var identity = Identity(draft.Host, draft.Port, draft.Username);
             var existing = local.FirstOrDefault(profile => shared && profile.Id == id) ??
-                local.FirstOrDefault(profile => Identity(profile.Host, profile.Port, profile.Username) == identity);
-            if (existing?.IsExternalCommand == true)
+                local.FirstOrDefault(profile => !profile.IsTelnet && Identity(profile.Host, profile.Port, profile.Username) == identity);
+            if (existing is { IsExternalCommand: true } or { IsTelnet: true })
                 error = "외부 터미널 즐겨찾기는 SSH 정의로 덮어쓸 수 없습니다 / An external terminal favorite cannot be overwritten by an SSH definition";
             var repeated = !seen.Add(identity) || (shared && !seenIds.Add(id ?? ""));
             var kind = error.Length > 0 ? ImportChangeKind.Invalid : existing is null
@@ -286,7 +287,7 @@ public static class DefinitionSharingService
                 {
                     var previous = row.Existing ?? throw new ArgumentException("There is no existing host to update.");
                     var current = HostProfileStore.GetById(previous.Id);
-                    if (current?.IsExternalCommand == true)
+                    if (current is { IsExternalCommand: true } or { IsTelnet: true })
                         throw new InvalidOperationException("An external terminal favorite cannot be overwritten by an SSH definition.");
                     if (current is null || current.UpdatedAtUtc != previous.UpdatedAtUtc)
                         throw new InvalidOperationException("The host changed after preview. Preview again.");
@@ -305,7 +306,7 @@ public static class DefinitionSharingService
                 else if (row.Choice == ImportChoice.Add)
                 {
                     if (row.Kind != ImportChangeKind.Add || HostProfileStore.GetAll(limit: 10_000).Any(profile =>
-                            Identity(profile.Host, profile.Port, profile.Username) == Identity(draft.Host, draft.Port, draft.Username)))
+                            !profile.IsTelnet && Identity(profile.Host, profile.Port, profile.Username) == Identity(draft.Host, draft.Port, draft.Username)))
                         throw new InvalidOperationException("A matching host now exists. Preview again.");
                     if (row.Shared)
                     {
