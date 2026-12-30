@@ -282,4 +282,19 @@ struct ScreenTests {
         try await eventually("and works") { terminal.visibleText.contains("back-42") }
         for tab in [other, session] { model.workspace.close(tab.id) }
     }
+
+    /// One above the other, the server's list is the upper one (R27 D4), and every file has one line with its size and date in columns (R15).
+    @Test func theServerIsAboveThisMac() async throws {
+        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: Endpoint(host: "example.com", port: 22)!, user: "me", method: .password(""))))), title: { "" })
+        let window = show(FileBrowserView(browser) { _ in }, size: NSSize(width: 480, height: 640))
+        defer { window.close() }
+        try await eventually("both lists are drawn, the server's first") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let tables = all(NSTableView.self, in: window)
+            guard let remote = tables.first(where: { $0.accessibilityLabel() == T("원격 파일 목록", "Remote file list") })?.enclosingScrollView,
+                  let local = tables.first(where: { $0.accessibilityLabel() == T("로컬 파일 목록", "Local file list") })?.enclosingScrollView else { return false }
+            // In the window up is the larger number.
+            return remote.convert(remote.bounds, to: nil).minY >= local.convert(local.bounds, to: nil).maxY && tables.allSatisfy { $0.rowHeight == 29 }
+        }
+    }
 }

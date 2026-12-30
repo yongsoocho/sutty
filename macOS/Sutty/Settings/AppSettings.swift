@@ -63,12 +63,17 @@ struct AppSettings: Codable, Equatable {
     var terminalMode = "Terminal"
     var historyRetentionDays = 60
 
-    var mainWindowWidth = 1360
-    var mainWindowHeight = 850
-    var rightPanelWidth = 316
+    /// Zero until the user gives the window a size. It then opens at 1920 × 1080, or as much of that as the screen has.
+    var mainWindowWidth = 0
+    var mainWindowHeight = 0
+    /// Zero until the user drags the panel. Its width then follows the window: 420 from 1600 on, otherwise 316.
+    var rightPanelWidth = 0
     var rightPanelOpen = true
     /// "Files", "Commands" or empty for the first page.
     var rightPanelKind = ""
+
+    /// Hosts shows one line for each host instead of small cards.
+    var hostListAsRows = false
 
     var restoreWorkspaceOnStartup = true
     var confirmWorkspaceRestore = true
@@ -159,9 +164,11 @@ struct AppSettings: Codable, Equatable {
         s.lastAuthMethod = choice(lastAuthMethod, ["Password", "PublicKey", "Agent", "KeyboardInteractive"])
         s.terminalMode = terminalMode.lowercased() == "repl" ? "Repl" : "Terminal"
         s.historyRetentionDays = historyRetentionDays.clamped(1, 365)
-        s.mainWindowWidth = mainWindowWidth.clamped(720, 7680)
-        s.mainWindowHeight = mainWindowHeight.clamped(480, 4320)
-        s.rightPanelWidth = rightPanelWidth.clamped(300, 800)
+        // Zero means that the user has not chosen a size and the default applies.
+        func chosen(_ value: Int, _ low: Int, _ high: Int) -> Int { value <= 0 ? 0 : value.clamped(low, high) }
+        s.mainWindowWidth = chosen(mainWindowWidth, 720, 7680)
+        s.mainWindowHeight = chosen(mainWindowHeight, 480, 4320)
+        s.rightPanelWidth = chosen(rightPanelWidth, 300, 800)
         if !["Files", "Commands"].contains(rightPanelKind) { s.rightPanelKind = "" }
         s.recentPrivateKeyPaths = list(recentPrivateKeyPaths, 12, 2048)
         s.recentConnectionTags = list(recentConnectionTags, 20, 32)

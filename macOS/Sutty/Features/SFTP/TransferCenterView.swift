@@ -258,6 +258,75 @@ private struct JobCard: View {
     }
 }
 
+/// Whether the queue of all tabs is open on the page of transfers. A new transfer or news opens it, and only then,
+/// so that a queue the user has closed stays closed.
+@MainActor
+final class QueueFold: ObservableObject {
+    static let shared = QueueFold()
+
+    @Published var isOpen = false
+    private var active = 0
+    private var hadNews = false
+
+    func follow(_ center: TransferCenter) {
+        let now = QueueSection.count(center.jobs).active, hasNews = center.error != nil || center.damaged != nil
+        if now > active || hasNews && !hadNews { isOpen = true }
+        (active, hadNews) = (now, hasNews)
+    }
+}
+
+/// The queue of all tabs at the foot of the page of transfers: one line that tells how much goes on, and the jobs while it is open.
+struct QueueSection: View {
+    @ObservedObject var fold: QueueFold
+    /// The height of the jobs while the queue is open.
+    let height: CGFloat
+    /// Takes what is dropped on the queue.
+    let browser: FileBrowser?
+    /// The queue has opened. A short page then scrolls to it.
+    let opened: () -> Void
+    @ObservedObject private var center = TransferCenter.shared
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let words = Self.summary(center.jobs)
+        VStack(spacing: 0) {
+            Line(role: .divider)
+            Button { fold.isOpen.toggle() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: fold.isOpen ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette[.textPrimary])
+                    Text(verbatim: T("전송 큐", "Transfer queue")).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette[.textPrimary]).fixedSize()
+                    Text(verbatim: words).font(.system(size: 11)).foregroundStyle(palette[.textMuted]).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12).frame(height: 30).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(T("모든 탭의 전송을 표시합니다.", "Shows the transfers of all tabs."))
+            .accessibilityLabel("\(T("전송 큐", "Transfer queue")), \(words), " + (fold.isOpen ? T("접기", "collapse") : T("펼치기", "expand")))
+            .accessibilityIdentifier("transferQueue")
+            if fold.isOpen { TransferCenterView(isCompact: true).frame(height: height) }
+        }
+        .fileDrop(hint: { browser?.queueHint($0) }, drop: { browser?.dropOnQueue($0) })
+        .onAppear { fold.follow(center) }
+        .onChange(of: center.updated) { fold.follow(center) }
+        .onChange(of: fold.isOpen) { if fold.isOpen { opened() } }
+    }
+
+    /// The jobs that run or wait, that can be resumed and that failed, whatever the filter shows.
+    static func count(_ jobs: [TransferJob]) -> (active: Int, waiting: Int, failed: Int) {
+        (jobs.filter { $0.state == .pending || $0.state == .running }.count, jobs.filter { $0.state == .paused || $0.state == .interrupted }.count,
+         jobs.filter { $0.state == .failed }.count)
+    }
+
+    static func summary(_ jobs: [TransferJob]) -> String {
+        let found = count(jobs)
+        var parts: [String] = []
+        if found.active > 0 { parts.append(T("진행 중 \(found.active.formatted())", "\(found.active.formatted()) active")) }
+        if found.waiting > 0 { parts.append(T("이어받기 대기 \(found.waiting.formatted())", "\(found.waiting.formatted()) to resume")) }
+        if found.failed > 0 { parts.append(T("실패 \(found.failed.formatted())", "\(found.failed.formatted()) failed")) }
+        return parts.isEmpty ? T("진행 중인 전송 없음", "No active transfers") : parts.joined(separator: " · ")
+    }
+}
+
 /// The files of this Mac alone, for a tab without a server. Follows the folder of the tab's shell.
 struct LocalBrowserView: View {
     @ObservedObject var files: LocalFiles

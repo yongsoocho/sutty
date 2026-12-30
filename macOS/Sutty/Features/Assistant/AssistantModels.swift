@@ -220,4 +220,15 @@ struct AIReplySegment: Equatable {
         finish(isCode: fence > 0)
         return segments.isEmpty ? [AIReplySegment(text: reply)] : segments
     }
+
+    /// A piece of a reply as it is drawn: code as it came, or prose read into blocks.
+    struct Part: Identifiable {
+        let id: Int
+        let segment: AIReplySegment
+        let blocks: [AIReplyBlock]
+    }
+
+    static func parts(_ reply: String) -> [Part] {
+        split(reply).enumerated().map { Part(id: $0.offset, segment: $0.element, blocks: $0.element.isCode ? [] : AIReplyMarkdown.parse($0.element.text)) }
+    }
 }

@@ -348,14 +348,6 @@ final class TerminalSession: ObservableObject, Identifiable {
         backend?.write(sent)
     }
 
-    func copyScreen() {
-        let text = view.visibleText
-        // A blank screen leaves the clipboard alone.
-        guard !text.isEmpty else { return Notices.shared.show(T("복사할 출력이 없습니다.", "There is no output to copy.")) }
-        Clipboard.copy(text)
-        Notices.shared.show(T("복사되었습니다.", "Copied."), seconds: 1)
-    }
-
     func startTranscript() { transcript.start(); updateTranscript() }
     func stopTranscript() { transcript.stop(); updateTranscript() }
     func clearTranscript() { transcript.clear(); updateTranscript() }

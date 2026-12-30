@@ -43,8 +43,18 @@ final class Chat: ObservableObject, Identifiable {
     struct Exchange: Identifiable {
         let id = UUID()
         let prompt: String
+        var files: [SentFile] = []
         var reply: AIReply?
+        /// The reply read for display, once. The view is drawn again with every key in the question.
+        var parts: [AIReplySegment.Part] = []
         var details = ""
+    }
+
+    /// Only the name: the conversation does not keep the file itself in memory.
+    struct SentFile: Identifiable {
+        let id = UUID()
+        let name: String
+        let isImage: Bool
     }
 
     struct Status { var text = "", isError = false }
@@ -266,9 +276,11 @@ final class Chat: ObservableObject, Identifiable {
 
     // MARK: Asking
 
+    /// Whether there is a question or a file to send.
+    var canSend: Bool { !question.trimmed.isEmpty || !files.isEmpty }
+
     func send() {
-        guard !isBusy, !isClosed, preview == nil, !isShowingOptions else { return }
-        guard !question.trimmed.isEmpty || !files.isEmpty else { return }
+        guard !isBusy, !isClosed, preview == nil, !isShowingOptions, canSend else { return }
         let id = model.trimmed
         guard !id.isEmpty, !provider.isCloud || !key.trimmed.isEmpty else {
             showOptions(true)
@@ -281,7 +293,7 @@ final class Chat: ObservableObject, Identifiable {
         let asked = !draft.trimmed.isEmpty ? draft : files.allSatisfy { $0.name == "terminal.png" }
             ? T("이 터미널 화면의 오류 원인과 안전한 해결 방법을 설명해 주세요.", "Explain the error in this terminal screenshot and suggest safe steps to resolve it.")
             : T("첨부 파일을 분석하고 주요 문제와 해결 방법을 알려 주세요.", "Analyze the attachments and explain any issues and solutions.")
-        var exchange = Exchange(prompt: (files.map(\.name) + [asked]).joined(separator: "\n"))
+        var exchange = Exchange(prompt: asked, files: files.map { SentFile(name: $0.name, isImage: $0.isImage) })
         question = ""
         status = Status()
         pending = exchange
@@ -293,6 +305,7 @@ final class Chat: ObservableObject, Identifiable {
                 try Task.checkCancellation()
                 guard !isClosed else { return }
                 exchange.reply = reply
+                exchange.parts = AIReplySegment.parts(reply.text)
                 exchange.details = AIModel.title(id)
                 if let input = reply.inputTokens, let output = reply.outputTokens {
                     exchange.details += T(" · 입력 \(input.formatted()) · 출력 \(output.formatted()) 토큰", " · \(input.formatted()) in · \(output.formatted()) out tokens")
@@ -334,5 +347,9 @@ final class Chat: ObservableObject, Identifiable {
     /// Waits for what is running. For tests.
     func finish() async { await task?.value }
 
+    /// The reply as the model wrote it, not as it is drawn.
     func copy(_ reply: AIReply) { Clipboard.copyPrivately(reply.text) }
+
+    /// One code block of a reply, without its fence.
+    func copy(code: String) { Clipboard.copyPrivately(code) }
 }

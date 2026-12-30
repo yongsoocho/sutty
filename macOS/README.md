@@ -2,9 +2,9 @@
 
 > 제품 기획은 [docs/PRODUCT_SPEC.md](../docs/PRODUCT_SPEC.md) (Windows/macOS 공통). 이 문서는 macOS 빌드 및 구현 정보만 다룬다.
 
-Windows용 Sutty v0.7.1을 Swift, SwiftUI, AppKit으로 옮긴 네이티브 앱입니다. SSH, SFTP, 터널, Telnet, 로컬 셸, 분할 화면, 명령, Multi Command, AI 채팅을 같은 화면 구성과 문구로 제공합니다. **[v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1)은 서명·공증하지 않은 시험판입니다.** 항목별 상태와 확인하지 못한 것은 [기능 비교](FEATURE_PARITY.md)에 있습니다.
+Windows용 Sutty를 Swift, SwiftUI, AppKit으로 옮긴 네이티브 앱입니다. v0.7.1을 옮긴 뒤 공통 기획에 따라 Windows의 화면과 동작을 따라가며, 소스의 현재 버전은 Windows v0.8.1에 맞춘 0.8.1입니다. SSH, SFTP, 터널, Telnet, 로컬 셸, 분할 화면, 명령, Multi Command, AI 채팅을 같은 화면 구성과 문구로 제공합니다. **배포한 빌드는 [v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1)이며 서명·공증하지 않은 시험판입니다.** 항목별 상태와 확인하지 못한 것은 [기능 비교](FEATURE_PARITY.md)에 있습니다.
 
-Sutty v0.7.1 for Windows, ported to a native app in Swift, SwiftUI and AppKit. **[v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1) is a test build that is not signed with a Developer ID or notarized.** The [feature comparison](FEATURE_PARITY.md) lists the state of each feature and what has not been tested.
+Sutty for Windows, ported to a native app in Swift, SwiftUI and AppKit. It started as a port of v0.7.1 and follows the screens and behavior of Windows since; the source is now 0.8.1, matching Windows v0.8.1. **The published build is [v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1), a test build that is not signed with a Developer ID or notarized.** The [feature comparison](FEATURE_PARITY.md) lists the state of each feature and what has not been tested.
 
 ## 빌드 / Build
 

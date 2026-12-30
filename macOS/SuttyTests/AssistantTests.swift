@@ -68,6 +68,65 @@ struct AIClientTests {
     }
 }
 
+/// How a reply is read for display (R24). The cases are those of Sutty for Windows.
+struct ReplyMarkdownTests {
+    @Test func boldCodeAndLinks() {
+        func inline(_ text: String, _ expected: AIReplyInline...) { #expect(AIReplyMarkdown.inlines(text) == expected, "\(text)") }
+        inline("**없어요.** 저는", .init(text: "없어요.", isBold: true), .init(text: " 저는"))
+        inline("모델은 **굵게**는", .init(text: "모델은 "), .init(text: "굵게", isBold: true), .init(text: "는"))
+        inline("`multipass .\\Links\\`는", .init(text: "multipass .\\Links\\", isCode: true), .init(text: "는"))
+        inline("**use `a ** b` now**", .init(text: "use ", isBold: true), .init(text: "a ** b", isBold: true, isCode: true), .init(text: " now", isBold: true))
+        inline("``a`b``", .init(text: "a`b", isCode: true))
+        // The address stays visible, and only a web address is taken for a link.
+        inline("[docs](https://a.example/x)", .init(text: "docs (https://a.example/x)"))
+        inline("[https://a.example](https://a.example)", .init(text: "https://a.example"))
+        inline("a<br>b", .init(text: "a<br>b"))
+    }
+
+    /// Terminal text that only looks like Markdown keeps every character.
+    @Test func terminalTextStaysAsItIs() {
+        for literal in ["rm *.log *.tmp", "__init__.py", "lib/**/a and lib/**/b", "2**3 and 4**5", "**open", "`open", "a ** b ** c", "arr[0](x)",
+                        "[x](javascript:1)", "C:\\*\\x"] {
+            #expect(AIReplyMarkdown.inlines(literal) == [AIReplyInline(text: literal)], "\(literal)")
+        }
+        // A spaced row of stars is a schedule, and a file mode is not a list.
+        for literal in ["* * * * * /bin/backup", "* * * * *", "-rw-r--r-- 1 root", "ps | grep x", ""] {
+            let blocks = AIReplyMarkdown.parse(literal)
+            #expect(blocks.count == 1 && blocks[0].kind == .paragraph && blocks[0].text == literal, "\(literal)")
+        }
+    }
+
+    @Test func headingsListsRulesAndQuotes() {
+        let blocks = AIReplyMarkdown.parse("## 확인\n1. 첫째\n   - 안쪽\n     이어짐\n2. 둘째\n\n끝\n둘째 줄\n---\n> 인용\n> 계속")
+        #expect(blocks.map(\.kind) == [.heading, .listItem, .listItem, .listItem, .paragraph, .rule, .quote])
+        #expect(blocks.map(\.level) == [2, 0, 1, 0, 0, 0, 0] && blocks.map(\.marker) == ["", "1.", "•", "2.", "", "", ""])
+        #expect(blocks.map(\.text) == ["확인", "첫째", "안쪽\n이어짐", "둘째", "끝\n둘째 줄", "", "인용\n계속"])
+        #expect(AIReplyMarkdown.parse("a\r\n\r\n# b\r\n").map(\.text) == ["a", "b"], "Lines that end as on Windows")
+    }
+
+    @Test func tables() {
+        var table = AIReplyMarkdown.parse("| 이름 | 명령 |\n|---|:-:|\n| a | `x | y` |\n| b |\n| c | d | e |\n뒤")
+        func cell(_ row: Int, _ column: Int) -> String { table[0].rows[row][column].map(\.text).joined() }
+        #expect(table.map(\.kind) == [.table, .paragraph] && table[0].rows.count == 4)
+        #expect(cell(1, 1) == "x | y" && cell(2, 1) == "" && cell(3, 1) == "d | e")
+
+        // Models break a line inside a cell with <br>. Elsewhere, and in code, it is text like any other.
+        table = AIReplyMarkdown.parse("| 이름 | IPv4 |\n|---|---|\n| k8s | 172.28.81.191<br>10.244.0.0 <BR /> **a<br/>b** |\n| `x<br>y` | <broken> |")
+        #expect(cell(1, 1) == "172.28.81.191\n10.244.0.0\na\nb" && cell(2, 0) == "x<br>y" && cell(2, 1) == "<broken>")
+        #expect(AIReplyMarkdown.longestLine(table[0].rows[1][1]) == 13 && AIReplyMarkdown.longestLine(table[0].rows[0][0]) == 4)
+        #expect(AIReplyMarkdown.longestLine([]) == 0)
+    }
+
+    /// A reply of the maximum size must not stall the window.
+    @Test func aLargeReplyIsReadQuickly() {
+        let start = Date()
+        for part in ["**a ", "`a ``b ", "[a", "| ", "- ", "**a `b** "] {
+            _ = AIReplyMarkdown.parse(String(repeating: part, count: AIClient.maximumReply / part.count))
+        }
+        #expect(Date().timeIntervalSince(start) < 10)
+    }
+}
+
 @MainActor
 struct ChatTests {
     @Test func remembersTurnsAndRestoresTheQuestionAfterAFailure() async {
@@ -104,6 +163,27 @@ struct ChatTests {
         chat.send()
         await chat.finish()
         #expect(chat.status.isError && chat.status.text == AIFailure.size.text && chat.question.count == AIClient.maximumPrompt + 1)
+    }
+
+    /// The bubble holds the question alone, and the reply is read once for display. Copying still gives the original.
+    @Test func nothingToSendAndAReplyInParts() async {
+        let chat = Chat(number: 1, client: AIClient(load: { _, _, _ in
+            Data(#"{"choices":[{"message":{"content":"**ok**\n```sh\nls\n```"}}]}"#.utf8)
+        })) { Data() }
+        chat.model = "local"
+        #expect(!chat.canSend)
+        chat.question = "  \n"
+        #expect(!chat.canSend)
+        chat.send()
+        #expect(!chat.isBusy && chat.exchanges.isEmpty)
+        chat.question = "why?"
+        #expect(chat.canSend)
+        chat.send()
+        await chat.finish()
+        let exchange = chat.exchanges[0]
+        #expect(exchange.prompt == "why?" && exchange.files.isEmpty && exchange.reply?.text.hasPrefix("**ok**") == true)
+        #expect(exchange.parts.map(\.segment.isCode) == [false, true] && exchange.parts[1].segment.text == "ls" && exchange.parts[1].segment.language == "sh")
+        #expect(exchange.parts[0].blocks.map(\.inlines) == [[AIReplyInline(text: "ok", isBold: true)]])
     }
 
     /// A cloud provider without a key sends nothing.
