@@ -284,8 +284,9 @@ struct QueueSection: View {
     let height: CGFloat
     /// Takes what is dropped on the queue.
     let browser: FileBrowser?
-    /// The queue has opened. A short page then scrolls to it.
+    /// The user has opened the queue. The page then scrolls to it. One that a transfer opens leaves the files where they are.
     let opened: () -> Void
+    @State private var wasPressed = false
     @ObservedObject private var center = TransferCenter.shared
     @Environment(\.palette) private var palette
 
@@ -293,7 +294,10 @@ struct QueueSection: View {
         let words = Self.summary(center.jobs)
         VStack(spacing: 0) {
             Line(role: .divider)
-            Button { fold.isOpen.toggle() } label: {
+            Button {
+                wasPressed = true
+                fold.isOpen.toggle()
+            } label: {
                 HStack(spacing: 8) {
                     Image(systemName: fold.isOpen ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette[.textPrimary])
                     Text(verbatim: T("전송 큐", "Transfer queue")).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette[.textPrimary]).fixedSize()
@@ -310,7 +314,10 @@ struct QueueSection: View {
         .fileDrop(hint: { browser?.queueHint($0) }, drop: { browser?.dropOnQueue($0) })
         .onAppear { fold.follow(center) }
         .onChange(of: center.updated) { fold.follow(center) }
-        .onChange(of: fold.isOpen) { if fold.isOpen { opened() } }
+        .onChange(of: fold.isOpen) {
+            if fold.isOpen, wasPressed { opened() }
+            wasPressed = false
+        }
     }
 
     /// The jobs that run or wait, that can be resumed and that failed, whatever the filter shows.

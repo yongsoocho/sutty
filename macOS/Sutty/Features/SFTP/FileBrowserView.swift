@@ -99,7 +99,7 @@ struct FilePage<Lists: View, Below: View>: View {
                         lists.frame(minHeight: height, idealHeight: height, maxHeight: .infinity)
                         below
                         if let queue {
-                            // On a short page the queue opens below what is on screen.
+                            // The queue can open below what is on screen.
                             QueueSection(fold: queue, height: isShort ? 260 : max(200, space.size.height * 0.4), browser: browser) {
                                 withAnimation { scroll.scrollTo("queue", anchor: .bottom) }
                             }

@@ -168,6 +168,28 @@ struct ScreenTests {
         }
     }
 
+    /// S06: a transfer that opens the queue leaves the files where they are. Only the user's own press scrolls to the queue.
+    @Test func aTransferOpensTheQueueWithoutMovingTheFiles() async throws {
+        let login = SSHLogin(endpoint: Endpoint(host: "example.test", port: 22)!, user: "me", method: .agent)
+        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: login))), title: { "" })
+        let fold = QueueFold()
+        let window = show(FileBrowserView(browser, queue: fold) { _ in }, size: NSSize(width: 316, height: 780))
+        defer { window.close() }
+        func page() -> NSScrollView? {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return all(NSTableView.self, in: window).first?.enclosingScrollView?.superview?.enclosingScrollView
+        }
+        try await eventually("the page is drawn") { page() != nil }
+        fold.isOpen = true
+        try await eventually("the open queue makes the page higher than the window") {
+            guard let page = page(), let content = page.documentView else { return false }
+            return content.frame.height > page.contentSize.height + 100
+        }
+        // Longer than a scroll takes.
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(page()?.contentView.bounds.minY == 0)
+    }
+
     // MARK: Multi Command
 
     /// No time limit ends a command. It ends by itself, when the user stops waiting, or with its connection, and the card says which.
