@@ -410,10 +410,14 @@ public sealed class TerminalRendererControl : UserControl
         var background = Convert.ToInt32(preset.Palette.Background[1..], 16);
         _webView.DefaultBackgroundColor = Windows.UI.Color.FromArgb(
             255, (byte)(background >> 16), (byte)(background >> 8), (byte)background);
+        var colors = ThemeManager.Find(settings.Theme).Colors;
         _pendingOptions = new TerminalBridgeMessage
         {
             Type = "options",
             FontFamily = BuildFontFamily(settings.TerminalFontFamily),
+            GradientStart = colors["GradientStart"],
+            GradientEnd = colors["GradientEnd"],
+            AccentForeground = colors["AccentForeground"],
             FontSize = Math.Clamp(settings.TerminalFontSize, 8, 32),
             CursorStyle = NormalizeCursorStyle(settings.TerminalCursorStyle),
             CursorBlink = settings.TerminalCursorBlink,

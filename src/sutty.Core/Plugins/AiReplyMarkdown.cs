@@ -22,6 +22,7 @@ public static partial class AiReplyMarkdown
     [GeneratedRegex(@"^(\s*)([-*+•]|\d{1,9}[.)])\s+(?!\*\s)(\S.*)$")] private static partial Regex ListItem();
     [GeneratedRegex(@"^ {0,3}(?:-{3,}|\*{3,}|_{3,})$")] private static partial Regex Rule();
     [GeneratedRegex(@"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")] private static partial Regex TableDivider();
+    [GeneratedRegex(@"[ \t]*<br[ \t]*/?>[ \t]*", RegexOptions.IgnoreCase)] private static partial Regex LineBreak();
 
     public static IReadOnlyList<AiBlock> Parse(string prose)
     {
@@ -103,8 +104,16 @@ public static partial class AiReplyMarkdown
         if (cells.Count > columns)
             cells = [.. cells.Take(columns - 1), string.Join(" | ", cells.Skip(columns - 1))];
         while (cells.Count < columns) cells.Add("");
-        return [.. cells.Select(Inlines)];
+        return [.. cells.Select(CellInlines)];
     }
+
+    // A row is one line of text, so models write <br> where a cell goes on in a new line. In a code span it is code.
+    private static IReadOnlyList<AiInline> CellInlines(string cell) =>
+        [.. Inlines(cell).Select(inline => inline.Code ? inline : inline with { Text = LineBreak().Replace(inline.Text, "\n") })];
+
+    /// <summary>How many Latin letters wide the longest line of a cell is. A Hangul letter takes about two.</summary>
+    public static int LongestLine(IReadOnlyList<AiInline> cell) =>
+        string.Concat(cell.Select(inline => inline.Text)).Split('\n').Max(line => line.Sum(c => c >= '\u1100' ? 2 : 1));
 
     private static List<string> Cells(string line)
     {

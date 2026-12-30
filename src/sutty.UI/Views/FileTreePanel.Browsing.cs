@@ -25,13 +25,13 @@ public sealed partial class FileTreePanel
 
     private void ApplyRemoteBrowserView()
     {
-        if (RemoteSortBox is null || RootNodes.Count == 0) return;
+        if (RootNodes.Count == 0) return;
         var foldersFirst = RootNodes[0].Children.OrderByDescending(node => node.IsDirectory);
-        var descending = RemoteDescendingToggle.IsChecked == true;
-        IOrderedEnumerable<FileNode> ordered = RemoteSortBox.SelectedIndex switch
+        var (sort, descending) = _remoteSort;
+        IOrderedEnumerable<FileNode> ordered = sort switch
         {
-            1 => descending ? foldersFirst.ThenByDescending(node => node.Entry.Size) : foldersFirst.ThenBy(node => node.Entry.Size),
-            2 => descending ? foldersFirst.ThenByDescending(node => node.Entry.Modified) : foldersFirst.ThenBy(node => node.Entry.Modified),
+            FileBrowserSort.Size => descending ? foldersFirst.ThenByDescending(node => node.Entry.Size) : foldersFirst.ThenBy(node => node.Entry.Size),
+            FileBrowserSort.Modified => descending ? foldersFirst.ThenByDescending(node => node.Entry.Modified) : foldersFirst.ThenBy(node => node.Entry.Modified),
             _ => descending ? foldersFirst.ThenByDescending(node => node.Name, StringComparer.OrdinalIgnoreCase) : foldersFirst.ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase),
         };
         RemoteItems.ReplaceWith(ordered.ThenBy(node => node.Name, StringComparer.Ordinal));
@@ -49,25 +49,62 @@ public sealed partial class FileTreePanel
         RemoteFavoritesButton.IsEnabled = ready;
     }
 
-    private void LocalViewOptions_Changed(object sender, RoutedEventArgs e)
+    private (FileBrowserSort By, bool Descending) _localSort, _remoteSort;
+
+    private void LocalSort_Click(object sender, RoutedEventArgs e)
     {
-        ApplyLocalViewOptions();
-    }
-    private void LocalSort_Changed(object sender, SelectionChangedEventArgs e) => ApplyLocalViewOptions();
-    private void ApplyLocalViewOptions()
-    {
-        if (LocalSortBox is null || LocalDescendingToggle is null ||
-            LocalList is null || LocalStatusText is null) return;
-        LocalBrowser.SetViewOptions((FileBrowserSort)Math.Max(0, LocalSortBox.SelectedIndex),
-            LocalDescendingToggle.IsChecked == true);
+        _localSort = NextSort(_localSort, sender);
+        UpdateColumnHeaders();
+        LocalBrowser.SetViewOptions(_localSort.By, _localSort.Descending);
         ApplyLocalBrowserState();
     }
 
-    private void RemoteViewOptions_Changed(object sender, RoutedEventArgs e)
+    private void RemoteSort_Click(object sender, RoutedEventArgs e)
     {
+        _remoteSort = NextSort(_remoteSort, sender);
+        UpdateColumnHeaders();
         ApplyRemoteBrowserView();
     }
-    private void RemoteSort_Changed(object sender, SelectionChangedEventArgs e) => ApplyRemoteBrowserView();
+
+    // A second click on the same heading turns the order around.
+    private static (FileBrowserSort, bool) NextSort((FileBrowserSort By, bool Descending) now, object heading)
+    {
+        var by = (FileBrowserSort)int.Parse((string)((FrameworkElement)heading).Tag, System.Globalization.CultureInfo.InvariantCulture);
+        return (by, by == now.By && !now.Descending);
+    }
+
+    private void UpdateColumnHeaders()
+    {
+        Show(_localSort, LocalNameHeader, LocalSizeHeader, LocalDateHeader);
+        Show(_remoteSort, RemoteNameHeader, RemoteSizeHeader, RemoteDateHeader);
+
+        static void Show((FileBrowserSort By, bool Descending) sort, Button name, Button size, Button date)
+        {
+            foreach (var (button, by, title) in new[]
+                     {
+                         (name, FileBrowserSort.Name, Loc.T("이름", "Name")), (size, FileBrowserSort.Size, Loc.T("크기", "Size")),
+                         (date, FileBrowserSort.Modified, Loc.T("수정일", "Modified")),
+                     })
+            {
+                var isSorted = by == sort.By;
+                button.Content = isSorted ? $"{title} {(sort.Descending ? "↓" : "↑")}" : title;
+                var order = sort.Descending ? Loc.T("내림차순", "descending") : Loc.T("오름차순", "ascending");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, isSorted ? $"{title}, {order}" : title);
+            }
+        }
+    }
+
+    // The name keeps its room in a narrow panel.
+    private void LocalColumns_SizeChanged(object sender, SizeChangedEventArgs e) => FitDate(LocalDateHeader, e.NewSize.Width);
+    private void RemoteColumns_SizeChanged(object sender, SizeChangedEventArgs e) => FitDate(RemoteDateHeader, e.NewSize.Width);
+    private static void FitDate(UIElement heading, double width) =>
+        heading.Visibility = width >= 330 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void FolderTree_Click(object sender, RoutedEventArgs e)
+    {
+        RemoteTreeHost.Visibility = RemoteTreeItem.IsChecked ? Visibility.Visible : Visibility.Collapsed;
+        LocalTreeHost.Visibility = LocalTreeItem.IsChecked ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private async void LocalBack_Click(object sender, RoutedEventArgs e)
     {

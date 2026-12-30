@@ -209,7 +209,7 @@
                     FontSize="12"
                     FontWeight="SemiBold"
                     Foreground="{ThemeResource AccentForeground}"
-                    ToolTipService.ToolTip="{x:Bind h:Loc.T('체크한 모든 세션에서 실행', 'Run on all checked sessions')}">
+                    ToolTipService.ToolTip="{x:Bind h:Loc.T('동일 SSH 계정·호스트·포트·경로당 한 번 실행', 'Run once per SSH user, host, port and route')}">
                     <Button.Resources>
                         <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentGradientHover" />
                         <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentGradient" />

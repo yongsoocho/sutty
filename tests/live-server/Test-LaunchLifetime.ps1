@@ -320,6 +320,28 @@ function Set-Expanded($Control, [bool]$Expanded) {
     if ($Expanded) { $expansion.Expand() } else { $expansion.Collapse() }
 }
 
+# The folder tree is shown from the menu behind the three dots. A menu can be a window of its own,
+# so its row is looked up among all windows of the process under test.
+function Show-FolderTree($Child, [string]$Side, [string]$TreeId) {
+    $names = if ($Side -eq 'remote') { @('원격', 'Remote') } else { @('로컬', 'Local') }
+    $more = Wait-FixtureControl $Child ([System.Windows.Automation.ControlType]::Button) "^($($names[0]) 더 보기|$($names[1]) more actions)$"
+    # A button that opens a menu offers only Invoke to UI Automation.
+    $more.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $condition = New-Object System.Windows.Automation.AndCondition(
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ProcessIdProperty, (Get-WindowOwner $Child).Id)),
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $TreeId)))
+    $deadline = [datetime]::UtcNow.AddSeconds(15)
+    while (!($item = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+                [System.Windows.Automation.TreeScope]::Descendants, $condition))) {
+        if ([datetime]::UtcNow -ge $deadline) { throw "The menu never showed $TreeId" }
+        Start-Sleep -Milliseconds 200
+    }
+    $toggle = $item.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    if ($toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) { $toggle.Toggle() }
+}
+
 # The tree only exposes rows near the viewport, so scroll before looking for a late row.
 function Move-TreeToEnd($Child) {
     $item = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent((Wait-TreeItem $Child '.'))
@@ -346,8 +368,7 @@ function Send-FixtureEnter($Child, $Control) {
 # Issue #97: an opened folder must show its child folders in both trees.
 function Test-FolderTrees($Child) {
     $button = [System.Windows.Automation.ControlType]::Button
-    $remote = '^(원격 폴더 트리|Remote folder tree)$'
-    Set-Expanded (Wait-FixtureControl $Child $button $remote) $true
+    Show-FolderTree $Child remote RemoteTreeItem
     [void](Wait-TreeItem $Child '^/$')
     # Local work leaves the remote tree alone but makes the runtime collect, as ordinary
     # use does between opening the panel and opening a folder.
@@ -447,7 +468,7 @@ function Test-SessionSwitch($Child) {
     Remove-Item -LiteralPath (Join-Path $Root 'listed')
     $second = Start-PlainSftp second
     Wait-FixtureSession $second listed
-    Set-Expanded (Wait-FixtureControl $second ([System.Windows.Automation.ControlType]::Button) '^(원격 폴더 트리|Remote folder tree)$') $true
+    Show-FolderTree $second remote RemoteTreeItem
     Set-Expanded (Wait-TreeItem $second '^/$') $true
     [void](Wait-TreeItem $second '^second-only$')
     Set-FixtureFlag hold $false
@@ -480,7 +501,7 @@ function Test-FolderPages($Child) {
 # Compares with the disk, so an error row or a row of another tree cannot pass.
 function Test-LocalTree($Child) {
     $tree = 'LocalDirectoryTree'
-    Set-Expanded (Wait-FixtureControl $Child ([System.Windows.Automation.ControlType]::Button) '^(로컬 폴더 트리|Local folder tree)$') $true
+    Show-FolderTree $Child local LocalTreeItem
     $drive = Wait-TreeItem $Child '^[A-Z]:\\$' $tree
     $path = $drive.Current.Name
     $folders = @(Get-ChildItem -LiteralPath $path -Directory -Force |

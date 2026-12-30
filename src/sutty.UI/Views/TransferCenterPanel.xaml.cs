@@ -26,6 +26,16 @@ public sealed partial class TransferCenterPanel : UserControl
 
     public TransferCenterPanel() => InitializeComponent();
 
+    /// <summary>The number of jobs that run or wait, that can be resumed and that failed, whatever the filter shows.</summary>
+    public (int Active, int Waiting, int Failed) Summary => (
+        _snapshot.Count(job => job.State is SftpQueueJobState.Pending or SftpQueueJobState.Running),
+        _snapshot.Count(job => job.State is SftpQueueJobState.Paused or SftpQueueJobState.Interrupted),
+        _snapshot.Count(job => job.State == SftpQueueJobState.Failed));
+
+    /// <summary>A message for the user is on show here.</summary>
+    public bool HasNotice => LiveStatusText.Visibility == Visibility.Visible;
+    public event EventHandler? SummaryChanged;
+
     public void SetCompactPresentation(bool compact)
     {
         QueueHeading.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
@@ -112,6 +122,7 @@ public sealed partial class TransferCenterPanel : UserControl
             _shownDamagedQueue = damaged;
             ShowStatus(DescribeDamagedQueue(damaged));
         }
+        SummaryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private string? _shownDamagedQueue;

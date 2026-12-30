@@ -482,7 +482,7 @@ public sealed partial class FileTreePanel
             _finishEdit.IsEnabled = item is { Busy: false };
             _autoEdit.IsEnabled = item is { Ready: true, Busy: false } && EditConnected(item) && !item.Edit.NeedsReview;
             _autoEdit.IsChecked = item?.AutoUpload ?? false;
-            RemoteEditsButton.Content = Loc.T($"편집본 ({_remoteEdits.Count})", $"Edits ({_remoteEdits.Count})");
+            RemoteEditsButton.Text = Loc.T($"편집본 ({_remoteEdits.Count})", $"Edits ({_remoteEdits.Count})");
         }
         finally { _updatingEditUi = false; }
     }
