@@ -300,9 +300,12 @@
                             </Button>
                         </StackPanel>
                     </Grid>
+                    <!--  Above the page, which can use the same row (Transfers).  -->
                     <Button
+                        Canvas.ZIndex="1"
                         Margin="8,4"
                         HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
                         AutomationProperties.Name="{x:Bind h:Loc.T('보조 패널 닫기', 'Close side panel')}"
                         ToolTipService.ToolTip="{x:Bind h:Loc.T('보조 패널 닫기', 'Close side panel')}"
                         Click="CloseDetailsPane_Click">

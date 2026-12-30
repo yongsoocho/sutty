@@ -66,6 +66,7 @@ public sealed partial class SessionWorkspaceView : UserControl
         sessionView.WorkingDirectoryChanged += SessionView_WorkingDirectoryChanged;
 
         FilesPanel.OwnerWindowHandle = ownerWindowHandle;
+        FilesPanel.ServerName = ViewModel.DisplayName;
         FilesPanel.OpenTerminalHereRequested += FilesPanel_OpenTerminalHereRequested;
         CommandLibrary.RunRequested += CommandLibrary_RunRequested;
 
@@ -190,6 +191,7 @@ public sealed partial class SessionWorkspaceView : UserControl
         if (ReferenceEquals(host.Content, FilesPanel))
             host.Content = null;
         _externalFilesHost = null;
+        FilesPanel.HeaderEndSpace = 0;
         if (!_detached)
             FilesPanelHost.Content = FilesPanel;
     }

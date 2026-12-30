@@ -829,6 +829,14 @@ namespace sutty.UI.Views
                 }
             }
             finally { _updatingDetailsLayout = false; }
+
+            // Transfers keeps its first line clear for the close button. A low panel scrolls as a
+            // whole, so there the button keeps a row of its own.
+            var transfers = RightPanel.Content as TransfersDashboardPanel;
+            var sharesRow = transfers is not null && !_isBottomDetailsPane && Root.ActualHeight >= 560;
+            Grid.SetRow(RightPanel, sharesRow ? 0 : 1);
+            Grid.SetRowSpan(RightPanel, sharesRow ? 2 : 1);
+            if (transfers is not null) transfers.CloseButtonSpace = sharesRow ? 52 : 0;
         }
 
         // A search box or chat question that is still loading must not take the keyboard later.
