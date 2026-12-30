@@ -54,7 +54,7 @@
 
 | 결정일 / 목표 버전 | 확정 사항 | 남은 결정·상태 |
 | --- | --- | --- |
-| 2026-12-29 · Standard v1.0.0 · R17 | 일반 대화형 터미널 입력에 흐린 접미사(ghost text), Tab으로 입력만 완성, 별도 Enter로 실행. OFF / Level 1 **기본 ON**(운영 명령 사전 로컬 DB) / Level 2 **선택 ON**(실제 성공 이력 추가). 비LLM·폐쇄망/경량 유지, 기존 Commands 기능과 키 동작 보존. | [#300](https://github.com/yongsoocho/sutty/issues/300). 0.8.0 정식 출시 뒤 승인 후 착수. 지원 셸, Tab 충돌, 정확한 명령 성공 판정, 비밀정보 제외, 학습 이력 삭제/상한/보존 설정과 SQLite 관리 화면은 세부 검토 항목. 용량 수치·구체 UX는 **미확정**. |
+| 2026-12-29 · Standard v1.0.0 · R17 (12-31 개정으로 대체) | 일반 대화형 터미널 입력에 흐린 접미사(ghost text), Tab으로 입력만 완성, 별도 Enter로 실행. OFF / Level 1 **기본 ON**(운영 명령 사전 로컬 DB) / Level 2 **선택 ON**(실제 성공 이력 추가). 비LLM·폐쇄망/경량 유지, 기존 Commands 기능과 키 동작 보존. | [#300](https://github.com/yongsoocho/sutty/issues/300). 0.8.0 정식 출시 뒤 승인 후 착수. 지원 셸, Tab 충돌, 정확한 명령 성공 판정, 비밀정보 제외, 학습 이력 삭제/상한/보존 설정과 SQLite 관리 화면은 세부 검토 항목. 용량 수치·구체 UX는 **미확정**. |
 | 2026-12-29 · Pro v2.0.0 · R18 | Standard 현행 기능·경량성/기존 AI 연동 유지. Pro는 소형 LLM/추론 런타임 자체 내장으로 완전 폐쇄망 AI, 별도 아티팩트 및 1GB 초과 허용. Level 3 LLM 인라인 자동완성 + 활성 터미널 Output 분석 목표. 자동 실행 금지. | [#299](https://github.com/yongsoocho/sutty/issues/299). 2027년 6월 말 이후 재논의(착수/출시일 아님). 모델·엔진·라이선스·자원/성능·지원 환경·세부 UX 및 배포 정책 미확정. 유료화 결정 없음. Standard에 모델 번들/의존성 강제 금지. |
 | 향후 · 버전 미정 | R15: Alt+3 파일 전송 화면·탐색 및 오른쪽 패널 확대 UX. R07: 선택 기능 Extension 확장. Store/패키지 관리자 배포는 검토 문의 단계이고 정식 서명은 별도 승인 사항. | 상세 기획·구현·날짜 확정 전 보류. 현재 0.8.0/1.0.0 범위에 임의 편입하지 않음. |
 
@@ -102,7 +102,7 @@
 | **12-29 M01** | macOS 기존 키체인 유지. 정식 배포/업데이트는 안정된 동일 서명 신원 유지, 접근 실패 안내와 사용자 재입력/명시적 저장, 기존 비밀번호 임의 삭제·평문 저장 금지. 개발용 시험 빌드 서명 제한을 정식 업데이트와 구분. 초기화 비밀번호 삭제 옵션 기본 OFF 유지, 별도 자격증명 시스템·복잡한 마이그레이션 금지. 정식 서명/공증은 별도 배포 승인. | 소유자 확정 · [#262](https://github.com/yongsoocho/sutty/issues/262) · [#287](https://github.com/yongsoocho/sutty/issues/287) · [통합 기획](PRODUCT_SPEC.md) |
 | **12-29 M02** | macOS 최소 지원 버전 14 확정, 13 이하 제외. M 시리즈 arm64 전용 유지, 칩 세대별 구현·불필요한 OS 분기/호환 계층 금지. 실제 호환성 결함만 최소 대응, 전 OS/칩 세대 CI 반복 금지(R08), 실제 검증 범위 별도 표시. | 소유자 확정 · [#287](https://github.com/yongsoocho/sutty/issues/287) · [통합 기획](PRODUCT_SPEC.md) |
 | **12-29 R16** | **v0.8.0 원격 인코딩 확정:** 공통 UTF-8 기본값, 새 세션 상속, 세션 헤더 선택 즉시 해당 세션의 이후 디코딩·입력 반영, 이전 화면/스크롤백 유지 및 복구 안 함. 실제 EUC-KR 한글 깨짐과 변환 후 정상 출력에 근거. 호스트별 저장/자동 감지/원본 저장 제외. | 소유자 확정 · [#312](https://github.com/yongsoocho/sutty/issues/312) · [#286](https://github.com/yongsoocho/sutty/issues/286) · [#287](https://github.com/yongsoocho/sutty/issues/287) · [PRODUCT_SPEC §5](PRODUCT_SPEC.md#5-터미널클립보드--terminal) |
-| **12-29 R17 · v1.0.0 Standard** | 흐린 접미사 표시, Tab 수락(입력만)·Enter 별도 실행, OFF/Level 1 기본 ON/Level 2 선택 ON; 성공 명령만 로컬 학습. SQLite 관리·보유량·지원 셸 등은 미확정. 0.8.0 출시 후 별도 승인. | 소유자 확정 · [#300](https://github.com/yongsoocho/sutty/issues/300) · [기존 문서 초안 PR #301](https://github.com/yongsoocho/sutty/pull/301) · [PRODUCT_SPEC §5](PRODUCT_SPEC.md) |
+| **12-29 R17 · v1.0.0 Standard (12-31 개정으로 대체)** | 흐린 접미사 표시, Tab 수락(입력만)·Enter 별도 실행, OFF/Level 1 기본 ON/Level 2 선택 ON; 성공 명령만 로컬 학습. SQLite 관리·보유량·지원 셸 등은 미확정. 0.8.0 출시 후 별도 승인. | 소유자 확정 · [#300](https://github.com/yongsoocho/sutty/issues/300) · [기존 문서 초안 PR #301](https://github.com/yongsoocho/sutty/pull/301) · [PRODUCT_SPEC §5](PRODUCT_SPEC.md) |
 | **12-29 R18 · v2.0.0 Pro** | Standard 경량·기존 AI 유지, Pro 내장 소형 LLM으로 폐쇄망 자체 추론 및 별도 배포/1GB 초과 허용. Level 3 및 Output 분석 목표; 2027년 6월 말 이후 재논의. 세부 기술·일정 미정. | 소유자 확정 · [#299](https://github.com/yongsoocho/sutty/issues/299) · [기존 문서 초안 PR #301](https://github.com/yongsoocho/sutty/pull/301) · [PRODUCT_SPEC §1](PRODUCT_SPEC.md) |
 | 12-29 · 번호 충돌 해결 | #301 초안의 Pro R16은 후속 인코딩 R16(#313)과 충돌한다. 이미 확정·구현된 인코딩 R16은 그대로 두고 Standard는 R17 유지, Pro는 R18 새 번호로 기록. 정책 변경 없음. | [#301](https://github.com/yongsoocho/sutty/pull/301) · [#313](https://github.com/yongsoocho/sutty/pull/313) · [#315](https://github.com/yongsoocho/sutty/pull/315) · [#316](https://github.com/yongsoocho/sutty/pull/316) |
 | 12-29 · v0.8.0 시험판 | 양 플랫폼 버전/수동 QA 배포 준비 #320 병합, pre.1 태그 기준 확인. 정식 태그 및 실기 QA 완료와 구분. | [#320](https://github.com/yongsoocho/sutty/pull/320) · [v0.8.0-pre.1](https://github.com/yongsoocho/sutty/tree/v0.8.0-pre.1) |
@@ -362,3 +362,9 @@ GitHub 생성일 기준 이 기간의 조회 결과: **93 이슈(2 open), 109 PR
 ### 2026-12-31 KST · Standard 1.0.0 · R17 개정 (Windows 우선, macOS arm64 후속)
 
 셸 경로 완성과 키 충돌을 줄이고 개인 명령을 보관하지 않기 위해 12-29의 Tab·DB 사전·성공 이력 안을 대체한다. 내장 JSON과 화면 프롬프트 패턴, Ctrl+; 수락으로 전환한다. [현행 결정 및 미결 사항](PRODUCT_SPEC.md#r17--standard-100-터미널-인라인-자동완성) · [이전 기획 #367](https://github.com/yongsoocho/sutty/issues/367) · [시험 구현 #369](https://github.com/yongsoocho/sutty/pull/369) · [신규 작업 #389](https://github.com/yongsoocho/sutty/issues/389) · [지원 확대 #388](https://github.com/yongsoocho/sutty/issues/388). 문서 결정이며 구현·실기 검증·배포 기록과 구분한다.
+
+#### R17 사용 흐름까지 공통 명세 보강 · #390 / #389
+
+- 2026-12-31 KST, 소유자가 확인한 UI·사용 순서·판정 예시·사전 구조를 [PRODUCT_SPEC §5 R17](PRODUCT_SPEC.md#r17--standard-100-터미널-인라인-자동완성)에 순서대로 정리한다. 접속 → 최초 프롬프트의 고정/가변 부분 구분 → 현재 화면의 직접 입력 2글자 → 통합 사전 접두어 후보 1개 → 유효한 실제 표시 → Ctrl+; 접미사 1회 수락 → 직접 Enter 실행 → 기존 정상 프롬프트와 새 입력 복귀. 수락하지 않은 입력과 완료 후 재추천 중지, 에코 대조 제외, 미인식 생략, 세션 이동/스크롤/인증·비셸 입력 예외도 같은 절의 표로 추적한다.
+- 키 수락 방식 변경은 기존 셸의 Tab/Shift+Tab/Esc/방향키/일반 세미콜론과 구분한다. 후보 없는 전용 조합의 무동작/기존 전달 정책, 키 재지정 UI, macOS 대응 키는 미결로 유지한다. 추천 후보가 보이지 않거나 유효하지 않으면 접미사를 삽입하지 않는 조건은 확정이다.
+- 사전 구조·배포 내장·정적 순위, Level 2/SQLite 학습 제외, 기존 Commands 및 사용자 데이터 보존, Windows 성공 후 macOS 포팅·독립 QA, 미인식 후속 [#388](https://github.com/yongsoocho/sutty/issues/388)를 한 명세에서 확인할 수 있도록 한다. 과거 정책과 대화 이력을 바꾸거나 신규 기능을 확정하는 작업은 아니며 실제 구현·실기·배포 검증은 모두 별도다.
