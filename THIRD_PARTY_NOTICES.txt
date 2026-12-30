@@ -1,8 +1,14 @@
 THIRD-PARTY NOTICES FOR SUTTY
 
-Sutty is distributed under the MIT License. This file covers the upstream projects
-whose color values the Sutty theme catalog adapts, and the bundled terminal renderer.
-It does not list every library in the package.
+Sutty is distributed under the MIT License. Its license does not
+replace the licenses of the components below, which keep their own terms.
+
+This file covers the libraries in the Windows package, the bundled terminal renderer,
+and the upstream projects whose color values the Sutty theme catalog adapts.
+Sutty for macOS has its own notices file.
+
+Sutty는 MIT License로 배포합니다. 아래 구성 요소에는 Sutty의 라이선스가 아니라 각자의
+라이선스가 적용됩니다.
 
 TRADEMARKS
 
@@ -15,6 +21,188 @@ Sutty의 테마에는 다른 회사, 제품, 프로젝트의 이름을 쓰지 �
 프로젝트 이름은 각 라이선스가 요구하는 대로 색상 값의 출처를 밝히기 위한 것입니다.
 각 이름과 상표는 해당 소유자의 것이며, Sutty는 그 소유자와 제휴하거나 후원 또는
 보증을 받지 않았습니다.
+
+LIBRARIES UNDER THE MIT LICENSE
+
+SSH.NET
+  https://github.com/sshnet/SSH.NET
+  Copyright (c) Renci, Oleg Kapeljushnik, Gert Driesen and contributors
+
+Bouncy Castle for .NET
+  https://github.com/bcgit/bc-csharp
+  Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.
+  (https://www.bouncycastle.org)
+
+.NET Community Toolkit (CommunityToolkit.Common, CommunityToolkit.Mvvm)
+  https://github.com/CommunityToolkit/dotnet
+  Copyright (c) .NET Foundation and Contributors
+  Includes or adapts material from:
+    DeferredEvents, Copyright (C) 2017 Pedro Lamas
+    UwpNotificationNetCoreTest, Copyright (c) 2020 Michael Dietrich
+    MVVM Light Toolkit, Copyright (c) 2009 - 2018 Laurent Bugnion
+    ComputeSharp, Copyright (c) 2021 Sergio Pedri
+
+Windows Community Toolkit (CommunityToolkit.WinUI.Controls.Sizers,
+CommunityToolkit.WinUI.Extensions)
+  https://github.com/CommunityToolkit/Windows
+  Copyright (c) .NET Foundation and Contributors
+
+Microsoft.Data.Sqlite
+  https://github.com/dotnet/dotnet
+  Copyright (c) .NET Foundation and Contributors
+
+.NET runtime and Microsoft.Extensions libraries
+  https://github.com/dotnet/dotnet
+  Copyright (c) .NET Foundation and Contributors
+  Third-party notices: Licenses/dotnet-ThirdPartyNotices.txt
+  Microsoft provides some files of the Windows runtime under the Microsoft .NET
+  Library terms instead: Licenses/dotnet-LICENSE.txt
+
+The MIT License text is the one printed below for the theme palettes.
+
+LIBRARIES UNDER THE APACHE LICENSE 2.0
+
+SQLitePCLRaw (core, provider.e_sqlite3, lib.e_sqlite3, bundle_e_sqlite3)
+  https://github.com/ericsink/SQLitePCL.raw
+  Copyright 2014-2024 SourceGear, LLC
+  Sutty ships the published packages without changes. The Apache License text is
+  printed at the end of this file.
+
+SQLITE
+
+SQLitePCLRaw includes the SQLite library (e_sqlite3.dll). Its authors dedicated
+SQLite to the public domain: https://www.sqlite.org/copyright.html
+
+MICROSOFT SOFTWARE UNDER MICROSOFT TERMS
+
+Windows App SDK and WinUI
+  https://github.com/microsoft/WindowsAppSDK
+  Copyright (c) Microsoft Corporation. All rights reserved.
+  Not covered by the Sutty MIT License. The Microsoft Software License Terms in
+  Licenses/WindowsAppSDK-LICENSE.txt apply to these files. Third-party notices:
+  Licenses/WindowsAppSDK-NOTICE.txt
+
+  Windows App SDK와 WinUI 파일에는 Sutty의 MIT License가 아니라
+  Licenses/WindowsAppSDK-LICENSE.txt의 Microsoft 소프트웨어 사용 조건이 적용됩니다.
+
+Microsoft Edge WebView2 SDK
+  https://www.nuget.org/packages/Microsoft.Web.WebView2
+
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * The name of Microsoft Corporation, or the names of its contributors 
+may not be used to endorse or promote products derived from this
+software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Notices published with the WebView2 SDK:
+
+NOTICES AND INFORMATION
+Do Not Translate or Localize
+
+This software incorporates material from third parties. Microsoft makes certain
+open source code available at https://3rdpartysource.microsoft.com, or you may
+send a check or money order for US $5.00, including the product name, the open
+source component name, and version number, to:
+
+Source Code Compliance Team
+Microsoft Corporation
+One Microsoft Way
+Redmond, WA 98052
+USA
+
+Notwithstanding any other terms, you may reverse engineer this software to the
+extent required to debug changes to any libraries licensed under the GNU Lesser
+General Public License.
+
+----------------------------------------------------------------
+
+Antlr3.Runtime 3.5.2-rc1 - BSD 3-Clause
+
+[The "BSD license"]
+Copyright (c) 2011 The ANTLR Project
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ 3. Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---------------------------------------------------------
+
+---------------------------------------------------------
+
+StringTemplate4 4.0.9-rc1 - BSD 3-Clause
+
+[The "BSD license"]
+Copyright (c) 2011 The ANTLR Project
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ 3. Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---------------------------------------------------------
 
 TERMINAL RENDERER
 
@@ -149,7 +337,7 @@ Darcula
   https://github.com/rokoroku/vscode-theme-darcula
   Copyright (c) 2020 Youngrok Kim
 
-MIT License text for the projects above:
+MIT License text for the palettes and libraries above:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
