@@ -213,3 +213,5 @@
 5. 미확정·검증되지 않은 부분은 명시적으로 남기고, 다른 대화에서 추측으로 확정하지 않는다. 대화 원문 전체나 비밀정보를 공개 저장소에 저장하지 않고 업무상 확정된 기획만 요약한다.
 
 **English summary:** Sutty is one free, local-first SSH/Telnet/SFTP desktop product for individuals and small teams, with a common product/UX contract and independent native implementations. Windows is the reference; macOS supports Apple Silicon M-series arm64 only; Intel-based Macs and universal/x86_64 builds are permanently out of scope. Preserve the agreed keyboard, workspace, terminal, file-transfer, connection and optional AI behaviors. Prefer simple designs and focused platform checks; keep real safety boundaries. #286/#287 are review queues, not permission to implement. The latest owner decision and this specification govern; issues/PRs remain historical evidence and work records, not competing specifications.
+
+- **2026-12-30 KST · Standard v0.8.2 배포 결정 (소유자 승인):** 동일 main 커밋으로 Windows x64 단일 EXE ZIP 및 macOS arm64 app ZIP을 정식으로 공개. 이번 macOS 릴리즈는 Developer ID 서명·공증 없는 배포를 예외 승인하며 첫 실행 제한 및 기존 키체인 자격증명 재입력 가능성을 명시한다. 양쪽 CI 및 패키지 검증 성공 뒤 기존 Windows v0.8.1 Release만 삭제하여 철회하며 태그·소스 이력은 보존한다. 실환경/사용자 QA 및 실제 공개 여부는 결과로 별도 기록한다. 이후 버전의 서명 정책을 변경하지 않는다.
