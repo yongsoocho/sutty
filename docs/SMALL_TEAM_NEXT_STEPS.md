@@ -37,7 +37,7 @@ Interview one solo operator, one 2-5 person team and one 6-20 person team. Inven
 - Build on existing definition sharing (IMP-004), not a second serializer. Restore a deliberate sharing entry distinct from history, review the export, preview imports and bind authentication locally on a second PC.
 - Keep host/group/tag/route/tunnel and reviewed command definitions separate from personal credentials, private-key paths, known-host trust, histories and workspace state. Command text and endpoint identifiers still need explicit privacy review.
 - Version a Team Pack in a team-owned file or Git repository. Add schema/version checks, stable IDs, item-level diff, conflict decisions, provenance and rollback without requiring background sync or automatically executing imported commands.
-- A Pack can standardize definitions, not grant or revoke server access. Server accounts/keys remain the authority; local PROD confirmations are accident prevention, not access control.
+- A Pack can standardize definitions, not grant or revoke server access. Server accounts/keys remain the authority; the local target and command confirmation is accident prevention, not access control.
 - Typed/secret command parameters and durable per-target outcome summaries come after onboarding; never infer remote termination from cancellation or retry an uncertain command automatically (CMD-003/005/006/007).
 
 기존 JSON 공유를 기반으로 별도 공유 진입·export 검토·import 미리보기·PC별 인증 연결을 완성합니다. 팀 소유 파일/Git Pack은 버전·차이·충돌·출처·복구를 제공하되 자동 실행하지 않습니다. Pack 배포는 서버 권한 관리나 퇴사자 접근 회수를 대신하지 않습니다.
