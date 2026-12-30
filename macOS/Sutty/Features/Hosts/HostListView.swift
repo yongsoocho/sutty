@@ -272,7 +272,7 @@ struct HostListView: View {
     @State private var cardColumns = 1
 
     /// Keep the S04 column count stable with either overlay or permanent scrollbars.
-    static func columns(panelWidth: CGFloat) -> Int {
+    nonisolated static func columns(panelWidth: CGFloat) -> Int {
         let available = panelWidth - 2 * 12 - 16
         return max(1, Int((available + 6) / (136 + 6)))
     }
