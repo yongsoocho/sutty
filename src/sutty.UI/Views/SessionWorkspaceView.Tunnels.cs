@@ -17,40 +17,6 @@ public sealed partial class SessionWorkspaceView
     private bool _tunnelBusy;
     private Task? _activeTunnelOperation;
 
-    public sealed class TunnelRow(TunnelSnapshot snapshot, bool connected, bool busy)
-    {
-        public Guid Id => snapshot.Id;
-        public string Description => DescribeTunnel(snapshot.Definition);
-        public string Status => snapshot.State switch
-        {
-            TunnelState.Running => Loc.T("수신 중", "Listening"),
-            TunnelState.Starting => Loc.T("시작 중…", "Starting…"),
-            TunnelState.Stopping => Loc.T("중지 중…", "Stopping…"),
-            TunnelState.Failed when snapshot.IsListening =>
-                Loc.T("오류 · 수신 포트는 열려 있음", "Error · listener is still open"),
-            TunnelState.Failed => Loc.T("실패 · 수신하지 않음", "Failed · not listening"),
-            _ => Loc.T("중지됨", "Stopped"),
-        };
-        public string Error => snapshot.ErrorCode switch
-        {
-            "start-failed" => Loc.T(
-                "시작할 수 없습니다. 포트 충돌, 바인드 주소와 서버의 포워딩 허용 설정을 확인한 뒤 다시 시도하세요.",
-                "Could not start. Check for a port conflict, the bind address, and server forwarding permissions, then retry."),
-            "stop-failed" => Loc.T(
-                "중지 중 오류가 발생했습니다. 다시 중지하거나 세션을 종료하세요.",
-                "Stopping failed. Try stopping again or close the session."),
-            "listener-failed" => Loc.T(
-                "터널 연결 오류가 발생했습니다. 목적지 주소·포트와 서버 접근 권한을 확인하세요. 필요하면 중지한 뒤 다시 시작하세요.",
-                "A tunnel connection failed. Check the destination address, port, and server access. Stop and restart if needed."),
-            _ => "",
-        };
-        public Visibility ErrorVisibility => snapshot.ErrorCode is null ? Visibility.Collapsed : Visibility.Visible;
-        public bool CanStart => connected && !busy && snapshot.State is TunnelState.Stopped or TunnelState.Failed;
-        public bool CanStop => !busy && (snapshot.IsListening || snapshot.State == TunnelState.Failed);
-        public string StartName => Loc.T("터널 시작: ", "Start tunnel: ") + Description;
-        public string StopName => Loc.T("터널 중지: ", "Stop tunnel: ") + Description;
-    }
-
     /// <summary>The menu entry that opens the tunnels of this session, with what they do right now.</summary>
     internal string TunnelMenuText
     {
@@ -216,11 +182,46 @@ public sealed partial class SessionWorkspaceView
         return textBox;
     }
 
-    private static string DescribeTunnel(TunnelDefinition rule)
+    internal static string DescribeTunnel(TunnelDefinition rule)
     {
         var host = rule.BindHost.Contains(':') ? $"[{rule.BindHost.Trim('[', ']')}]" : rule.BindHost;
         return rule.Type == SshPortForwardingType.Dynamic
             ? $"SOCKS   {host}:{rule.BindPort}"
             : $"{rule.Type.ToString().ToUpperInvariant()}   {host}:{rule.BindPort} → {rule.DestinationHost}:{rule.DestinationPort}";
     }
+}
+
+/// <summary>One tunnel as its card shows it. Top level, so that the card template can name its type.</summary>
+public sealed class TunnelRow(TunnelSnapshot snapshot, bool connected, bool busy)
+{
+    public Guid Id => snapshot.Id;
+    public string Description => SessionWorkspaceView.DescribeTunnel(snapshot.Definition);
+    public string Status => snapshot.State switch
+    {
+        TunnelState.Running => Loc.T("수신 중", "Listening"),
+        TunnelState.Starting => Loc.T("시작 중…", "Starting…"),
+        TunnelState.Stopping => Loc.T("중지 중…", "Stopping…"),
+        TunnelState.Failed when snapshot.IsListening =>
+            Loc.T("오류 · 수신 포트는 열려 있음", "Error · listener is still open"),
+        TunnelState.Failed => Loc.T("실패 · 수신하지 않음", "Failed · not listening"),
+        _ => Loc.T("중지됨", "Stopped"),
+    };
+    public string Error => snapshot.ErrorCode switch
+    {
+        "start-failed" => Loc.T(
+            "시작할 수 없습니다. 포트 충돌, 바인드 주소와 서버의 포워딩 허용 설정을 확인한 뒤 다시 시도하세요.",
+            "Could not start. Check for a port conflict, the bind address, and server forwarding permissions, then retry."),
+        "stop-failed" => Loc.T(
+            "중지 중 오류가 발생했습니다. 다시 중지하거나 세션을 종료하세요.",
+            "Stopping failed. Try stopping again or close the session."),
+        "listener-failed" => Loc.T(
+            "터널 연결 오류가 발생했습니다. 목적지 주소·포트와 서버 접근 권한을 확인하세요. 필요하면 중지한 뒤 다시 시작하세요.",
+            "A tunnel connection failed. Check the destination address, port, and server access. Stop and restart if needed."),
+        _ => "",
+    };
+    public Visibility ErrorVisibility => snapshot.ErrorCode is null ? Visibility.Collapsed : Visibility.Visible;
+    public bool CanStart => connected && !busy && snapshot.State is TunnelState.Stopped or TunnelState.Failed;
+    public bool CanStop => !busy && (snapshot.IsListening || snapshot.State == TunnelState.Failed);
+    public string StartName => Loc.T("터널 시작: ", "Start tunnel: ") + Description;
+    public string StopName => Loc.T("터널 중지: ", "Stop tunnel: ") + Description;
 }
