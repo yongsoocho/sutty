@@ -27,6 +27,21 @@ public sealed partial class TransfersDashboardPanel : UserControl
         UpdateQueue();
     }
 
+    private double _closeButtonSpace;
+
+    /// <summary>Room at the top right for the side panel's close button, or 0 when it has its own row.</summary>
+    public double CloseButtonSpace
+    {
+        get => _closeButtonSpace;
+        set
+        {
+            _closeButtonSpace = value;
+            ShellHeader.Margin = new Thickness(0, 0, value, 0);
+            if (_activeWorkspace is { } workspace && ReferenceEquals(BrowserHost.Content, workspace.FileTree))
+                workspace.FileTree.HeaderEndSpace = value;
+        }
+    }
+
     /// <summary>No alternate session is selected when the current shell has no SSH workspace.</summary>
     public void SetActiveShell(SessionWorkspaceView? workspace, LocalTerminalView? local)
     {
@@ -103,7 +118,7 @@ public sealed partial class TransfersDashboardPanel : UserControl
             : _activeLocal is { IsTelnet: false } local
                 ? $"{local.ConnectionKindText} · {local.DisplayTitle} · {local.ConnectionIdentity}"
                 : Loc.T("이 PC · 로컬 파일", "This PC · local files");
-        BrowserCard.Visibility = Visibility.Visible;
+        ActiveShellText.Visibility = _activeWorkspace is null ? Visibility.Visible : Visibility.Collapsed;
         // A Telnet tab browses this PC only. It never offers a remote connection and
         // never borrows another tab's SSH session for a transfer.
         ConnectSshButton.Visibility = _activeWorkspace is null && _activeLocal?.IsTelnet != true
@@ -175,7 +190,11 @@ public sealed partial class TransfersDashboardPanel : UserControl
         try
         {
             if (_activeWorkspace is { } workspace)
-                await workspace.ShowFileBrowserAsync(BrowserHost);
+            {
+                var shown = workspace.ShowFileBrowserAsync(BrowserHost);
+                CloseButtonSpace = _closeButtonSpace;
+                await shown;
+            }
             else if (_activeLocal is { } local)
             {
                 var browser = _localBrowsers.GetValue(local, _ => new LocalBrowserPanel());
