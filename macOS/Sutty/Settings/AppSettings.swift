@@ -74,6 +74,8 @@ struct AppSettings: Codable, Equatable {
 
     /// Hosts shows one line for each host instead of small cards.
     var hostListAsRows = false
+    var vllmServer = ""
+    var vllmModel = ""
 
     var restoreWorkspaceOnStartup = true
     var confirmWorkspaceRestore = true
@@ -166,6 +168,8 @@ struct AppSettings: Codable, Equatable {
         s.historyRetentionDays = historyRetentionDays.clamped(1, 365)
         // Zero means that the user has not chosen a size and the default applies.
         func chosen(_ value: Int, _ low: Int, _ high: Int) -> Int { value <= 0 ? 0 : value.clamped(low, high) }
+        s.vllmServer = VLLMServer(vllmServer)?.address ?? ""
+        s.vllmModel = AIProvider.vllm.accepts(vllmModel.trimmed) ? vllmModel.trimmed : ""
         s.mainWindowWidth = chosen(mainWindowWidth, 720, 7680)
         s.mainWindowHeight = chosen(mainWindowHeight, 480, 4320)
         s.rightPanelWidth = chosen(rightPanelWidth, 300, 800)

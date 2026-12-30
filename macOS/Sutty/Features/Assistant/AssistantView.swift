@@ -9,7 +9,7 @@ struct AssistantHeader: View {
         Text(verbatim: T("AI 채팅", "AI Chat")).font(.system(size: 14, weight: .semibold)).foregroundStyle(palette[.textPrimary]).lineLimit(1)
         Spacer(minLength: 0)
         Button(T("+ 새 대화", "+ New chat")) { chats.open() }.buttonStyle(.sutty(.subtle, height: 28)).accessibilityIdentifier("chat.new")
-        IconButton("gearshape", T("모델과 API 설정", "Model and API settings"), size: 28, fontSize: 13, isPlain: true) { chats.current?.toggleOptions() }
+        IconButton("gearshape", T("모델과 API 설정", "Model and API settings"), size: 32, fontSize: 13, isPlain: true) { chats.current?.toggleOptions() }
             .accessibilityIdentifier("chat.settings")
     }
 }
@@ -56,6 +56,7 @@ private struct ChatView: View {
     let session: TerminalSession?
     @State private var isTyping = false
     @State private var isWarningOpen = false
+    @FocusState private var editingServer: Bool
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -83,6 +84,7 @@ private struct ChatView: View {
     private var address: String {
         switch chat.provider {
         case .ollama: chat.provider.name + " · 127.0.0.1:11434"
+        case .vllm: chat.provider.name + " · " + chat.server.authority
         case .lmStudio: chat.provider.name + " · 127.0.0.1:1234"
         default: chat.provider.name
         }
@@ -260,10 +262,24 @@ private struct ChatView: View {
                         }
                         Note(T("공급자를 바꾸면 이 대화의 기록과 키가 지워집니다. 다른 대화를 유지하려면 새 대화를 여세요.",
                                "Changing provider clears this chat and key. Open a new chat to keep this one."), size: 12)
-                        if chat.provider.isCloud {
-                            labeled(T("API 키 · 메모리에만 유지", "API key · in memory only")) {
+                        if chat.provider == .vllm {
+                            labeled(T("서버 주소", "Server address")) {
+                                Field(VLLMServer.standard.address, text: $chat.serverText) { chat.applyServer() }
+                                    .focused($editingServer).accessibilityIdentifier("chat.server")
+                                    .onChange(of: editingServer) { if !$1 { chat.applyServer() } }
+                            }
+                            Note(T("직접 운영하는 서버 주소입니다. 서버를 바꾸면 이 대화의 기록과 키가 지워집니다.",
+                                   "Enter your own server address. Changing servers clears this chat and its key."), size: 12)
+                        }
+                        if chat.provider.usesKey {
+                            let label = chat.provider == .vllm
+                                ? T("API 키 (서버가 요구할 때만) · 메모리에만 유지", "API key (only if your server requires one) · in memory only")
+                                : T("API 키 · 메모리에만 유지", "API key · in memory only")
+                            labeled(label) {
                                 Field(T("API 키", "API key"), text: $chat.key, isSecret: true).accessibilityIdentifier("chat.key")
                             }
+                        }
+                        if chat.provider.isCloud {
                             Expander(T("API 키 보관과 책임 안내", "API key storage and liability"), isOpen: $isWarningOpen) {
                                 Note(T("Sutty는 API 키를 디스크나 서버에 저장하지 않고 이 대화의 메모리에만 보관합니다. 인증 시 선택한 공급자에 키를 보냅니다. 키를 질문이나 첨부에 넣지 마세요. 노출되면 즉시 폐기하고 재발급하세요. 법이 허용하는 범위에서 Sutty는 사용자의 부적절한 API 사용 또는 키 노출로 인한 손해와 요금에 책임을 지지 않습니다.",
                                        "Sutty keeps the API key only in memory for this chat. It never saves the key to disk or a server. The key is sent to the selected provider for authentication. Keep keys out of messages and attachments. Revoke and replace exposed keys immediately. To the extent permitted by law, Sutty disclaims liability for losses and charges caused by user misuse of the API or exposure of the key."), size: 12)

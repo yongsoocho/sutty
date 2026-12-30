@@ -15,6 +15,49 @@ struct AIClientTests {
         }
     }
 
+    @Test func selfHostedAddressesAndLocalOnly() throws {
+        for (typed, expected) in [
+            (" localhost:8000/ ", "http://localhost:8000"), ("http://[::1]:8000/v1", "http://[::1]:8000"),
+            ("https://gpu.example.test/team/v1//", "https://gpu.example.test/team"), ("https://gpu.example.test/v1beta", "https://gpu.example.test/v1beta")
+        ] { #expect(VLLMServer(typed)?.address == expected) }
+        for bad in ["", "http://", "ftp://gpu", "file:///tmp", "http://name:pass@gpu", "gpu/?key=1", "gpu/#v1", "gpu:70000"] {
+            #expect(VLLMServer(bad) == nil)
+        }
+        for host in ["localhost", "127.0.0.1", "[::1]"] {
+            let server = try #require(VLLMServer(host))
+            #expect(try server.endpoint("models", localOnly: true) == "http://\(host)/v1/models")
+        }
+        for host in ["localhost.example.test", "127.0.0.1.example.test", "192.0.2.1"] {
+            let server = try #require(VLLMServer(host))
+            for path in ["models", "chat/completions"] {
+                #expect(throws: AIFailure.consent) { try server.endpoint(path, localOnly: true) }
+            }
+        }
+    }
+
+    @Test func selfHostedRequestsKeepTheKeyOutOfMessagesAndResults() async throws {
+        let plain = try AIClient.request(.vllm, model: "m", question: "q", key: "", isConfirmed: false)
+        #expect(plain.url?.absoluteString == "http://127.0.0.1:8000/v1/chat/completions")
+        #expect(plain.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(throws: AIFailure.invalidInput) { try AIClient.request(.vllm, model: "m", question: key, key: key, isConfirmed: false) }
+        let server = try #require(VLLMServer("localhost:8800/team/v1/"))
+        let client = AIClient { [key] request, _, _ in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer " + key)
+            if request.httpMethod == "GET" {
+                #expect(request.httpBody == nil && request.url?.absoluteString == "http://localhost:8800/team/v1/models")
+                return Data(#"{"data":[{"id":"group/model"},{"id":"\#(key)"}]}"#.utf8)
+            }
+            #expect(request.url?.absoluteString == "http://localhost:8800/team/v1/chat/completions")
+            let text = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            #expect(!text.contains(key) && !text.contains("reasoning_effort"))
+            return Data(#"{"choices":[{"message":{"content":"echo \#(key)"}}]}"#.utf8)
+        }
+        let models = try await client.models(.vllm, key: key, isConfirmed: false, server: server)
+        #expect(models == [AIModel(id: "group/model", efforts: [.standard])])
+        let reply = try await client.ask(.vllm, model: "group/model", question: "q", key: key, isConfirmed: false, server: server)
+        #expect(reply.text == "echo [redacted]")
+    }
+
     @Test func cloudProvidersNeedConsentAndKeepTheKeyInTheHeader() throws {
         for (provider, header, model) in [(AIProvider.claude, "x-api-key", "claude-x"), (.gemini, "x-goog-api-key", "gemini-x"), (.openAI, "Authorization", "gpt-x")] {
             #expect(throws: AIFailure.consent) { try AIClient.request(provider, model: model, question: "q", key: key, isConfirmed: false) }
@@ -129,6 +172,39 @@ struct ReplyMarkdownTests {
 
 @MainActor
 struct ChatTests {
+    @Test func aNewServerNeverInheritsThePreviousKeyOrHistory() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("settings.json")
+        let settings = SettingsStore(file: file)
+        let client = AIClient { _, _, _ in Data(#"{"choices":[{"message":{"content":"answer"}}]}"#.utf8) }
+        let chat = Chat(number: 1, client: client, settings: settings) { Data() }
+        chat.provider = .vllm
+        chat.model = "group/model"
+        chat.key = "synthetic-key"
+        chat.question = "first"
+        chat.send()
+        await chat.finish()
+        #expect(chat.history.count == 1)
+        #expect(settings.save())
+        let stored = try Data(contentsOf: file)
+        #expect(!String(decoding: stored, as: UTF8.self).contains("synthetic-key"))
+        let restored = try #require(AppSettings.read(stored))
+        #expect(restored.vllmServer == VLLMServer.standard.address && restored.vllmModel == "group/model")
+        chat.serverText = VLLMServer.standard.address + "/v1/"
+        #expect(chat.applyServer())
+        #expect(!chat.key.isEmpty && chat.history.count == 1)
+        chat.question = "draft"
+        chat.serverText = "localhost:8000/other"
+        #expect(chat.applyServer())
+        #expect(chat.key.isEmpty && chat.history.isEmpty && chat.exchanges.isEmpty)
+        #expect(chat.question == "draft" && chat.model == "group/model")
+        chat.serverText = "localhost:8000/?invalid"
+        chat.findModels()
+        #expect(!chat.isBusy && chat.catalogStatus.isError)
+        chat.close()
+    }
+
     @Test func remembersTurnsAndRestoresTheQuestionAfterAFailure() async {
         var requests: [Data] = []
         var fails = false

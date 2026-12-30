@@ -6,6 +6,8 @@ Windows용 Sutty를 Swift, SwiftUI, AppKit으로 옮긴 네이티브 앱입니�
 
 Sutty for Windows, ported to a native app in Swift, SwiftUI and AppKit. It started as a port of v0.7.1 and follows the screens and behavior of Windows since; the source is now 0.8.1, matching Windows v0.8.1. **The published build is [v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1), a test build that is not signed with a Developer ID or notarized.** The [feature comparison](FEATURE_PARITY.md) lists the state of each feature and what has not been tested.
 
+AI 채팅에서 직접 운영하는 서버를 쓰려면 설정에서 **로컬 · vLLM**을 선택하세요. 기본 주소는 `http://127.0.0.1:8000`입니다. 주소와 모델 ID만 설정에 저장하며, 서버를 바꾸면 이 대화의 기록과 키를 지웁니다. 다른 컴퓨터에 연결할 때는 HTTPS나 SSH 터널을 사용하세요. `SUTTY_AI_LOCAL_ONLY=1`에서는 이 Mac의 루프백 주소만 허용합니다. [사용 방법](../docs/AI_ASSISTANT.md)
+
 ## 빌드 / Build
 
 Apple Silicon(M1 이상) Mac, macOS 14 이상, Xcode 16.4 이상이 필요합니다. Intel Mac은 지원하지 않습니다. .NET과 Visual Studio는 필요 없습니다.

@@ -65,6 +65,9 @@ final class Chat: ObservableObject, Identifiable {
     let number: Int
     @Published var provider: AIProvider { didSet { if provider != oldValue { changeProvider() } } }
     @Published var key = ""
+    @Published var serverText = ""
+    @Published private(set) var server = VLLMServer.standard
+    private let settings: SettingsStore
     @Published var model = "" { didSet { if model != oldValue { updateEfforts() } } }
     @Published private(set) var models: [AIModel] = []
     @Published private(set) var efforts: [AIEffort] = [.standard]
@@ -89,9 +92,12 @@ final class Chat: ObservableObject, Identifiable {
     private var task: Task<Void, Never>?
     private var isClosed = false
 
-    init(number: Int, client: AIClient, previous: Chat? = nil, capture: @escaping () throws -> Data) {
+    init(number: Int, client: AIClient, previous: Chat? = nil, settings: SettingsStore? = nil, capture: @escaping () throws -> Data) {
         (self.number, self.client, self.capture) = (number, client, capture)
+        let settings = settings ?? SettingsStore.shared
+        self.settings = settings
         provider = previous?.provider ?? .ollama
+        server = previous?.server ?? VLLMServer(settings.current.vllmServer) ?? .standard
         changeProvider()
         if let previous {
             setModels(previous.models, preferred: previous.model)
@@ -131,7 +137,10 @@ final class Chat: ObservableObject, Identifiable {
         catalogStatus = Status(text: provider.isCloud
             ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.", "Discovery uses your key only. No messages or files are sent.")
             : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.", "Start your server and fetch models or enter an installed model ID."))
-        setModels(provider.presets.map { AIModel(id: $0, efforts: AIModel.efforts(provider, $0)) }, preferred: "")
+        serverText = server.address
+        let last = settings.current.vllmModel
+        let defaults = provider == .vllm && !last.isEmpty && settings.current.vllmServer == server.address ? [last] : provider.presets
+        setModels(defaults.map { AIModel(id: $0, efforts: AIModel.efforts(provider, $0)) }, preferred: "")
     }
 
     private func setModels(_ list: [AIModel], preferred: String) {
@@ -146,8 +155,42 @@ final class Chat: ObservableObject, Identifiable {
         effort = .standard
     }
 
+    /// Changing the destination discards everything scoped to the old server except the draft and model ID.
+    @discardableResult
+    func applyServer() -> Bool {
+        guard provider == .vllm else { return true }
+        guard !isBusy, !isClosed else { return false }
+        guard let next = VLLMServer(serverText) else {
+            catalogStatus = Status(text: T("서버 주소를 확인하세요. 예: http://127.0.0.1:8000", "Check the server address, for example http://127.0.0.1:8000"), isError: true)
+            return false
+        }
+        guard !AIProvider.isLocalOnly || next.isLoopback else {
+            catalogStatus = Status(text: T("이 Mac의 서버만 사용할 수 있습니다(SUTTY_AI_LOCAL_ONLY).",
+                                           "Only servers on this Mac can be used (SUTTY_AI_LOCAL_ONLY)."), isError: true)
+            return false
+        }
+        if next != server {
+            let chosen = model
+            server = next
+            changeProvider()
+            model = chosen
+        }
+        serverText = next.address
+        return true
+    }
+
+    private func rememberServer() {
+        guard provider == .vllm else { return }
+        let chosen = model.trimmed
+        guard key.trimmed.isEmpty || (!chosen.contains(key.trimmed) && !server.address.contains(key.trimmed)) else { return }
+        settings.change {
+            $0.vllmServer = server.address
+            $0.vllmModel = chosen
+        }
+    }
+
     func findModels() {
-        guard !isClosed, !isBusy else { return }
+        guard !isClosed, !isBusy, applyServer() else { return }
         guard !provider.isCloud || !key.trimmed.isEmpty else {
             catalogStatus = Status(text: T("API 키를 입력하세요.", "Enter an API key."), isError: true)
             return
@@ -157,7 +200,7 @@ final class Chat: ObservableObject, Identifiable {
             do {
                 let isConfirmed = try await confirmCloud(T("모델 목록만 조회합니다. 질문, 대화와 첨부는 보내지 않습니다.",
                                                            "Model discovery only. No questions, history or files are sent."))
-                let found = try await client.models(provider, key: key.trimmed, isConfirmed: isConfirmed)
+                let found = try await client.models(provider, key: key.trimmed, isConfirmed: isConfirmed, server: server)
                 try Task.checkCancellation()
                 guard !found.isEmpty else { throw AIFailure.invalidResponse }
                 setModels(found, preferred: model)
@@ -192,6 +235,10 @@ final class Chat: ObservableObject, Identifiable {
     }
 
     func showOptions(_ isOpen: Bool) {
+        if !isOpen && isShowingOptions {
+            guard applyServer() else { return }
+            rememberServer()
+        }
         isShowingOptions = isOpen
         if !isOpen { focus() }
     }
@@ -281,6 +328,7 @@ final class Chat: ObservableObject, Identifiable {
 
     func send() {
         guard !isBusy, !isClosed, preview == nil, !isShowingOptions, canSend else { return }
+        guard applyServer() else { showOptions(true); return }
         let id = model.trimmed
         guard !id.isEmpty, !provider.isCloud || !key.trimmed.isEmpty else {
             showOptions(true)
@@ -301,9 +349,10 @@ final class Chat: ObservableObject, Identifiable {
             do {
                 // Pressing send is the consent: the address of a cloud provider stands above the conversation.
                 let reply = try await client.ask(provider, model: id, question: asked, key: key.trimmed, isConfirmed: provider.isCloud,
-                                                 effort: effort, history: history, files: files)
+                                                 effort: effort, history: history, files: files, server: server)
                 try Task.checkCancellation()
                 guard !isClosed else { return }
+                rememberServer()
                 exchange.reply = reply
                 exchange.parts = AIReplySegment.parts(reply.text)
                 exchange.details = AIModel.title(id)

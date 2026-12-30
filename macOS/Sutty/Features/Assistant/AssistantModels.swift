@@ -1,18 +1,21 @@
 import Foundation
 
 enum AIProvider: Int, CaseIterable {
-    case ollama, lmStudio, openAI, claude, gemini
+    case ollama, lmStudio, openAI, claude, gemini, vllm
 
     var isCloud: Bool { self == .openAI || self == .claude || self == .gemini }
+
+    var usesKey: Bool { isCloud || self == .vllm }
 
     /// Set before the app starts, this hides the cloud providers and blocks every request to them.
     static var isLocalOnly: Bool { ProcessInfo.processInfo.environment["SUTTY_AI_LOCAL_ONLY"] == "1" }
 
-    static var available: [AIProvider] { isLocalOnly ? [.ollama, .lmStudio] : allCases }
+    static var available: [AIProvider] { isLocalOnly ? [.ollama, .lmStudio, .vllm] : [.ollama, .lmStudio, .vllm, .openAI, .claude, .gemini] }
 
     @MainActor var name: String {
         switch self {
         case .ollama: T("로컬 · Ollama", "Local · Ollama")
+        case .vllm: T("로컬 · vLLM", "Local · vLLM")
         case .lmStudio: T("로컬 · LM Studio", "Local · LM Studio")
         case .openAI: T("클라우드 · OpenAI GPT", "Cloud · OpenAI GPT")
         case .claude: T("클라우드 · Anthropic Claude", "Cloud · Anthropic Claude")
@@ -26,7 +29,7 @@ enum AIProvider: Int, CaseIterable {
         case .openAI: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
         case .claude: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5"]
         case .gemini: ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash"]
-        case .ollama, .lmStudio: []
+        case .ollama, .lmStudio, .vllm: []
         }
     }
 
@@ -78,7 +81,7 @@ struct AIModel: Equatable, Identifiable {
             if ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"].contains(id) {
                 return [.standard, .minimal, .low, .medium, .high]
             }
-        case .ollama, .lmStudio: break
+        case .ollama, .lmStudio, .vllm: break
         }
         return [.standard]
     }
