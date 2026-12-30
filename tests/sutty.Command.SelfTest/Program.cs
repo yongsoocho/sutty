@@ -600,6 +600,12 @@ try
     Assert(routes["west"].FindProfile([twins[0]]) is (null, false), "a deleted host is not replaced by another one with its address");
     Assert(routes["typed"].FindProfile(twins) is (null, false), "an unsaved jump route is never replaced by a direct connection");
     Assert(routes["typed-direct"].FindProfile(twins) is (null, true), "an unsaved direct connection stays direct");
+    HostHistoryStore.Append("deleted-direct", "10.0.0.5", "ops", 22, outcome: "Success", profileId: "deleted");
+    var deletedDirect = HostHistoryStore.GetRecent(1).Single();
+    Assert(deletedDirect.FindProfile([]) is (null, true) && deletedDirect.FindProfile(twins) is (null, true),
+        "a direct connection stays direct after its saved host was deleted");
+    HostHistoryStore.DeleteEntry(deletedDirect.Id);
+    Assert(routes["west"].FindProfile([]) is (null, false), "a jump route whose saved host was deleted is never guessed");
     HostProfile savedLater = new() { Id = "later", Host = "10.0.0.5", Port = 22, Username = "ops" };
     Assert(routes["typed-direct"].FindProfile([.. twins, savedLater]) is ({ Id: "later" }, true), "a direct host saved afterwards is found");
     var older = new HostHistoryEntry { Alias = "old", Hostname = "10.0.0.5", Username = "ops" };
