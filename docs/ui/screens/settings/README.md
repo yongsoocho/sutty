@@ -45,7 +45,7 @@
 ## 1.0.0 R17 예정 설정 흐름 (S14)
 
 - [공통 기획 R17](../../../PRODUCT_SPEC.md#r17--standard-100-터미널-인라인-자동완성): Settings → Terminal에서 자동완성 ON/OFF 한 항목. 신규 사용자 기본 ON, 기존 선택 보존. OFF 즉시 표시·수락 해제, ON은 다음 유효 입력부터 재개.
-- Level 2/학습 이력, 사전 편집, 별도 SQLite 관리 화면을 만들지 않는다. 기존 Alt+4 Commands 설정·자료는 그대로 유지한다. 수락 키는 기존 Terminal 단축키 편집 UX에 한 항목으로 추가해 변경/기본값 복원을 지원한다(기본값 권장). macOS 기본 Control+; 권고는 승인 대기이며 실제 UI 위치/라벨은 Windows QA 후 승인한다.
+- Level 2/학습 이력, 사전 편집, 별도 SQLite 관리 화면을 만들지 않는다. 기존 Alt+4 Commands 설정·자료는 그대로 유지한다. 수락 키는 기존 Terminal 단축키 편집 UX에 한 항목으로 추가해 변경/기본값 복원을 지원한다(기본값 권장). Windows Ctrl+; 및 macOS Control+; 기본값 확정. 실제 UI 위치/라벨은 Windows QA 후 승인한다.
 - 실제 위치·라벨·화면은 Windows 실기 확인과 승인 후 기준 이미지를 갱신한다. 기존 후보 캡처 및 Figma는 그대로이며 새 화면이 승인되었다는 의미가 아니다.
 
 ## 상황별 화면
