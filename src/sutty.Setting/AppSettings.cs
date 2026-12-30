@@ -148,12 +148,12 @@ public sealed class AppSettings
     /// <summary>접속 히스토리 보관 일수 (append-only 로그, 지난 기록은 삭제).</summary>
     public int HistoryRetentionDays { get; set; } = 60;
 
-    // ── 창 크기 (클라이언트 영역, px). Deep Field 기준 크기로 시작하고 이후 사용자 값을 기억 ──
-    public int MainWindowWidth { get; set; } = 1360;
-    public int MainWindowHeight { get; set; } = 850;
+    // ── 창 크기 (클라이언트 영역, 물리 px). 0 = 아직 정하지 않음: 1920×1080 논리 크기로 시작한다 ──
+    public int MainWindowWidth { get; set; }
+    public int MainWindowHeight { get; set; }
 
-    /// <summary>오른쪽 패널 폭 (스플리터 드래그로 조절, 논리 px).</summary>
-    public int RightPanelWidth { get; set; } = 316;
+    /// <summary>오른쪽 패널 폭 (스플리터 드래그로 조절, 논리 px). 0 = 사용자가 정하지 않음.</summary>
+    public int RightPanelWidth { get; set; }
 
     /// <summary>The right panel was open when the window last closed.</summary>
     public bool RightPanelOpen { get; set; } = true;

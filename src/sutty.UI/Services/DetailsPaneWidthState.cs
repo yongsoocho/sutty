@@ -5,18 +5,26 @@ namespace sutty.UI.Services;
 /// <summary>Keeps the user's preferred width independent of temporary layout constraints.</summary>
 public sealed class DetailsPaneWidthState
 {
-    public double PreferredWidth { get; private set; } = 460;
+    public const double DefaultWidth = 316;
+    public const double WideDefaultWidth = 420;
+    public const double WideWindowWidth = 1600;
+
+    /// <summary>The width the user chose, or 0 while the default applies.</summary>
+    public double PreferredWidth { get; private set; }
     public double AppliedWidth { get; private set; }
 
     public void Restore(double width)
     {
-        if (double.IsFinite(width) && width > 0)
-            PreferredWidth = Math.Clamp(width, 300, 800);
+        if (double.IsFinite(width))
+            PreferredWidth = width > 0 ? Math.Clamp(width, 300, 800) : 0;
     }
 
-    public double ApplyLayout(double minimum, double maximum)
+    /// <param name="windowWidth">Widens the default in a wide window. Zero keeps the normal default.</param>
+    public double ApplyLayout(double minimum, double maximum, double windowWidth = 0)
     {
-        AppliedWidth = Math.Clamp(PreferredWidth, minimum, maximum);
+        var width = PreferredWidth > 0 ? PreferredWidth
+            : windowWidth >= WideWindowWidth ? WideDefaultWidth : DefaultWidth;
+        AppliedWidth = Math.Clamp(width, minimum, maximum);
         return AppliedWidth;
     }
 

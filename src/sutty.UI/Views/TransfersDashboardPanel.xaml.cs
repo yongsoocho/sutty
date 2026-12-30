@@ -69,7 +69,14 @@ public sealed partial class TransfersDashboardPanel : UserControl
     private int _activeTransfers;
     private bool _hasQueueNotice;
 
-    private void QueueToggle_Click(object sender, RoutedEventArgs e) => ShowQueue(TransferQueue.Visibility != Visibility.Visible);
+    private void QueueToggle_Click(object sender, RoutedEventArgs e)
+    {
+        ShowQueue(TransferQueue.Visibility != Visibility.Visible);
+        // In a short panel the queue opens below what is on screen.
+        if (TransferQueue.Visibility != Visibility.Visible) return;
+        UpdateLayout();
+        TransferQueue.StartBringIntoView();
+    }
 
     private void UpdateQueue()
     {
@@ -88,10 +95,30 @@ public sealed partial class TransfersDashboardPanel : UserControl
     private void ShowQueue(bool shown)
     {
         TransferQueue.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        QueueRow.Height = shown ? new GridLength(2, GridUnitType.Star) : GridLength.Auto;
+        UpdateRows();
         QueueChevron.Glyph = shown ? "\uE70D" : "\uE70E";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(QueueToggle, $"{Loc.T("전송 큐", "Transfer queue")}, {QueueSummaryText.Text}, " +
             (shown ? Loc.T("접기", "collapse") : Loc.T("펼치기", "expand")));
+    }
+
+    private void PageScroll_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateRows();
+
+    /// <summary>
+    /// The rows share the height of a tall panel. A short one gives the lists the height they need
+    /// and scrolls, so that every file and both transfer buttons stay within reach.
+    /// </summary>
+    private void UpdateRows()
+    {
+        var (width, height) = (PageScroll.ActualWidth, PageScroll.ActualHeight);
+        if (width <= 0 || height <= 0) return;
+        var shown = TransferQueue.Visibility == Visibility.Visible;
+        var isShort = height < 480;
+        // The lists are side by side from 900, and a local shell has only one.
+        var single = width >= 942 || BrowserHost.Content is LocalBrowserPanel;
+        Page.Height = isShort ? double.NaN : height;
+        BrowserRow.Height = isShort ? new GridLength(single ? 360 : 600) : new GridLength(3, GridUnitType.Star);
+        QueueRow.Height = !shown ? GridLength.Auto
+            : isShort ? new GridLength(260) : new GridLength(2, GridUnitType.Star);
     }
 
     private void UpdateIdentity()
@@ -180,7 +207,7 @@ public sealed partial class TransfersDashboardPanel : UserControl
             {
                 var browser = _localBrowsers.GetValue(local, _ => new LocalBrowserPanel());
                 browser.RefreshLanguage();
-                BrowserHost.Content = browser;
+                BrowserHost.Content = browser; UpdateRows();
                 if (local.IsExternalCommand)
                     await browser.ShowLocalPcAsync();
                 else
@@ -197,7 +224,7 @@ public sealed partial class TransfersDashboardPanel : UserControl
             {
                 var browser = _standaloneBrowser ??= new LocalBrowserPanel();
                 browser.RefreshLanguage();
-                BrowserHost.Content = browser;
+                BrowserHost.Content = browser; UpdateRows();
                 await browser.ShowLocalPcAsync();
             }
         }

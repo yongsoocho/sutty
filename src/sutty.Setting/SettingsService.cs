@@ -150,6 +150,10 @@ public static class SettingsService
     /// <remarks>The only save that may replace a file that could not be read at startup.</remarks>
     public static SettingsSaveResult ResetToDefaults() => Save(new AppSettings(), replaceUnread: true);
 
+    // Zero means that the user has not chosen a size and the default applies.
+    private static int ChosenSize(int value, int minimum, int maximum) =>
+        value <= 0 ? 0 : Math.Clamp(value, minimum, maximum);
+
     internal static void ResetForTests() => _current = null;
 
     private static AppSettings Adopt(AppSettings settings)
@@ -309,9 +313,9 @@ public static class SettingsService
             _ => "Password",
         };
         settings.HistoryRetentionDays = Math.Clamp(settings.HistoryRetentionDays, 1, 365);
-        settings.MainWindowWidth = Math.Clamp(settings.MainWindowWidth, 720, 7_680);
-        settings.MainWindowHeight = Math.Clamp(settings.MainWindowHeight, 480, 4_320);
-        settings.RightPanelWidth = Math.Clamp(settings.RightPanelWidth, 300, 800);
+        settings.MainWindowWidth = ChosenSize(settings.MainWindowWidth, 720, 7_680);
+        settings.MainWindowHeight = ChosenSize(settings.MainWindowHeight, 480, 4_320);
+        settings.RightPanelWidth = ChosenSize(settings.RightPanelWidth, 300, 800);
         // Unknown or hand-edited values fall back to the default page.
         if (settings.RightPanelKind is not ("Files" or "Commands"))
             settings.RightPanelKind = "";

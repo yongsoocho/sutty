@@ -175,6 +175,8 @@ try
     Assert(loaded.RestoreWorkspaceOnStartup && loaded.ConfirmWorkspaceRestore,
         "workspace restore settings load");
 
+    Assert(loaded is { MainWindowWidth: 1360, MainWindowHeight: 850, RightPanelWidth: 316 },
+        "sizes from an earlier version stay as they are");
     Assert(!loaded.HostListAsRows, "settings saved before the host list view keep the cards");
     loaded.HostListAsRows = true;
     loaded.RightPanelWidth = 420;

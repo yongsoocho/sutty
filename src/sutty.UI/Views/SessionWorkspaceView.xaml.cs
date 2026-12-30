@@ -59,7 +59,6 @@ public sealed partial class SessionWorkspaceView : UserControl
         {
             FilesOnlyHeader.Visibility = Visibility.Visible;
             InteractivePane.Visibility = Visibility.Collapsed;
-            FilesPanel.PreferRemotePane = true;
         }
         else
             SessionContent.Content = sessionView;
@@ -174,7 +173,6 @@ public sealed partial class SessionWorkspaceView : UserControl
         {
             FilesPanelHost.Content = null;
             _externalFilesHost = host;
-            FilesPanel.PreferRemotePane = true;
             host.Content = FilesPanel;
         }
         if (!_filesBound)
@@ -192,7 +190,6 @@ public sealed partial class SessionWorkspaceView : UserControl
         if (ReferenceEquals(host.Content, FilesPanel))
             host.Content = null;
         _externalFilesHost = null;
-        FilesPanel.PreferRemotePane = SessionView.Session.Info.Mode == SessionMode.SftpOnly;
         if (!_detached)
             FilesPanelHost.Content = FilesPanel;
     }
