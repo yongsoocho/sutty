@@ -27,8 +27,17 @@ internal static class LocalProgramSelfTests
         var shell = await started.WaitForAsync("cmd");
         await SendAsync(terminal, "start winver.exe");
         var window = await started.WaitForAsync("winver");
+        // Only a program that has joined the console is told that it closes. A new process has not yet.
+        var output = new StringBuilder();
+        var replied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        terminal.TerminalDataReceived += (_, args) =>
+        {
+            output.Append(Encoding.ASCII.GetString(args.Data.Span));
+            if (output.ToString().Contains("TTL=", StringComparison.Ordinal)) replied.TrySetResult();
+        };
         await SendAsync(terminal, "ping.exe -n 90 127.0.0.1");
         var command = await started.WaitForAsync("PING");
+        await replied.Task.WaitAsync(TimeSpan.FromSeconds(20));
 
         var closing = Stopwatch.StartNew();
         await terminal.CloseTerminalAsync().WaitAsync(TimeSpan.FromSeconds(15));
@@ -39,24 +48,36 @@ internal static class LocalProgramSelfTests
         Assert(!window.HasExited, "a program with its own window is left alone");
     }
 
-    // The app itself is killed. Its shell must not stay behind without a terminal.
+    // The app itself is killed. Its shell must not stay behind without a terminal. The host reports the
+    // first prompt: Windows does not end a shell whose app dies before it has joined the console, a few
+    // milliseconds after it was created.
     private static async Task VerifyHostKilledAsync()
     {
         Console.WriteLine("Verifying a local tab whose app is killed...");
         using var started = new Started();
-        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true };
         if (Path.GetFileNameWithoutExtension(start.FileName) == "dotnet") start.ArgumentList.Add(typeof(LocalProgramSelfTests).Assembly.Location);
         start.ArgumentList.Add("--local-program-host");
         using var host = Process.Start(start)!;
         var shell = await started.WaitForAsync("cmd");
-        host.Kill();
+        try
+        {
+            var report = await host.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            Assert(report == HostReady, "the shell of the app shows its prompt");
+        }
+        finally { host.Kill(); }
         Assert(shell.WaitForExit(10_000), "the shell ends when the app is killed");
     }
+
+    private const string HostReady = "local shell ready";
 
     public static async Task HostAsync()
     {
         var terminal = new WindowsConPtyTerminal(LocalShellKind.CommandPrompt);
         await terminal.OpenTerminalAsync(new TerminalSize(120, 30));
+        // The prompt names the folder, so the shell has joined its console and written to it.
+        while (terminal.WorkingDirectory.Length == 0) await Task.Delay(20);
+        Console.WriteLine(HostReady);
         await Task.Delay(Timeout.Infinite);
     }
 
