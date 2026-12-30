@@ -36,9 +36,9 @@ body {
   z-index: 30;
   padding: 7px 14px;
   border-radius: 16px;
-  background: var(--accent);
+  background: linear-gradient(to right, var(--copy-start), var(--copy-end));
   color: var(--on-accent);
-  font: 600 11px/1.4 "Segoe UI", "Malgun Gothic", sans-serif;
+  font: 400 9px/1.4 "Segoe UI", "Malgun Gothic", sans-serif;
   max-width: calc(100% - 8px);
   overflow-wrap: anywhere;
   pointer-events: none;
@@ -58,6 +58,8 @@ body {
   width: 20px;
   height: 9px;
   background: inherit;
+  background-size: var(--bubble-width) 100%;
+  background-position: calc(10px - var(--tail-x)) 0;
   clip-path: path("M0 0H20V1C14 1 13 9 10 9C7 9 6 1 0 1Z");
 }
 

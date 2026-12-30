@@ -40,14 +40,14 @@ internal static class CopyBubble
             return;
 
         var (fill, foreground) = Colors();
-        // Always two sizes below the terminal text, as in sutty-terminal.js.
-        var fontSize = Math.Clamp(SettingsService.Current.TerminalFontSize, 8, 32) - 2;
+        // Keep the font offset and floor in sync with sutty-terminal.js.
+        var fontSize = Math.Max(6, Math.Clamp(SettingsService.Current.TerminalFontSize, 8, 32) - 4);
         var text = new TextBlock
         {
             Text = message,
             FontFamily = new FontFamily("Segoe UI, Malgun Gothic"),
             FontSize = fontSize,
-            FontWeight = FontWeights.SemiBold,
+            FontWeight = FontWeights.Normal,
             Foreground = new SolidColorBrush(foreground),
             MaxWidth = Math.Clamp(xamlRoot.Size.Width - 2 * Edge - 28, 40, 20 * fontSize),
             TextWrapping = TextWrapping.Wrap,
@@ -70,7 +70,7 @@ internal static class CopyBubble
             Width = width,
             Height = height,
             Data = Outline(width, bodyHeight, tail, below),
-            Fill = new SolidColorBrush(fill),
+            Fill = fill,
         };
         text.HorizontalAlignment = HorizontalAlignment.Center;
         text.VerticalAlignment = VerticalAlignment.Center;
@@ -146,15 +146,14 @@ internal static class CopyBubble
         popup.IsOpen = true;
     }
 
-    private static (Windows.UI.Color Fill, Windows.UI.Color Foreground) Colors()
+    private static (LinearGradientBrush Fill, Windows.UI.Color Foreground) Colors()
     {
         var settings = SettingsService.Current;
-        var palette = TerminalThemeCatalog.Resolve(settings.TerminalTheme, settings.Theme).Palette;
-        var surface = ColorContrast.Mix(palette.Background, palette.Foreground, .055);
-        var accent = ColorContrast.Ensure(palette.Cursor, [palette.Background, surface], 3);
-        var foreground = ColorContrast.Ratio("#000000", accent) >= ColorContrast.Ratio("#FFFFFF", accent)
-            ? "#000000" : "#FFFFFF";
-        return (Parse(accent), Parse(foreground));
+        var colors = ThemeManager.Find(settings.Theme).Colors;
+        var fill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        fill.GradientStops.Add(new GradientStop { Color = Parse(colors["GradientStart"]), Offset = 0 });
+        fill.GradientStops.Add(new GradientStop { Color = Parse(colors["GradientEnd"]), Offset = 1 });
+        return (fill, Parse(colors["AccentForeground"]));
 
         static Windows.UI.Color Parse(string hex)
         {
