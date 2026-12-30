@@ -1,0 +1,90 @@
+(function (root, factory) {
+  'use strict';
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.SuttyAutosuggestSearch = factory();
+  }
+}(typeof window === 'object' ? window : globalThis, function () {
+  'use strict';
+
+  // R17 (TERM-011) candidate search over the built-in dictionary. It only answers "which one
+  // registered text continues this input"; it does not read the screen, draw or send anything.
+  // The lists come from autosuggest/commands.json through autosuggest/build.cjs, already in rank
+  // order, so the search is one pass over a few hundred strings. No tree, cache or storage.
+
+  const minimumInput = 2;
+  const maximumEntry = 200;
+  const printable = /^[\x20-\x7e]+$/;
+  // What joins, redirects or substitutes commands. The build refuses such a row; a row that
+  // still arrives here (a damaged or hand-edited data file) is dropped instead of being offered.
+  const unsafe = /[;&<>`\\'"]|\$[({]|\|\|/;
+
+  function isUsableEntry(text) {
+    return typeof text === 'string' && text.length >= minimumInput && text.length <= maximumEntry &&
+      printable.test(text) && !unsafe.test(text) && text[0] !== ' ' && !text.includes('  ');
+  }
+
+  // data: the object in sutty-autosuggest-data.js. name: 'unix', 'powershell' or 'cmd'.
+  // An unknown set or broken data gives an index that never suggests. This never throws.
+  function createIndex(data, name) {
+    const set = data && typeof data === 'object' && data.sets && typeof data.sets === 'object'
+      ? data.sets[name]
+      : null;
+    const ignoreCase = !!set && set.ignoreCase === true;
+    const fold = ignoreCase ? text => text.toLowerCase() : text => text;
+    const known = new Set();
+    const list = rows => (Array.isArray(rows) ? rows : []).filter(isUsableEntry).map(text => {
+      const key = fold(text);
+      // The first of two equal texts keeps its place. The second can never be reached.
+      if (known.has(key)) return null;
+      known.add(key);
+      return { text, key, name: key.split(' ')[0] };
+    }).filter(Boolean);
+    // Lookups are searched to the end before any change entry is considered, so a text that
+    // changes something is never the answer while a lookup also continues the input.
+    const lists = [list(set && set.lookup), list(set && set.change)];
+    return { ignoreCase, fold, known, lists, sudo: !!set && set.sudo === true };
+  }
+
+  // input: what is on the input line after the prompt, exactly as shown.
+  // previous: the result shown for the shorter input, if any. While it still continues the
+  // input it stays, so typing along a suggestion never swaps it for another one.
+  // Returns { entry, suffix, change } or null. suffix is the only text an accept may send.
+  function suggest(index, input, previous) {
+    if (!index || !Array.isArray(index.lists) || typeof input !== 'string' || !printable.test(input)) return null;
+    let typed = input;
+    if (index.sudo) {
+      // "sudo <command>" only: the rest is searched as if it began the line. An option after
+      // sudo ("sudo -u name", "sudo -i") or a second space means another form and is left alone.
+      const lead = /^sudo (?=[^\s-])/.exec(input);
+      if (lead) typed = input.slice(lead[0].length);
+    }
+    if (typed.length < minimumInput || typed[0] === ' ') return null;
+    const key = index.fold(typed);
+    const rest = text => text.slice(typed.length);
+    // An empty or blank remainder is nothing to show: the entry is skipped, not the search.
+    const continues = row => row.key.startsWith(key) && rest(row.text).trim() !== '';
+
+    if (previous && typeof previous.entry === 'string') {
+      const kept = { text: previous.entry, key: index.fold(previous.entry) };
+      if (index.known.has(kept.key) && continues(kept)) {
+        return { entry: kept.text, suffix: rest(kept.text), change: previous.change === true };
+      }
+    }
+    for (let at = 0; at < index.lists.length; at += 1) {
+      let found = null;
+      for (const row of index.lists[at]) {
+        if (!continues(row)) continue;
+        // The input is this command's whole name: its own entries come before a longer name
+        // that merely starts the same way ("ls" offers "ls -al", not "lsblk").
+        if (row.name === key) { found = row; break; }
+        found = found || row;
+      }
+      if (found) return { entry: found.text, suffix: rest(found.text), change: at === 1 };
+    }
+    return null;
+  }
+
+  return { createIndex, suggest, isUsableEntry, minimumInput, maximumEntry };
+}));

@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "sets": [
+    {
+      "name": "unix",
+      "sudo": true,
+      "groups": [
+        {
+          "group": "linux-common",
+          "commands": [
+            { "cmd": "ls", "tails": ["-al", "-ltr"] },
+            { "cmd": "df", "tails": ["-h"] },
+            { "cmd": "du", "tails": ["-sh {path}", "-sh * | sort -h"] },
+            { "cmd": "free", "tails": ["-h"] },
+            { "cmd": "ps", "tails": ["-ef", "-ef | grep {pattern}", "aux", "aux --sort=-%mem | head"] },
+            { "cmd": "top", "tails": ["", "-b -n 1 | head -20"] },
+            { "cmd": "uptime", "tails": [""] },
+            { "cmd": "uname", "tails": ["-a"] },
+            { "cmd": "hostname", "tails": ["", "-I"] },
+            { "cmd": "whoami", "tails": [""] },
+            { "cmd": "which", "tails": ["{command}"] },
+            { "cmd": "who", "tails": ["-b"] },
+            { "cmd": "date", "tails": [""] },
+            { "cmd": "env", "tails": ["| sort", "| grep {name}"] },
+            { "cmd": "history", "tails": ["| grep {pattern}", "| tail -50"] },
+            { "cmd": "cat", "tails": ["{file}", "/etc/os-release", "/etc/hosts", "/etc/fstab", "/etc/resolv.conf", "/proc/cpuinfo", "/proc/meminfo"] },
+            { "cmd": "tail", "tails": ["-f {file}", "-n 100 {file}"] },
+            { "cmd": "tar", "tails": ["-tzvf {archive}"] },
+            { "cmd": "head", "tails": ["-n 20 {file}"] },
+            { "cmd": "less", "tails": ["{file}"] },
+            { "cmd": "grep", "tails": ["-rn {pattern} {path}"] },
+            { "cmd": "find", "tails": [". -name {pattern}", ". -type f -name {pattern}", ". -mtime -1", ". -size +100M", "/ -name {pattern}"] },
+            { "cmd": "wc", "tails": ["-l {file}"] },
+            { "cmd": "stat", "tails": ["{file}"] },
+            { "cmd": "unzip", "tails": ["-l {file}"] },
+            { "cmd": "netstat", "tails": ["-tnlp", "-an | grep {port}"] },
+            { "cmd": "ss", "tails": ["-lntup", "-lntup | grep {port}"] },
+            { "cmd": "ip", "tails": ["addr", "route", "link", "neigh"] },
+            { "cmd": "ping", "tails": ["-c 4 {host}"] },
+            { "cmd": "traceroute", "tails": ["{host}"] },
+            { "cmd": "nslookup", "tails": ["{host}"] },
+            { "cmd": "dig", "tails": ["+short {host}"] },
+            { "cmd": "lsblk", "tails": ["", "-f"] },
+            { "cmd": "lscpu", "tails": [""] },
+            { "cmd": "lsof", "tails": ["-i :{port}"] },
+            { "cmd": "nproc", "tails": [""] },
+            { "cmd": "findmnt", "tails": [""] },
+            { "cmd": "vmstat", "tails": ["1 5"] },
+            { "cmd": "iostat", "tails": ["-x 1 3"] },
+            { "cmd": "mpstat", "tails": ["-P ALL 1 3"] },
+            { "cmd": "sar", "tails": ["-u 1 3", "-r 1 3"] },
+            { "cmd": "dmesg", "tails": ["-T | tail -50", "-T | grep -i {pattern}"] },
+            { "cmd": "journalctl", "tails": ["-u {unit}", "-f -u {unit}", "-xe", "--no-pager -n 100 -u {unit}", "--since today"] },
+            { "cmd": "systemctl", "tails": ["status {unit}", "list-units --failed", "list-units --type=service --state=running", "list-unit-files --state=enabled", "list-timers", "is-active {unit}", "is-enabled {unit}", "cat {unit}"] },
+            { "cmd": "crontab", "tails": ["-l"] },
+            { "cmd": "last", "tails": ["-n 20"] },
+            { "cmd": "ulimit", "tails": ["-a"] },
+            { "cmd": "timedatectl", "tails": [""] },
+            { "cmd": "docker", "tails": ["ps", "ps -a", "images", "logs --tail 100 {container}", "logs -f --tail 100 {container}", "stats --no-stream", "inspect {name}", "compose ps", "network ls", "volume ls", "system df"] },
+            { "cmd": "podman", "tails": ["ps", "ps -a", "images", "logs --tail 100 {container}"] },
+            { "cmd": "crictl", "tails": ["ps", "pods", "images"] },
+            { "cmd": "kubectl", "tails": ["{subcommand}", "get pods", "get pods -A", "get pods -o wide", "get nodes", "get nodes -o wide", "get svc", "get deploy", "get ing", "get pvc", "get events --sort-by=.lastTimestamp", "get all", "describe pod {name}", "describe node {name}", "logs --tail=100 {pod}", "logs -f --tail=100 {pod}", "top nodes", "top pods", "config get-contexts", "config current-context", "version", "cluster-info", "api-resources"] },
+            { "cmd": "helm", "tails": ["list -A", "status {release}", "history {release}"] },
+            { "cmd": "openstack", "tails": ["{subcommand}", "server list", "server show {server}", "volume list", "network list", "hypervisor list", "image list"] },
+            { "cmd": "git", "tails": ["status", "log --oneline -20", "diff", "branch -a", "remote -v"] }
+          ]
+        },
+        {
+          "group": "rhel",
+          "commands": [
+            { "cmd": "rpm", "tails": ["-qa | grep {name}"] },
+            { "cmd": "dnf", "tails": ["list installed", "list installed | grep {name}", "repolist", "history"] },
+            { "cmd": "yum", "tails": ["list installed", "list installed | grep {name}", "repolist"] },
+            { "cmd": "getenforce", "tails": [""] },
+            { "cmd": "sestatus", "tails": [""] },
+            { "cmd": "firewall-cmd", "tails": ["--list-all", "--state"] },
+            { "cmd": "nmcli", "tails": ["device status", "connection show"] },
+            { "cmd": "chronyc", "tails": ["sources", "tracking"] },
+            { "cmd": "cat", "tails": ["/etc/redhat-release"] }
+          ]
+        },
+        {
+          "group": "ubuntu",
+          "commands": [
+            { "cmd": "dpkg", "tails": ["-l | grep {name}"] },
+            { "cmd": "apt", "tails": ["list --installed", "list --installed | grep {name}", "list --upgradable"] },
+            { "cmd": "apt-cache", "tails": ["policy {package}"] },
+            { "cmd": "ufw", "tails": ["status", "status verbose"] },
+            { "cmd": "lsb_release", "tails": ["-a"] },
+            { "cmd": "resolvectl", "tails": ["status"] }
+          ]
+        },
+        {
+          "group": "aix",
+          "commands": [
+            { "cmd": "df", "tails": ["-g"] },
+            { "cmd": "lsvg", "tails": ["", "-o"] },
+            { "cmd": "lspv", "tails": [""] },
+            { "cmd": "lsps", "tails": ["-a"] },
+            { "cmd": "lsfs", "tails": [""] },
+            { "cmd": "lsdev", "tails": ["-Cc disk", "-Cc adapter"] },
+            { "cmd": "lsattr", "tails": ["-El {device}"] },
+            { "cmd": "lslpp", "tails": ["-l | grep {name}"] },
+            { "cmd": "lssrc", "tails": ["-a"] },
+            { "cmd": "errpt", "tails": ["| head -20", "-a | more"] },
+            { "cmd": "oslevel", "tails": ["-s"] },
+            { "cmd": "prtconf", "tails": [""] },
+            { "cmd": "lparstat", "tails": ["-i"] },
+            { "cmd": "svmon", "tails": ["-G"] },
+            { "cmd": "netstat", "tails": ["-in"] },
+            { "cmd": "ifconfig", "tails": ["-a"] }
+          ]
+        },
+        {
+          "group": "change",
+          "kind": "change",
+          "commands": [
+            { "cmd": "tar", "tails": ["-xzvf {archive}", "-czvf {archive} {path}", "-xvf {archive}"] },
+            { "cmd": "cp", "tails": ["-r {source} {target}"] },
+            { "cmd": "mkdir", "tails": ["-p {directory}"] },
+            { "cmd": "chmod", "tails": ["-R {mode} {path}", "+x {file}"] },
+            { "cmd": "chown", "tails": ["-R {owner} {path}"] },
+            { "cmd": "ln", "tails": ["-s {target} {link}"] },
+            { "cmd": "scp", "tails": ["-r {source} {target}"] },
+            { "cmd": "rsync", "tails": ["-avz {source} {target}"] },
+            { "cmd": "gunzip", "tails": ["{file}"] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "powershell",
+      "ignoreCase": true,
+      "groups": [
+        {
+          "group": "powershell",
+          "commands": [
+            { "cmd": "Get-ChildItem", "tails": ["", "-Force"] },
+            { "cmd": "Get-Service", "tails": [""] },
+            { "cmd": "Get-Process", "tails": [""] },
+            { "cmd": "Get-Content", "tails": ["-Tail 100 {file}"] },
+            { "cmd": "Get-NetIPAddress", "tails": [""] },
+            { "cmd": "Get-NetTCPConnection", "tails": ["-State Listen"] },
+            { "cmd": "Get-PSDrive", "tails": [""] },
+            { "cmd": "Get-Volume", "tails": [""] },
+            { "cmd": "Get-Disk", "tails": [""] },
+            { "cmd": "Get-ComputerInfo", "tails": [""] },
+            { "cmd": "Get-Command", "tails": ["{name}"] },
+            { "cmd": "Get-Help", "tails": ["{name}"] },
+            { "cmd": "Get-History", "tails": [""] },
+            { "cmd": "Get-Date", "tails": [""] },
+            { "cmd": "Get-Location", "tails": [""] },
+            { "cmd": "Test-NetConnection", "tails": ["{host}"] },
+            { "cmd": "Resolve-DnsName", "tails": ["{name}"] },
+            { "cmd": "Select-String", "tails": ["-Pattern {pattern}"] },
+            { "cmd": "$PSVersionTable", "tails": [""] },
+            { "cmd": "ipconfig", "tails": ["/all"] },
+            { "cmd": "systeminfo", "tails": [""] },
+            { "cmd": "hostname", "tails": [""] },
+            { "cmd": "whoami", "tails": [""] },
+            { "cmd": "tasklist", "tails": [""] },
+            { "cmd": "netstat", "tails": ["-ano", "-ano | findstr {port}"] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cmd",
+      "ignoreCase": true,
+      "groups": [
+        {
+          "group": "cmd",
+          "commands": [
+            { "cmd": "dir", "tails": ["", "/a"] },
+            { "cmd": "ipconfig", "tails": ["", "/all"] },
+            { "cmd": "tasklist", "tails": [""] },
+            { "cmd": "systeminfo", "tails": [""] },
+            { "cmd": "netstat", "tails": ["-ano", "-ano | findstr {port}"] },
+            { "cmd": "hostname", "tails": [""] },
+            { "cmd": "whoami", "tails": ["", "/groups"] },
+            { "cmd": "ping", "tails": ["{host}"] },
+            { "cmd": "tracert", "tails": ["{host}"] },
+            { "cmd": "nslookup", "tails": ["{host}"] },
+            { "cmd": "type", "tails": ["{file}"] },
+            { "cmd": "findstr", "tails": ["/s /i {pattern} {files}"] },
+            { "cmd": "where", "tails": ["{name}"] },
+            { "cmd": "sc", "tails": ["query"] },
+            { "cmd": "ver", "tails": [""] },
+            { "cmd": "chcp", "tails": [""] }
+          ]
+        }
+      ]
+    }
+  ]
+}

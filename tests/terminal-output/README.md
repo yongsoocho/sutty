@@ -71,3 +71,14 @@ in AGENTS.md. Use a fake clipboard for contention and large inputs.
 - While confirming a paste of 4,194,304 ASCII characters, change bracketed mode.
   Expect one input of 4,194,304 or 4,194,316 units according to the final mode.
   One extra source character must produce a localized warning and no input.
+
+## Built-in autosuggestion dictionary (R17, TERM-011)
+
+```powershell
+node --test tests/terminal-output/autosuggest-dictionary.test.cjs
+```
+
+Checks the dictionary source rules, the build order, that the packaged data file is
+the current build of `autosuggest/commands.json`, and the candidate search. It opens
+no terminal, browser or shell: prompt recognition, drawing and the accept key are not
+covered here.
