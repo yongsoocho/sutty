@@ -824,7 +824,8 @@ namespace sutty.UI.Views
                         : Math.Min(800, Math.Max(minimum, available - 520));
                     RightPanelColumn.MaxWidth = maximum;
                     RightPanelColumn.MinWidth = minimum;
-                    RightPanelColumn.Width = new GridLength(_detailsPaneWidth.ApplyLayout(minimum, maximum));
+                    RightPanelColumn.Width = new GridLength(_detailsPaneWidth.ApplyLayout(
+                        minimum, maximum, _isMultiView ? 0 : Root.ActualWidth));
                 }
             }
             finally { _updatingDetailsLayout = false; }
@@ -4978,15 +4979,15 @@ namespace sutty.UI.Views
         {
             var s = SettingsService.Current;
 
-            if (s.MainWindowWidth > 0 && s.MainWindowHeight > 0)
-                AppWindow.ResizeClient(new SizeInt32(s.MainWindowWidth, s.MainWindowHeight));
+            // A field that is still automatic keeps what the window has now.
+            if (s.MainWindowWidth > 0 || s.MainWindowHeight > 0)
+                Helpers.WindowSizePersistence.ResizeClient(AppWindow, new SizeInt32(
+                    s.MainWindowWidth > 0 ? s.MainWindowWidth : AppWindow.ClientSize.Width,
+                    s.MainWindowHeight > 0 ? s.MainWindowHeight : AppWindow.ClientSize.Height));
 
             // Remember the preferred tool width without covering the central shell.
-            if (s.RightPanelWidth > 0)
-            {
-                _detailsPaneWidth.Restore(s.RightPanelWidth);
-                UpdateDetailsPaneWidth();
-            }
+            _detailsPaneWidth.Restore(s.RightPanelWidth);
+            UpdateDetailsPaneWidth();
         }
     }
 }

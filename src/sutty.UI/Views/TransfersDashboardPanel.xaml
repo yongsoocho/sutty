@@ -7,10 +7,14 @@
     xmlns:local="using:sutty.UI.Views"
     Loaded="Dashboard_Loaded"
     Unloaded="Dashboard_Unloaded">
-        <Grid>
+    <!--  A panel below the terminal can be too short for the lists. Then the whole page scrolls.  -->
+    <ScrollViewer x:Name="PageScroll" SizeChanged="PageScroll_SizeChanged"
+                  HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled"
+                  VerticalScrollBarVisibility="Auto" ZoomMode="Disabled">
+        <Grid x:Name="Page">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="3*" />
+                <RowDefinition x:Name="BrowserRow" Height="3*" />
                 <RowDefinition x:Name="QueueRow" Height="Auto" />
             </Grid.RowDefinitions>
             <!--  An SSH tab is named by the server line of its file browser instead.  -->
@@ -67,4 +71,5 @@
                 </Grid>
             </Border>
         </Grid>
+    </ScrollViewer>
 </UserControl>

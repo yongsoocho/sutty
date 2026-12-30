@@ -771,7 +771,7 @@
                                         Grid.Column="0"
                                         Maximum="7680"
                                         Minimum="720"
-                                        PlaceholderText="width"
+                                        PlaceholderText="{x:Bind h:Loc.T('자동', 'Auto')}"
                                         SpinButtonPlacementMode="Hidden"
                                         ValueChanged="NumberBox_ValueChanged"
                                         Style="{StaticResource SettingsNumber}" />
@@ -781,7 +781,7 @@
                                         Grid.Column="1"
                                         Maximum="4320"
                                         Minimum="480"
-                                        PlaceholderText="height"
+                                        PlaceholderText="{x:Bind h:Loc.T('자동', 'Auto')}"
                                         SpinButtonPlacementMode="Hidden"
                                         ValueChanged="NumberBox_ValueChanged"
                                         Style="{StaticResource SettingsNumber}" />
@@ -792,7 +792,7 @@
                                     AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽 패널 너비', 'Right panel width')}"
                                     Maximum="800"
                                     Minimum="300"
-                                    PlaceholderText="width"
+                                    PlaceholderText="{x:Bind h:Loc.T('자동', 'Auto')}"
                                     SpinButtonPlacementMode="Hidden"
                                     ValueChanged="NumberBox_ValueChanged"
                                     Style="{StaticResource SettingsNumber}" />

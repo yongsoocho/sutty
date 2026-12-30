@@ -54,20 +54,6 @@ public sealed partial class FileTreePanel : UserControl
     private string _currentPath = "/";
     private bool _isAvailable = true;
     private bool _localInitialized;
-    private bool _preferRemotePane;
-
-    /// <summary>The global Transfers page starts with its selected server in a stacked layout.</summary>
-    public bool PreferRemotePane
-    {
-        get => _preferRemotePane;
-        set
-        {
-            if (_preferRemotePane == value) return;
-            _preferRemotePane = value;
-            UpdateBrowserLayout(BrowserViewport.ActualWidth, BrowserViewport.ActualHeight);
-            BrowserViewport.ChangeView(null, 0, null, true);
-        }
-    }
 
     private string _serverName = "";
     private string _remoteTarget = "";
@@ -107,21 +93,21 @@ public sealed partial class FileTreePanel : UserControl
         TransferActionsColumn.Width = wide ? new GridLength(170) : new GridLength(0);
         RemoteBrowserColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         TransferActionsRow.Height = wide ? new GridLength(0) : GridLength.Auto;
-        // Stacked, the server list gets the larger share.
-        FirstBrowserRow.Height = new GridLength(wide ? 1 : _preferRemotePane ? 6 : 4, GridUnitType.Star);
-        RemoteBrowserRow.Height = wide ? new GridLength(0) : new GridLength(_preferRemotePane ? 4 : 6, GridUnitType.Star);
+        // Stacked, the server comes first and gets the larger share. Side by side, this PC stays on the left.
+        FirstBrowserRow.Height = new GridLength(wide ? 1 : 6, GridUnitType.Star);
+        RemoteBrowserRow.Height = wide ? new GridLength(0) : new GridLength(4, GridUnitType.Star);
         TransferButtonsColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         TransferTextColumn.Width = wide ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetRow(TransferDestinationText, wide ? 1 : 0);
         Grid.SetColumn(TransferDestinationText, wide ? 0 : 1);
-        PlaceRemoteHeader(pinned: !wide && _preferRemotePane);
-        Grid.SetRow(LocalBrowserCard, !wide && _preferRemotePane ? 2 : 0);
+        PlaceRemoteHeader(pinned: !wide);
+        Grid.SetRow(LocalBrowserCard, wide ? 0 : 2);
         Grid.SetColumnSpan(LocalBrowserCard, wide ? 1 : 3);
         Grid.SetColumn(BrowserTransferActions, wide ? 1 : 0);
         Grid.SetRow(BrowserTransferActions, wide ? 0 : 1);
         Grid.SetColumnSpan(BrowserTransferActions, wide ? 1 : 3);
         Grid.SetColumn(RemoteBrowserCard, wide ? 2 : 0);
-        Grid.SetRow(RemoteBrowserCard, wide || _preferRemotePane ? 0 : 2);
+        Grid.SetRow(RemoteBrowserCard, 0);
         Grid.SetColumnSpan(RemoteBrowserCard, wide ? 1 : 3);
     }
 
