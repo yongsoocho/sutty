@@ -40,8 +40,8 @@ internal static class CopyBubble
             return;
 
         var (fill, foreground) = Colors();
-        // Keep the font offset in sync with sutty-terminal.js.
-        var fontSize = Math.Clamp(SettingsService.Current.TerminalFontSize, 8, 32) - 4;
+        // Keep the font offset and floor in sync with sutty-terminal.js.
+        var fontSize = Math.Max(6, Math.Clamp(SettingsService.Current.TerminalFontSize, 8, 32) - 4);
         var text = new TextBlock
         {
             Text = message,
