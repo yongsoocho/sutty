@@ -39,7 +39,7 @@ const neverPairs = new Set([
 // option must be one of these, exactly; "*" stands for one or more object names. An option
 // before the verb ("kubectl -n qa delete") is refused, since nothing here follows it.
 const readVerbs = {
-  systemctl: ['status', 'show', 'cat', 'list-units', 'list-unit-files', 'list-timers', 'is-active',
+  systemctl: ['status', 'status *', 'show', 'cat', 'list-units', 'list-unit-files', 'list-timers', 'is-active',
     'is-enabled', 'is-failed'],
   kubectl: ['get *', 'describe *', 'logs', 'top *', 'version', 'explain', 'api-resources', 'cluster-info',
     'config get-contexts', 'config current-context', 'config view'],
@@ -50,7 +50,7 @@ const readVerbs = {
   git: ['status', 'log', 'diff', 'show', 'branch', 'remote'],
   ip: ['addr', 'route', 'link', 'neigh'],
   openstack: ['* list', '* show'],
-  dnf: ['list installed', 'list available', 'repolist', 'history', 'info', 'search'],
+  dnf: ['list installed', 'list available', 'repolist', 'history', 'info', 'search', 'check-update', 'provides'],
   apt: ['list', 'show', 'search', 'policy'],
   'apt-cache': ['policy', 'show', 'search'],
   nmcli: ['device status', 'connection show', 'general status'],
@@ -76,7 +76,7 @@ const writingArguments = {
 // A command that reads only in a few forms: every fixed argument must match.
 const onlyArguments = {
   crontab: /^-l$/,
-  rpm: /^-q[a-z]*$/,
+  rpm: /^(-q[a-z]*|--last)$/,
   dpkg: /^-[lLsS]$/,
   'firewall-cmd': /^--(state|list-[a-z-]+|get-[a-z-]+|query-[a-z-]+)(=|$)/,
   hostname: /^-[a-zA-Z]$/,
@@ -85,7 +85,7 @@ const onlyArguments = {
   sysctl: /^-a$/,
   tar: /^-t[a-z]*$/,
   unzip: /^-l$/,
-  date: /^\+/
+  date: /^(\+.*|\/t)$/
 };
 // Without one of their reading arguments these write, or read what to write from the terminal.
 const needsArgument = new Set(['crontab', 'rpm', 'dpkg', 'firewall-cmd', 'sysctl', 'tar', 'unzip']);
@@ -101,7 +101,8 @@ const filters = {
 const readCmdlets = /^(get|test|resolve|select|measure|format|sort)-/;
 // A change entry needs its name here as well as in the source. Adding one is a second,
 // deliberate step: each was checked to fail without the argument it ends before.
-const changeCommands = new Set(['tar', 'cp', 'mkdir', 'chmod', 'chown', 'ln', 'scp', 'rsync', 'gunzip']);
+const changeCommands = new Set(['tar', 'cp', 'mkdir', 'chmod', 'chown', 'ln', 'scp', 'rsync', 'gunzip', 'gzip',
+  'chgrp', 'touch', 'wget']);
 
 function isNever(words) {
   const name = words[0].toLowerCase();

@@ -39,8 +39,9 @@ test('specification examples: one suffix from two characters, the typed name is 
   assert.equal(suffix(unix, 'd'), null);
   assert.equal(suffix(unix, 'df'), ' -h');
   assert.equal(suffix(unix, 'df '), '-h');
-  // A user on AIX types -g: the Linux option must not come back in its place.
-  assert.equal(suffix(unix, 'df -g'), null);
+  // A user on AIX types -g: only text that continues it may follow, never the Linux option.
+  assert.equal(suffix(unix, 'df -g'), ' | grep ');
+  assert.equal(suffix(unix, 'df -gx'), null);
   assert.equal(suffix(unix, 'ls'), ' -al');
   assert.equal(suffix(unix, 'lsb'), 'lk');
   assert.equal(suffix(unix, 'kubectl get p'), 'ods');
@@ -154,7 +155,7 @@ test('a change entry needs an allowed command and must end before a required arg
 test('a change entry is never shown while a lookup continues the same input', () => {
   assert.deepEqual(search.suggest(unix, 'tar'), { entry: 'tar -tzvf ', suffix: ' -tzvf ', change: false });
   assert.deepEqual(search.suggest(unix, 'tar -x'), { entry: 'tar -xzvf ', suffix: 'zvf ', change: true });
-  assert.equal(search.suggest(unix, 'ch').entry, 'chronyc sources');
+  assert.equal(search.suggest(unix, 'ch').entry, 'chage -l ');
   assert.equal(search.suggest(unix, 'chm').entry, 'chmod -R ');
   const lookups = { sets: { unix: { lookup: packaged.sets.unix.lookup, change: [] } } };
   const lookupOnly = search.createIndex(lookups, 'unix');
