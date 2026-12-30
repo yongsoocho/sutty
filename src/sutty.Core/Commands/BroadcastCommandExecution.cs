@@ -36,7 +36,7 @@ public static class BroadcastCommandExecution
     public static IEnumerable<T> SelectTargets<T>(IEnumerable<T> selected, Func<T, SshConnectionInfo?> sshInfo)
     {
         var seen = new HashSet<(string Host, int Port, string User, ConnectionRouteType Type,
-            string Gateway, int GatewayPort, string GatewayUser, string ProxyCommand)>();
+            string Gateway, int GatewayPort, string GatewayUser, string ProxyCommand, bool ProxyDns)>();
         foreach (var target in selected)
         {
             var info = sshInfo(target);
@@ -48,7 +48,8 @@ public static class BroadcastCommandExecution
 
             var route = info.Route;
             if (seen.Add((info.Host.Trim().ToUpperInvariant(), info.Port, info.Username,
-                route.Type, route.Host.Trim().ToUpperInvariant(), route.Port, route.Username, route.Command)))
+                route.Type, route.Host.Trim().ToUpperInvariant(), route.Port, route.Username, route.Command,
+                route.ProxyDns)))
                 yield return target;
         }
     }
