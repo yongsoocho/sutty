@@ -15,6 +15,73 @@ struct AIClientTests {
         }
     }
 
+    @Test func selfHostedAddressesAndLocalOnly() throws {
+        for (typed, expected) in [
+            (" localhost:8000/ ", "http://localhost:8000"), ("http://[::1]:8000/v1", "http://[::1]:8000"),
+            ("https://gpu.example.test/team/v1//", "https://gpu.example.test/team"), ("https://gpu.example.test/v1beta", "https://gpu.example.test/v1beta")
+        ] { #expect(VLLMServer(typed)?.address == expected) }
+        for bad in ["", "http://", "ftp://gpu", "file:///tmp", "http://name:pass@gpu", "gpu/?key=1", "gpu/#v1", "gpu:70000"] {
+            #expect(VLLMServer(bad) == nil)
+        }
+        for host in ["localhost", "127.0.0.1", "[::1]"] {
+            let server = try #require(VLLMServer(host))
+            #expect(try server.endpoint("models", localOnly: true) == "http://\(host)/v1/models")
+        }
+        for host in ["localhost.example.test", "127.0.0.1.example.test", "192.0.2.1"] {
+            let server = try #require(VLLMServer(host))
+            for path in ["models", "chat/completions"] {
+                #expect(throws: AIFailure.consent) { try server.endpoint(path, localOnly: true) }
+            }
+        }
+    }
+
+    @Test func selfHostedRequestsKeepTheKeyOutOfMessagesAndResults() async throws {
+        let plain = try AIClient.request(.vllm, model: "m", question: "q", key: "", isConfirmed: false)
+        #expect(plain.url?.absoluteString == "http://127.0.0.1:8000/v1/chat/completions")
+        #expect(plain.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(throws: AIFailure.invalidInput) { try AIClient.request(.vllm, model: "m", question: key, key: key, isConfirmed: false) }
+        let server = try #require(VLLMServer("localhost:8800/team/v1/"))
+        let client = AIClient { [key] request, _, _ in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer " + key)
+            if request.httpMethod == "GET" {
+                #expect(request.httpBody == nil && request.url?.absoluteString == "http://localhost:8800/team/v1/models")
+                return Data(#"{"data":[{"id":"group/model"},{"id":"\#(key)"}]}"#.utf8)
+            }
+            #expect(request.url?.absoluteString == "http://localhost:8800/team/v1/chat/completions")
+            let text = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            #expect(!text.contains(key) && !text.contains("reasoning_effort"))
+            return Data(#"{"choices":[{"message":{"content":"echo \#(key)"}}]}"#.utf8)
+        }
+        let models = try await client.models(.vllm, key: key, isConfirmed: false, server: server)
+        #expect(models == [AIModel(id: "group/model", efforts: [.standard])])
+        let reply = try await client.ask(.vllm, model: "group/model", question: "q", key: key, isConfirmed: false, server: server)
+        #expect(reply.text == "echo [redacted]")
+    }
+
+    /// macOS itself can block http to a domain. This one does not exist, so any other outcome shows that the request may leave.
+    @Test func httpToADomainIsNotBlocked() async throws {
+        let session = WebClient.session(timeout: 5)
+        defer { session.invalidateAndCancel() }
+        do { _ = try await session.data(from: #require(URL(string: "http://vllm.sutty.invalid:8000/v1/models"))) } catch let error as URLError {
+            #expect(error.code != .appTransportSecurityRequiresSecureConnection)
+        }
+    }
+
+    /// Even a 307 that asks to resend the entire request must not reach the second listener.
+    @Test func selfHostedRedirectsStayAtTheOriginalServer() async throws {
+        let other = try PlainServer(greeting: "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
+        let location = "http://127.0.0.1:\(other.port)/unexpected"
+        let first = try PlainServer(greeting: "HTTP/1.1 307 Temporary Redirect\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        defer { first.hangUp(); other.hangUp() }
+        let server = try #require(VLLMServer("127.0.0.1:\(first.port)"))
+        let client = AIClient()
+        await #expect(throws: AIFailure.server) { try await client.models(.vllm, key: key, isConfirmed: false, server: server) }
+        await #expect(throws: AIFailure.server) {
+            try await client.ask(.vllm, model: "m", question: "q", key: key, isConfirmed: false, server: server)
+        }
+        #expect(first.count >= 2 && other.count == 0)
+    }
+
     @Test func cloudProvidersNeedConsentAndKeepTheKeyInTheHeader() throws {
         for (provider, header, model) in [(AIProvider.claude, "x-api-key", "claude-x"), (.gemini, "x-goog-api-key", "gemini-x"), (.openAI, "Authorization", "gpt-x")] {
             #expect(throws: AIFailure.consent) { try AIClient.request(provider, model: model, question: "q", key: key, isConfirmed: false) }
@@ -68,8 +135,100 @@ struct AIClientTests {
     }
 }
 
+/// How a reply is read for display (R24). The cases are those of Sutty for Windows.
+struct ReplyMarkdownTests {
+    @Test func boldCodeAndLinks() {
+        func inline(_ text: String, _ expected: AIReplyInline...) { #expect(AIReplyMarkdown.inlines(text) == expected, "\(text)") }
+        inline("**없어요.** 저는", .init(text: "없어요.", isBold: true), .init(text: " 저는"))
+        inline("모델은 **굵게**는", .init(text: "모델은 "), .init(text: "굵게", isBold: true), .init(text: "는"))
+        inline("`multipass .\\Links\\`는", .init(text: "multipass .\\Links\\", isCode: true), .init(text: "는"))
+        inline("**use `a ** b` now**", .init(text: "use ", isBold: true), .init(text: "a ** b", isBold: true, isCode: true), .init(text: " now", isBold: true))
+        inline("``a`b``", .init(text: "a`b", isCode: true))
+        // The address stays visible, and only a web address is taken for a link.
+        inline("[docs](https://a.example/x)", .init(text: "docs (https://a.example/x)"))
+        inline("[https://a.example](https://a.example)", .init(text: "https://a.example"))
+        inline("a<br>b", .init(text: "a<br>b"))
+    }
+
+    /// Terminal text that only looks like Markdown keeps every character.
+    @Test func terminalTextStaysAsItIs() {
+        for literal in ["rm *.log *.tmp", "__init__.py", "lib/**/a and lib/**/b", "2**3 and 4**5", "**open", "`open", "a ** b ** c", "arr[0](x)",
+                        "[x](javascript:1)", "C:\\*\\x"] {
+            #expect(AIReplyMarkdown.inlines(literal) == [AIReplyInline(text: literal)], "\(literal)")
+        }
+        // A spaced row of stars is a schedule, and a file mode is not a list.
+        for literal in ["* * * * * /bin/backup", "* * * * *", "-rw-r--r-- 1 root", "ps | grep x", ""] {
+            let blocks = AIReplyMarkdown.parse(literal)
+            #expect(blocks.count == 1 && blocks[0].kind == .paragraph && blocks[0].text == literal, "\(literal)")
+        }
+    }
+
+    @Test func headingsListsRulesAndQuotes() {
+        let blocks = AIReplyMarkdown.parse("## 확인\n1. 첫째\n   - 안쪽\n     이어짐\n2. 둘째\n\n끝\n둘째 줄\n---\n> 인용\n> 계속")
+        #expect(blocks.map(\.kind) == [.heading, .listItem, .listItem, .listItem, .paragraph, .rule, .quote])
+        #expect(blocks.map(\.level) == [2, 0, 1, 0, 0, 0, 0] && blocks.map(\.marker) == ["", "1.", "•", "2.", "", "", ""])
+        #expect(blocks.map(\.text) == ["확인", "첫째", "안쪽\n이어짐", "둘째", "끝\n둘째 줄", "", "인용\n계속"])
+        #expect(AIReplyMarkdown.parse("a\r\n\r\n# b\r\n").map(\.text) == ["a", "b"], "Lines that end as on Windows")
+    }
+
+    @Test func tables() {
+        var table = AIReplyMarkdown.parse("| 이름 | 명령 |\n|---|:-:|\n| a | `x | y` |\n| b |\n| c | d | e |\n뒤")
+        func cell(_ row: Int, _ column: Int) -> String { table[0].rows[row][column].map(\.text).joined() }
+        #expect(table.map(\.kind) == [.table, .paragraph] && table[0].rows.count == 4)
+        #expect(cell(1, 1) == "x | y" && cell(2, 1) == "" && cell(3, 1) == "d | e")
+
+        // Models break a line inside a cell with <br>. Elsewhere, and in code, it is text like any other.
+        table = AIReplyMarkdown.parse("| 이름 | IPv4 |\n|---|---|\n| k8s | 172.28.81.191<br>10.244.0.0 <BR /> **a<br/>b** |\n| `x<br>y` | <broken> |")
+        #expect(cell(1, 1) == "172.28.81.191\n10.244.0.0\na\nb" && cell(2, 0) == "x<br>y" && cell(2, 1) == "<broken>")
+        #expect(AIReplyMarkdown.longestLine(table[0].rows[1][1]) == 13 && AIReplyMarkdown.longestLine(table[0].rows[0][0]) == 4)
+        #expect(AIReplyMarkdown.longestLine([]) == 0)
+    }
+
+    /// A reply of the maximum size must not stall the window.
+    @Test func aLargeReplyIsReadQuickly() {
+        let start = Date()
+        for part in ["**a ", "`a ``b ", "[a", "| ", "- ", "**a `b** "] {
+            _ = AIReplyMarkdown.parse(String(repeating: part, count: AIClient.maximumReply / part.count))
+        }
+        #expect(Date().timeIntervalSince(start) < 10)
+    }
+}
+
 @MainActor
 struct ChatTests {
+    @Test func aNewServerNeverInheritsThePreviousKeyOrHistory() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("settings.json")
+        let settings = SettingsStore(file: file)
+        let client = AIClient { _, _, _ in Data(#"{"choices":[{"message":{"content":"answer"}}]}"#.utf8) }
+        let chat = Chat(number: 1, client: client, settings: settings) { Data() }
+        chat.provider = .vllm
+        chat.model = "group/model"
+        chat.key = "synthetic-key"
+        chat.question = "first"
+        chat.send()
+        await chat.finish()
+        #expect(chat.history.count == 1)
+        #expect(settings.save())
+        let stored = try Data(contentsOf: file)
+        #expect(!String(decoding: stored, as: UTF8.self).contains("synthetic-key"))
+        let restored = try #require(AppSettings.read(stored))
+        #expect(restored.vllmServer == VLLMServer.standard.address && restored.vllmModel == "group/model")
+        chat.serverText = VLLMServer.standard.address + "/v1/"
+        #expect(chat.applyServer())
+        #expect(!chat.key.isEmpty && chat.history.count == 1)
+        chat.question = "draft"
+        chat.serverText = "localhost:8000/other"
+        #expect(chat.applyServer())
+        #expect(chat.key.isEmpty && chat.history.isEmpty && chat.exchanges.isEmpty)
+        #expect(chat.question == "draft" && chat.model == "group/model")
+        chat.serverText = "localhost:8000/?invalid"
+        chat.findModels()
+        #expect(!chat.isBusy && chat.catalogStatus.isError)
+        chat.close()
+    }
+
     @Test func remembersTurnsAndRestoresTheQuestionAfterAFailure() async {
         var requests: [Data] = []
         var fails = false
@@ -104,6 +263,27 @@ struct ChatTests {
         chat.send()
         await chat.finish()
         #expect(chat.status.isError && chat.status.text == AIFailure.size.text && chat.question.count == AIClient.maximumPrompt + 1)
+    }
+
+    /// The bubble holds the question alone, and the reply is read once for display. Copying still gives the original.
+    @Test func nothingToSendAndAReplyInParts() async {
+        let chat = Chat(number: 1, client: AIClient(load: { _, _, _ in
+            Data(#"{"choices":[{"message":{"content":"**ok**\n```sh\nls\n```"}}]}"#.utf8)
+        })) { Data() }
+        chat.model = "local"
+        #expect(!chat.canSend)
+        chat.question = "  \n"
+        #expect(!chat.canSend)
+        chat.send()
+        #expect(!chat.isBusy && chat.exchanges.isEmpty)
+        chat.question = "why?"
+        #expect(chat.canSend)
+        chat.send()
+        await chat.finish()
+        let exchange = chat.exchanges[0]
+        #expect(exchange.prompt == "why?" && exchange.files.isEmpty && exchange.reply?.text.hasPrefix("**ok**") == true)
+        #expect(exchange.parts.map(\.segment.isCode) == [false, true] && exchange.parts[1].segment.text == "ls" && exchange.parts[1].segment.language == "sh")
+        #expect(exchange.parts[0].blocks.map(\.inlines) == [[AIReplyInline(text: "ok", isBold: true)]])
     }
 
     /// A cloud provider without a key sends nothing.

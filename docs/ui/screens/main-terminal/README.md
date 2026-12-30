@@ -61,7 +61,8 @@
 ### 동작 규칙
 
 - 탭 이름 = 저장 이름 (주소). 저장 이름이 없으면 원격 호스트명, 그것도 없으면 주소:포트
-- 상태 문구: CONNECTING 노랑 · CONNECTED 초록 · 연결 끊김/FAILED 빨강. 탭의 점도 같은 색
+- 상태 문구: STARTING 노랑 · RUNNING 초록 · DISCONNECTED/FAILED 빨강. 앱 언어와 관계없이 영어로 고정하고 로컬·Telnet 탭도 같다. 탭의 점도 같은 색
+- 등록한 Windows 캡처의 CONNECTING/CONNECTED/연결 끊김은 이전 문구다(2026-12-30 소유자 결정, Windows 반영 전)
 - 헤더 오른쪽 클릭: SSH 연결 정보 · 기록 시작/중지/저장 · 선택 텍스트 저장 · 기록 삭제
 - 탭 오른쪽 클릭: 포트 포워딩…
 - 헤더에 터미널/파일/명령/터널 버튼을 다시 넣지 않는다(R13)
@@ -87,7 +88,7 @@ mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 
 
 | 번호 | 상황 | 기준 |
 | --- | --- | --- |
-| [S02-1](situations/S02-1.png) | 연결 중 | 노란 점과 CONNECTING. PTY 자리는 '터미널 닫힘' |
+| [S02-1](situations/S02-1.png) | 연결 중 | 노란 점과 STARTING. PTY 자리는 '터미널 닫힘' |
 | [S02-2](situations/S02-2.png) | Telnet 세션 | 헤더 아래 줄에 Telnet 표시. 상태 RUNNING |
 | [S02-3](situations/S02-3.png) | 헤더 오른쪽 클릭 메뉴 | 연결 정보 → 기록 시작/중지/저장/선택 저장/삭제. 할 수 없는 항목은 비활성 |
 | [S02-4](situations/S02-4.png) | SSH 연결 정보 | 폭 420, 고정폭 10.5, 복사 버튼. Windows 결함: 창 배경이 앱 테마가 아닌 기본 회색이다. CardBg로 맞춘다 |

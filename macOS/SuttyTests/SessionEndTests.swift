@@ -118,9 +118,11 @@ struct SessionEndTests {
 
     /// Each target gets the command as it reads it. One that cannot is told apart, and the others still get it.
     @Test func eachTargetOfABroadcastHasItsOwnEncoding() async throws {
-        let server = try SSHServer(), workspace = Workspace(), multi = MultiCommand(workspace)
+        let workspace = Workspace(), multi = MultiCommand(workspace)
+        // A server for each tab: tabs of one account on one server run a broadcast once, whatever their encodings.
+        let encodings = [TerminalEncoding.utf8, .eucKR, .latin1], servers = try encodings.map { _ in try SSHServer() }
         var sessions: [TerminalSession] = []
-        for encoding in [TerminalEncoding.utf8, .eucKR, .latin1] {
+        for (encoding, server) in zip(encodings, servers) {
             let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: server.login()))))
             session.encoding = encoding
             try await session.connect(Answers().make())

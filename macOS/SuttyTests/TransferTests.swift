@@ -1072,6 +1072,43 @@ struct TransferTests {
         #expect(try center.remove(job.id) && center.jobs.isEmpty)
     }
 
+    /// The queue below the files is one line that tells what goes on. A new transfer opens it, and what the user closed stays closed until the next one.
+    @MainActor @Test func theQueueLineOpensForANewTransferOnly() throws {
+        let queue = TransferQueue(local.appendingPathComponent("fold.json")), center = TransferCenter(queue), fold = QueueFold()
+        func job(_ name: String) -> TransferJob {
+            TransferJob(direction: .upload, source: "/a/\(name)", destination: "/c/\(name)", options: TransferOptions(),
+                        targets: [.init(id: "one", source: "/a/\(name)", destination: "/c/\(name)")])
+        }
+        fold.follow(center)
+        #expect(!fold.isOpen && QueueSection.summary(center.jobs) == T("진행 중인 전송 없음", "No active transfers"))
+        let first = job("first")
+        try queue.add([first])
+        center.refresh()
+        fold.follow(center)
+        #expect(fold.isOpen && QueueSection.summary(center.jobs) == T("진행 중 1", "1 active"))
+        fold.isOpen = false
+        queue.update(first.id, "one", .paused)
+        center.refresh()
+        fold.follow(center)
+        #expect(!fold.isOpen && QueueSection.summary(center.jobs) == T("이어받기 대기 1", "1 to resume"))
+        let second = job("second")
+        try queue.add([second])
+        center.refresh()
+        fold.follow(center)
+        #expect(fold.isOpen)
+
+        fold.isOpen = false
+        queue.update(second.id, "one", .running)
+        center.refresh()
+        fold.follow(center)
+        #expect(!fold.isOpen, "Progress on the same job must respect the user's choice")
+        queue.update(second.id, "one", .completed)
+        try queue.add([job("third")])
+        center.refresh()
+        fold.follow(center)
+        #expect(fold.isOpen, "A different job started between refreshes even though one job is still active")
+    }
+
     @Test @MainActor func letsOnlySafePairsRunTogether() {
         func pass(_ direction: TransferDirection, _ local: String, _ remote: String, _ policy: ConflictPolicy = .ask) -> TransferGate.Pass {
             let (from, to) = direction == .upload ? (local, remote) : (remote, local)

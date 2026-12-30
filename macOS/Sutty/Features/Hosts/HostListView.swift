@@ -57,11 +57,35 @@ final class HostList: ObservableObject {
             }
         }
 
+        private var port: Int {
+            switch self {
+            case .saved(let host): host.port
+            case .visit(let entry, _): entry.port
+            }
+        }
+
+        /// The account and the port as well, for the list view and the tooltip.
+        @MainActor var fullLabel: String {
+            if case .saved(let host) = self, host.isCommand { return label }
+            if isTelnet { return label }
+            return (username.trimmed.isEmpty ? "" : "\(username.trimmed)@") + "\(server):\(port)"
+        }
+
         var tags: [String] {
             switch self {
             case .saved(let host): host.tags
             case .visit(let entry, _): entry.tags
             }
+        }
+
+        /// A card shows the tags of a saved host only.
+        var shownTags: [String] { if case .saved = self { tags } else { [] } }
+
+        /// The last connection, the group and the environment, for the list view.
+        @MainActor func detail(now: Date = .now) -> String {
+            let environment = host?.environment ?? .unclassified
+            return [HostCard.age(lastConnected, now: now), host?.groupName.trimmed ?? "", environment == .unclassified ? "" : environment.title]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
         }
 
         var lastConnected: Date? {
@@ -243,18 +267,29 @@ struct LinesField: View {
 
 struct HostListView: View {
     @ObservedObject var list: HostList
+    @ObservedObject private var settings = SettingsStore.shared
     @FocusState private var isSearching: Bool
+    @State private var cardColumns = 1
+
+    /// Keep the S04 column count stable with either overlay or permanent scrollbars.
+    nonisolated static func columns(panelWidth: CGFloat) -> Int {
+        let available = panelWidth - 2 * 12 - 16
+        return max(1, Int((available + 6) / (136 + 6)))
+    }
     @Environment(\.palette) private var palette
 
     var body: some View {
         let favorites = list.matching(list.favorites), saved = list.matching(list.saved), recent = list.matching(list.recent)
+        let asRows = settings.current.hostListAsRows
+        // The switch sits on the first title that shows, so it stays in reach without favorites.
+        let first = !favorites.isEmpty ? 0 : !saved.isEmpty ? 1 : 2
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Title(T("호스트", "Hosts"), size: 15)
                 Field(T("호스트 검색...", "Search hosts..."), text: $list.query).focused($isSearching).accessibilityIdentifier("hosts.search")
-                section(T("즐겨찾기", "FAVORITES"), favorites)
-                section(T("저장 호스트", "SAVED HOSTS"), saved)
-                section(T("최근 접속", "RECENT"), recent)
+                section(T("즐겨찾기", "FAVORITES"), favorites, asRows: asRows, hasSwitch: first == 0)
+                section(T("저장 호스트", "SAVED HOSTS"), saved, asRows: asRows, hasSwitch: first == 1)
+                section(T("최근 접속", "RECENT"), recent, asRows: asRows, hasSwitch: first == 2)
                 if list.isUnavailable {
                     message(T("호스트 저장소를 열 수 없습니다", "Host storage is unavailable"), .statusRed)
                 } else if favorites.isEmpty, saved.isEmpty, recent.isEmpty {
@@ -264,6 +299,7 @@ struct HostListView: View {
             }
             .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
         }
+        .onGeometryChange(for: Int.self) { Self.columns(panelWidth: $0.size.width) } action: { cardColumns = $0 }
         .onChange(of: list.searchCount) { isSearching = true }
         .onAppear { if list.searchCount > 0 { DispatchQueue.main.async { isSearching = true } } }
     }
@@ -273,19 +309,53 @@ struct HostListView: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ items: [HostList.Item]) -> some View {
+    private func section(_ title: String, _ items: [HostList.Item], asRows: Bool, hasSwitch: Bool) -> some View {
         if !items.isEmpty {
-            FormLabel(title)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 6)], spacing: 6) {
-                ForEach(items) { HostCard(item: $0, list: list) }
+            HStack(spacing: 4) {
+                FormLabel(title)
+                Spacer(minLength: 0)
+                if hasSwitch {
+                    viewButton("square.grid.2x2", T("블록형 보기", "Card view"), isOn: !asRows, id: "hosts.viewCards") { show(rows: false) }
+                    viewButton("list.bullet", T("목록형 보기 (한 줄에 하나씩 자세히)", "List view (one detailed row per host)"), isOn: asRows, id: "hosts.viewRows") {
+                        show(rows: true)
+                    }
+                }
+            }
+            if asRows {
+                LazyVStack(spacing: 6) { ForEach(items) { HostCard(item: $0, list: list, isRow: true) } }
+            } else {
+                // The cards of one section have one height: if one of them has tags, all keep the line for them.
+                let keepsTagLine = items.contains { !$0.shownTags.isEmpty }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 136), spacing: 6), count: cardColumns), spacing: 6) {
+                    ForEach(items) { HostCard(item: $0, list: list, keepsTagLine: keepsTagLine) }
+                }
             }
         }
     }
+
+    /// One half of the switch between cards and lines: 28 × 26.
+    private func viewButton(_ symbol: String, _ name: String, isOn: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(palette[.textPrimary]).frame(width: 28, height: 26)
+        }
+        .buttonStyle(.sutty(isOn ? .iconSelected : .icon, height: nil))
+        .named(name).accessibilityAddTraits(isOn ? .isSelected : []).accessibilityIdentifier(id)
+    }
+
+    /// The choice is for all three sections and is kept in the settings.
+    private func show(rows: Bool) {
+        guard settings.current.hostListAsRows != rows else { return }
+        settings.change { $0.hostListAsRows = rows }
+    }
 }
 
+/// One host: a small card, or a line of the full width that also shows the account, the port, the group and the environment.
 struct HostCard: View {
     let item: HostList.Item
     let list: HostList
+    var isRow = false
+    /// Another card of the section has tags, so this one keeps the room for one line of them.
+    var keepsTagLine = false
     @State private var isHovered = false
     @Environment(\.palette) private var palette
 
@@ -293,7 +363,8 @@ struct HostCard: View {
         let isFavorite = item.host?.isFavorite == true
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(verbatim: item.alias).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(palette[.textPrimary]).lineLimit(1).help(item.alias)
+                Text(verbatim: item.alias).font(.system(size: isRow ? 13.5 : 12.5, weight: .semibold)).foregroundStyle(palette[.textPrimary])
+                    .lineLimit(1).truncationMode(.tail).help(item.alias)
                 Spacer(minLength: 0)
                 HStack(spacing: 3) {
                     let target = ": \(item.alias) (\(item.server))"
@@ -302,18 +373,16 @@ struct HostCard: View {
                     IconButton("xmark", deleteTitle + target, size: 26, fontSize: 9, isPlain: true, role: .textFaint) { Task { await list.delete(item) } }
                 }
             }
-            Text(verbatim: item.label).font(.system(size: 11, design: .monospaced)).foregroundStyle(palette[.textMuted]).lineLimit(1).help(item.label)
-            if case .saved = item, !item.tags.isEmpty {
-                FlowLayout(spacing: 5, rowSpacing: 2) {
-                    ForEach(item.tags, id: \.self) { Pill($0, .selection, size: 9.5) }
-                }
-            }
+            Text(verbatim: isRow ? item.fullLabel : item.label).font(.system(size: isRow ? 12 : 11, design: .monospaced)).foregroundStyle(palette[.textMuted])
+                .lineLimit(1).truncationMode(.tail).help(item.fullLabel)
+            tagArea
             HStack(spacing: 5) {
                 if let outcome = item.outcome, outcome != .unknown {
                     Circle().fill(palette[outcome == .success ? .statusGreen : outcome == .failed ? .statusRed : .statusAmber]).frame(width: 6, height: 6)
                         .help(outcome == .success ? T("연결 성공", "Connection succeeded") : outcome == .failed ? T("연결 실패", "Connection failed") : T("연결 취소", "Connection cancelled"))
                 }
-                Text(verbatim: Self.age(item.lastConnected)).font(.system(size: 10)).foregroundStyle(palette[.textFaint])
+                Text(verbatim: isRow ? item.detail() : Self.age(item.lastConnected)).font(.system(size: isRow ? 11 : 10)).foregroundStyle(palette[.textFaint])
+                    .lineLimit(1).truncationMode(.tail).help(item.detail())
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
@@ -327,6 +396,24 @@ struct HostCard: View {
         .accessibilityLabel("\(item.alias), \(item.label)")
         .accessibilityAction { open() }
         .accessibilityIdentifier("host.\(item.alias)")
+    }
+
+    /// A line shows every tag. A card shows one line of them and the rest in the tooltip, so that the last connection keeps its place.
+    @ViewBuilder
+    private var tagArea: some View {
+        let tags = item.shownTags
+        if isRow {
+            if !tags.isEmpty { FlowLayout(spacing: 5, rowSpacing: 2) { ForEach(tags, id: \.self) { Pill($0, .selection, size: 9.5) } } }
+        } else if !tags.isEmpty || keepsTagLine {
+            // An invisible tag gives the line its height. Tags that do not fit start a second line, which is cut off.
+            let line = Pill("Ag", .selection, size: 9.5).hidden().accessibilityHidden(true).frame(maxWidth: .infinity, alignment: .leading)
+            if tags.isEmpty { line } else {
+                line.overlay(alignment: .topLeading) {
+                    FlowLayout(spacing: 5, rowSpacing: 2) { ForEach(tags, id: \.self) { Pill($0, .selection, size: 9.5) } }
+                }
+                .clipped().help(tags.joined(separator: ", "))
+            }
+        }
     }
 
     private var deleteTitle: String {

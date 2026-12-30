@@ -12,6 +12,13 @@ enum FileSort: Int, CaseIterable {
     }
 }
 
+/// The columns of a list that has one line for each file. The titles above the list use the same widths.
+enum FileColumns {
+    static let size: CGFloat = 64, date: CGFloat = 108, gap: CGFloat = 8, edge: CGFloat = 6
+    /// A narrower list has no room for the date beside the name.
+    static let dateFrom: CGFloat = 330
+}
+
 /// What a list needs to know about a file on either side.
 protocol FileEntry: Identifiable where ID == String {
     var path: String { get }
@@ -323,6 +330,10 @@ struct FileTable<Entry: FileEntry>: NSViewRepresentable {
     let label: String
     var isEnabled = true
     var showsKind = false
+    /// One line for each file, with its size and its date in columns of their own. Otherwise they are a second line below the name.
+    var showsColumns = false
+    /// The column of the date. A narrow list leaves it out.
+    var showsDate = true
     let open: (Entry) -> Void
     var actions: (Entry) -> [Action] = { _ in [] }
     /// What goes to the pasteboard for each dragged entry.
@@ -339,7 +350,8 @@ struct FileTable<Entry: FileEntry>: NSViewRepresentable {
         let table = Table()
         table.addTableColumn(NSTableColumn(identifier: .init("file")))
         table.headerView = nil
-        table.rowHeight = 38
+        // With the line between the rows a file takes 30.
+        table.rowHeight = showsColumns ? 29 : 38
         table.intercellSpacing = NSSize(width: 0, height: 1)
         table.style = .plain
         table.backgroundColor = .clear
@@ -359,6 +371,8 @@ struct FileTable<Entry: FileEntry>: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
+        // A scroller of its own width would push the columns away from their titles.
+        if showsColumns { scroll.scrollerStyle = .overlay }
         return scroll
     }
 
@@ -373,8 +387,8 @@ struct FileTable<Entry: FileEntry>: NSViewRepresentable {
         let isNew = old.entries.count != entries.count || !zip(old.entries, entries).allSatisfy { $0.path == $1.path && $0.bytes == $1.bytes && $0.changed == $1.changed }
         coordinator.isUpdating = true
         defer { coordinator.isUpdating = false }
-        if isNew || coordinator.drawnTheme != palette.theme.id || table.numberOfRows != entries.count {
-            coordinator.drawnTheme = palette.theme.id
+        if isNew || coordinator.drawnTheme != palette.theme.id || coordinator.drawnDate != showsDate || table.numberOfRows != entries.count {
+            (coordinator.drawnTheme, coordinator.drawnDate) = (palette.theme.id, showsDate)
             table.reloadData()
         }
         let wanted = IndexSet(entries.indices.filter { selection.contains(entries[$0].path) })
@@ -405,6 +419,7 @@ struct FileTable<Entry: FileEntry>: NSViewRepresentable {
         var parent: FileTable
         var palette = Palette.of(ThemeCatalog.application("Dark"))
         var drawnTheme = ""
+        var drawnDate = true
         var isUpdating = false
 
         init(_ parent: FileTable) { self.parent = parent }
@@ -412,8 +427,14 @@ struct FileTable<Entry: FileEntry>: NSViewRepresentable {
         func numberOfRows(in tableView: NSTableView) -> Int { parent.entries.count }
 
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-            let cell = tableView.makeView(withIdentifier: .init("cell"), owner: nil) as? FileCell ?? FileCell()
             let entry = parent.entries[row]
+            if parent.showsColumns {
+                let cell = tableView.makeView(withIdentifier: .init("row"), owner: nil) as? FileRowCell ?? FileRowCell()
+                cell.show(entry.name, size: entry.isFolder ? "" : FileText.size(entry.bytes), date: parent.showsDate ? FileText.date(entry.changed) : nil,
+                          isFolder: entry.isFolder, palette, hint: entry.path)
+                return cell
+            }
+            let cell = tableView.makeView(withIdentifier: .init("cell"), owner: nil) as? FileCell ?? FileCell()
             let details = [parent.showsKind ? FileText.kind(entry) : "", entry.isFolder ? "" : FileText.size(entry.bytes), FileText.date(entry.changed)]
             cell.show(entry.name, details.filter { !$0.isEmpty }.joined(separator: "   "), isFolder: entry.isFolder, palette, hint: entry.path)
             return cell
@@ -533,6 +554,59 @@ private final class FileCell: NSTableCellView {
         title.textColor = palette.rgb(.textPrimary).nsColor
         details.stringValue = text
         details.textColor = palette.rgb(.textFaint).nsColor
+        toolTip = hint
+    }
+}
+
+/// One line for a file: its name, then its size and its date below the titles of their columns.
+private final class FileRowCell: NSTableCellView {
+    private let icon = NSImageView(), title = NSTextField(labelWithString: ""), size = NSTextField(labelWithString: ""), date = NSTextField(labelWithString: "")
+    private lazy var sizeBesideDate = size.trailingAnchor.constraint(equalTo: date.leadingAnchor, constant: -FileColumns.gap)
+    private lazy var sizeAtEdge = size.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -FileColumns.edge)
+
+    init() {
+        super.init(frame: .zero)
+        identifier = .init("row")
+        title.font = .systemFont(ofSize: 11.5)
+        title.lineBreakMode = .byTruncatingMiddle
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        for label in [size, date] {
+            label.font = .monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+            label.alignment = .right
+            label.lineBreakMode = .byTruncatingTail
+        }
+        for view in [icon, title, size, date] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        textField = title
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: FileColumns.edge), icon.widthAnchor.constraint(equalToConstant: 18),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor), icon.heightAnchor.constraint(equalToConstant: 16),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+            title.trailingAnchor.constraint(equalTo: size.leadingAnchor, constant: -FileColumns.gap), title.centerYAnchor.constraint(equalTo: centerYAnchor),
+            size.widthAnchor.constraint(equalToConstant: FileColumns.size), size.centerYAnchor.constraint(equalTo: centerYAnchor),
+            date.widthAnchor.constraint(equalToConstant: FileColumns.date), date.centerYAnchor.constraint(equalTo: centerYAnchor),
+            date.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -FileColumns.edge),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Not used") }
+
+    /// Without a date the size takes its place at the edge.
+    func show(_ name: String, size bytes: String, date changed: String?, isFolder: Bool, _ palette: Palette, hint: String) {
+        icon.image = NSImage(systemSymbolName: isFolder ? "folder.fill" : "doc.fill",
+                             accessibilityDescription: isFolder ? T("폴더", "Folder") : T("파일", "File"))
+        icon.contentTintColor = palette.rgb(isFolder ? .statusAmber : .accentBlue).nsColor
+        title.stringValue = name
+        title.textColor = palette.rgb(.textPrimary).nsColor
+        size.stringValue = bytes
+        date.stringValue = changed ?? ""
+        for label in [size, date] { label.textColor = palette.rgb(.textMuted).nsColor }
+        date.isHidden = changed == nil
+        NSLayoutConstraint.deactivate([changed == nil ? sizeBesideDate : sizeAtEdge])
+        NSLayoutConstraint.activate([changed == nil ? sizeAtEdge : sizeBesideDate])
         toolTip = hint
     }
 }

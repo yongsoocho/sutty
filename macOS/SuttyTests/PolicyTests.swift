@@ -42,6 +42,25 @@ import Testing
         #expect(attack == Array("\u{1B}[200~a\u{241B}[201~rm\r\u{1B}[201~".utf8))
     }
 
+    /// What a copy or a refused paste answers with (R25): text four smaller than the terminal's but never under 6,
+    /// in a bubble that stays inside the window while its tail keeps pointing at the button, the pointer or the cursor.
+    @MainActor @Test func theCopyBubbleFollowsTheTerminalTextAndStaysInTheWindow() {
+        var settings = AppSettings()
+        for (terminal, bubble) in [(8, 6), (9, 6), (10, 6), (13, 9), (32, 28)] {
+            settings.terminalFontSize = terminal
+            #expect(CopyBubble.fontSize(settings) == CGFloat(bubble))
+        }
+        let (size, room) = (NSSize(width: 160, height: 34), NSSize(width: 900, height: 600))
+        // Under the button at the right end of the header.
+        let under = CopyBubble.place(size, radius: 13, at: NSRect(x: 850, y: 540, width: 30, height: 30), .below, gap: 2, in: room)
+        #expect(under.pointsUp && under.frame.maxY == 538 && under.frame.maxX == 896 && under.frame.minX + under.tail == 865)
+        // Over a place in the terminal, and under it where the window ends above.
+        let over = CopyBubble.place(size, radius: 13, at: NSRect(x: 300, y: 200, width: 0, height: 17), .above, gap: 6, in: room)
+        #expect(!over.pointsUp && over.frame.minY == 223 && over.frame.midX == 300 && over.tail == 80)
+        let top = CopyBubble.place(size, radius: 13, at: NSRect(x: 4, y: 590, width: 0, height: 0), .above, gap: 6, in: room)
+        #expect(top.pointsUp && top.frame.maxY == 584 && top.frame.minX == 4 && top.tail == 23)
+    }
+
     @MainActor @Test func theScreenTextSkipsBlankEndsAndKeepsWideText() {
         let surface = TerminalSurface()
         surface.feed(text: "first\r\n한글 日本語 ok\r\n\r\n")

@@ -100,7 +100,7 @@
 ## 9. 대화상자와 빈 화면 규칙
 
 - 실행 버튼은 왼쪽, 취소는 오른쪽. 순서를 바꾸지 않는다
-- 그라데이션(기본) 버튼은 안전한 쪽에 둔다. 삭제, 덮어쓰기, 붙여넣기, 운영 서버 실행은 취소가 기본이다. OTP 전송, 작업공간 복원, 이름 바꾸기는 실행이 기본이다
+- 그라데이션(기본) 버튼은 안전한 쪽에 둔다. 삭제, 덮어쓰기, 붙여넣기, 다중 명령 실행은 취소가 기본이다. OTP 전송, 작업공간 복원, 이름 바꾸기는 실행이 기본이다
 - 무엇에 하는 일인지(서버, 경로, 개수)를 본문에서 다시 보여준다
 - 꼭 확인할 것이 있으면 체크박스를 두고, 체크 전에는 실행 버튼을 끈다
 - 입력칸이 있는 창과 Home 양식은 닫지 않고 그 자리에 이유를 쓴다. 다중 명령에서 대상을 고르지 않았을 때만 안내 창을 띄운다
@@ -128,7 +128,7 @@ W1, W2(터널 카드의 빈 글자와 이름 없는 버튼)는 Windows에서 고
 | S06 Transfers | 로컬 탭, SFTP 불가, 메뉴, 파일 작업, 검색, 비교, 충돌, 실패, 정지 | [12:143](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-143) | [보기](screens/transfer-queue/README.md) |
 | S07 Commands | 새 명령, 값 입력, 결과 없음, 실행 결과 | [12:206](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-206) | [보기](screens/commands/README.md) |
 | S08 AI 채팅 | 모델, 작성 중, 답변, 오류, 캡처 첨부, 대화 2개 | [12:227](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-227) | [보기](screens/ai-assistant/README.md) |
-| S09 Multi Command | 대상 없음, 선택, 확인 3종, 실행 중, 결과, SFTP | [12:258](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-258) | [보기](screens/multi-command/README.md) |
+| S09 Multi Command | 대상 없음, 선택, 확인 2종, 실행 중, 결과, SFTP | [12:258](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-258) | [보기](screens/multi-command/README.md) |
 | S10 세션 터널 | 추가, 잘못된 포트, 추가 직후, 수신 중, 충돌 | [12:295](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-295) | [보기](screens/tunnels/README.md) |
 | S12 분할 | 더 나눌 수 없음 | [12:315](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-315) | [보기](screens/split-view/README.md) |
 | S14 Settings | 테마 목록, 아래쪽 항목, Known Hosts, 로그, 번들, 초기화 | [12:323](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-323) | [보기](screens/settings/README.md) |

@@ -717,7 +717,7 @@ public sealed partial class LocalTerminalView : UserControl
             TerminalState.Open =>
                 ("RUNNING", $"{transport} {_requestedTerminalSize.Columns}\u00D7{_requestedTerminalSize.Rows}", "StatusGreen"),
             TerminalState.Closed or TerminalState.Failed when IsRemoteShell && _shellLifetime.HasEnded =>
-                (Loc.T("연결 끊김", "DISCONNECTED"), Loc.T($"{transport} · 연결 끊김", $"{transport} · disconnected"), "StatusRed"),
+                ("DISCONNECTED", Loc.T($"{transport} · 연결 끊김", $"{transport} · disconnected"), "StatusRed"),
             TerminalState.Failed =>
                 ("FAILED", Loc.T($"{transport} · 오류", $"{transport} · error"), "StatusRed"),
             _ =>

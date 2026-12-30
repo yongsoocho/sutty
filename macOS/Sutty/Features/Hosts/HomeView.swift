@@ -65,11 +65,13 @@ struct ConnectionFormView: View {
 
     private var methods: some View {
         let options: [(AuthMethod, String)] = [(.password, T("비밀번호", "Password")), (.key, T("개인 키", "Private key")), (.agent, "Agent"), (.interactive, "OTP / MFA")]
+        // One line from a width of 420 on: four buttons of 100.5 and three gaps of 6. Below that two lines of two,
+        // whose halves end where the inputs end.
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { ForEach(options, id: \.0) { method($0.0, $0.1).frame(minWidth: 76) } }
-            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-                GridRow { ForEach(options.prefix(2), id: \.0) { method($0.0, $0.1) } }
-                GridRow { ForEach(options.suffix(2), id: \.0) { method($0.0, $0.1) } }
+            HStack(spacing: 6) { ForEach(options, id: \.0) { method($0.0, $0.1).frame(minWidth: 100.5) } }
+            VStack(spacing: 6) {
+                HStack(spacing: 6) { ForEach(options.prefix(2), id: \.0) { method($0.0, $0.1) } }
+                HStack(spacing: 6) { ForEach(options.suffix(2), id: \.0) { method($0.0, $0.1) } }
             }
         }
     }
