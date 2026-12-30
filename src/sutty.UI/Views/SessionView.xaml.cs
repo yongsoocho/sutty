@@ -375,11 +375,11 @@ namespace sutty.UI.Views
         {
             var label = state switch
             {
-                SessionState.Connecting => "CONNECTING",
-                SessionState.Connected => "CONNECTED",
+                SessionState.Connecting => "STARTING",
+                SessionState.Connected => "RUNNING",
                 SessionState.Disconnecting => "DISCONNECTING",
-                SessionState.Disconnected => Loc.T("연결 끊김", "DISCONNECTED"),
-                SessionState.Failed when HadShell => Loc.T("연결 끊김", "DISCONNECTED"),
+                SessionState.Disconnected => "DISCONNECTED",
+                SessionState.Failed when HadShell => "DISCONNECTED",
                 SessionState.Failed => "FAILED",
                 _ => "READY",
             };
