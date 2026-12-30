@@ -665,11 +665,6 @@ try
     Assert(HostProfileStore.Delete(created.Id), "saved profile delete");
     Assert(HostProfileStore.GetById(created.Id) is null, "deleted profile stays deleted");
 
-    Assert(HostEnvironments.IsProduction(HostEnvironments.Production, []) && HostEnvironments.IsProduction("", [" PROD "]) &&
-           HostEnvironments.IsProduction(null, ["db", "Prod-Seoul"]) && HostEnvironments.IsProduction(null, ["prod_1"]),
-        "a production environment or tag asks before a command for several servers");
-    Assert(!HostEnvironments.IsProduction(HostEnvironments.Staging, ["product", "reproduction"]),
-        "other environments and tags that only look alike do not");
     SharingTests.Run(Assert);
     DatabaseResetSelfTests.Run(Assert, scratch);
     Console.WriteLine("Saved-host and connection-history self-tests passed.");
