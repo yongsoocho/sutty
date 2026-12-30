@@ -65,10 +65,11 @@ private struct EndpointLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(verbatim: title).font(.system(size: size, weight: weight)).foregroundStyle(palette[role]).layoutPriority(1)
+            Text(verbatim: title).font(.system(size: size, weight: weight, design: .monospaced)).foregroundStyle(palette[role])
+                .truncationMode(.middle).layoutPriority(1)
             if !path.isEmpty {
                 Text(verbatim: "│").font(.system(size: size)).foregroundStyle(palette[.textFaint])
-                Text(verbatim: path).font(.system(size: size)).foregroundStyle(palette[.textMuted]).truncationMode(.head).help(path)
+                Text(verbatim: path).font(.system(size: size)).foregroundStyle(palette[.textMuted]).truncationMode(.middle).help(path)
             }
         }
         .lineLimit(1)
@@ -150,7 +151,10 @@ private struct CloseToolsRow: View {
     var body: some View {
         HStack {
             Spacer()
-            IconButton("xmark", T("보조 패널 닫기", "Close tool panel"), size: 28) { model.show(nil, of: session) }
+            Button { model.show(nil, of: session) } label: {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .medium)).frame(width: 37, height: 26)
+            }
+            .buttonStyle(.sutty(.icon, height: nil)).named(T("보조 패널 닫기", "Close tool panel"))
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
@@ -177,8 +181,8 @@ private struct SessionRow<Action: View>: View {
         return HStack(spacing: 10) {
             if !isLost || width >= 360 { Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(palette[.accentTeal]) }
             VStack(alignment: .leading, spacing: 1) {
-                EndpointLine(title: session.name, path: session.folder, size: 11.5, weight: .semibold, role: .textPrimary)
-                if session.folder.isEmpty, width >= 360 {
+                EndpointLine(title: session.headerTitle, path: session.folder, size: 11.5, weight: .semibold, role: .textPrimary)
+                if !session.isRemote, session.folder.isEmpty, width >= 360 {
                     Text(verbatim: subtitle).font(.system(size: 9.5)).foregroundStyle(palette[.textMuted]).lineLimit(1)
                 }
             }
@@ -323,7 +327,7 @@ struct SSHSessionView: View {
     /// The same line as above a terminal of this Mac. What else can be seen and done is in its context menu.
     private func row(_ width: CGFloat) -> some View {
         let state = state
-        return SessionRow(session: session, width: width, symbol: "terminal", subtitle: "SSH · \(ssh.request.identity)", explanation: "SSH · \(ssh.request.identity)",
+        return SessionRow(session: session, width: width, symbol: "terminal", subtitle: "", explanation: session.headerTitle,
                           state: (state.label, state.tone), status: state.status, failure: state.failure, copies: ssh.request.mode != .filesOnly) {
             if model.canReconnect(session) || session.isReconnecting {
                 Button(session.isReconnecting ? T("재연결 중…", "Reconnecting…") : T("재연결", "Reconnect")) { Task { await model.reconnect(session) } }

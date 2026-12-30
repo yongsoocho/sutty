@@ -122,6 +122,9 @@ final class TerminalSession: ObservableObject, Identifiable {
 
     var name: String { identity.label }
 
+    /// The tab keeps its alias, but the SSH header always identifies the actual login, even beside a folder.
+    var headerTitle: String { isRemote ? "SSH · \(endpoint)" : name }
+
     static let machine = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
 
     /// Who is signed in where.

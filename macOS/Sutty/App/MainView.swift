@@ -70,7 +70,8 @@ struct MainView: View {
 
     private func settingsPage(_ palette: Palette) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button(T("← 셸로 돌아가기", "← Back to shell")) { model.closePage() }.buttonStyle(.sutty(.standard, height: 32))
+            Button(T("← 셸로 돌아가기", "← Back to shell")) { model.closePage() }
+                .buttonStyle(.sutty(.standard, height: 32, fills: true)).frame(width: 132)
                 // Escape belongs to a question that is open over the page.
                 .keyboardShortcut(.cancelAction).disabled(dialogs.current != nil).padding(.horizontal, 16).padding(.vertical, 10)
             SettingsPage(model: model)

@@ -44,6 +44,17 @@ import Testing
         #expect(HostListView.columns(panelWidth: 800) == 5)
     }
 
+    /// The saved name belongs on the tab. It must not replace the login in S02.
+    @Test func headerIdentifiesTheRemoteAccount() async throws {
+        let endpoint = try #require(Endpoint(host: "example.test", port: 2222))
+        let login = SSHLogin(endpoint: endpoint, user: "demo", method: .agent)
+        let session = TerminalSession(.ssh(SSHRequest(target: SSHTarget(login: login))))
+        session.displayName = "Alias"
+        #expect(session.name.contains("Alias"))
+        #expect(session.headerTitle == "SSH · demo@example.test:2222")
+        await session.close()
+    }
+
     /// Tabs that reach the same account on the same server by the same way run a broadcast once.
     @Test func aBroadcastReachesEachPlaceOnce() async throws {
         let workspace = Workspace()
