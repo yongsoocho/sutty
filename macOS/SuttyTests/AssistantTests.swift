@@ -58,6 +58,15 @@ struct AIClientTests {
         #expect(reply.text == "echo [redacted]")
     }
 
+    /// macOS itself can block http to a domain. This one does not exist, so any other outcome shows that the request may leave.
+    @Test func httpToADomainIsNotBlocked() async throws {
+        let session = WebClient.session(timeout: 5)
+        defer { session.invalidateAndCancel() }
+        do { _ = try await session.data(from: #require(URL(string: "http://vllm.sutty.invalid:8000/v1/models"))) } catch let error as URLError {
+            #expect(error.code != .appTransportSecurityRequiresSecureConnection)
+        }
+    }
+
     /// Even a 307 that asks to resend the entire request must not reach the second listener.
     @Test func selfHostedRedirectsStayAtTheOriginalServer() async throws {
         let other = try PlainServer(greeting: "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
