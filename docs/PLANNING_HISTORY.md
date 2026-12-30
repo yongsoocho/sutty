@@ -4,6 +4,7 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+- 2026-12-30 KST · Standard v0.8.2 · Windows/macOS · PRODUCT_SPEC §2, §13 배포 결정 · 소유자가 [#382](https://github.com/yongsoocho/sutty/issues/382), [#383](https://github.com/yongsoocho/sutty/issues/383)에서 플랫폼별 독립 배포를 요청했다. 한글 입력 UI 테스트로 실패한 macOS CI가 성공한 Windows CI의 배포까지 막았기 때문이다. 아래 통합 공개 방식을 Windows `v0.8.2` / macOS `macos-v0.8.2` 별도 태그로 대체한다. 공통 버전, 미서명 예외 및 양 플랫폼 공개 뒤 v0.8.1 철회 조건은 유지한다. 실제 공개와 실환경 QA는 이 시점에 미실행이다.
 - 2026-12-30 KST · Standard v0.8.2 · Windows/macOS · PRODUCT_SPEC §2, §11 R08/R10 및 M01. 소유자가 최신 main 양 플랫폼 정식 출시, 이번 macOS 미서명·미공증 ZIP 예외 승인 및 v0.8.2 성공 뒤 Windows v0.8.1 공개 배포 철회를 확정했다. 기존 버전 태그와 소스 이력 유지, Windows 단일 EXE x64 및 Mac Apple Silicon arm64만 배포. CI·태그·실제 공개·실환경 QA는 준비 시점에서 미검증이며 결과는 별도 기록한다.
 
 - 2026-12-30 KST · 목표 버전 TBD · 전 에디션 Windows/macOS · [§6](PRODUCT_SPEC.md#6-sshtelnet호스트터널--connections) · 사용자 요청으로 SSH 키를 바로 찾도록 Windows의 바탕 화면 시작과 macOS의 무조건적인 `~/.ssh` 지정을 대체한다. 두 플랫폼 모두 `~/.ssh` 폴더가 없으면 홈에서 시작한다. 이슈/PR 미지정, 병합·태그·실기 QA 대기.
