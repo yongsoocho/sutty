@@ -85,6 +85,11 @@ Windows App SDK and WinUI
   Windows App SDK와 WinUI 파일에는 Sutty의 MIT License가 아니라
   Licenses/WindowsAppSDK-LICENSE.txt의 Microsoft 소프트웨어 사용 조건이 적용됩니다.
 
+  By using the Windows version of Sutty, you agree to these Microsoft terms for
+  the Windows App SDK and WinUI files.
+  Sutty Windows판을 사용하면 Windows App SDK와 WinUI 파일에 대한 위 Microsoft 조건에
+  동의하는 것으로 봅니다.
+
 Microsoft Edge WebView2 SDK
   https://www.nuget.org/packages/Microsoft.Web.WebView2
 
