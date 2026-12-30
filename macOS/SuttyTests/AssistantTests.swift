@@ -58,6 +58,21 @@ struct AIClientTests {
         #expect(reply.text == "echo [redacted]")
     }
 
+    /// Even a 307 that asks to resend the entire request must not reach the second listener.
+    @Test func selfHostedRedirectsStayAtTheOriginalServer() async throws {
+        let other = try PlainServer(greeting: "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
+        let location = "http://127.0.0.1:\(other.port)/unexpected"
+        let first = try PlainServer(greeting: "HTTP/1.1 307 Temporary Redirect\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        defer { first.hangUp(); other.hangUp() }
+        let server = try #require(VLLMServer("127.0.0.1:\(first.port)"))
+        let client = AIClient()
+        await #expect(throws: AIFailure.server) { try await client.models(.vllm, key: key, isConfirmed: false, server: server) }
+        await #expect(throws: AIFailure.server) {
+            try await client.ask(.vllm, model: "m", question: "q", key: key, isConfirmed: false, server: server)
+        }
+        #expect(first.count >= 2 && other.count == 0)
+    }
+
     @Test func cloudProvidersNeedConsentAndKeepTheKeyInTheHeader() throws {
         for (provider, header, model) in [(AIProvider.claude, "x-api-key", "claude-x"), (.gemini, "x-goog-api-key", "gemini-x"), (.openAI, "Authorization", "gpt-x")] {
             #expect(throws: AIFailure.consent) { try AIClient.request(provider, model: model, question: "q", key: key, isConfirmed: false) }
