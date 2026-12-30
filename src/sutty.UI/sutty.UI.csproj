@@ -101,11 +101,12 @@
        command list: the build checks it and writes the page script into obj, then packages that
        script beside the other terminal assets. Needs Node.js on the build machine. A source that
        breaks a dictionary rule fails the build, so a bad entry never reaches a package. -->
+  <!-- BaseIntermediateOutputPath (obj\) is known here; the per-configuration path is not yet. -->
   <PropertyGroup>
     <AutosuggestSource>$(MSBuildThisFileDirectory)..\..\autosuggest\commands.json</AutosuggestSource>
     <AutosuggestBuilder>$(MSBuildThisFileDirectory)..\..\autosuggest\build.cjs</AutosuggestBuilder>
     <AutosuggestSearch>$(MSBuildThisFileDirectory)Assets\Terminal\sutty-autosuggest-search.js</AutosuggestSearch>
-    <AutosuggestData>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)autosuggest\sutty-autosuggest-data.js</AutosuggestData>
+    <AutosuggestData>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)autosuggest\sutty-autosuggest-data.js</AutosuggestData>
   </PropertyGroup>
   <Target Name="GenerateAutosuggestData" Inputs="$(AutosuggestSource);$(AutosuggestBuilder);$(AutosuggestSearch)" Outputs="$(AutosuggestData)">
     <Exec Command="node &quot;$(AutosuggestBuilder)&quot; --out &quot;$(AutosuggestData)&quot;" IgnoreExitCode="true" StandardOutputImportance="low">
