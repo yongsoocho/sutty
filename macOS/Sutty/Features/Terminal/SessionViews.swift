@@ -178,19 +178,23 @@ private struct SessionRow<Action: View>: View {
     var body: some View {
         // A lost or failed tab always says so, and makes room for it.
         let isLost = state.tone == .red
-        return HStack(spacing: 10) {
+        // The narrowest panes have room for the state and the way back only. The tab above still names the server.
+        let isTight = isLost && width < 300
+        return HStack(spacing: isTight ? 6 : 10) {
             if !isLost || width >= 360 { Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(palette[.accentTeal]) }
-            VStack(alignment: .leading, spacing: 1) {
-                EndpointLine(title: session.headerTitle, path: session.folder, size: 11.5, weight: .semibold, role: .textPrimary)
-                if !session.isRemote, session.folder.isEmpty, width >= 360 {
-                    Text(verbatim: subtitle).font(.system(size: 9.5)).foregroundStyle(palette[.textMuted]).lineLimit(1)
+            if isTight { Spacer(minLength: 0) } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    EndpointLine(title: session.headerTitle, path: session.folder, size: 11.5, weight: .semibold, role: .textPrimary)
+                    if !session.isRemote, session.folder.isEmpty, width >= 360 {
+                        Text(verbatim: subtitle).font(.system(size: 9.5)).foregroundStyle(palette[.textMuted]).lineLimit(1)
+                    }
                 }
+                .help(explanation).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .help(explanation).frame(maxWidth: .infinity, alignment: .leading)
             // It gets its room before the name does, or a narrow pane would cut off half of the word.
-            if isLost || width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label).layoutPriority(1) }
+            if isLost || width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label).minimumScaleFactor(0.7).layoutPriority(1) }
             if session.isRecording {
-                Text(verbatim: T("● 기록 중", "● Recording")).font(.system(size: 10.5)).foregroundStyle(palette[.statusRed]).lineLimit(1).fixedSize()
+                Text(verbatim: isTight ? "●" : T("● 기록 중", "● Recording")).accessibilityLabel(T("기록 중", "Recording")).font(.system(size: 10.5)).foregroundStyle(palette[.statusRed]).lineLimit(1).fixedSize()
             }
             if width >= (isLost ? 460 : 360) {
                 Text(verbatim: status).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[state.tone.role]).lineLimit(1).fixedSize()
@@ -199,7 +203,7 @@ private struct SessionRow<Action: View>: View {
             action.fixedSize()
             if copies { CopyScreenButton(session: session) }
         }
-        .padding(.horizontal, 14).padding(.vertical, 7).background(palette[.terminalBg])
+        .padding(.horizontal, isTight ? 8 : 14).padding(.vertical, 7).background(palette[.terminalBg])
         .overlay(alignment: .top) { Line(role: .divider) }.overlay(alignment: .bottom) { Line(role: .divider) }
     }
 }
