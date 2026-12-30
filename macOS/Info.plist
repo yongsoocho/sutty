@@ -27,8 +27,9 @@
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<!-- A local AI server such as Ollama has no certificate. -->
-		<key>NSAllowsLocalNetworking</key>
+		<!-- The user's own AI server can be an http address with a domain name, as on Windows. All other addresses are https or this Mac.
+		     NSAllowsLocalNetworking must stay out: macOS ignores this key beside it. -->
+		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
 	<key>UTExportedTypeDeclarations</key>

@@ -40,39 +40,45 @@ struct SettingNumber: View {
     let range: ClosedRange<Int>
     /// Shows buttons that change the number by one.
     var hasStepper = false
+    /// Zero means that Sutty chooses. The field is then empty and says so.
+    var isAutomatic = false
     @ObservedObject private var settings = SettingsStore.shared
     @State private var text = ""
     @FocusState private var isFocused: Bool
 
-    init(_ title: String, _ path: WritableKeyPath<AppSettings, Int>, _ range: ClosedRange<Int>, hasStepper: Bool = false) {
-        (self.title, self.path, self.range, self.hasStepper) = (title, path, range, hasStepper)
+    init(_ title: String, _ path: WritableKeyPath<AppSettings, Int>, _ range: ClosedRange<Int>, hasStepper: Bool = false, isAutomatic: Bool = false) {
+        (self.title, self.path, self.range, self.hasStepper, self.isAutomatic) = (title, path, range, hasStepper, isAutomatic)
     }
 
     private var value: Int { settings.current[keyPath: path] }
+    private var shown: String { isAutomatic && value <= 0 ? "" : String(value) }
 
     var body: some View {
         Labeled(title) {
             HStack(spacing: 6) {
-                Field("", text: $text, onSubmit: commit).focused($isFocused).accessibilityLabel(title)
+                Field(isAutomatic ? T("자동", "Auto") : "", text: $text, onSubmit: commit).focused($isFocused).accessibilityLabel(title)
                     .onKeyPress(.upArrow) { step(1) }.onKeyPress(.downArrow) { step(-1) }
                 if hasStepper { Stepper(title, value: settings.binding(path), in: range).labelsHidden() }
             }
         }
-        .onAppear { text = String(value) }
+        .onAppear { text = shown }
         .onDisappear(perform: commit)
-        .onChange(of: value) { text = String($1) }
+        .onChange(of: value) { text = shown }
         .onChange(of: isFocused) { if !$1 { commit() } }
     }
 
     private func commit() {
-        guard let number = Int(text.trimmed) else { return text = String(value) }
+        // An empty field stays automatic, or goes back to the number it had.
+        guard let number = Int(text.trimmed) else { return text = shown }
         let number2 = number.clamped(range.lowerBound, range.upperBound)
         settings.change { $0[keyPath: path] = number2 }
-        text = String(value)
+        text = shown
     }
 
     private func step(_ change: Int) -> KeyPress.Result {
         commit()
+        // An automatic size has no number to count from.
+        guard !isAutomatic || value > 0 else { return .handled }
         settings.change { $0[keyPath: path] = (value + change).clamped(range.lowerBound, range.upperBound) }
         return .handled
     }

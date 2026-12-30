@@ -103,6 +103,28 @@ struct HostStoreTests {
         #expect(HostCard.age(Date(timeIntervalSince1970: 1_700_000_000)).hasPrefix("2023-11-1"))
     }
 
+    /// The list view adds the account and the port, and the group and the environment after the last connection (R26).
+    @MainActor @Test func linesShowTheAccountThePortAndTheGroup() throws {
+        let store = try Store()
+        let web = try store.hosts.save(Store.host("Web") { $0.port = 2222; $0.tags = ["edge"]; $0.groupName = "Seoul"; $0.environment = .production })
+        _ = try store.hosts.save(Store.host("Plain"))
+        _ = try store.hosts.save(Store.host("Old") { ($0.launchKind, $0.port) = (HostProfile.telnetKind, 2323) })
+        let history = HistoryStore(database: store.database)
+        try history.append(HistoryEntry(alias: "Web", host: "web.example.test", username: "demo", port: 2222, tags: ["edge"], outcome: .success))
+        let list = HostList(hosts: store.hosts, history: history, launcher: LauncherStore(database: store.database))
+        func saved(_ name: String) throws -> HostList.Item { try #require(list.saved.first { $0.alias == name }) }
+
+        let card = try saved("Web"), place = "Seoul · " + HostEnvironment.production.title
+        #expect(card.label == "web.example.test" && card.fullLabel == "demo@web.example.test:2222" && card.shownTags == ["edge"])
+        #expect(card.detail() == HostCard.age(card.lastConnected) + " · " + place)
+        #expect(try !saved("Plain").detail().contains("·"), "Nothing stands for a group or an environment that is not set")
+        #expect(try saved("Old").fullLabel == saved("Old").label, "Telnet has no account")
+
+        let visit = try #require(list.recent.first)
+        #expect(visit.host?.id == web.id && visit.fullLabel == "demo@web.example.test:2222" && visit.detail().hasSuffix(place))
+        #expect(visit.shownTags.isEmpty, "Only saved hosts show tags, so a section of visits keeps no line for them")
+    }
+
     /// A password that the Keychain no longer has is asked for in the form, not sent as empty.
     @MainActor @Test func aMissingPasswordIsNoticed() throws {
         let store = try Store()
@@ -594,6 +616,18 @@ struct SettingsTests {
         #expect(AppModel.quitsWithLastTab(isEnabled: true, incoming: 0))
         #expect(!AppModel.quitsWithLastTab(isEnabled: false, incoming: 0))
         #expect(!AppModel.quitsWithLastTab(isEnabled: true, incoming: 1))
+    }
+
+    /// Cards or lines on the hosts page is a choice that stays (R26). Cards are the default, also for a file from before the choice.
+    @Test func theViewOfTheHostsIsKept() throws {
+        #expect(!AppSettings().hostListAsRows)
+        #expect(AppSettings.read(Data("{}".utf8))?.hostListAsRows == false, "A file from before the setting")
+        var settings = AppSettings()
+        settings.hostListAsRows = true
+        let data = try AppSettings.encoder.encode(settings)
+        let saved = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect(saved?["HostListAsRows"] as? Bool == true, "The name Sutty for Windows writes")
+        #expect(AppSettings.read(data)?.hostListAsRows == true)
     }
 
     @Test func paneShortcuts() {

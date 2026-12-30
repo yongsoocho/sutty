@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 enum AppInfo {
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.0"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.1"
     static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
     static let system: String = {
         let system = ProcessInfo.processInfo.operatingSystemVersion
@@ -123,17 +123,21 @@ final class AppModel: ObservableObject {
         // Elsewhere the panel and the window lead and the settings follow.
         guard page == .settings else { return }
         if isChanged(\.rightPanelWidth) { panelWidth = CGFloat(new.rightPanelWidth) }
-        if isChanged(\.mainWindowWidth, \.mainWindowHeight), let window = NSApp.windows.first(where: { $0.identifier == Self.windowID }), !window.styleMask.contains(.fullScreen) {
-            window.setContentSize(NSSize(width: new.mainWindowWidth, height: new.mainWindowHeight))
+        if isChanged(\.mainWindowWidth, \.mainWindowHeight), new.mainWindowWidth > 0 || new.mainWindowHeight > 0,
+           let window = NSApp.windows.first(where: { $0.identifier == Self.windowID }), !window.styleMask.contains(.fullScreen) {
+            // A side that is still automatic keeps what the window has now.
+            let now = window.contentLayoutRect.size
+            window.setContentSize(NSSize(width: new.mainWindowWidth > 0 ? CGFloat(new.mainWindowWidth) : now.width,
+                                         height: new.mainWindowHeight > 0 ? CGFloat(new.mainWindowHeight) : window.frame.height))
         }
     }
 
     // MARK: - Pages
 
-    /// Multi Command shows its cards over the terminals. They run on, but take no keys and no clicks.
-    var coversTerminals: Bool { page == .multi }
-    /// These pages take the place of the tabs, so nothing may happen to a tab that the user does not see.
-    var hidesTabs: Bool { page == .multi || page == .settings }
+    /// Multi Command and the settings lie over the terminals. They run on, but take no keys and no clicks.
+    var coversTerminals: Bool { page == .multi || page == .settings }
+    /// These pages take the place of the sessions below the tabs, so nothing may happen to a session that the user does not see.
+    var hidesTabs: Bool { coversTerminals }
 
     /// The button in the rail. On an open page it closes the page.
     func toggle(_ page: Page) { if self.page == page { closePage() } else { open(page) } }

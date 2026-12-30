@@ -2,7 +2,9 @@ import SwiftUI
 
 struct SuttyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    private let size = SettingsStore.shared.current
+    /// What the user chose, or 1920 × 1080 until then. A smaller screen limits both.
+    private let size = WindowSize.first(width: SettingsStore.shared.current.mainWindowWidth, height: SettingsStore.shared.current.mainWindowHeight,
+                                        screen: (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size)
 
     var body: some Scene {
         // One window, as on Windows. Closing it ends the app and its sessions.
@@ -10,7 +12,7 @@ struct SuttyApp: App {
             MainView(model: .shared).frame(minWidth: 720, minHeight: 480)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: CGFloat(size.mainWindowWidth), height: CGFloat(size.mainWindowHeight))
+        .defaultSize(width: size.width, height: size.height)
         .commands { AppCommands(model: .shared) }
     }
 }
