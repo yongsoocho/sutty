@@ -908,7 +908,7 @@
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock FontSize="12.5" Foreground="{ThemeResource TextPrimary}" Text="{x:Bind h:Loc.T('오픈소스 고지', 'Open-source notices')}" TextWrapping="Wrap" />
                                         <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                            Text="{x:Bind h:Loc.T('테마 색상과 터미널 렌더러의 출처 및 라이선스', 'Sources and licenses for theme colors and the terminal renderer')}" />
+                                            Text="{x:Bind h:Loc.T('포함된 외부 구성 요소의 출처 및 라이선스', 'Sources and licenses for included third-party components')}" />
                                     </StackPanel>
                                     <HyperlinkButton Grid.Column="2" Padding="0" VerticalAlignment="Center"
                                         Content="{x:Bind h:Loc.T('고지 보기', 'View notices')}"
