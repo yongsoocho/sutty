@@ -120,6 +120,8 @@
 | **12-30 R25 · 말풍선 디자인 갱신** | 기존 -2(기본 13→11) 규칙을 -4, 최솟값 6(기본 13→9), 일반 굵기(Regular)로 대체. 앱 테마 연결 버튼과 동일한 GradientStart→GradientEnd 및 AccentForeground 적용. Windows/macOS 공통 명세; 기존 복사/붙여넣기 동작과 시간 규칙 유지. | 소유자 명시 승인 · [#348](https://github.com/yongsoocho/sutty/pull/348) · [#352](https://github.com/yongsoocho/sutty/pull/352) · PRODUCT_SPEC §5. macOS 별도 구현, 실기 QA 및 출시 별도. |
 | **12-30 R27 · Windows 먼저, macOS 후속** | 두 플랫폼을 동시에 개발하면서 화면이 자꾸 어긋나, Windows를 먼저 만들고 macOS가 같은 화면을 따르기로 했다. 화면 기준을 Figma와 docs/ui에 함께 둔다. R23의 "별도 디자인 도구 도입 안 함"만 대체하고 나머지 R23은 유지. 목표 버전 TBD. | 소유자 결정 · Standard Windows/macOS · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · [작업 지침](ui/figma.md) · [Figma](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR). 기준 후보 캡처 등록, 화면별 승인·macOS 구현·실기 QA 미완. |
 
+| **12-30 R27 · 유효 작업 영역 및 D1~D5 확정** | OS 배율 적용 후 약 1920×1080 이상에 최적화, 작은 창은 핵심 접근과 결함 방지 우선. D1 최소 4행 강제 없음·필요 최소 스크롤, D2 넓은 창 기본 패널 420(폭 1600 이상, 사용자 지정 우선), D3 기존 독립 분기점 1100/960 유지, D4 위아래 배치 서버 위/로컬 아래, D5 최초 1920×1080 논리 단위·작업 영역 제한·이후 사용자 크기 보존. | 소유자 명시 승인 · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · [작업 지침](ui/figma.md) · README/홈페이지 안내 [#354](https://github.com/yongsoocho/sutty/issues/354). 정책만 확정, 구현/실기 QA/도면·기준 이미지 갱신/출시 별도. |
+
 후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 
 ## 최근 GitHub 근거 인덱스 (2026-12-22~29 UTC 생성 기준)
