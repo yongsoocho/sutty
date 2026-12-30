@@ -111,6 +111,10 @@ jobs:
           - macOS 14+, Apple Silicon arm64 only. Ad hoc signed, not Developer ID signed or notarized (owner-approved exception for 0.8.3 only). Gatekeeper may block first launch; existing Keychain credentials may need to be entered again after an update.
           - Verify the SHA256 of your downloaded ZIP against its entry in SHA256SUMS.txt. Both platform CI runs and package integrity checks passed on the same source. Any skipped Korean IME tests, owner-device QA, external live-server and real vLLM QA remain NOT TESTED.
 
+          Sutty is available under the MIT License. Microsoft license terms apply to the Microsoft Windows App SDK included in the Windows version; by using the Windows version, you agree to those terms. [License and third-party notices](https://github.com/$GH_REPO/blob/$TAG/THIRD_PARTY_NOTICES.txt)
+
+          Sutty는 MIT License로 배포합니다. Windows판에 포함된 Microsoft Windows App SDK에는 Microsoft 라이선스 조건이 적용되며, Windows판을 사용하면 해당 조건에 동의하는 것으로 봅니다. [라이선스 및 서드파티 고지](https://github.com/$GH_REPO/blob/$TAG/THIRD_PARTY_NOTICES.txt)
+
           Source: $GITHUB_SHA
           [Windows CI](https://github.com/$GH_REPO/actions/runs/$WINDOWS_RUN)
           [macOS CI](https://github.com/$GH_REPO/actions/runs/$MAC_RUN)
