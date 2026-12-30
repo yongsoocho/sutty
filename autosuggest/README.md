@@ -8,7 +8,7 @@ This is the reviewed source of the R17 dictionary. It ships inside the app, is n
 | --- | --- |
 | `commands.json` | 사람이 고치는 원본 |
 | `build.cjs` | 검사, 목록 생성, 순위 보고 |
-| `../src/sutty.UI/Assets/Terminal/sutty-autosuggest-data.js` | Windows 터미널 페이지가 읽는 산출물. 직접 고치지 않는다 |
+| `sutty-autosuggest-data.js` | Windows 빌드가 `obj` 아래에 만들어 패키지에 넣는 산출물. 저장소에 두지 않는다 |
 
 ## 구조
 
@@ -47,12 +47,13 @@ This is the reviewed source of the R17 dictionary. It ships inside the app, is n
 ## 명령
 
 ```powershell
-node autosuggest/build.cjs            # 산출물 다시 만들기
-node autosuggest/build.cjs --check    # 원본 오류나 산출물 불일치가 있으면 실패
+node autosuggest/build.cjs --check    # 원본 오류가 있으면 실패
 node autosuggest/build.cjs --report   # 항목별로 처음 보이는 입력과 아끼는 타수
 node --test tests/terminal-output/autosuggest-dictionary.test.cjs
 ```
 
-원본을 고친 뒤에는 산출물을 다시 만들어 함께 커밋한다. `--report`의 "never shown"은 어떤 입력에서도 보이지 않는 항목이다. 의도한 경우(`df -g`)가 아니면 순서를 바꾸거나 지운다. 사용 통계를 수집하지 않으므로 이 보고가 순위 검토 자료다.
+명령 목록은 `commands.json` 한 곳에만 있다. Windows 앱 빌드(`sutty.UI.csproj`)가 `build.cjs --out`을 실행해 페이지용 스크립트를 만들고 패키지에 넣으므로, 원본만 고쳐 커밋하면 된다. 빌드 PC에 Node.js가 있어야 하고, 원본이 규칙을 어기면 앱 빌드가 실패한다.
+
+`--report`의 "never shown"은 어떤 입력에서도 보이지 않는 항목이다. 의도한 경우(`df -g`)가 아니면 순서를 바꾸거나 지운다. 사용 통계를 수집하지 않으므로 이 보고가 순위 검토 자료다.
 
 검사는 리뷰를 대신하지 않는다. 검사가 아는 것은 명령을 잇는 문법과 몇몇 도구의 쓰기 형태뿐이다.

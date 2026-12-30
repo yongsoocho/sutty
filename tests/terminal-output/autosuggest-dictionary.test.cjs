@@ -9,7 +9,10 @@ const fs = require('node:fs');
 const { test } = require('node:test');
 const build = require('../../autosuggest/build.cjs');
 const search = require('../../src/sutty.UI/Assets/Terminal/sutty-autosuggest-search.js');
-const packaged = require('../../src/sutty.UI/Assets/Terminal/sutty-autosuggest-data.js');
+const vm = require('node:vm');
+
+// The lists the Windows build packages, built here from the same source.
+const packaged = build.load().data;
 
 const unix = search.createIndex(packaged, 'unix');
 const powershell = search.createIndex(packaged, 'powershell');
@@ -27,12 +30,17 @@ function source(groups, options = {}) {
 const problemsOf = (...args) => build.compile(source(...args)).problems;
 const refused = (cmdName, tail, kind) => problemsOf([{ group: 'test', kind, commands: [{ cmd: cmdName, tails: [tail] }] }]).length === 1;
 
-test('the packaged data is the current build of the source and the source has no problem', () => {
+test('the source has no problem and the built page script carries exactly its lists', () => {
   const { data, problems } = build.load();
   assert.deepEqual(problems, []);
-  assert.equal(fs.readFileSync(build.assetPath, 'utf8').replace(/\r\n/g, '\n'), build.render(data));
-  assert.deepEqual(packaged, data);
-  assert.ok(data.sets.unix.lookup.length > 100);
+  assert.ok(data.sets.unix.lookup.length > 300);
+  // As the terminal page loads it: no module system, only a window to attach to.
+  const window = {};
+  vm.runInNewContext(build.render(data), { window });
+  assert.deepEqual(JSON.parse(JSON.stringify(window.SuttyAutosuggestData)), data);
+  assert.deepEqual(Object.keys(window), ['SuttyAutosuggestData']);
+  // The repository keeps one copy of the list. A generated copy beside the assets would be a second.
+  assert.equal(fs.existsSync(require('node:path').join(__dirname, '../../src/sutty.UI/Assets/Terminal/sutty-autosuggest-data.js')), false);
 });
 
 test('specification examples: one suffix from two characters, the typed name is kept', () => {

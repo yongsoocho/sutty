@@ -97,6 +97,29 @@
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
   </PropertyGroup>
 
+  <!-- R17 built-in autosuggestion dictionary. autosuggest/commands.json is the only copy of the
+       command list: the build checks it and writes the page script into obj, then packages that
+       script beside the other terminal assets. Needs Node.js on the build machine. A source that
+       breaks a dictionary rule fails the build, so a bad entry never reaches a package. -->
+  <PropertyGroup>
+    <AutosuggestSource>$(MSBuildThisFileDirectory)..\..\autosuggest\commands.json</AutosuggestSource>
+    <AutosuggestBuilder>$(MSBuildThisFileDirectory)..\..\autosuggest\build.cjs</AutosuggestBuilder>
+    <AutosuggestSearch>$(MSBuildThisFileDirectory)Assets\Terminal\sutty-autosuggest-search.js</AutosuggestSearch>
+    <AutosuggestData>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)autosuggest\sutty-autosuggest-data.js</AutosuggestData>
+  </PropertyGroup>
+  <Target Name="GenerateAutosuggestData" Inputs="$(AutosuggestSource);$(AutosuggestBuilder);$(AutosuggestSearch)" Outputs="$(AutosuggestData)">
+    <Exec Command="node &quot;$(AutosuggestBuilder)&quot; --out &quot;$(AutosuggestData)&quot;" IgnoreExitCode="true" StandardOutputImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="AutosuggestExitCode" />
+    </Exec>
+    <Error Condition="'$(AutosuggestExitCode)' != '0'" Text="The autosuggestion dictionary was not built (exit code $(AutosuggestExitCode)). Node.js must be on PATH, and autosuggest/commands.json must pass: node autosuggest/build.cjs --check" />
+  </Target>
+  <!-- Separate from the target above so the item is added even when that one is up to date. -->
+  <Target Name="IncludeAutosuggestData" BeforeTargets="AssignTargetPaths" DependsOnTargets="GenerateAutosuggestData">
+    <ItemGroup>
+      <Content Include="$(AutosuggestData)" Link="Assets\Terminal\sutty-autosuggest-data.js" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <!-- Publish Properties -->
   <PropertyGroup>
     <!-- Match the locked Alpha candidate, CI, and signed-package workflows.

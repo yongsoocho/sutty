@@ -78,7 +78,7 @@ in AGENTS.md. Use a fake clipboard for contention and large inputs.
 node --test tests/terminal-output/autosuggest-dictionary.test.cjs
 ```
 
-Checks the dictionary source rules, the build order, that the packaged data file is
-the current build of `autosuggest/commands.json`, and the candidate search. It opens
+Checks the dictionary source rules, the build order, the page script the Windows build
+generates from `autosuggest/commands.json`, and the candidate search. It opens
 no terminal, browser or shell: prompt recognition, drawing and the accept key are not
 covered here.
