@@ -38,7 +38,7 @@ jobs:
           test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
           version=$(python3 -c "import xml.etree.ElementTree as E;print(E.parse('Directory.Build.props').findtext('.//VersionPrefix'))")
           if [[ "$version" != 0.8.2 ]]; then exit 0; fi
-          grep -q 'MARKETING_VERSION = 0.8.2;' macOS/Sutty.xcodeproj/project.pbxproj
+          # The packaged app version is checked from its actual Info.plist below.
           if existing=$(gh api "repos/$GH_REPO/releases/tags/$TAG" 2>&1); then
             echo "$TAG already exists; no overwrite"
             exit 0
@@ -50,14 +50,15 @@ jobs:
           elif [[ "$existing" != *"(HTTP 404)"* ]]; then
             echo "$existing"; exit 1
           fi
-          for workflow in ci.yml macos-ci.yml; do
+          # Stable numeric workflow IDs identify independently built artifacts without coupling to project paths.
+          for workflow in 332004523 469492811; do
             run=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?branch=main&event=workflow_dispatch&head_sha=$GITHUB_SHA&per_page=10" --jq '.workflow_runs[0]')
-            if [[ -z "$run" || "$run" == null ]] || ! jq -e --arg sha "$GITHUB_SHA" --arg repo "$GH_REPO" '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and .event == "workflow_dispatch"' <<< "$run" >/dev/null; then
+            if [[ -z "$run" || "$run" == null ]] || ! jq -e --arg sha "$GITHUB_SHA" --arg repo "$GH_REPO" --argjson workflow "$workflow" '.workflow_id == $workflow and .status == "completed" and .conclusion == "success" and .head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and .event == "workflow_dispatch"' <<< "$run" >/dev/null; then
               echo "Waiting for successful $workflow on $GITHUB_SHA"
               exit 0
             fi
             id=$(jq -r .id <<< "$run")
-            if [[ "$workflow" == ci.yml ]]; then echo "windows=$id" >> "$GITHUB_OUTPUT"; else echo "macos=$id" >> "$GITHUB_OUTPUT"; fi
+            if [[ "$workflow" == 332004523 ]]; then echo "windows=$id" >> "$GITHUB_OUTPUT"; else echo "macos=$id" >> "$GITHUB_OUTPUT"; fi
           done
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Retrieve, verify and publish the exact CI artifacts
@@ -113,6 +114,8 @@ jobs:
           gh release download "$TAG" --dir verify --pattern "$win" --pattern "$mac" --pattern SHA256SUMS.txt
           (cd verify && sha256sum -c SHA256SUMS.txt)
           cmp SHA256SUMS.txt verify/SHA256SUMS.txt
+          [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          [[ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
           # Owner approved withdrawing only the superseded immutable Windows release.
           old=$(gh api "repos/$GH_REPO/releases/503598992")
           jq -e '.tag_name == "v0.8.1" and .draft == false' <<< "$old" >/dev/null
