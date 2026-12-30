@@ -113,6 +113,7 @@
 | **12-29 R24 · AI 답변 표시** | Standard Windows/macOS 공통, v0.8.1 목표. 읽기 쉬운 서식과 코드 블록별 복사, 원문/보안·전송 유지. 기존 §9 단순 표시를 보완; 스트리밍 제외. | 소유자 명시 승인 · [#327](https://github.com/yongsoocho/sutty/pull/327) · PRODUCT_SPEC §9. Windows 후보·macOS 미반영, QA/태그/출시 별도. |
 | **12-29 R25 · 복사/붙여넣기 안내** | Standard Windows/macOS 공통, v0.8.1 목표. 화면/선택 복사 문구 구분, 말풍선 통일·크기/시간 규칙. 기존 §5 안내 표현 보완, 복사 범위/붙여넣기 한도 불변. | 소유자 명시 승인 · [#328](https://github.com/yongsoocho/sutty/pull/328) · PRODUCT_SPEC §5. 구현/실기 QA/출시 별도. |
 | **12-29 R26 · Hosts 보기** | Standard Windows/macOS 공통, v0.8.1 목표. 기존 블록형 기본 유지, 목록형 전환 및 선택 저장·Home 인증 정렬. 기존 §6 카드 표현을 보완, 연결·저장 호스트 데이터 정책 불변. | 소유자 명시 승인 · [#331](https://github.com/yongsoocho/sutty/pull/331) · PRODUCT_SPEC §6. Windows 후보·macOS 미반영, QA/태그/출시 별도. |
+| **12-30 R15 A안 · Alt+3 파일 화면** | 보류하던 R15 중 기존 기능의 재배치만 승인. 두 목록 동시 표시 유지, 도구 한 줄, 열 제목 정렬, 받을 위치 표시, 접히는 전송 큐, 나머지 동작은 `⋯` 메뉴. 탭 전환 배치(B안)는 채택하지 않음. 전송 엔진·정책·단축키 불변. | 소유자 승인 · Windows 먼저 · [#272](https://github.com/yongsoocho/sutty/issues/272) · PRODUCT_SPEC §7. 실기 QA·macOS·출시 별도. |
 
 | **12-30 R25 · 말풍선 디자인 갱신** | 기존 -2(기본 13→11) 규칙을 -4, 최솟값 6(기본 13→9), 일반 굵기(Regular)로 대체. 앱 테마 연결 버튼과 동일한 GradientStart→GradientEnd 및 AccentForeground 적용. Windows/macOS 공통 명세; 기존 복사/붙여넣기 동작과 시간 규칙 유지. | 소유자 명시 승인 · [#348](https://github.com/yongsoocho/sutty/pull/348) · [#352](https://github.com/yongsoocho/sutty/pull/352) · PRODUCT_SPEC §5. macOS 별도 구현, 실기 QA 및 출시 별도. |
 
