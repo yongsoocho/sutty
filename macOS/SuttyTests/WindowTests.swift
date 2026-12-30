@@ -37,6 +37,13 @@ import Testing
                 "A chosen width replaces the default in every window")
     }
 
+    @Test func hostCardsFitTheDefaultPanels() {
+        #expect(HostListView.columns(panelWidth: 300) == 1)
+        #expect(HostListView.columns(panelWidth: 316) == 1)
+        #expect(HostListView.columns(panelWidth: 420) == 2)
+        #expect(HostListView.columns(panelWidth: 800) == 5)
+    }
+
     /// Tabs that reach the same account on the same server by the same way run a broadcast once.
     @Test func aBroadcastReachesEachPlaceOnce() async throws {
         let workspace = Workspace()

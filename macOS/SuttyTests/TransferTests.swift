@@ -1091,10 +1091,22 @@ struct TransferTests {
         center.refresh()
         fold.follow(center)
         #expect(!fold.isOpen && QueueSection.summary(center.jobs) == T("이어받기 대기 1", "1 to resume"))
-        try queue.add([job("second")])
+        let second = job("second")
+        try queue.add([second])
         center.refresh()
         fold.follow(center)
         #expect(fold.isOpen)
+
+        fold.isOpen = false
+        queue.update(second.id, "one", .running)
+        center.refresh()
+        fold.follow(center)
+        #expect(!fold.isOpen, "Progress on the same job must respect the user's choice")
+        queue.update(second.id, "one", .completed)
+        try queue.add([job("third")])
+        center.refresh()
+        fold.follow(center)
+        #expect(fold.isOpen, "A different job started between refreshes even though one job is still active")
     }
 
     @Test @MainActor func letsOnlySafePairsRunTogether() {

@@ -27,7 +27,7 @@ struct FileBrowserView: View {
             VStack(spacing: 0) {
                 // Above what scrolls, so that the server is named whatever the lists show.
                 if !isWide { title }
-                FilePage(isShort: space.size.height < 480, needed: isWide ? 360 : 560, least: isWide ? 200 : 300, queue: queue, browser: browser) {
+                FilePage(isShort: space.size.height < 480, needed: isWide ? 360 : 560, least: isWide ? 320 : 560, queue: queue, browser: browser) {
                     lists(isWide)
                 } below: {
                     if browser.showsEdits { RemoteEditsView(browser: browser).padding(8) }
@@ -81,7 +81,8 @@ struct FilePage<Lists: View, Below: View>: View {
     let isShort: Bool
     /// The height of the lists on a short page.
     let needed: CGFloat
-    /// What the lists keep on a tall page when much is open below them.
+    /// Keep the lists usable even with an expanded queue. At 300 pt the lower list would have
+    /// (300 - 46) × 0.4 - 36 - 36 - 26 = 3.6 pt left for its rows. Scroll the page instead.
     let least: CGFloat
     let queue: QueueFold?
     /// Takes what is dropped on the queue.

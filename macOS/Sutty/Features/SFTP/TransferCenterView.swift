@@ -265,12 +265,14 @@ final class QueueFold: ObservableObject {
     static let shared = QueueFold()
 
     @Published var isOpen = false
-    private var active = 0
+    private var active = Set<TransferJob.ID>()
     private var hadNews = false
 
     func follow(_ center: TransferCenter) {
-        let now = QueueSection.count(center.jobs).active, hasNews = center.error != nil || center.damaged != nil
-        if now > active || hasNews && !hadNews { isOpen = true }
+        // A completion and the next start can arrive in the same refresh, with no change in count.
+        let now = Set(center.jobs.lazy.filter { $0.state == .pending || $0.state == .running }.map(\.id))
+        let hasNews = center.error != nil || center.damaged != nil
+        if !now.isSubset(of: active) || hasNews && !hadNews { isOpen = true }
         (active, hadNews) = (now, hasNews)
     }
 }

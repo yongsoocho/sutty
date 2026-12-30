@@ -269,6 +269,13 @@ struct HostListView: View {
     @ObservedObject var list: HostList
     @ObservedObject private var settings = SettingsStore.shared
     @FocusState private var isSearching: Bool
+    @State private var cardColumns = 1
+
+    /// Keep the S04 column count stable with either overlay or permanent scrollbars.
+    static func columns(panelWidth: CGFloat) -> Int {
+        let available = panelWidth - 2 * 12 - 16
+        return max(1, Int((available + 6) / (136 + 6)))
+    }
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -292,6 +299,7 @@ struct HostListView: View {
             }
             .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
         }
+        .onGeometryChange(for: Int.self) { Self.columns(panelWidth: $0.size.width) } action: { cardColumns = $0 }
         .onChange(of: list.searchCount) { isSearching = true }
         .onAppear { if list.searchCount > 0 { DispatchQueue.main.async { isSearching = true } } }
     }
@@ -318,7 +326,7 @@ struct HostListView: View {
             } else {
                 // The cards of one section have one height: if one of them has tags, all keep the line for them.
                 let keepsTagLine = items.contains { !$0.shownTags.isEmpty }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 6)], spacing: 6) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 136), spacing: 6), count: cardColumns), spacing: 6) {
                     ForEach(items) { HostCard(item: $0, list: list, keepsTagLine: keepsTagLine) }
                 }
             }

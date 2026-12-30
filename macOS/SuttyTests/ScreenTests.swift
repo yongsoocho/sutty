@@ -149,6 +149,25 @@ struct ScreenTests {
         }
     }
 
+    /// S06: opening the queue must not squeeze the local table below a single selectable row.
+    @Test(arguments: [480, 560, 780])
+    func anOpenQueueLeavesRoomForBothFileLists(_ height: Int) async throws {
+        let login = SSHLogin(endpoint: Endpoint(host: "example.test", port: 22)!, user: "me", method: .agent)
+        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: login))), title: { "" })
+        let fold = QueueFold()
+        fold.isOpen = true
+        let window = show(FileBrowserView(browser, queue: fold) { _ in }, size: NSSize(width: 316, height: CGFloat(height)))
+        defer { window.close() }
+        try await eventually("both file tables retain a selectable row inside the scrolling page") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let tables = all(NSTableView.self, in: window)
+            return [T("원격 파일 목록", "Remote file list"), T("로컬 파일 목록", "Local file list")].allSatisfy { label in
+                let table = tables.first { $0.accessibilityLabel() == label }
+                return (table?.enclosingScrollView?.frame.height ?? 0) >= 30
+            }
+        }
+    }
+
     // MARK: Multi Command
 
     /// No time limit ends a command. It ends by itself, when the user stops waiting, or with its connection, and the card says which.
