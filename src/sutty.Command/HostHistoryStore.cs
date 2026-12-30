@@ -35,22 +35,20 @@ public sealed class HostHistoryEntry
 
     /// <summary>
     /// The saved host this entry belongs to. <c>RouteKnown</c> is false when connecting from the entry
-    /// would have to guess the route: several saved hosts share the address, the saved host is gone, or
-    /// a jump host or proxy was used that history does not keep. Never fall back to Direct then.
+    /// would have to guess the route: an old entry whose address several saved hosts share, or a jump host
+    /// or proxy that history does not keep and whose saved host is gone. Never fall back to Direct then.
     /// </summary>
     public (HostProfile? Profile, bool RouteKnown) FindProfile(IEnumerable<HostProfile> profiles)
     {
-        if (!string.IsNullOrEmpty(ProfileId))
-        {
-            var used = profiles.FirstOrDefault(profile => profile.Id == ProfileId);
-            return (used, used is not null);
-        }
+        if (!string.IsNullOrEmpty(ProfileId) &&
+            profiles.FirstOrDefault(profile => profile.Id == ProfileId) is { } used) return (used, true);
         var sameAddress = profiles.Where(profile => !profile.IsExternalCommand && profile.IsTelnet == IsTelnet && profile.Port == Port &&
             string.Equals(profile.Host.Trim(), Hostname.Trim(), StringComparison.OrdinalIgnoreCase) &&
             string.Equals(profile.Username.Trim(), Username.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
         if (ProfileId is null) return (sameAddress.Length == 1 ? sameAddress[0] : null, sameAddress.Length < 2);
 
-        // Not saved at that time. A host saved since then is the same one only if it takes the same way.
+        // Not saved at that time, or deleted since. The entry itself says whether it was a direct connection.
+        // Another saved host is the same one only if it takes the same way.
         if (RouteType is not "Direct") return (null, false);
         var direct = sameAddress.Where(profile => profile.Route.Type == "Direct").ToArray();
         return (direct.Length == 1 ? direct[0] : null, true);
