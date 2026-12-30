@@ -118,6 +118,7 @@
 | **12-30 R15 A안 · Alt+3 파일 화면** | 보류하던 R15 중 기존 기능의 재배치만 승인. 두 목록 동시 표시 유지, 도구 한 줄, 열 제목 정렬, 받을 위치 표시, 접히는 전송 큐, 나머지 동작은 `⋯` 메뉴. 탭 전환 배치(B안)는 채택하지 않음. 전송 엔진·정책·단축키 불변. | 소유자 승인 · Windows 먼저 · [#272](https://github.com/yongsoocho/sutty/issues/272) · PRODUCT_SPEC §7. 실기 QA·macOS·출시 별도. |
 
 | **12-30 R25 · 말풍선 디자인 갱신** | 기존 -2(기본 13→11) 규칙을 -4, 최솟값 6(기본 13→9), 일반 굵기(Regular)로 대체. 앱 테마 연결 버튼과 동일한 GradientStart→GradientEnd 및 AccentForeground 적용. Windows/macOS 공통 명세; 기존 복사/붙여넣기 동작과 시간 규칙 유지. | 소유자 명시 승인 · [#348](https://github.com/yongsoocho/sutty/pull/348) · [#352](https://github.com/yongsoocho/sutty/pull/352) · PRODUCT_SPEC §5. macOS 별도 구현, 실기 QA 및 출시 별도. |
+| **12-30 R27 · Windows 먼저, macOS 후속** | 두 플랫폼을 동시에 개발하면서 화면이 자꾸 어긋나, Windows를 먼저 만들고 macOS가 같은 화면을 따르기로 했다. 화면 기준을 Figma와 docs/ui에 함께 둔다. R23의 "별도 디자인 도구 도입 안 함"만 대체하고 나머지 R23은 유지. 목표 버전 TBD. | 소유자 결정 · Standard Windows/macOS · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · [작업 지침](ui/figma.md) · [Figma](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR). 기준 후보 캡처 등록, 화면별 승인·macOS 구현·실기 QA 미완. |
 
 후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 

@@ -1,11 +1,46 @@
 # SFTP / 활성 셸 Files
 
-- 상태: **Pending** — 승인된 기준 이미지 없음
+- 상태: **Pending** — Windows 기준 후보를 등록했고 소유자의 화면별 승인을 기다린다
 - 관련 명세: [PRODUCT_SPEC](../../../PRODUCT_SPEC.md) §3~4, §7 · R05/R13/R15/R19~R22; §10 R23
-- 캡처 후보 범위: 활성 세션 파일 탐색(Alt+9 및 macOS 대응), 경로·파일 목록·파일 관리. 로컬과 원격의 실제 정상 화면. 향후 개선안 제외.
-- 기준 이미지: 미등록 (`reference.png` 예정)
-- 기준 앱 버전/커밋·플랫폼·OS·테마·언어·창/배율: 미확정 (v0.8.0 실기 QA 후 기록)
-- 공통 구성·동작 및 플랫폼 예외: 명세 우선, 화면의 세부 기준은 소유자 승인 후 기록
-- QA/승인: 실기 캡처 및 승인 대기
+- 기준 후보: Windows 0.8.1 · 소스 3c75687 · Windows 11 · 배율 150% · 어두운 테마 · 한국어 · 데모 데이터 (2026-12-30)
+- 작업 순서: Windows 먼저, macOS 후속 ([R27](../../../PRODUCT_SPEC.md))
+- QA: 격리한 시험 빌드에서 화면만 확인. 실제 서버 사용과 macOS 비교는 미검증
 
-[표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md)
+## S11 · 세션 Files
+
+지금 보고 있는 셸의 파일을 옆에 두고 작업.
+
+- 관련 명세: §3~4 §7 · R05 R13 R15
+- 여는 방법: Alt+9 (macOS ⌥⌘9)
+- Figma: [명세](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=3-53) · [편집용 도면](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=5-1345) · [캡처 5장](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=3-52)
+
+### 배치와 치수
+
+- 세션 도구 패널 안에 Transfers와 같은 파일 브라우저
+- 전송 큐 줄은 없다. 전송은 브라우저 아래 작은 목록에 표시
+- 치수와 버튼은 S06과 같다
+
+### 동작 규칙
+
+- 활성 탭을 바꾸면 그 세션의 파일을 보여준다
+- Alt+8로 닫고 터미널로 돌아간다
+
+### 창 크기별 변화
+
+- 세션 폭 960 이상: 오른쪽. 도구 폭은 1280에서 약 512, 1920 이상에서 640
+- 960 미만: 아래
+
+### macOS에서 할 일
+
+- R15 A안 배치를 여기에도 적용한다
+
+### 따라 하지 말 것 (Windows 결함)
+
+- Windows: Alt+3은 서버가 위, Alt+9는 내 PC가 위다. 순서가 반대다. 결정 필요 D4
+- Windows: 800×600에서는 내 PC 목록만 보이고 서버 목록은 스크롤해야 나온다
+
+| 기준 1280×800 | 좁은 창 800×600 | 중간 창 1040×700 | FHD 최대화 1920×1040 |
+| --- | --- | --- | --- |
+| ![S11 기준 1280×800](windows/S11-standard.png) | ![S11 좁은 창 800×600](windows/S11-compact.png) | ![S11 중간 창 1040×700](windows/S11-medium.png) | ![S11 FHD 최대화 1920×1040](windows/S11-fhd.png) |
+
+[표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)
