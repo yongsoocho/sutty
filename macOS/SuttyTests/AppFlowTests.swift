@@ -69,7 +69,7 @@ struct AppFlowTests {
         await model.close(session.id)
     }
 
-    /// Asking again used to save the same server twice, and its tab did not know that the server is a production one.
+    /// Asking again used to save the same server twice, and its tab did not know the name and environment of the saved host.
     @Test func aSavedServerIsNotOfferedAgain() async throws {
         let server = try trusted(), arguments = ["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")]
         var host = HostProfile()
@@ -80,13 +80,13 @@ struct AppFlowTests {
         let (run, titles) = await launch(arguments)
         let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
         #expect(titles.isEmpty && session.displayName == "Front" && session.ssh?.request.hostID == saved.id)
-        #expect(MultiCommand.isProduction(session))
+        #expect(session.ssh?.request.environment == .production)
         #expect(try HostStore.shared.all().filter { $0.identity == saved.identity }.count == 1)
 
         // Filed differently while it is open.
         #expect(try HostStore.shared.organize(#require(try HostStore.shared.host(saved.id)), name: "Back", group: "", tags: [], environment: .staging))
         model.organized(saved.id)
-        #expect(session.displayName == "Back" && !MultiCommand.isProduction(session))
+        #expect(session.displayName == "Back" && session.ssh?.request.environment == .staging)
         await model.close(session.id)
 
         // Another way in is not the saved host, but the server is not offered again either.
@@ -96,8 +96,9 @@ struct AppFlowTests {
         await model.close(second.id)
     }
 
-    /// A shared definition can mark a host as production after its SSH tab has opened (N3).
-    @Test func importUpdatesTheWarningForTheOpenConnectionOnly() async throws {
+    /// A shared definition can rename and refile a host after its SSH tab has opened. However it is filed, a command for
+    /// several tabs is confirmed once (R11).
+    @Test func importRefilesTheOpenConnectionOnly() async throws {
         let server = try trusted()
         var host = HostProfile()
         (host.displayName, host.host, host.port, host.username) = ("Before", "127.0.0.1", server.port, SSHServer.user)
@@ -106,7 +107,7 @@ struct AppFlowTests {
         defer { _ = try? HostStore.shared.delete(saved.id) }
         let (run, _) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", host.privateKeyPath])
         let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
-        #expect(!MultiCommand.isProduction(session))
+        #expect(session.displayName == "Before" && session.ssh?.request.hostID == saved.id)
 
         func preview(_ host: HostProfile) throws -> ImportPreview {
             let json = try Sharing.export(hosts: [host], commands: [])
@@ -115,31 +116,33 @@ struct AppFlowTests {
             return plan
         }
         var changed = saved
-        (changed.displayName, changed.tags) = ("After", ["prod"])
+        (changed.displayName, changed.groupName, changed.tags, changed.environment) = ("After", "Seoul", ["prod"], .production)
         var plan = try preview(changed)
         plan.hosts[0].choice = .skip
         #expect(await ImportReview.apply(plan) == .init(skipped: 1))
         plan.hosts[0].choice = .update
         plan.hosts[0].existing?.updated = .distantPast
         #expect(await ImportReview.apply(plan) == .init(failed: 1))
-        #expect(!MultiCommand.isProduction(session))
+        #expect(session.displayName == "Before" && session.ssh?.request.tags == [] && session.ssh?.request.environment == saved.environment)
 
         let approved = try preview(changed)
         #expect(await ImportReview.apply(approved) == .init(updated: 1))
-        #expect(session.displayName == "After" && MultiCommand.isProduction(session))
+        #expect(session.displayName == "After" && session.ssh?.request.group == "Seoul")
+        #expect(session.ssh?.request.tags == ["prod"] && session.ssh?.request.environment == .production)
+        #expect(session.ssh?.isConnected == true && session.ssh?.request.hostID == saved.id)
         let multi = MultiCommand(model.workspace)
         multi.select(session, true)
         let review = T("일괄 실행 대상·명령 확인", "Review broadcast targets and command")
-        let titles = await answering([review: .primary]) { _ = await multi.run("echo test") }
-        #expect(titles == [review, T("PROD 브로드캐스트 확인", "Confirm PROD broadcast")])
-        #expect(multi.results.isEmpty, "Cancelling the production prompt must send nothing")
+        #expect(await answering([:]) { _ = await multi.run("echo test") } == [review])
+        #expect(multi.results.isEmpty, "Cancelling must send nothing")
+        #expect(await answering([review: .primary]) { _ = await multi.run("echo refiled-$((6*7))") } == [review])
+        #expect(multi.results[session.id]?.output.contains("refiled-42") == true)
 
-        // The same id can be reassigned. A different server must not clear the warning on this tab.
-        changed.host = "other.example.test"
-        changed.tags = []
+        // The same id can be reassigned. This tab stays what it is connected to.
+        (changed.displayName, changed.host, changed.tags, changed.environment) = ("Other", "other.example.test", [], .staging)
         let replacement = try preview(changed)
         #expect(await ImportReview.apply(replacement) == .init(updated: 1))
-        #expect(MultiCommand.isProduction(session))
+        #expect(session.displayName == "After" && session.ssh?.request.tags == ["prod"] && session.ssh?.request.environment == .production)
         await model.close(session.id)
     }
 

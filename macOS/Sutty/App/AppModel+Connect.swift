@@ -139,8 +139,8 @@ extension AppModel {
         } else if let id = request.hostID, !request.isOneTimeBastion { try? HostStore.shared.markConnected(id) }
     }
 
-    /// An import or an edit can change the PROD warning while other tabs are open. The same saved ID
-    /// can also be reassigned to a different connection. Never relabel the old connection in that case.
+    /// An import or an edit can rename or refile a host while its tabs are open. The same saved ID can also be
+    /// reassigned to a different connection. Never relabel the old connection in that case.
     func refreshSSHHosts(_ updates: [String: HostProfile]) {
         guard !updates.isEmpty else { return }
         for session in workspace.sessions.values {

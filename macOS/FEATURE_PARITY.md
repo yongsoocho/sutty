@@ -130,7 +130,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | 비밀번호 보관(DPAPI) | macOS Specific. 키체인에 저장하며 이 Mac 밖으로 옮겨지지 않는다. Windows의 암호화 데이터는 옮길 수 없다 |
 | 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
 | 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |
-| Multi Command 3×3, 대상 확인, PROD 경고, 결과 | 명령 전달과 결과 읽기, 카드의 선택과 결과 표시는 Implemented, 나머지 화면은 Drawn. 이 화면이 열린 동안 터미널은 키보드 입력을 받지 않는다 |
+| Multi Command 3×3, 대상 확인, 결과 | 명령 전달과 결과 읽기, 카드의 선택과 결과 표시는 Implemented, 나머지 화면은 Drawn. 이 화면이 열린 동안 터미널은 키보드 입력을 받지 않는다 |
 | 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn. 다른 Sutty 프로세스가 저장한 값은 유지하고, 시작할 때 읽지 못한 설정 파일은 초기화하기 전까지 덮어쓰지 않는다. 내용이 손상된 파일은 `.damaged`로 보관한 뒤 새로 쓴다 |
 | 지원 ZIP(호스트·계정 이름 제외) | Implemented. `macOSBuild` 항목이 추가된다 |
 

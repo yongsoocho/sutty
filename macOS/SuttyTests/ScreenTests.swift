@@ -214,7 +214,7 @@ struct ScreenTests {
         await workspace.closeAll()
     }
 
-    /// The command library can be open while its tab turns out to be a saved production server, or while that is changed.
+    /// The command library can be open while its tab turns out to be a saved server, or while that one is renamed. How it is filed is not marked (R11).
     @Test func theCommandLibraryNamesItsTargetAsItIsNow() async throws {
         let workspace = Workspace(), endpoint = try #require(Endpoint(host: "127.0.0.1", port: 1))
         let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: endpoint, user: "u", method: .agent)))))
@@ -227,11 +227,13 @@ struct ScreenTests {
 
         session.displayName = "Main server"
         try await eventually("the new name is shown") { try picture(window) != before }
+        try await Task.sleep(for: .milliseconds(300))
         before = try picture(window)
         var host = HostProfile()
         host.environment = .production
         session.ssh?.organized(as: host)
-        try await eventually("the production mark is shown") { try picture(window) != before }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try picture(window) == before, "The environment draws no mark")
         await workspace.closeAll()
     }
 
