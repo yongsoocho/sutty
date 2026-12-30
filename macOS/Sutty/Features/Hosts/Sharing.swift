@@ -210,7 +210,7 @@ struct Sharing {
     // MARK: Apply
 
     /// Writes the chosen rows. Every row is checked again, because hosts may have changed since the preview.
-    func apply(_ preview: ImportPreview) -> ImportPreview.Result {
+    func apply(_ preview: ImportPreview, didUpdateHost: (HostProfile) -> Void = { _ in }) -> ImportPreview.Result {
         var result = ImportPreview.Result()
         func count(_ choice: ImportPreview.Choice, _ body: () throws -> Void) {
             guard choice != .skip else { result.skipped += 1; return }
@@ -227,7 +227,7 @@ struct Sharing {
                 if row.isShared { (draft.privateKeyPath, draft.route.privateKeyPath) = ("", "") }
                 switch row.choice {
                 case .update:
-                    let unused = try hosts.database.transaction { () -> String? in
+                    let (saved, unused) = try hosts.database.transaction { () -> (HostProfile, String?) in
                         guard let previous = row.existing, let current = try hosts.host(previous.id), current.isSSH,
                               current.updated == previous.updated else { throw InvalidValue("The host changed after preview. Preview again.") }
                         draft.isFavorite = current.isFavorite
@@ -237,9 +237,10 @@ struct Sharing {
                         let hasNewKey = !draft.privateKeyPath.isEmpty && draft.privateKeyPath != current.privateKeyPath
                         if Self.isCompatible(current, draft), !hasNewKey { (draft.credentialID, draft.privateKeyPath) = (current.credentialID, current.privateKeyPath) }
                         if Self.hasSameRoute(current, draft), draft.route.privateKeyPath.isEmpty { draft.route.privateKeyPath = current.route.privateKeyPath }
-                        try hosts.save(draft, id: current.id)
-                        return current.credentialID == draft.credentialID ? nil : current.credentialID
+                        let saved = try hosts.save(draft, id: current.id)
+                        return (saved, current.credentialID == draft.credentialID ? nil : current.credentialID)
                     }
+                    didUpdateHost(saved)
                     try? hosts.discardCredential(unused)
                 case .copy:
                     draft.displayName = Self.copyName(draft.displayName.isEmpty ? draft.host : draft.displayName)

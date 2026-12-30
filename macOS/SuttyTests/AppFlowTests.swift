@@ -96,6 +96,53 @@ struct AppFlowTests {
         await model.close(second.id)
     }
 
+    /// A shared definition can mark a host as production after its SSH tab has opened (N3).
+    @Test func importUpdatesTheWarningForTheOpenConnectionOnly() async throws {
+        let server = try trusted()
+        var host = HostProfile()
+        (host.displayName, host.host, host.port, host.username) = ("Before", "127.0.0.1", server.port, SSHServer.user)
+        (host.authMethod, host.privateKeyPath) = (.key, server.key("ed25519"))
+        let saved = try HostStore.shared.save(host)
+        defer { _ = try? HostStore.shared.delete(saved.id) }
+        let (run, _) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", host.privateKeyPath])
+        let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        #expect(!MultiCommand.isProduction(session))
+
+        func preview(_ host: HostProfile) throws -> ImportPreview {
+            let json = try Sharing.export(hosts: [host], commands: [])
+            var plan = try Sharing.shared.preview(json: Data(json.utf8))
+            plan.hosts[0].choice = .update
+            return plan
+        }
+        var changed = saved
+        (changed.displayName, changed.tags) = ("After", ["prod"])
+        var plan = try preview(changed)
+        plan.hosts[0].choice = .skip
+        #expect(await ImportReview.apply(plan) == .init(skipped: 1))
+        plan.hosts[0].choice = .update
+        plan.hosts[0].existing?.updated = .distantPast
+        #expect(await ImportReview.apply(plan) == .init(failed: 1))
+        #expect(!MultiCommand.isProduction(session))
+
+        let approved = try preview(changed)
+        #expect(await ImportReview.apply(approved) == .init(updated: 1))
+        #expect(session.displayName == "After" && MultiCommand.isProduction(session))
+        let multi = MultiCommand(model.workspace)
+        multi.select(session, true)
+        let review = T("일괄 실행 대상·명령 확인", "Review broadcast targets and command")
+        let titles = await answering([review: .primary]) { _ = await multi.run("echo test") }
+        #expect(titles == [review, T("PROD 브로드캐스트 확인", "Confirm PROD broadcast")])
+        #expect(multi.results.isEmpty, "Cancelling the production prompt must send nothing")
+
+        // The same id can be reassigned. A different server must not clear the warning on this tab.
+        changed.host = "other.example.test"
+        changed.tags = []
+        let replacement = try preview(changed)
+        #expect(await ImportReview.apply(replacement) == .init(updated: 1))
+        #expect(MultiCommand.isProduction(session))
+        await model.close(session.id)
+    }
+
     /// A command that was filled in for one tab must not run in the tab that takes its place.
     @Test func aCommandStaysWithItsTab() async throws {
         let first = try #require(await model.openLocal(.bash)), second = try #require(await model.openLocal(.bash))

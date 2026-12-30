@@ -139,6 +139,21 @@ extension AppModel {
         } else if let id = request.hostID, !request.isOneTimeBastion { try? HostStore.shared.markConnected(id) }
     }
 
+    /// An import or an edit can change the PROD warning while other tabs are open. The same saved ID
+    /// can also be reassigned to a different connection. Never relabel the old connection in that case.
+    func refreshSSHHosts(_ updates: [String: HostProfile]) {
+        guard !updates.isEmpty else { return }
+        for session in workspace.sessions.values {
+            guard let ssh = session.ssh, let id = ssh.request.hostID, let host = updates[id], host.isSSH else { continue }
+            var current = ssh.request.profile
+            current.route.id = host.route.id // Local bookkeeping, absent from shared definitions.
+            guard current.identity == host.identity, current.authMethod == host.authMethod,
+                  current.privateKeyPath == host.privateKeyPath, current.route == host.route else { continue }
+            session.displayName = host.displayName
+            ssh.organized(as: host)
+        }
+    }
+
     private func offerSaving(_ request: inout SSHRequest) async {
         let name = Box(request.title), remembers = Box(false)
         let canRemember = !secret(of: request).isEmpty
@@ -177,6 +192,7 @@ extension AppModel {
             // and the stored one stays until the user saves another: an empty one keeps it.
             let credential: CredentialSecret? = request.remembersSecrets ? secret(of: request) : request.isSecretMissing ? CredentialSecret() : nil
             let saved = try HostStore.shared.save(request.profile, id: request.hostID, secret: credential)
+            if request.hostID != nil { refreshSSHHosts([saved.id: saved]) }
             hosts.reload()
             return saved
         } catch {

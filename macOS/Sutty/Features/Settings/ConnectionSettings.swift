@@ -157,8 +157,17 @@ enum ImportReview {
             isPrimaryEnabled: { box.value.hosts.contains { $0.choice != .skip } || box.value.commands.contains { $0.choice != .skip } }
         ) { ImportRows(box: box) }
         guard answer == .primary else { return nil }
-        let chosen = box.value
-        return await Task.detached { Sharing.shared.apply(chosen) }.value
+        return await apply(box.value)
+    }
+
+    static func apply(_ chosen: ImportPreview) async -> ImportPreview.Result {
+        let (result, updates) = await Task.detached {
+            var updates: [String: HostProfile] = [:]
+            let result = Sharing.shared.apply(chosen) { updates[$0.id] = $0 }
+            return (result, updates)
+        }.value
+        AppModel.shared.refreshSSHHosts(updates)
+        return result
     }
 }
 
