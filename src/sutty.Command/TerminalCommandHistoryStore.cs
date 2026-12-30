@@ -44,7 +44,7 @@ public static class TerminalCommandHistoryStore
         command[0] != ' ' && command[^1] != ' ' &&
         !command.AsSpan().ContainsAnyExceptInRange(' ', '~');
 
-    /// <summary>Most often successful first, then most recently. Also trims the scope to its limit.</summary>
+    /// <summary>Most often successful first, then most recently. Reads only.</summary>
     public static List<string> Load(string scope)
     {
         var result = new List<string>();
@@ -52,25 +52,6 @@ public static class TerminalCommandHistoryStore
         lock (Gate)
         {
             using var connection = Open();
-            using (var trim = connection.CreateCommand())
-            {
-                trim.CommandText = """
-                    DELETE FROM terminal_command_history
-                    WHERE scope = $scope AND command NOT IN (
-                        SELECT command FROM terminal_command_history WHERE scope = $scope
-                        ORDER BY success_count DESC, last_success_utc DESC LIMIT $limit);
-                    DELETE FROM terminal_command_history
-                    WHERE (SELECT COUNT(*) FROM terminal_command_history) > $total
-                      AND (scope, command) NOT IN (
-                        SELECT scope, command FROM terminal_command_history
-                        ORDER BY last_success_utc DESC LIMIT $total);
-                    """;
-                trim.Parameters.AddWithValue("$scope", scope);
-                trim.Parameters.AddWithValue("$limit", MaxPerScope);
-                trim.Parameters.AddWithValue("$total", MaxTotal);
-                trim.ExecuteNonQuery();
-            }
-
             using var select = connection.CreateCommand();
             select.CommandText = """
                 SELECT command FROM terminal_command_history WHERE scope = $scope
@@ -84,25 +65,42 @@ public static class TerminalCommandHistoryStore
         return result;
     }
 
-    /// <summary>One row per command: a repeat raises its count and time. False when nothing was stored.</summary>
+    /// <summary>
+    /// One row per command: a repeat raises its count and time. The write and both limits are one
+    /// transaction, so the table is within its limits whenever it is read. False when nothing was stored.
+    /// </summary>
     public static bool RecordSuccess(string scope, string command)
     {
         if (!IsStorable(scope, command)) return false;
         lock (Gate)
         {
             using var connection = Open();
-            using var upsert = connection.CreateCommand();
-            upsert.CommandText = """
+            using var transaction = connection.BeginTransaction();
+            using var write = connection.CreateCommand();
+            write.Transaction = transaction;
+            write.CommandText = """
                 INSERT INTO terminal_command_history(scope, command, success_count, last_success_utc)
                 VALUES ($scope, $command, 1, $now)
                 ON CONFLICT(scope, command) DO UPDATE SET
-                    success_count = success_count + 1, last_success_utc = excluded.last_success_utc
+                    success_count = success_count + 1, last_success_utc = excluded.last_success_utc;
+                DELETE FROM terminal_command_history
+                WHERE scope = $scope AND command <> $command AND command NOT IN (
+                    SELECT command FROM terminal_command_history WHERE scope = $scope
+                    ORDER BY success_count DESC, last_success_utc DESC LIMIT $limit);
+                DELETE FROM terminal_command_history
+                WHERE (SELECT COUNT(*) FROM terminal_command_history) > $total
+                  AND (scope, command) NOT IN (
+                    SELECT scope, command FROM terminal_command_history
+                    ORDER BY last_success_utc DESC LIMIT $total);
                 """;
-            upsert.Parameters.AddWithValue("$scope", scope);
-            upsert.Parameters.AddWithValue("$command", command);
+            write.Parameters.AddWithValue("$scope", scope);
+            write.Parameters.AddWithValue("$command", command);
             // Fixed-width UTC text, so that text order is time order.
-            upsert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"));
-            upsert.ExecuteNonQuery();
+            write.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'"));
+            write.Parameters.AddWithValue("$limit", MaxPerScope);
+            write.Parameters.AddWithValue("$total", MaxTotal);
+            write.ExecuteNonQuery();
+            transaction.Commit();
         }
         return true;
     }

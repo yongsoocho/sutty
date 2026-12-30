@@ -35,8 +35,7 @@
   const searchClose = document.getElementById('search-close');
   const copyToast = document.getElementById('copy-toast');
 
-  if (!bridge || !terminalElement || !window.Terminal || !window.FitAddon || !window.SearchAddon ||
-      !window.SuttyAutosuggest) {
+  if (!bridge || !terminalElement || !window.Terminal || !window.FitAddon || !window.SearchAddon) {
     return;
   }
 
@@ -106,37 +105,73 @@
   // it is never in the buffer, so copying, searching and recording do not see it.
   let ghostDecoration = null;
   let ghostMarker = null;
-  function renderGhost(ghost) {
-    ghostDecoration?.dispose();
-    ghostMarker?.dispose();
-    ghostDecoration = ghostMarker = null;
-    if (!ghost) return;
-    const buffer = terminal.buffer.active;
-    ghostMarker = terminal.registerMarker(ghost.line - buffer.baseY - buffer.cursorY);
-    ghostDecoration = ghostMarker && terminal.registerDecoration({
-      marker: ghostMarker, x: ghost.x, width: ghost.text.length, layer: 'top'
-    });
-    ghostDecoration?.onRender(element => {
-      if (element.dataset.ghost === ghost.text) return;
-      element.dataset.ghost = ghost.text;
+  let ghostElement = null;
+  // What the decoration was made for, and how many of its leading cells are typed over by now.
+  let ghostBase = null;
+  let ghostSkip = 0;
+  function paintGhost() {
+    const element = ghostElement;
+    if (!element || !ghostBase) return;
+    if (element.dataset.ghost !== ghostBase.text) {
+      element.dataset.ghost = ghostBase.text;
       element.classList.add('sutty-ghost');
       element.setAttribute('aria-hidden', 'true');
       element.style.fontFamily = terminal.options.fontFamily;
       element.style.fontSize = terminal.options.fontSize + 'px';
       element.style.lineHeight = element.style.height;
       // One box per cell, so the text lines up with the cells whatever the font's own width is.
-      element.replaceChildren(...Array.from(ghost.text, character => {
+      element.replaceChildren(...Array.from(ghostBase.text, character => {
         const cell = document.createElement('span');
         cell.textContent = character;
         return cell;
       }));
+    }
+    for (let index = 0; index < element.children.length; index++) {
+      element.children[index].style.visibility = index < ghostSkip ? 'hidden' : '';
+    }
+  }
+  function renderGhost(ghost) {
+    // Typing along a suggestion: same row, same end, fewer cells. The boxes already there are
+    // kept and the ones typed over are hidden, so a key creates no element.
+    if (ghost && ghostBase && ghostDecoration && !ghostDecoration.isDisposed &&
+        ghost.line === ghostBase.line && ghost.x >= ghostBase.x &&
+        ghost.x + ghost.text.length === ghostBase.x + ghostBase.text.length &&
+        ghostBase.text.endsWith(ghost.text)) {
+      ghostSkip = ghost.x - ghostBase.x;
+      paintGhost();
+      return;
+    }
+    ghostDecoration?.dispose();
+    ghostMarker?.dispose();
+    ghostDecoration = ghostMarker = ghostElement = ghostBase = null;
+    ghostSkip = 0;
+    if (!ghost) return;
+    const buffer = terminal.buffer.active;
+    ghostMarker = terminal.registerMarker(ghost.line - buffer.baseY - buffer.cursorY);
+    ghostDecoration = ghostMarker && terminal.registerDecoration({
+      marker: ghostMarker, x: ghost.x, width: ghost.text.length, layer: 'top'
+    });
+    if (!ghostDecoration) return;
+    ghostBase = ghost;
+    ghostDecoration.onRender(element => {
+      ghostElement = element;
+      paintGhost();
     });
   }
-  const autosuggest = new window.SuttyAutosuggest(terminal, {
-    send: text => post({ type: 'input', data: text, user: true }),
-    learn: text => post({ type: 'commandSucceeded', text: text }),
-    render: renderGhost
-  });
+  // Suggestions are optional. Without the script, or when it cannot start, the terminal runs as
+  // it does with the feature off.
+  let autosuggest = {
+    configure() {}, reset() {}, input() {}, pause() {}, resume() {}, key() { return false; }
+  };
+  try {
+    if (window.SuttyAutosuggest) {
+      autosuggest = new window.SuttyAutosuggest(terminal, {
+        send: text => post({ type: 'input', data: text, user: true }),
+        learn: text => post({ type: 'commandSucceeded', text: text }),
+        render: renderGhost
+      });
+    }
+  } catch { /* The stand-in above stays. */ }
   let autosuggestConfig = null;
   function applyAutosuggest() {
     // A screen reader would not announce the suggestion, and Shift+Tab must not type unseen text.

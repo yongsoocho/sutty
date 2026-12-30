@@ -14,6 +14,8 @@
   // between a known start point and the cursor is exactly what the engine expects there:
   //   cert: the shell marked its prompt (OSC 133;B), so the line belongs to a shell.
   //   echo: no marker. The keys typed since Enter came back unchanged at the cursor.
+  // Learned commands are offered on cert lines only: an echoed line may belong to any program.
+  // Once a session has marked a prompt, its unmarked lines are not used at all.
   // Plain keys are never delayed or changed. Tab always goes to the shell. Only Shift+Tab is
   // taken, and only on a line the engine has verified.
 
@@ -63,33 +65,54 @@
     ]
   };
 
-  // A command that takes credentials, opens another input, or changes or removes something.
-  const deniedCommands = new Set([
-    // Credentials, or another program that then reads the keyboard.
-    'curl', 'wget', 'mysql', 'mysqldump', 'psql', 'mongo', 'mongosh', 'redis-cli', 'sqlplus', 'db2',
-    'sshpass', 'ssh', 'scp', 'sftp', 'ftp', 'telnet', 'openssl', 'gpg', 'htpasswd', 'passwd', 'chpasswd',
-    'kinit', 'vault', 'aws', 'az', 'gcloud', 'ldapsearch', 'expect', 'su', 'login', 'export', 'read',
-    'setx', 'runas', 'cmdkey', 'net', 'python', 'python3', 'node', 'irb', 'bash', 'sh', 'ksh', 'zsh',
-    'pwsh', 'powershell', 'cmd', 'vi', 'vim', 'nano', 'emacs',
-    // Destructive or state-changing.
-    'rm', 'rmdir', 'dd', 'fdisk', 'parted', 'wipefs', 'shred', 'shutdown', 'reboot', 'halt', 'poweroff',
-    'init', 'telinit', 'kill', 'killall', 'pkill', 'mv', 'cp', 'chmod', 'chown', 'chgrp', 'truncate',
-    'useradd', 'userdel', 'usermod', 'groupdel', 'iptables', 'firewall-cmd', 'ufw', 'crontab', 'tee',
-    'del', 'erase', 'rd', 'format', 'taskkill', 'reg', 'diskpart', 'bcdedit', 'iex',
-    'rmdev', 'rmlv', 'rmvg', 'rmfs', 'reducevg', 'exportvg', 'varyoffvg', 'stopsrc', 'startsrc', 'chdev'
+  // What may be remembered is an allow list: commands known to only read, and for tools with
+  // subcommands, the subcommands known to only read. Everything else is left out, whatever it did.
+  // A deny list cannot do this job: one option before the verb ("kubectl -n qa delete") or a path
+  // before the name ("/usr/bin/systemctl restart") walks around it.
+  const readCommands = new Set([
+    'ls', 'pwd', 'ps', 'uname', 'whoami', 'uptime', 'id', 'groups', 'who', 'w', 'last', 'df', 'du',
+    'free', 'lsblk', 'lscpu', 'nproc', 'vmstat', 'iostat', 'ss', 'netstat', 'tail', 'head', 'grep',
+    'cat', 'wc', 'stat', 'file', 'which', 'cd', 'echo', 'ping', 'nslookup', 'getenforce',
+    // AIX
+    'lspv', 'lsvg', 'lsfs', 'lsps', 'lsdev', 'lsattr', 'lslpp', 'lssrc', 'lparstat', 'prtconf',
+    'oslevel', 'svmon', 'errpt',
+    // Windows
+    'dir', 'tasklist', 'systeminfo', 'ver', 'findstr', 'where', 'tracert', 'type',
+    'test-netconnection', 'test-path', 'resolve-dnsname', 'select-string'
   ]);
-  const deniedPatterns = [
-    /^mkfs/i,
-    /^(remove|stop|restart|set|clear|disable|enable|uninstall|install|format|invoke|start|new|add|move|copy|rename|reset|suspend|unregister|register|update)-/i,
-    /^(systemctl|service)\b.*\b(stop|start|restart|reload|disable|enable|mask|unmask|kill|isolate|poweroff|reboot|halt|edit|set-property|daemon-reload)\b/i,
-    /^(docker|podman|nerdctl|crictl)\s+(rm|rmi|stop|kill|restart|start|run|exec|login|logout|push|pull|build|system|volume|network|compose\s+(up|down|rm|stop|restart|exec|run))\b/i,
-    /^(kubectl|oc)\s+(delete|apply|create|replace|patch|edit|drain|cordon|uncordon|scale|rollout|exec|run|cp|label|annotate|taint|config|set|expose|autoscale)\b/i,
-    /^helm\s+(install|upgrade|uninstall|delete|rollback|repo|registry|push)\b/i,
-    /^git\s+(push|reset|clean|checkout|rebase|merge|commit|clone|pull|restore|stash|branch\s+-[dD])\b/i,
-    /^sc\s+(stop|start|delete|config|create|pause|continue|failure)\b/i,
-    /^(apt|apt-get|yum|dnf|zypper|rpm|dpkg|pip|pip3|npm|gem|brew|installp)\s+(-[ieUF]\w*|install|remove|erase|purge|update|upgrade|uninstall|autoremove)\b/i
-  ];
+  // The word right after the name must be one of these. An option in between is not followed.
+  const readVerbs = {
+    systemctl: ['status', 'show', 'cat', 'list-units', 'list-unit-files', 'list-timers', 'is-active',
+      'is-enabled', 'is-failed'],
+    kubectl: ['get', 'describe', 'logs', 'top', 'version', 'explain', 'api-resources', 'cluster-info'],
+    docker: ['ps', 'images', 'logs', 'inspect', 'version', 'info', 'port'],
+    helm: ['list', 'status', 'get', 'history', 'version'],
+    git: ['status', 'log', 'diff', 'show', 'rev-parse', 'describe'],
+    sc: ['query', 'queryex', 'qc']
+  };
+  readVerbs.oc = readVerbs.kubectl;
+  readVerbs.podman = readVerbs.nerdctl = readVerbs.crictl = readVerbs.docker;
+  // An argument that makes an otherwise reading command write, delete or run something.
+  const writingArguments = {
+    find: /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/,
+    journalctl: /^--(vacuum|rotate|flush|sync|relinquish|setup-keys|update-catalog)/
+  };
   const secretWords = /pass(word|wd|phrase)?|secret|token|api[-_]?key|credential|bearer|authorization|private[-_]?key|access[-_]?key|cookie|session[-_]?id/i;
+  // A complete built-in entry is itself known to read, with exactly those arguments.
+  const builtIn = new Set(Object.values(seeds).flat().filter(item => !item.endsWith(' ')));
+
+  function readsOnly(words) {
+    const name = words[0].toLowerCase();
+    if (/[\\/]/.test(name)) return false;
+    if (readCommands.has(name) || /^get-[a-z]+$/.test(name)) return true;
+    if (writingArguments[name]) return !words.slice(1).some(word => writingArguments[name].test(word));
+    if (readVerbs[name]) return readVerbs[name].includes(words[1]);
+    if (name === 'ip') {
+      return ['addr', 'address', 'route', 'link', 'neigh'].includes(words[1]) &&
+        (words.length === 2 || ['show', 'list', 'ls', 'get'].includes(words[2]));
+    }
+    return false;
+  }
 
   // Whether a line that succeeded may be remembered. In doubt it is not.
   function isLearnable(text) {
@@ -98,21 +121,15 @@
     if (!printable.test(text) || text !== text.trim()) return false;
     // More than one command, redirection, substitution, escapes: the outcome belongs to no single text.
     if (/[|;&<>`\\]|\$\(|\$\{/.test(text)) return false;
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(text)) return false;
     if (secretWords.test(text) || /:\/\/[^/\s:@]+:[^/\s@]+@/.test(text)) return false;
-    const words = text.split(/\s+/);
+    let words = text.split(/\s+/);
     // A long word of letters and digits looks like a key, a hash or an identifier.
     if (words.some(word => word.length >= 20 && /^[A-Za-z0-9+/=_-]+$/.test(word) &&
         /[A-Za-z]/.test(word) && /\d/.test(word))) return false;
-    let command = text;
-    if (/^sudo\s/i.test(command)) {
-      // "sudo -i", "sudo -u name ..." and the like are not read further.
-      if (words.length < 2 || words[1].startsWith('-')) return false;
-      command = command.replace(/^sudo\s+/i, '');
-    }
-    const first = command.split(/\s+/)[0].replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
-    if (!first || deniedCommands.has(first)) return false;
-    return !deniedPatterns.some(pattern => pattern.test(command));
+    // "sudo <command>" only. "sudo -i", "sudo -u name ..." and the like are not read further.
+    if (words[0] === 'sudo') words = words.slice(1);
+    if (!words.length || words[0].startsWith('-')) return false;
+    return builtIn.has(words.join(' ')) || readsOnly(words);
   }
 
   class Autosuggest {
@@ -126,14 +143,15 @@
       this.echoAllowed = false;
       this.ignoreCase = false;
       this.nonce = '';
-      this.items = [];
-      this.keys = [];
+      // Two lists, each best first: learned commands, then the built-in ones.
+      this.lists = [{ items: [], keys: [] }, { items: [], keys: [] }];
+      this.marked = false;
+      this.swallow = false;
       this.line = null;
       this.ghost = null;
       this.submitted = null;
       this.plain = false;
       this.typeAhead = false;
-      this.acceptUntil = 0;
       this.heldBackTab = false;
       this.now = hooks.now || (() => Date.now());
       terminal.parser.registerOscHandler(133, data => { this.guard(() => this.promptMark(data)); return false; });
@@ -164,25 +182,44 @@
         this.ignoreCase = config?.shell === 'powershell' || config?.shell === 'cmd';
         this.echoAllowed = level > 0 && config?.echo === true;
         this.nonce = typeof config?.nonce === 'string' && /^[0-9a-f]{16,64}$/.test(config.nonce) ? config.nonce : '';
+        // Shells where Shift+Tab is not bound take its bytes as stray input.
+        this.swallow = config?.shell === 'aix';
+        // What was stored under an older rule is checked against today's rule as it is loaded.
         const learned = level === 2 && Array.isArray(config?.items)
-          ? config.items.filter(item => typeof item === 'string' && item.length >= 3 &&
-              item.length <= maximumCommand && printable.test(item)).slice(0, maximumHistory)
+          ? config.items.filter(isLearnable).slice(0, maximumHistory)
           : [];
-        this.items = [...new Set(learned.concat(seed))];
-        this.keys = this.ignoreCase ? this.items.map(item => item.toLowerCase()) : this.items;
+        this.lists = [this.list(learned), this.list(seed)];
         const wasOff = this.level === 0;
         this.level = level;
         if (!level) this.clear();
-        else if (wasOff && this.echoAllowed && !this.line) this.line = this.newLine('echo');
+        else if (wasOff && !this.line) this.line = this.echoLine();
         else if (this.line && !this.line.dirty) this.afterWrite();
       });
+    }
+
+    list(items) {
+      return { items, keys: this.ignoreCase ? items.map(item => item.toLowerCase()) : items };
+    }
+
+    // A line without a prompt marker. In a session whose shell marks its prompts, such a line
+    // belongs to whatever program the shell started, so it is not used.
+    echoLine() {
+      return this.level && this.echoAllowed && !this.marked ? this.newLine('echo') : null;
+    }
+
+    // A command this session just learned is offered at once, without a round trip to the host.
+    remember(text) {
+      const items = this.lists[0].items.filter(item => item !== text);
+      items.unshift(text);
+      this.lists[0] = this.list(items.slice(0, maximumHistory));
     }
 
     // The screen was reset or the session reconnected.
     reset() {
       this.guard(() => {
         this.clear();
-        if (this.level && this.echoAllowed) this.line = this.newLine('echo');
+        this.marked = false;
+        this.line = this.echoLine();
       });
     }
 
@@ -196,7 +233,6 @@
       this.drop(submitted);
       this.plain = false;
       this.typeAhead = false;
-      this.acceptUntil = 0;
     }
 
     newLine(mode) {
@@ -257,6 +293,7 @@
     promptMark(data) {
       if (typeof data !== 'string' || data[0] !== 'B') return;
       const buffer = this.terminal.buffer.active;
+      this.marked = true;
       const line = this.newLine('cert');
       line.promptX = buffer.cursorX;
       line.promptY = buffer.baseY + buffer.cursorY;
@@ -283,7 +320,9 @@
       this.drop(submitted);
       if (this.level !== 2 || data.slice(prefix.length) !== '0' || shown === null) return;
       // The line still on the screen must be the line that was sent.
-      if (shown.trimEnd() === submitted.text && isLearnable(submitted.text)) this.hooks.learn?.(submitted.text);
+      if (shown.trimEnd() !== submitted.text || !isLearnable(submitted.text)) return;
+      this.remember(submitted.text);
+      this.hooks.learn?.(submitted.text);
     }
 
     // --- Input ---------------------------------------------------------------------------
@@ -297,7 +336,6 @@
           if (this.line) this.line.dirty = true;
           return;
         }
-        this.acceptUntil = 0;
         if (!this.line || this.line.mode !== 'cert') this.typeAhead = true;
         if (kind === 'paste') return this.control(true);
         if (data === '\r') return this.enter();
@@ -371,7 +409,7 @@
       this.submitted = null;
       this.drop(stale);
       if (this.line?.mode === 'cert') this.line.dirty = true;
-      else this.replaceLine(this.echoAllowed ? this.newLine('echo') : null);
+      else this.replaceLine(this.echoLine());
     }
 
     enter() {
@@ -386,14 +424,13 @@
         if (line.sync) line.text = (this.read(line, false) || '').trimEnd();
         if (line.text) this.submitted = line;
       }
-      this.line = this.echoAllowed ? this.newLine('echo') : null;
+      this.line = this.echoLine();
       this.drop(line);
     }
 
     // Anything that moves text around makes the start point unreliable until the next line.
     spoil() {
       this.hide();
-      this.acceptUntil = 0;
       const line = this.line;
       if (!line || !line.anchored) return;
       if (line.text || line.sync) line.dirty = true;
@@ -428,28 +465,26 @@
       }
       line.pending = 0;
       this.suggest(line);
-      if (this.acceptUntil) {
-        const due = this.acceptUntil;
-        this.acceptUntil = 0;
-        if (this.ghost && this.now() <= due) this.accept();
-      }
     }
 
     same(first, second) {
       return this.ignoreCase ? first.toLowerCase() === second.toLowerCase() : first === second;
     }
 
-    match(text) {
+    // personal: learned commands may be offered. Only where the shell itself marked the prompt.
+    match(text, personal) {
       if (text.length < minimumInput || text.length >= maximumCommand || !printable.test(text)) return null;
       const key = this.ignoreCase ? text.toLowerCase() : text;
-      for (let index = 0; index < this.keys.length; index++) {
-        if (this.keys[index].length > key.length && this.keys[index].startsWith(key)) return this.items[index];
+      for (const list of personal ? this.lists : this.lists.slice(1)) {
+        for (let index = 0; index < list.keys.length; index++) {
+          if (list.keys[index].length > key.length && list.keys[index].startsWith(key)) return list.items[index];
+        }
       }
       return null;
     }
 
     suggest(line) {
-      const candidate = this.match(line.text);
+      const candidate = this.match(line.text, line.mode === 'cert');
       if (!candidate) return this.hide();
       const buffer = this.terminal.buffer.active;
       const suffix = candidate.slice(line.text.length);
@@ -476,7 +511,7 @@
     }
 
     // Focus left the terminal, or an input method started composing.
-    pause() { this.guard(() => { this.hide(); this.acceptUntil = 0; }); }
+    pause() { this.guard(() => this.hide()); }
     resume() { this.guard(() => this.afterWrite()); }
 
     // --- Shift+Tab -----------------------------------------------------------------------
@@ -509,14 +544,14 @@
         if (this.alternate) return false;
         const line = this.line;
         if (this.ghost) {
+          // While the screen has not caught up with the last keys the press does nothing, and is
+          // not kept for later: what would be accepted then is not what the user saw now.
           if (this.verified(line)) this.accept();
-          // The screen has not caught up with the last keys yet. Accept once it has, briefly.
-          else this.acceptUntil = this.now() + 600;
           return this.heldBackTab = true;
         }
-        // On a typed line with nothing to offer the key does nothing. It would otherwise send
-        // Esc [ Z, which shells without that binding (AIX ksh among them) take as stray input.
-        return this.heldBackTab = !!line && line.anchored && !line.dirty && !line.sync &&
+        // Without a suggestion the key belongs to the shell, as before. The one exception is a
+        // shell known not to bind it (AIX ksh), where Esc [ Z would land in the typed line.
+        return this.heldBackTab = this.swallow && !!line && line.anchored && !line.dirty && !line.sync &&
           line.text.length > 0 && this.plain;
       }) === true;
     }

@@ -262,7 +262,8 @@ public sealed class TerminalRendererControl : UserControl
     /// shell selects the built-in list. echo allows lines without a prompt marker. nonce is the
     /// secret of this session's shell integration, or empty. items are learned commands, best first.
     /// </summary>
-    internal void ConfigureAutosuggest(int level, string shell, bool echo, string nonce, string[]? items)
+    /// <param name="send">False only records the state for a page that loads later.</param>
+    internal void ConfigureAutosuggest(int level, string shell, bool echo, string nonce, string[]? items, bool send = true)
     {
         if (IsClosed) return;
         _autosuggest = new TerminalBridgeMessage
@@ -274,7 +275,7 @@ public sealed class TerminalRendererControl : UserControl
             Nonce = nonce,
             Items = items,
         };
-        if (_rendererReady)
+        if (send && _rendererReady)
             Post(_autosuggest);
     }
 

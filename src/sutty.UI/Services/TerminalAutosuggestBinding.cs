@@ -26,6 +26,8 @@ internal sealed class TerminalAutosuggestBinding
     private bool _echo;
     private string _nonce = string.Empty;
     private string _scope = string.Empty;
+    // The learned commands last read for this scope. Kept so that a refresh does not blank them.
+    private string[]? _items;
     private int _generation;
 
     public TerminalAutosuggestBinding(TerminalRendererControl surface)
@@ -44,6 +46,7 @@ internal sealed class TerminalAutosuggestBinding
         nonce ??= string.Empty;
         scope = scope is { Length: > 0 and <= TerminalCommandHistoryStore.MaxScopeLength } ? scope : string.Empty;
         if (_shell == shell && _echo == echo && _nonce == nonce && _scope == scope) return;
+        if (_scope != scope) _items = null;
         (_shell, _echo, _nonce, _scope) = (shell, echo, nonce, scope);
         Refresh();
     }
@@ -53,14 +56,16 @@ internal sealed class TerminalAutosuggestBinding
     {
         var generation = ++_generation;
         var level = _shell.Length == 0 ? 0 : Math.Clamp(SettingsService.Current.TerminalAutosuggestLevel, 0, 2);
-        // The built-in list needs no database, so it is in effect at once.
-        Configure(level, null);
-        if (level == 2 && _scope.Length > 0)
+        // The built-in list needs no database, so it is in effect at once. What was learned stays
+        // as it was until the one read below returns.
+        var personal = level == 2 && _scope.Length > 0;
+        Configure(level, personal ? _items : null);
+        if (personal)
             _ = LoadAsync(generation, level, _scope);
     }
 
-    private void Configure(int level, string[]? items) =>
-        _surface.ConfigureAutosuggest(level, _shell, _echo && AllowEchoVerifiedLines, _nonce, items);
+    private void Configure(int level, string[]? items, bool send = true) =>
+        _surface.ConfigureAutosuggest(level, _shell, _echo && AllowEchoVerifiedLines, _nonce, items, send);
 
     private async Task LoadAsync(int generation, int level, string scope)
     {
@@ -74,9 +79,10 @@ internal sealed class TerminalAutosuggestBinding
             // Suggestions are optional. Without the database the built-in list stays.
             return;
         }
-        // A closed terminal ignores this by itself.
-        if (generation == _generation)
-            Configure(level, items);
+        // A closed terminal ignores this by itself. Only the latest request is applied.
+        if (generation != _generation) return;
+        _items = items;
+        Configure(level, items);
     }
 
     private async void OnCommandSucceeded(object? sender, string command)
@@ -96,7 +102,13 @@ internal sealed class TerminalAutosuggestBinding
         {
             return;
         }
-        if (scope == _scope)
-            Refresh();
+        // The page already offers this command: it added it to its own list when it reported it.
+        // Nothing is read back and nothing is sent. The copy here only serves a page that reloads.
+        if (scope != _scope) return;
+        var items = new System.Collections.Generic.List<string> { command };
+        foreach (var item in _items ?? [])
+            if (item != command && items.Count < TerminalCommandHistoryStore.MaxPerScope) items.Add(item);
+        _items = items.ToArray();
+        Configure(2, _items, send: false);
     }
 }

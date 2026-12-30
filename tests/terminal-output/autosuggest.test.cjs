@@ -172,6 +172,13 @@ test('Shift+Tab on a typed line without a suggestion is taken, and does nothing'
   await f.write('\b \b');
   await f.type('df');
   assert.equal(f.ghost(), ' -g', 'AIX gets its own list');
+
+  // Everywhere else the key is the shell's own whenever there is nothing to accept.
+  const linux = fixture();
+  await linux.write('$ ');
+  await linux.type('dfx');
+  assert.equal(linux.ghost(), null);
+  assert.equal(linux.engine.key(backTab), false);
 });
 
 test('a held Shift+Tab accepts once', async () => {
@@ -186,25 +193,18 @@ test('a held Shift+Tab accepts once', async () => {
   assert.deepEqual(f.sent, ['cker ps']);
 });
 
-test('Shift+Tab before the last echo is accepted when the echo arrives, or not at all', async () => {
+test('Shift+Tab before the last echo does nothing, then and later', async () => {
   const f = fixture();
   await f.write('$ ');
   await f.type('df');
   f.engine.input(' ', 'typed');
   assert.equal(f.ghost(), '-h');
-  assert.equal(f.engine.key(backTab), true);
+  assert.equal(f.engine.key(backTab), true, 'not sent to the shell either');
   assert.deepEqual(f.sent, [], 'not while a key is still on its way');
   await f.write(' ');
-  assert.deepEqual(f.sent, ['-h']);
-
-  const late = fixture();
-  await late.write('$ ');
-  await late.type('df');
-  late.engine.input(' ', 'typed');
-  late.engine.key(backTab);
-  late.clock += 5000;
-  await late.write(' ');
-  assert.deepEqual(late.sent, [], 'a late echo does not act on an old key press');
+  assert.deepEqual(f.sent, [], 'and the press is not kept for when the echo arrives');
+  assert.equal(f.engine.key(backTab), true);
+  assert.deepEqual(f.sent, ['-h'], 'a press on the verified line accepts');
 });
 
 test('without permission to trust echoes, only a marked prompt is used', async () => {
@@ -312,9 +312,68 @@ test('level 1 never learns, and a learned command ranks above the built-in one',
   assert.equal(two.ghost(), ' -hT');
 });
 
+test('learned commands are never offered on a line the shell did not mark', async () => {
+  // A program asking for input echoes keys exactly as a shell does.
+  const f = fixture({ level: 2, shell: 'linux', echo: true, items: ['df -h /demo'] });
+  await f.write('Name: ');
+  await f.type('df');
+  assert.equal(f.ghost(), ' -h', 'only the built-in entry');
+  f.engine.key(backTab);
+  assert.deepEqual(f.sent, [' -h']);
+
+  // The same list at a marked prompt.
+  const marked = fixture({ level: 2, shell: 'linux', echo: true, nonce, items: ['df -h /demo'] });
+  await marked.write('\x1b]133;B\x07$ ');
+  await marked.type('df');
+  assert.equal(marked.ghost(), ' -h /demo');
+});
+
+test('once a shell marks its prompts, a line without a mark offers nothing', async () => {
+  const f = fixture({ level: 2, shell: 'linux', echo: true, nonce, items: ['df -h /demo'] });
+  await f.write('\x1b]133;B\x07$ ');
+  await f.type('./ask');
+  f.engine.input('\r', 'typed');
+  await f.write('\r\nName: ');
+  await f.type('df');
+  assert.equal(f.ghost(), null);
+  assert.equal(f.engine.key(backTab), false);
+  assert.deepEqual(f.sent, []);
+  f.engine.input('\r', 'typed');
+  // Keys were typed since the last mark, so this prompt counts only with the mark at its end.
+  await f.write('\r\n$ \x1b]133;B\x07');
+  await f.type('df');
+  assert.equal(f.ghost(), ' -h /demo', 'the next marked prompt works again');
+});
+
+test('a command learned in this session is offered at once, and stored text is checked again', async () => {
+  const f = fixture({ level: 2, shell: 'powershell', echo: false, nonce,
+    items: ['Remove-Item C:\\temp\\a.txt', 'kubectl -n qa delete pod demo', 'Get-Volume -DriveLetter C'] });
+  await f.write('\x1b]133;B\x07PS> ');
+  await f.type('Get-Process -Name sutty');
+  f.engine.input('\r', 'typed');
+  await f.write('\r\n\x1b]777;sutty-cmd;' + nonce + ';0\x07\x1b]133;B\x07PS> ');
+  assert.deepEqual(f.learned, ['Get-Process -Name sutty']);
+  await f.type('get-pr');
+  assert.equal(f.ghost(), 'ocess -Name sutty', 'no list had to come back from the host');
+  for (let index = 0; index < 6; index++) {
+    f.engine.input('\x7f', 'typed');
+    await f.write('\b \b');
+  }
+  await f.type('get-vo');
+  assert.equal(f.ghost(), 'lume -DriveLetter C');
+  for (let index = 0; index < 6; index++) {
+    f.engine.input('\x7f', 'typed');
+    await f.write('\b \b');
+  }
+  await f.type('remove-');
+  assert.equal(f.ghost(), null, 'stored under an older rule, not offered under this one');
+});
+
 test('what may be remembered', () => {
   for (const text of ['df -hT', 'uptime', 'systemctl status nginx', 'kubectl get pods -n web',
-    'journalctl --no-pager -u sshd -n 50', 'sudo ss -lntup', 'Get-Service', 'lsvg -o', 'ls -al /var/log']) {
+    'journalctl --no-pager -u sshd -n 50', 'sudo ss -lntup', 'Get-Service', 'lsvg -o', 'ls -al /var/log',
+    'find . -name core', 'ip addr show eth0', 'cd /var/log', 'git status', 'docker logs --tail 100 web',
+    'hostname', 'crontab -l']) {
     assert.equal(Autosuggest.isLearnable(text), true, text);
   }
   for (const text of ['rm -rf /tmp/x', 'sudo rm -rf /tmp/x', 'sudo -i', 'systemctl restart nginx',
@@ -322,7 +381,12 @@ test('what may be remembered', () => {
     'export TOKEN=abc', 'TOKEN=abc ./run.sh', 'echo hi > /etc/motd', 'ps -ef | grep java', 'ls; reboot',
     'cat $(which x)', 'vault read secret/app', 'git push --force', ' df -h', 'df -h ', 'ls',
     'cat /srv/keys/AKIAIOSFODNN7EXAMPLE1', 'ssh root@10.0.0.1', 'Remove-Item x', 'Stop-Service spooler',
-    'shutdown -r now', 'passwd', 'echo 한글', 'x'.repeat(201), null]) {
+    'shutdown -r now', 'passwd', 'echo 한글', 'x'.repeat(201), null,
+    // An option before the verb, a path before the name, a writing argument, an unknown command.
+    'kubectl -n qa delete pod demo', '/usr/bin/systemctl restart demo', 'find . -delete',
+    'find . -name x -exec rm x +', 'git -C /srv push', 'docker --context prod rm web', 'hostname web2',
+    'date -s 2020-01-01', 'ip addr add 10.0.0.9 dev eth0', 'journalctl --vacuum-time=1s',
+    'timedatectl set-time 00:00', 'some-new-tool --list', 'crontab -r']) {
     assert.equal(Autosuggest.isLearnable(text), false, String(text));
   }
 });
