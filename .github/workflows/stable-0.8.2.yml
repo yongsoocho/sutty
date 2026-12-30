@@ -1,12 +1,20 @@
-name: Publish Sutty 0.8.2
+name: Publish Sutty 0.8.2 for Windows
 
-# One-time owner-approved promotion of existing CI artifacts, not another test matrix.
+# One-time owner-approved promotion of the existing Windows CI artifact, not another test matrix (#382).
+# macOS has its own tag and release (#383): releases here are immutable, so neither platform can add
+# its file to the release of the other one later.
 on:
   workflow_run:
-    workflows: [Platform CI, macOS CI]
+    workflows: [Platform CI]
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      withdraw_v0_8_1:
+        description: Delete the v0.8.1 Release (its tag stays). Needs v0.8.2 public on both platforms.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   actions: read
@@ -16,20 +24,22 @@ concurrency:
   group: stable-v0.8.2
   cancel-in-progress: false
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: v0.8.2
+  MAC_TAG: macos-v0.8.2
+
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)
+    if: (github.event_name == 'workflow_dispatch' && !inputs.withdraw_v0_8_1) || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: v0.8.2
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Require both successful manual CI runs for the exact current main version
+      - name: Require a successful manual Windows CI run for the exact current main version
         id: ci
         shell: bash
         run: |
@@ -37,8 +47,7 @@ jobs:
           [[ "$GITHUB_REF" == refs/heads/main ]]
           test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
           version=$(python3 -c "import xml.etree.ElementTree as E;print(E.parse('Directory.Build.props').findtext('.//VersionPrefix'))")
-          if [[ "$version" != 0.8.2 ]]; then exit 0; fi
-          # The packaged app version is checked from its actual Info.plist below.
+          if [[ "v$version" != "$TAG" ]]; then echo "main is $version; nothing to publish"; exit 0; fi
           if existing=$(gh api "repos/$GH_REPO/releases/tags/$TAG" 2>&1); then
             echo "$TAG already exists; no overwrite"
             exit 0
@@ -50,74 +59,96 @@ jobs:
           elif [[ "$existing" != *"(HTTP 404)"* ]]; then
             echo "$existing"; exit 1
           fi
-          # Stable numeric workflow IDs identify independently built artifacts without coupling to project paths.
-          for workflow in 332004523 469492811; do
-            run=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?branch=main&event=workflow_dispatch&head_sha=$GITHUB_SHA&per_page=10" --jq '.workflow_runs[0]')
-            if [[ -z "$run" || "$run" == null ]] || ! jq -e --arg sha "$GITHUB_SHA" --arg repo "$GH_REPO" --argjson workflow "$workflow" '.workflow_id == $workflow and .status == "completed" and .conclusion == "success" and .head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and .event == "workflow_dispatch"' <<< "$run" >/dev/null; then
-              echo "Waiting for successful $workflow on $GITHUB_SHA"
-              exit 0
-            fi
-            id=$(jq -r .id <<< "$run")
-            if [[ "$workflow" == 332004523 ]]; then echo "windows=$id" >> "$GITHUB_OUTPUT"; else echo "macos=$id" >> "$GITHUB_OUTPUT"; fi
-          done
+          # The stable numeric ID of Platform CI.
+          workflow=332004523
+          run=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?branch=main&event=workflow_dispatch&head_sha=$GITHUB_SHA&per_page=10" --jq '.workflow_runs[0]')
+          if [[ -z "$run" || "$run" == null ]] || ! jq -e --arg sha "$GITHUB_SHA" --arg repo "$GH_REPO" --argjson workflow "$workflow" '.workflow_id == $workflow and .status == "completed" and .conclusion == "success" and .head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and .event == "workflow_dispatch"' <<< "$run" >/dev/null; then
+            echo "Waiting for a successful manual Platform CI on $GITHUB_SHA"
+            exit 0
+          fi
+          echo "windows=$(jq -r .id <<< "$run")" >> "$GITHUB_OUTPUT"
           echo "ready=true" >> "$GITHUB_OUTPUT"
-      - name: Retrieve, verify and publish the exact CI artifacts
+      - name: Retrieve, verify and publish the exact CI artifact
         if: steps.ci.outputs.ready == 'true'
         env:
           WINDOWS_RUN: ${{ steps.ci.outputs.windows }}
-          MACOS_RUN: ${{ steps.ci.outputs.macos }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p win mac release
+          mkdir -p win release
           gh run download "$WINDOWS_RUN" -n sutty-single-win-x64-unsigned -D win
-          gh run download "$MACOS_RUN" -n sutty-macos-arm64-dev -D mac
           test "$(find win -type f | wc -l)" -eq 1
-          test "$(find mac -type f | wc -l)" -eq 1
           test -s win/sutty.exe
           file win/sutty.exe | grep -E 'PE32\+.*x86-64'
+          # The version resource of the EXE names its version and, after the plus sign, its commit.
+          # The .NET runtime inside the single file has a version of its own, so look at each one.
+          python3 - win/sutty.exe "${TAG#v}" "$GITHUB_SHA" <<'PY'
+          import re, sys
+          path, version, commit = sys.argv[1:]
+          with open(path, "rb") as exe:
+              data = exe.read()
+          for name, expected in (("FileVersion", version + ".0"), ("ProductVersion", version + "+" + commit)):
+              key = re.escape((name + "\0").encode("utf-16-le"))
+              found = [value.decode("utf-16-le") for value in re.findall(key + rb"(?:\0\0)?((?:[\x20-\x7e]\0)+)\0\0", data)]
+              print(name, found)
+              if expected not in found:
+                  sys.exit(f"Expected {name} {expected}")
+          PY
           win="Sutty-$TAG-single-win-x64.zip"
-          mac="sutty-$TAG-macos-arm64.zip"
           zip -j "release/$win" win/sutty.exe
-          cp mac/sutty-macos-arm64-dev.zip "release/$mac"
           cd release
           unzip -t "$win"
-          unzip -t "$mac"
-          python3 - "$mac" <<'PY'
-          import sys, zipfile, plistlib
-          with zipfile.ZipFile(sys.argv[1]) as z:
-              info = plistlib.loads(z.read("Sutty.app/Contents/Info.plist"))
-              assert info["CFBundleShortVersionString"] == "0.8.2", info
-          PY
-          sha256sum "$win" "$mac" > SHA256SUMS.txt
+          sha256sum "$win" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           [[ "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
           cat > notes.md <<EOF
-          ## Sutty 0.8.2 — Windows x64 / macOS arm64
+          ## Sutty 0.8.2 — Windows x64
 
-          Unified stable release from the same main commit, including the latest merged Windows and macOS fixes. Supersedes Windows v0.8.1.
+          Stable Windows release with the latest merged fixes. It supersedes Windows v0.8.1. macOS 0.8.2 is released separately as \`$MAC_TAG\`.
 
-          - Windows x64: portable unsigned single-file ZIP (sutty.exe).
-          - macOS 14+ on Apple Silicon (M1 and later): ad hoc signed .app ZIP, **not Developer ID signed or notarized**. First launch may be blocked by Gatekeeper; upgrades may require re-entering stored credentials due to signing identity. Intel Macs are unsupported.
-          - Verify the relevant ZIP against SHA256SUMS.txt before extracting.
+          - Portable **unsigned** single-file ZIP (sutty.exe). Windows SmartScreen may show a warning on first launch.
+          - Verify the ZIP against SHA256SUMS.txt before extracting.
 
-          Windows Platform CI and native macOS CI completed successfully for the same source. ZIP integrity and SHA-256 verified. External live-server, real vLLM and owner-device QA are not claimed.
+          Windows Platform CI completed successfully for this source. ZIP integrity, SHA-256, version and commit of the EXE were verified. External live-server, real vLLM and owner-device QA were not performed (NOT TESTED).
+
+          서명되지 않은 Windows x64 단일 EXE ZIP입니다. 압축을 풀기 전에 SHA256SUMS.txt와 대조하십시오. 자동 검증은 통과했으며 외부 실서버, 실제 vLLM 및 소유자 PC 실사용 QA는 미검증입니다. macOS 0.8.2는 별도로 배포합니다.
 
           Source: $GITHUB_SHA
 
-          [Windows CI](https://github.com/$GH_REPO/actions/runs/$WINDOWS_RUN) · [macOS CI](https://github.com/$GH_REPO/actions/runs/$MACOS_RUN)
+          [Windows CI](https://github.com/$GH_REPO/actions/runs/$WINDOWS_RUN)
           EOF
-          gh release create "$TAG" "$win" "$mac" SHA256SUMS.txt --target "$GITHUB_SHA" --title "Sutty $TAG — Windows x64 / macOS arm64" --notes-file notes.md --draft
+          gh release create "$TAG" "$win" SHA256SUMS.txt --target "$GITHUB_SHA" --title "Sutty $TAG — Windows x64" --notes-file notes.md --draft
           gh release edit "$TAG" --draft=false --prerelease=false --latest
-          gh release view "$TAG" --json isDraft,isPrerelease,assets,url | jq -e --arg win "$win" --arg mac "$mac" '.isDraft == false and .isPrerelease == false and ([.assets[].name] | sort) == ([$win,$mac,"SHA256SUMS.txt"] | sort)'
+          gh release view "$TAG" --json isDraft,isPrerelease,assets,url | jq -e --arg win "$win" '.isDraft == false and .isPrerelease == false and ([.assets[].name] | sort) == ([$win,"SHA256SUMS.txt"] | sort)'
           mkdir verify
-          gh release download "$TAG" --dir verify --pattern "$win" --pattern "$mac" --pattern SHA256SUMS.txt
+          gh release download "$TAG" --dir verify --pattern "$win" --pattern SHA256SUMS.txt
           (cd verify && sha256sum -c SHA256SUMS.txt)
           cmp SHA256SUMS.txt verify/SHA256SUMS.txt
           [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" == "$TAG" ]]
           [[ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
-          # Owner approved withdrawing only the superseded immutable Windows release.
+
+  withdraw:
+    # Never automatic. The owner approved it only after both platforms have published 0.8.2.
+    if: github.event_name == 'workflow_dispatch' && inputs.withdraw_v0_8_1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify both public 0.8.2 releases, then delete only the v0.8.1 Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          for release in "$TAG single-win-x64.zip" "$MAC_TAG macos-arm64.zip"; do
+            read -r tag suffix <<< "$release"
+            gh release view "$tag" --json isDraft,isPrerelease,assets | jq -e --arg suffix "$suffix" '.isDraft == false and .isPrerelease == false and ([.assets[].name | select(endswith($suffix))] | length) == 1' >/dev/null
+            mkdir "$tag"
+            gh release download "$tag" --dir "$tag" --pattern "*$suffix" --pattern SHA256SUMS.txt
+            # The list has to name the ZIP, not only match the files that it names.
+            (cd "$tag" && grep -qF -- "$(ls -- *"$suffix")" SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && unzip -tq -- *"$suffix")
+          done
+          [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" == "$TAG" ]]
           old=$(gh api "repos/$GH_REPO/releases/503598992")
           jq -e '.tag_name == "v0.8.1" and .draft == false' <<< "$old" >/dev/null
           gh api --method DELETE "repos/$GH_REPO/releases/503598992"
-          gh release view "$TAG" --json tagName,isPrerelease,assets,url
+          # The tag and its source stay.
+          gh api "repos/$GH_REPO/git/ref/tags/v0.8.1" --jq .object.sha
