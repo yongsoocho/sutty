@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using sutty.Core.Models;
 using sutty.Core.Routing;
 using sutty.Core.Sessions;
@@ -16,6 +18,7 @@ public sealed partial class SessionWorkspaceView
 {
     private bool _tunnelBusy;
     private Task? _activeTunnelOperation;
+    private (Guid Id, string Button, FocusState State)? _tunnelFocus;
 
     /// <summary>The menu entry that opens the tunnels of this session, with what they do right now.</summary>
     internal string TunnelMenuText
@@ -42,6 +45,7 @@ public sealed partial class SessionWorkspaceView
         if (_detached) return;
         var capable = SessionView.Session as IPortForwardingSession;
         var connected = SessionView.Session.State == SessionState.Connected;
+        HoldTunnelFocus();
         Tunnels.Clear();
         if (capable is not null)
             foreach (var tunnel in capable.Tunnels)
@@ -53,6 +57,54 @@ public sealed partial class SessionWorkspaceView
                 ? Loc.T("세션당 터널 32개 한도입니다.", "The session limit is 32 tunnels.")
                 : Loc.T("이번 세션에만 터널 정의를 추가합니다.", "Add a tunnel definition for this session."));
         NoTunnelsState.Visibility = Tunnels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ReturnTunnelFocus();
+    }
+
+    // Every refresh replaces the cards. Without this, the button with the keyboard disappears and
+    // the focus lands on the first control of the window. The list holds it in the meantime.
+    private void HoldTunnelFocus()
+    {
+        if (XamlRoot is not { } root || FocusManager.GetFocusedElement(root) is not Button { Tag: Guid id } button ||
+            button.Name is not ("TunnelStartButton" or "TunnelStopButton")) return;
+        _tunnelFocus = (id, button.Name, button.FocusState);
+        TunnelsList.IsTabStop = true;
+        TunnelsList.Focus(FocusState.Programmatic);
+    }
+
+    // Goes back to the same button, or to the other one of that tunnel when it is off. While an
+    // operation runs both are off, and the list keeps the focus until the next refresh.
+    private void ReturnTunnelFocus()
+    {
+        if (_tunnelFocus is not { } held) return;
+        if (XamlRoot is { } root && ReferenceEquals(FocusManager.GetFocusedElement(root), TunnelsList))
+        {
+            TunnelsList.UpdateLayout();
+            var card = Tunnels.FirstOrDefault(tunnel => tunnel.Id == held.Id) is { } row
+                ? TunnelsList.ContainerFromItem(row) : null;
+            var other = held.Button == "TunnelStartButton" ? "TunnelStopButton" : "TunnelStartButton";
+            var target = FindButton(card, held.Button) is { IsEnabled: true } same ? same : FindButton(card, other);
+            if (target is not { IsEnabled: true })
+            {
+                if (_tunnelBusy) return;
+                target = AddTunnelButton;
+            }
+            target.Focus(held.State);
+        }
+        // The user may have moved on in the meantime. Then the focus stays where it is.
+        _tunnelFocus = null;
+        TunnelsList.IsTabStop = false;
+    }
+
+    private static Button? FindButton(DependencyObject? parent, string name)
+    {
+        if (parent is null) return null;
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is Button button && button.Name == name) return button;
+            if (FindButton(child, name) is { } found) return found;
+        }
+        return null;
     }
 
     private async void TunnelStart_Click(object sender, RoutedEventArgs e)
