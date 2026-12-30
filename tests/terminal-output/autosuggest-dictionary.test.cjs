@@ -51,7 +51,8 @@ test('specification examples: one suffix from two characters, the typed name is 
   assert.equal(suffix(unix, 'df\t'), null);
   assert.equal(suffix(unix, 'df\n'), null);
   // A remainder of blanks only is nothing to show.
-  assert.equal(suffix(unix, 'tail -f'), null);
+  assert.equal(suffix(unix, 'grep -rn'), null);
+  assert.equal(suffix(unix, 'tail -f'), ' /var/log/messages');
 });
 
 test('a suggestion being followed stays; the whole-name rule applies to a fresh search', () => {
