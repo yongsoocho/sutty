@@ -112,12 +112,14 @@
       <Output TaskParameter="ExitCode" PropertyName="AutosuggestExitCode" />
     </Exec>
     <Error Condition="'$(AutosuggestExitCode)' != '0'" Text="The autosuggestion dictionary was not built (exit code $(AutosuggestExitCode)). Node.js must be on PATH, and autosuggest/commands.json must pass: node autosuggest/build.cjs --check" />
+    <Message Importance="high" Text="Autosuggest dictionary generated: $(AutosuggestData)" />
   </Target>
   <!-- Separate from the target above so the item is added even when that one is up to date. -->
   <Target Name="IncludeAutosuggestData" BeforeTargets="AssignTargetPaths" DependsOnTargets="GenerateAutosuggestData">
     <ItemGroup>
       <Content Include="$(AutosuggestData)" Link="Assets\Terminal\sutty-autosuggest-data.js" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
+    <Error Condition="!Exists('$(AutosuggestData)')" Text="The autosuggestion dictionary script is missing: $(AutosuggestData)" />
   </Target>
 
   <!-- Publish Properties -->
