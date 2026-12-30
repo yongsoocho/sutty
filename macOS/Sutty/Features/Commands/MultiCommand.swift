@@ -39,13 +39,6 @@ final class MultiCommand: ObservableObject {
         return session.ssh.map(\.isConnected) ?? (session.state == .open)
     }
 
-    static func isProduction(_ session: TerminalSession) -> Bool {
-        session.ssh?.request.environment == .production || session.ssh?.request.tags.contains { tag in
-            let tag = tag.trimmed.lowercased()
-            return tag == "prod" || tag == "production" || tag.hasPrefix("prod-") || tag.hasPrefix("prod_")
-        } == true
-    }
-
     static func identity(_ session: TerminalSession) -> String { session.endpoint }
 
     /// Where an SSH exec arrives: the account on the server and the way there.
@@ -255,7 +248,7 @@ final class MultiCommand: ObservableObject {
             return nil
         }
         let connections = targets.map { $0.ssh?.connection }, encodings = targets.map { $0.isRemote ? $0.encoding : .utf8 }
-        let lines = targets.map { "\(Self.isProduction($0) ? "[PROD] " : "")[\($0.isRemote ? "SSH exec" : T("터미널 입력", "Terminal input"))] \(title($0)) · \(Self.identity($0))" }
+        let lines = targets.map { "[\($0.isRemote ? "SSH exec" : T("터미널 입력", "Terminal input"))] \(title($0)) · \(Self.identity($0))" }
         let typed = targets.count { !$0.isRemote }
         let consent = Box(typed == 0)
         let answer = await DialogCenter.shared.ask(T("일괄 실행 대상·명령 확인", "Review broadcast targets and command"),
@@ -282,20 +275,6 @@ final class MultiCommand: ObservableObject {
             }
         }
         guard answer == .primary, consent.value else { return nil }
-        // A tab that was left out still names a production server that the command reaches.
-        let production = checked.filter(Self.isProduction)
-        if !production.isEmpty {
-            let names = production.map { "\(title($0)) · \(Self.identity($0))" }.joined(separator: "\n")
-            let answer = await DialogCenter.shared.ask(T("PROD 브로드캐스트 확인", "Confirm PROD broadcast"),
-                                                       primary: T("\(targets.count)개 세션에서 실행", "Run on \(targets.count) sessions"), width: 520) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Note(T("PROD 태그가 있는 \(production.count)개 세션이 포함되어 있습니다.", "This broadcast includes \(production.count) session(s) tagged PROD."), .statusRed, size: 13).fontWeight(.semibold)
-                    Note(names, size: 13)
-                    MonoBlock(command)
-                }
-            }
-            guard answer == .primary else { return nil }
-        }
         // The user read about these very connections. A tab that reconnected meanwhile may be another shell.
         guard zip(targets, connections).allSatisfy({ target, connection in
             workspace.sessions[target.id] === target && Self.canRun(target) && target.ssh?.connection === connection
