@@ -103,6 +103,7 @@ button { cursor: pointer; }
 .other-os { margin-top: 12px; font-size: 14.5px; }
 .other-os a { color: inherit; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 22px; list-style: none; padding: 0; margin-top: 16px; font-size: 14.5px; }
+.pitch .fit { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #ffffff38; font-size: 13.5px; line-height: 1.5; max-width: 60ch; }
 .scenes { display: flex; flex-wrap: wrap; gap: 8px; margin: clamp(32px, 4vw, 52px) 0 16px; }
 .scenes button { min-height: 46px; padding: 8px 18px; border-radius: 10px; border: 1.5px solid #ffffff70; background: #06284a40; color: #fff; font-weight: 600; font-size: 16px; }
 .scenes button:hover { border-color: #fff; }

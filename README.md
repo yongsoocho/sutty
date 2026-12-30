@@ -10,6 +10,8 @@ Sutty is a free, open-source SSH and SFTP client for Windows and macOS. Manage r
 
 **[Website](https://yongsoocho.github.io/sutty/)** · **[Download for Windows x64](https://github.com/yongsoocho/sutty/releases/latest)** · **[Download for macOS (Apple silicon)](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1)** · [User guide](https://yongsoocho.github.io/sutty/guide.html)
 
+Optimized for an effective workspace of around 1920 × 1080 or larger (after display scaling). Smaller windows may offer limited workspace.
+
 ## Key features
 
 - **Tabbed terminals** — Switch between SSH sessions, local PowerShell, and unencrypted Telnet connections for legacy devices.
