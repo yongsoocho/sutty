@@ -32,7 +32,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Padding="8" RowSpacing="8">
+    <Grid x:Name="PanelRoot" Padding="8,2,8,4">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -47,20 +47,20 @@
                       HorizontalScrollMode="Disabled"
                       VerticalScrollBarVisibility="Auto"
                       ZoomMode="Disabled">
-        <Grid x:Name="BrowserLayout" ColumnSpacing="10" RowSpacing="10" Height="560">
+        <Grid x:Name="BrowserLayout" ColumnSpacing="10" RowSpacing="6" Height="560">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition x:Name="TransferActionsColumn" Width="0" />
                 <ColumnDefinition x:Name="RemoteBrowserColumn" Width="0" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
+                <RowDefinition x:Name="FirstBrowserRow" Height="*" />
                 <RowDefinition x:Name="TransferActionsRow" Height="Auto" />
                 <RowDefinition x:Name="RemoteBrowserRow" Height="*" />
             </Grid.RowDefinitions>
 
             <Border x:Name="LocalBrowserCard" Grid.ColumnSpan="3">
-                <Grid RowSpacing="6">
+                <Grid RowSpacing="2">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -75,15 +75,11 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <FontIcon VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource AccentBlue}" Glyph="&#xE7F8;" />
                         <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
                                    Foreground="{ThemeResource TextPrimary}" Text="{x:Bind h:Loc.T('내 PC', 'This PC')}" />
-                        <TextBlock x:Name="LocalSelectionText" Grid.Column="2" VerticalAlignment="Center"
-                                   FontSize="11" Foreground="{ThemeResource TextMuted}"
-                                   Text="{x:Bind h:Loc.T('선택 없음', 'No selection')}" />
-                        <Button x:Name="LocalMoreButton" Grid.Column="3" Style="{StaticResource ToolButton}"
+                        <Button x:Name="LocalMoreButton" Grid.Column="2" Style="{StaticResource ToolButton}"
                                 AutomationProperties.Name="{x:Bind h:Loc.T('로컬 더 보기', 'Local more actions')}"
                                 ToolTipService.ToolTip="{x:Bind h:Loc.T('더 보기', 'More')}">
                             <FontIcon FontSize="13" Glyph="&#xE712;" />
@@ -220,35 +216,43 @@
                 </Grid>
             </Border>
 
-            <Border x:Name="BrowserTransferActions" Grid.Row="1" Grid.ColumnSpan="3" Padding="0,8" VerticalAlignment="Center"
+            <Border x:Name="BrowserTransferActions" Grid.Row="1" Grid.ColumnSpan="3" Padding="0,5" VerticalAlignment="Center"
                     BorderBrush="{ThemeResource Divider}" BorderThickness="0,1,0,1">
-                <StackPanel Spacing="6">
-                    <controls:WrapPanel Spacing="8">
-                        <Button x:Name="DownloadSelectedButton" Click="DownloadSelected_Click" IsEnabled="False"
+                <Grid ColumnSpacing="8" RowSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="TransferButtonsColumn" Width="Auto" />
+                        <ColumnDefinition x:Name="TransferTextColumn" Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <controls:WrapPanel Spacing="6">
+                        <Button x:Name="DownloadSelectedButton" Style="{StaticResource AccentButtonStyle}" Click="DownloadSelected_Click" IsEnabled="False"
                                 AutomationProperties.Name="{x:Bind h:Loc.T('선택한 원격 항목 다운로드', 'Download selected remote items')}"
                                 ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 현재 폴더로 전송', 'Transfer to the current local folder')}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon FontSize="13" Glyph="&#xE896;" />
-                                <TextBlock Text="{x:Bind h:Loc.T('내 PC로 받기', 'Download to this PC')}" />
+                                <TextBlock Text="{x:Bind h:Loc.T('받기', 'Download')}" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="UploadSelectedButton" Click="UploadSelected_Click" IsEnabled="False"
+                        <Button x:Name="UploadSelectedButton" Style="{StaticResource AccentButtonStyle}" Click="UploadSelected_Click" IsEnabled="False"
                                 AutomationProperties.Name="{x:Bind h:Loc.T('선택한 로컬 항목 업로드', 'Upload selected local items')}"
                                 ToolTipService.ToolTip="{x:Bind h:Loc.T('원격 현재 폴더로 전송', 'Transfer to the current remote folder')}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon FontSize="13" Glyph="&#xE898;" />
-                                <TextBlock Text="{x:Bind h:Loc.T('서버로 올리기', 'Upload to server')}" />
+                                <TextBlock Text="{x:Bind h:Loc.T('올리기', 'Upload')}" />
                             </StackPanel>
                         </Button>
                     </controls:WrapPanel>
                     <!--  Where the selected files go. Always one line, so the lists do not jump.  -->
-                    <TextBlock x:Name="TransferDestinationText" FontSize="11" Foreground="{ThemeResource TextMuted}"
+                    <TextBlock x:Name="TransferDestinationText" Grid.Column="1" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource TextMuted}"
                                AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                </Grid>
             </Border>
 
             <Border x:Name="RemoteBrowserCard" Grid.Row="2" Grid.ColumnSpan="3">
-                <Grid RowSpacing="6">
+                <Grid x:Name="RemoteBrowserGrid" RowSpacing="2">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -256,20 +260,18 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Grid ColumnSpacing="6">
+                    <!--  Moves above the scrolling lists when the server is the upper one.  -->
+                    <Grid x:Name="RemoteHeader" ColumnSpacing="6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <FontIcon VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource AccentTeal}" Glyph="&#xE968;" />
-                        <TextBlock x:Name="RemoteTargetText" Grid.Column="1" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextPrimary}" />
-                        <TextBlock x:Name="RemoteSelectionText" Grid.Column="2" VerticalAlignment="Center"
-                                   FontSize="11" Foreground="{ThemeResource TextMuted}"
-                                   Text="{x:Bind h:Loc.T('선택 없음', 'No selection')}" />
-                        <Button x:Name="RemoteMoreButton" Grid.Column="3" Style="{StaticResource ToolButton}"
+                        <TextBlock x:Name="RemoteTargetText" Grid.Column="1" VerticalAlignment="Center" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextPrimary}"
+                                   AutomationProperties.LiveSetting="Polite"><Run x:Name="RemoteNameRun" FontWeight="SemiBold" /><Run x:Name="RemoteDetailRun" FontSize="11" Foreground="{ThemeResource TextMuted}" /></TextBlock>
+                        <Button x:Name="RemoteMoreButton" Grid.Column="2" Style="{StaticResource ToolButton}"
                                 AutomationProperties.Name="{x:Bind h:Loc.T('원격 더 보기', 'Remote more actions')}"
                                 ToolTipService.ToolTip="{x:Bind h:Loc.T('더 보기', 'More')}">
                             <FontIcon FontSize="13" Glyph="&#xE712;" />
@@ -452,9 +454,9 @@
         </Grid>
         </ScrollViewer>
 
-        <ContentControl x:Name="RemoteEditsHost" Grid.Row="2" Visibility="Collapsed" HorizontalContentAlignment="Stretch" />
+        <ContentControl x:Name="RemoteEditsHost" Grid.Row="2" Margin="0,6,0,0" Visibility="Collapsed" HorizontalContentAlignment="Stretch" />
 
-        <Border x:Name="TransfersPanel" Grid.Row="3" MaxHeight="150" Padding="8"
+        <Border x:Name="TransfersPanel" Grid.Row="3" Margin="0,6,0,0" MaxHeight="150" Padding="8"
                 AllowDrop="True" DragOver="TransferQueue_DragOver" Drop="TransferQueue_Drop"
                 Background="{ThemeResource CardBg}" BorderBrush="{ThemeResource CardBorder}"
                 BorderThickness="1" CornerRadius="7" Visibility="Collapsed">
