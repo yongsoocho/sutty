@@ -268,8 +268,8 @@ private struct ChatView: View {
                                     .focused($editingServer).accessibilityIdentifier("chat.server")
                                     .onChange(of: editingServer) { if !$1 { chat.applyServer() } }
                             }
-                            Note(T("직접 운영하는 서버 주소입니다. 서버를 바꾸면 이 대화의 기록과 키가 지워집니다.",
-                                   "Enter your own server address. Changing servers clears this chat and its key."), size: 12)
+                            Note(T("직접 운영하는 vLLM 서버의 주소입니다. 서버를 바꾸면 이 대화의 기록과 키가 지워집니다. http 주소로 보내는 질문과 키는 암호화되지 않습니다.",
+                                   "The address of your own vLLM server. Changing it clears this chat and key. Messages and keys sent to an http address are not encrypted."), size: 12)
                         }
                         if chat.provider.usesKey {
                             let label = chat.provider == .vllm
