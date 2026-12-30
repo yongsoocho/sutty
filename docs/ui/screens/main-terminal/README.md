@@ -81,4 +81,21 @@
 | --- | --- | --- | --- |
 | ![S02 기준 1280×800](windows/S02-standard.png) | ![S02 좁은 창 800×600](windows/S02-compact.png) | ![S02 중간 창 1040×700](windows/S02-medium.png) | ![S02 FHD 최대화 1920×1040](windows/S02-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-35)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S02-1](situations/S02-1.png) | 연결 중 | 노란 점과 CONNECTING. PTY 자리는 '터미널 닫힘' |
+| [S02-2](situations/S02-2.png) | Telnet 세션 | 헤더 아래 줄에 Telnet 표시. 상태 RUNNING |
+| [S02-3](situations/S02-3.png) | 헤더 오른쪽 클릭 메뉴 | 연결 정보 → 기록 시작/중지/저장/선택 저장/삭제. 할 수 없는 항목은 비활성 |
+| [S02-4](situations/S02-4.png) | SSH 연결 정보 | 폭 420, 고정폭 10.5, 복사 버튼. Windows 결함: 창 배경이 앱 테마가 아닌 기본 회색이다. CardBg로 맞춘다 |
+| [S02-5](situations/S02-5.png) | 인코딩 메뉴 | UTF-8 기본값 · EUC-KR · CP949 · ISO-8859-1. 이 세션에만 적용 |
+| [S02-6](situations/S02-6.png) | 출력 검색 | 터미널 오른쪽 위에 검색칸 · 위 · 아래 · 닫기 |
+| [S02-7](situations/S02-7.png) | 화면 복사 안내 | 복사 버튼 아래 그라데이션 말풍선, 약 1초 |
+| [S02-8](situations/S02-8.png) | 기록 시작 확인 | 비밀 정보가 포함될 수 있음을 알린다. 기본은 취소 |
+| [S02-10](situations/S02-10.png) | 기록 중 | 헤더 상태 왼쪽에 빨간 기록 표시 |
+| [S02-9](situations/S02-9.png) | 탭이 넘칠 때 | 좌우 화살표(폭 24)로 이동. +와 분할 버튼은 항상 보인다 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)

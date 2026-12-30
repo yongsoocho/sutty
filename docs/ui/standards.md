@@ -15,7 +15,7 @@ OS 차이로 실질적인 기능 접근이나 사용 흐름이 달라지면 예�
 
 - `screens/<screen>/README.md`: 관련 명세, 상태, 기준 이미지/버전/플랫폼, 필요한 상태별 이미지와 허용 차이. 정책 본문은 PRODUCT_SPEC에만 둔다.
 - `reference.png`: 해당 화면에서 소유자가 승인한 실제 앱 스크린샷. Windows/macOS 중 승인된 화면을 기준으로 삼되 코드와 동작의 우선순위를 바꾸지 않는다.
-- `screens/<screen>/windows/<S번호>-<크기>.png`, `states/<T번호>.png`: 승인 전 Windows 기준 후보(R27). 같은 캡처가 Figma에 있으며 화면이 바뀌면 함께 갱신한다.
+- `screens/<screen>/windows/<S번호>-<크기>.png`, `screens/<screen>/situations/<상황번호>.png`, `states/<T번호>.png`: 승인 전 Windows 기준 후보(R27). 같은 캡처가 Figma에 있으며 화면이 바뀌면 함께 갱신한다.
 - 필요한 경우 `windows.png` / `macos.png` 또는 `reference-<state>.png` 등 의미 있는 차이/상태만 보충한다. 반드시 README에 이유와 캡처 조건을 적고 중복 캡처는 생략한다.
 - 캡처마다 앱 버전(가능한 경우 커밋/태그), OS, 테마, 언어, 창 크기/배율 또는 재현에 필요한 조건, QA 및 승인 상태를 기록한다. PNG는 실제 앱 화면 위주로 자르고 식별 가능한 실서버·계정·IP·경로·명령 출력·비밀번호/API 키·개인정보가 없는 테스트 데이터만 사용한다. 민감 데이터를 마스킹한 원본을 커밋하지 않는다.
 - 승인 전 README 상태는 `Pending`, 승인된 기준만 `Approved`로 표시한다. 이미지가 없을 때는 미확정 상태를 유지한다. 미승인 임시 화면 또는 기존 버그를 기준으로 삼지 않는다.

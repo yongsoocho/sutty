@@ -93,6 +93,44 @@
 - 달라진 점은 이유와 함께 적었다. 이유가 'OS 관례'가 아니면 소유자에게 물었다
 - 확인하지 못한 것은 '미검증'으로 적었다
 
+## 9. 대화상자와 빈 화면 규칙
+
+- 실행 버튼은 왼쪽, 취소는 오른쪽. 순서를 바꾸지 않는다
+- 그라데이션(기본) 버튼은 안전한 쪽에 둔다. 삭제, 덮어쓰기, 붙여넣기, 운영 서버 실행은 취소가 기본이다. OTP 전송, 작업공간 복원, 이름 바꾸기는 실행이 기본이다
+- 무엇에 하는 일인지(서버, 경로, 개수)를 본문에서 다시 보여준다
+- 꼭 확인할 것이 있으면 체크박스를 두고, 체크 전에는 실행 버튼을 끈다
+- 입력칸이 있는 창과 Home 양식은 닫지 않고 그 자리에 이유를 쓴다. 다중 명령에서 대상을 고르지 않았을 때만 안내 창을 띄운다
+- 호스트, 명령, 터널, 폴더 목록이 비면 한 줄 안내만 둔다. SFTP를 쓸 수 없거나 열린 탭이 없을 때만 아이콘을 함께 쓴다
+
+## 10. 옮기지 말 Windows 결함
+
+| 번호 | Windows 결함 | macOS에서는 |
+| --- | --- | --- |
+| W1 | 터널을 추가하거나 시작한 직후 카드 글자가 비어 보인다 (S10-3) | 바로 표시 |
+| W2 | 터널 카드의 버튼에 글자가 없다 (S10-4) | '시작 / 다시 시도', '중지' 표시 |
+| W3 | SSH 연결 정보 창 배경이 앱 테마가 아닌 회색이다 (S02-4) | CardBg, CardBorder |
+| W4 | 새 탭 메뉴가 + 버튼이 아니라 탭 줄 왼쪽 끝에 열린다 (T23) | + 바로 아래 |
+| W5 | 입력칸 글자가 가운데보다 약 3 위에 있다 (S03) | 세로 가운데 |
+| W6 | 좁은 창의 아래 패널에서 전송 목록, AI 답변, 명령 결과가 0~1줄만 보인다 (D1) | 옮기지 않음. D1 결정에 따름 |
+
+W1은 창을 맨 앞에 두고 실제 화면을 찍어 확인했다. 원인은 조사하지 않았다.
+
+## 11. 화면별 상황 묶음
+
+| 묶음 | 담은 상황 | Figma | 문서 |
+| --- | --- | --- | --- |
+| 공통 대화상자 | OTP, 키 변경, Telnet 경고, 긴 붙여넣기, 작업공간 복원 | [12:16](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-16) | [보기](screens/connection-dialog/README.md) |
+| S02 터미널 | 연결 중, Telnet, 메뉴, 연결 정보, 인코딩, 검색, 복사, 기록, 탭 넘침 | [12:35](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-35) | [보기](screens/main-terminal/README.md) |
+| S03 Home | 인증 4종, 오류, 저장, 고급, Jump, 포워딩, Telnet, 한 줄 연결 | [12:70](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-70) | [보기](screens/home/README.md) |
+| S04 Hosts | 빈 목록, 검색, 메뉴, 편집, 복제, 별칭, 경로, 삭제 | [12:108](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-108) | [보기](screens/session-manager/README.md) |
+| S06 Transfers | 로컬 탭, SFTP 불가, 메뉴, 파일 작업, 검색, 비교, 충돌, 실패, 정지 | [12:143](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-143) | [보기](screens/transfer-queue/README.md) |
+| S07 Commands | 새 명령, 값 입력, 결과 없음, 실행 결과 | [12:206](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-206) | [보기](screens/commands/README.md) |
+| S08 AI 채팅 | 모델, 작성 중, 답변, 오류, 캡처 첨부, 대화 2개 | [12:227](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-227) | [보기](screens/ai-assistant/README.md) |
+| S09 Multi Command | 대상 없음, 선택, 확인 3종, 실행 중, 결과, SFTP | [12:258](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-258) | [보기](screens/multi-command/README.md) |
+| S10 세션 터널 | 추가, 잘못된 포트, 추가 직후, 수신 중, 충돌 | [12:295](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-295) | [보기](screens/tunnels/README.md) |
+| S12 분할 | 더 나눌 수 없음 | [12:315](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-315) | [보기](screens/split-view/README.md) |
+| S14 Settings | 테마 목록, 아래쪽 항목, Known Hosts, 로그, 번들, 초기화 | [12:323](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-323) | [보기](screens/settings/README.md) |
+
 ## 화면 목록과 Figma 노드
 
 | 번호 | 화면 | 명세 노드 | 도면 노드 | 전체 노드 | 문서 |
@@ -113,7 +151,7 @@
 | S14 | Settings | [3:127](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=3-127) | [5:1735](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=5-1735) | [3:126](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=3-126) | [settings](screens/settings/README.md) |
 | S21 | 열린 탭이 없을 때 | [3:151](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=3-151) | [5:1852](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=5-1852) | [3:150](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=3-150) | [home](screens/home/README.md) |
 
-4K 최대화, 설정 나머지 6개 항목, 밝은 테마, 영어 캡처는 Figma 페이지 ②와 ③에만 있다.
+4K 최대화, 설정 나머지 6개 항목, 밝은 테마, 영어, 상황별 좁은 창·FHD 캡처는 Figma 페이지 ②와 ③에만 있다.
 
 ## 상태와 메뉴
 

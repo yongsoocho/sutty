@@ -50,4 +50,29 @@
 | --- | --- | --- | --- |
 | ![S06 기준 1280×800](windows/S06-standard.png) | ![S06 좁은 창 800×600](windows/S06-compact.png) | ![S06 중간 창 1040×700](windows/S06-medium.png) | ![S06 FHD 최대화 1920×1040](windows/S06-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-143)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S06-0](situations/S06-0.png) | 로컬 탭일 때 | 내 PC 파일만 표시. 오른쪽 위에 SSH 연결… 버튼 |
+| [S06-1](situations/S06-1.png) | SFTP를 쓸 수 없는 서버 | 서버 목록 자리에 아이콘·제목·안내. 터미널은 계속 쓸 수 있다 |
+| [S06-2](situations/S06-2.png) | 서버 ⋯ 메뉴 | 경로 열기 · 새 폴더 / 폴더 비교 · 편집본 / 폴더 트리 |
+| [S06-3](situations/S06-3.png) | 폴더 트리 켬 | 경로 줄과 열 제목 사이. 최대 높이 145 |
+| [S06-4](situations/S06-4.png) | 내 PC ⋯ 메뉴 | 경로 열기 · 폴더 선택 · 탐색기에서 열기 / 폴더 트리 |
+| [S06-5](situations/S06-5.png) | 새 폴더 | 이름을 넣어야 만들기가 켜진다 |
+| [S06-6](situations/S06-6.png) | 파일 오른쪽 클릭 메뉴 | 다운로드 · 다른 이름으로 · 외부 편집기 · 이름 바꾸기 · 이동 · 권한 · 삭제 / 여기서 터미널 · 경로 복사 |
+| [S06-7](situations/S06-7.png) | 이름 바꾸기 | 현재 이름을 선택한 채로 연다 |
+| [S06-8](situations/S06-8.png) | 권한 변경 | 8진수 입력 |
+| [S06-9](situations/S06-9.png) | 파일 삭제 | 서버와 경로를 다시 보여준다. 기본은 취소 |
+| [S06-10](situations/S06-10.png) | 파일명 검색 | 두 단계 중 첫 창 |
+| [S06-11](situations/S06-11.png) | 검색 결과 | 항목을 골라 위치 열기 |
+| [S06-12](situations/S06-12.png) | 폴더 비교 | 차이와 이쪽에만 있는 항목. 닫기가 기본 |
+| [S06-13](situations/S06-13.png) | 같은 이름이 있음 | 건너뛰기가 처음 선택. 나머지에도 적용 체크. 기본은 전송 취소 |
+| [S06-14](situations/S06-14.png) | 전송 실패 | 목록 아래 빨간 이유, 큐 요약 '실패 1' |
+| [S06-15](situations/S06-15.png) | 큐 필터 | 상태 · 방향 · 대상 |
+| [S06-16](situations/S06-16.png) | 일시 정지 | 큐 요약 '이어받기 대기 1' |
+| [S06-17](situations/S06-17.png) | 전송 중 탭 닫기 | 무엇이 멈추는지 알린다. 기본은 계속 작업 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)

@@ -75,4 +75,22 @@
 | --- | --- | --- | --- |
 | ![S21 기준 1280×800](windows/S21-standard.png) | ![S21 좁은 창 800×600](windows/S21-compact.png) | ![S21 중간 창 1040×700](windows/S21-medium.png) | ![S21 FHD 최대화 1920×1040](windows/S21-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-70)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S03-1](situations/S03-1.png) | 개인 키 인증 | 파일 경로 + 찾기, 키 암호(선택) |
+| [S03-2](situations/S03-2.png) | Agent 인증 | 입력칸 대신 안내 상자 |
+| [S03-3](situations/S03-3.png) | OTP / MFA | 비밀번호 칸 아래에 안내 한 줄 |
+| [S03-4](situations/S03-4.png) | 주소 없이 연결을 누름 | 연결 버튼 바로 위에 빨간 글 한 줄. 창을 띄우지 않는다 |
+| [S03-5](situations/S03-5.png) | 값을 입력한 상태 | 포커스 칸은 AccentBlue 테두리와 지우기 × |
+| [S03-6](situations/S03-6.png) | 저장 및 분류 펼침 | 저장 체크 → 자격 증명 저장 → 그룹 → 환경 → 즐겨찾기 → 태그 |
+| [S03-7](situations/S03-7.png) | 고급 옵션 펼침 | Bastion 1회 사용 → 연결 경로 → 엄격 경로 → 연결 유지 → 포트 포워딩 |
+| [S03-8](situations/S03-8.png) | SSH Jump 경로 | 경로를 고르면 필요한 칸만 아래에 나타난다 |
+| [S03-9](situations/S03-9.png) | 포트 포워딩 Local | 바인드 주소·포트, 대상 주소·포트 |
+| [S03-10](situations/S03-10.png) | Telnet 선택 | 사용자·인증·고급 옵션이 사라지고 주소와 포트만 남는다 |
+| [S03-11](situations/S03-11.png) | 한 줄 연결 입력 | 즐겨찾기 별과 열기 버튼 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)

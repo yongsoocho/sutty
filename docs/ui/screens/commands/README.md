@@ -37,4 +37,15 @@
 | --- | --- | --- | --- |
 | ![S07 기준 1280×800](windows/S07-standard.png) | ![S07 좁은 창 800×600](windows/S07-compact.png) | ![S07 중간 창 1040×700](windows/S07-medium.png) | ![S07 FHD 최대화 1920×1040](windows/S07-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-206)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S07-1](situations/S07-1.png) | 새 명령 펼침 | 이름 → 명령 → $1 안내 → 추가 |
+| [S07-2](situations/S07-2.png) | 값이 필요한 명령 | 카드 안에 값 입력칸과 실행 버튼 |
+| [S07-3](situations/S07-3.png) | 검색 결과 없음 | '저장된 명령이 없습니다' |
+| [S07-4](situations/S07-4.png) | 실행 결과 | SSH 탭은 세션 도구로 바뀌고 아래에 결과와 종료 코드 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)

@@ -42,4 +42,18 @@
 | --- | --- | --- | --- |
 | ![S14 기준 1280×800](windows/S14-standard.png) | ![S14 좁은 창 800×600](windows/S14-compact.png) | ![S14 중간 창 1040×700](windows/S14-medium.png) | ![S14 FHD 최대화 1920×1040](windows/S14-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-323)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S14-1](situations/S14-1.png) | 테마 목록 열림 | 현재 밝기의 테마만, 기본 테마가 맨 위 |
+| [S14-2](situations/S14-2.png) | 터미널 항목 아래쪽 | 스위치는 제목 → 스위치 + 현재 뜻 |
+| [S14-3](situations/S14-3.png) | 연결 항목 아래쪽 | 가져오기 → SFTP 재시도 → 검증 → 충돌 정책 |
+| [S14-4](situations/S14-4.png) | Known Hosts 펼침 | 경고 → 신뢰한 키 → 보안 활동 |
+| [S14-5](situations/S14-5.png) | 진단 로그 펼침 | 개인정보 안내 → 검색 → 단계 → 목록 → 상세 |
+| [S14-6](situations/S14-6.png) | 지원 번들 펼침 | 무엇을 넣고 빼는지 먼저 보여준다 |
+| [S14-7](situations/S14-7.png) | 설정 초기화 확인 | 실행 버튼만 빨강. 기본은 아니오 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)

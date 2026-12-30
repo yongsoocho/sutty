@@ -41,4 +41,16 @@
 | --- | --- | --- | --- |
 | ![S10 기준 1280×800](windows/S10-standard.png) | ![S10 좁은 창 800×600](windows/S10-compact.png) | ![S10 중간 창 1040×700](windows/S10-medium.png) | ![S10 FHD 최대화 1920×1040](windows/S10-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-295)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S10-1](situations/S10-1.png) | 터널 추가 | 종류 → 바인드 → 수신 포트 → 목적지. 추가만 하고 시작하지 않는다 |
+| [S10-2](situations/S10-2.png) | 잘못된 포트 | 창을 닫지 않고 아래에 이유를 표시 |
+| [S10-3](situations/S10-3.png) | 터널 추가 직후 | Windows 결함: 카드 글자가 비어 보인다. 옮기지 않는다 |
+| [S10-4](situations/S10-4.png) | 수신 중 | 주소 12 고정폭 → 상태 → 버튼. Windows 결함: 버튼 글자가 비어 있다. '시작 / 다시 시도'와 '중지'가 보여야 한다 |
+| [S10-5](situations/S10-5.png) | 포트 충돌 | 위에 한 줄, 해당 카드에 빨간 이유 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)

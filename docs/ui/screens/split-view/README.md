@@ -69,4 +69,12 @@
 | --- | --- | --- | --- |
 | ![S13 기준 1280×800](windows/S13-standard.png) | ![S13 좁은 창 800×600](windows/S13-compact.png) | ![S13 중간 창 1040×700](windows/S13-medium.png) | ![S13 FHD 최대화 1920×1040](windows/S13-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-315)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S12-1](situations/S12-1.png) | 더 나눌 수 없음 | 아래 가운데 알림 한 줄. 창을 띄우지 않는다 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)

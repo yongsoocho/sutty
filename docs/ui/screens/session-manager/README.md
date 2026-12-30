@@ -73,4 +73,21 @@
 | --- | --- | --- | --- |
 | ![S05 기준 1280×800](windows/S05-standard.png) | ![S05 좁은 창 800×600](windows/S05-compact.png) | ![S05 중간 창 1040×700](windows/S05-medium.png) | ![S05 FHD 최대화 1920×1040](windows/S05-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-108)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S04-0](situations/S04-0.png) | 저장한 호스트 없음 | 검색칸 아래 안내 한 줄만. 구역 제목과 보기 전환은 숨긴다 |
+| [S04-1](situations/S04-1.png) | 검색 중 | 모든 구역에서 이름·주소·태그로 거른다 |
+| [S04-2](situations/S04-2.png) | 검색 결과 없음 | '검색 결과가 없습니다' |
+| [S04-3](situations/S04-3.png) | 카드 오른쪽 클릭 메뉴 | 내 접속 경로 · 연결 정보 편집 · 이름·그룹·태그 편집 · 복제 · 인증 별칭 · 삭제 |
+| [S04-4](situations/S04-4.png) | 이름·그룹·태그 편집 | 이름 → 그룹 → 태그(줄마다 하나, 최대 16개) → 환경 |
+| [S04-5](situations/S04-5.png) | 호스트 복제 | 새 이름만 묻는다. 비밀번호 연결은 복제하지 않는다 |
+| [S04-6](situations/S04-6.png) | 인증 별칭 | 공유할 때 쓰는 논리 이름 |
+| [S04-7](situations/S04-7.png) | 내 접속 경로 | 이번만 연결 · 내 기본값으로 저장 · 취소 |
+| [S04-8](situations/S04-8.png) | 연결 정보 편집 | Home 양식을 그대로 쓰고 값을 채운다. 연결에 성공하면 갱신 |
+| [S04-9](situations/S04-9.png) | 저장 호스트 삭제 | 접속 기록은 남는다고 알린다. 기본은 취소 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)

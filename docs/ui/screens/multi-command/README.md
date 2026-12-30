@@ -40,4 +40,19 @@
 | --- | --- | --- | --- |
 | ![S09 기준 1280×800](windows/S09-standard.png) | ![S09 좁은 창 800×600](windows/S09-compact.png) | ![S09 중간 창 1040×700](windows/S09-medium.png) | ![S09 FHD 최대화 1920×1040](windows/S09-fhd.png) |
 
+## 상황별 화면
+
+mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-258)에 함께 있다.
+
+| 번호 | 상황 | 기준 |
+| --- | --- | --- |
+| [S09-1](situations/S09-1.png) | 대상을 고르지 않음 | 안내 창, 확인 버튼 하나 |
+| [S09-2](situations/S09-2.png) | 여러 세션 선택 | 선택 수를 알약에 표시 |
+| [S09-3](situations/S09-3.png) | 터미널 입력이 섞인 실행 | 노란 경고와 동의 체크. 체크 전에는 승인 비활성 |
+| [S09-4](situations/S09-4.png) | 실행 전 대상 확인 | 방식·이름·주소·명령을 모두 보여준다. 기본은 취소 |
+| [S09-5](situations/S09-5.png) | 운영 서버 재확인 | 운영으로 표시한 세션이 있으면 한 번 더 묻는다 |
+| [S09-6](situations/S09-6.png) | 실행 중 | 입력을 잠그고 취소 요청 버튼을 표시 |
+| [S09-7](situations/S09-7.png) | 결과 | 칸마다 명령·출력·종료 코드 |
+| [S09-8](situations/S09-8.png) | 다중 SFTP 펼침 | 대상 폴더 → 파일/폴더 업로드 → 경로 다운로드 |
+
 [표준 관리 규칙](../../standards.md) · [UI 화면 목록](../../README.md) · [Windows 기준과 macOS 작업 지침](../../figma.md)
