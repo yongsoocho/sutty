@@ -671,6 +671,7 @@
     event.stopPropagation();
     if (!event.repeat) {
       if (shortcut.action.startsWith('focus')) {
+        autosuggest.pause();
         move = ++nextMove;
         post({ type: 'appShortcut', action: shortcut.action, id: move });
       } else post({ type: 'appShortcut', action: shortcut.action });
@@ -777,7 +778,7 @@
     }
 
     // Shift+Tab accepts a visible suggestion. Tab itself always goes to the shell.
-    if (autosuggest.key(event)) {
+    if (!move && !composition && autosuggest.key(event)) {
       event.preventDefault();
       return false;
     }

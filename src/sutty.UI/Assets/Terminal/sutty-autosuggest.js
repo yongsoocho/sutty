@@ -12,16 +12,16 @@
   //
   // The page never guesses from the look of a prompt. A suggestion is shown only when the text
   // between a known start point and the cursor is exactly what the engine expects there:
-  //   cert: the shell marked its prompt (OSC 133;B), so the line belongs to a shell.
+  //   cert: a public prompt mark (OSC 133;B), insufficient for personal history.
   //   echo: no marker. The keys typed since Enter came back unchanged at the cursor.
-  // Learned commands are offered on cert lines only: an echoed line may belong to any program.
+  // Personal history requires our session's status report followed by its prompt, not a public mark alone.
   // Once a session has marked a prompt, its unmarked lines are not used at all.
   // Plain keys are never delayed or changed. Tab always goes to the shell. Only Shift+Tab is
   // taken, and only on a line the engine has verified.
 
   const minimumInput = 2;
   const maximumCommand = 200;
-  const maximumHistory = 400;
+  const maximumHistory = 200;
   const maximumRows = 3;
   // How long the screen may lag behind the keys before the line is given up.
   const patience = 1500;
@@ -146,6 +146,7 @@
       // Two lists, each best first: learned commands, then the built-in ones.
       this.lists = [{ items: [], keys: [] }, { items: [], keys: [] }];
       this.marked = false;
+      this.expectPrompt = false;
       this.swallow = false;
       this.line = null;
       this.ghost = null;
@@ -181,11 +182,15 @@
         const seed = seeds[config?.shell] || [];
         this.ignoreCase = config?.shell === 'powershell' || config?.shell === 'cmd';
         this.echoAllowed = level > 0 && config?.echo === true;
-        this.nonce = typeof config?.nonce === 'string' && /^[0-9a-f]{16,64}$/.test(config.nonce) ? config.nonce : '';
+        const nonce = typeof config?.nonce === 'string' && /^[0-9a-f]{16,64}$/.test(config.nonce) ? config.nonce : '';
+        if (nonce !== this.nonce) {
+          this.clear();
+          this.nonce = nonce;
+        }
         // Shells where Shift+Tab is not bound take its bytes as stray input.
         this.swallow = config?.shell === 'aix';
         // What was stored under an older rule is checked against today's rule as it is loaded.
-        const learned = level === 2 && Array.isArray(config?.items)
+        const learned = level === 2 && nonce && Array.isArray(config?.items)
           ? config.items.filter(isLearnable).slice(0, maximumHistory)
           : [];
         this.lists = [this.list(learned), this.list(seed)];
@@ -224,6 +229,7 @@
     }
 
     clear() {
+      this.expectPrompt = false;
       this.hide();
       const line = this.line;
       const submitted = this.submitted;
@@ -236,7 +242,7 @@
     }
 
     newLine(mode) {
-      return { mode, marker: null, x: 0, text: '', anchored: false, sync: false, dirty: false, pasted: false,
+      return { mode, marker: null, x: 0, text: '', anchored: false, sync: false, dirty: false, personal: false,
         pending: 0, touched: 0 };
     }
 
@@ -291,10 +297,12 @@
 
     // Noted even while the feature is off, so that turning it on works at the prompt already shown.
     promptMark(data) {
-      if (typeof data !== 'string' || data[0] !== 'B') return;
+      if (typeof data !== 'string' || (data !== 'B' && !data.startsWith('B;'))) return;
       const buffer = this.terminal.buffer.active;
       this.marked = true;
       const line = this.newLine('cert');
+      line.personal = this.expectPrompt && this.level === 2;
+      this.expectPrompt = false;
       line.promptX = buffer.cursorX;
       line.promptY = buffer.baseY + buffer.cursorY;
       line.typeAhead = this.typeAhead;
@@ -312,11 +320,12 @@
     status(data) {
       if (!this.nonce || typeof data !== 'string') return;
       const prefix = 'sutty-cmd;' + this.nonce + ';';
-      if (!data.startsWith(prefix)) return;
+      if (!data.startsWith('sutty-cmd;')) return;
+      this.expectPrompt = data.startsWith(prefix) && /^\d{1,3}$/.test(data.slice(prefix.length));
       const submitted = this.submitted;
       this.submitted = null;
       if (!submitted) return;
-      const shown = this.read(submitted, true);
+      const shown = this.expectPrompt ? this.read(submitted, true) : null;
       this.drop(submitted);
       if (this.level !== 2 || data.slice(prefix.length) !== '0' || shown === null) return;
       // The line still on the screen must be the line that was sent.
@@ -331,6 +340,7 @@
     input(data, kind) {
       this.guard(() => {
         if (typeof data !== 'string' || !data) return;
+        this.expectPrompt = false;
         if (!this.level) {
           // Keys the engine did not follow: this line's text is not known any more.
           if (this.line) this.line.dirty = true;
@@ -396,8 +406,9 @@
       this.plain = false;
       const line = this.line;
       if (!line) return;
-      if (pasted) line.pasted = true;
-      if (line.mode === 'echo') { line.dirty = true; return; }
+      // After a paste or shell edit the screen cannot establish what the user typed.
+      line.personal = false;
+      if (pasted || line.mode === 'echo') { line.dirty = true; return; }
       if (!line.anchored) this.anchor(line);
       line.sync = true;
     }
@@ -419,11 +430,7 @@
       const stale = this.submitted;
       this.submitted = null;
       this.drop(stale);
-      if (this.level === 2 && this.nonce && line?.mode === 'cert' && line.anchored &&
-          !line.dirty && !line.pasted) {
-        if (line.sync) line.text = (this.read(line, false) || '').trimEnd();
-        if (line.text) this.submitted = line;
-      }
+      if (this.level === 2 && line?.personal && !line.dirty && line.text) this.submitted = line;
       this.line = this.echoLine();
       this.drop(line);
     }
@@ -461,7 +468,10 @@
       else if (seen !== line.text) {
         // Keys or erasures on their way: nothing is decided until the screen catches up.
         if (line.pending && this.now() - line.touched < patience) return;
-        if (line.mode === 'cert') { line.sync = true; line.text = seen; } else { line.dirty = true; this.hide(); return; }
+        if (line.mode !== 'cert') { line.dirty = true; this.hide(); return; }
+        line.personal = false;
+        line.sync = true;
+        line.text = seen;
       }
       line.pending = 0;
       this.suggest(line);
@@ -484,7 +494,7 @@
     }
 
     suggest(line) {
-      const candidate = this.match(line.text, line.mode === 'cert');
+      const candidate = this.match(line.text, line.personal);
       if (!candidate) return this.hide();
       const buffer = this.terminal.buffer.active;
       const suffix = candidate.slice(line.text.length);
@@ -511,7 +521,7 @@
     }
 
     // Focus left the terminal, or an input method started composing.
-    pause() { this.guard(() => this.hide()); }
+    pause() { this.guard(() => this.spoil()); }
     resume() { this.guard(() => this.afterWrite()); }
 
     // --- Shift+Tab -----------------------------------------------------------------------

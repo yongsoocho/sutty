@@ -84,7 +84,7 @@ public static class TerminalCommandHistoryStore
                 ON CONFLICT(scope, command) DO UPDATE SET
                     success_count = success_count + 1, last_success_utc = excluded.last_success_utc;
                 DELETE FROM terminal_command_history
-                WHERE scope = $scope AND command <> $command AND command NOT IN (
+                WHERE scope = $scope AND command NOT IN (
                     SELECT command FROM terminal_command_history WHERE scope = $scope
                     ORDER BY success_count DESC, last_success_utc DESC LIMIT $limit);
                 DELETE FROM terminal_command_history

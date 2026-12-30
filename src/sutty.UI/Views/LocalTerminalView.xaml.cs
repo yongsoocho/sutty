@@ -237,7 +237,8 @@ public sealed partial class LocalTerminalView : UserControl
     // A program started by a launch plan and a Telnet host have no such marks, and stay as they are.
     private void UpdateAutosuggestTarget()
     {
-        if (IsTelnet || _launchPlan is not null || Terminal is not WindowsConPtyTerminal local)
+        if (IsTelnet || _launchPlan is not null || Terminal is not WindowsConPtyTerminal local ||
+            local.TerminalState != TerminalState.Open)
         {
             _autosuggest.SetTarget(string.Empty, echo: false, null, null);
             return;
@@ -365,12 +366,9 @@ public sealed partial class LocalTerminalView : UserControl
             // Say why, in the tab. A tooltip on the status alone is easy to miss.
             if (IsTelnet && state == TerminalState.Failed)
                 TerminalSurface.Write(Encoding.UTF8.GetBytes($"\r\n[sutty: {TelnetFailure()}]\r\n"));
+            UpdateAutosuggestTarget();
             if (state == TerminalState.Open)
-            {
-                // Each start of the shell has a new nonce.
-                UpdateAutosuggestTarget();
                 TerminalSurface.FocusOnReady();
-            }
         });
     }
 

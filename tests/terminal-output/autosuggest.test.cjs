@@ -9,6 +9,7 @@ const { Terminal } = require('../../src/sutty.UI/Assets/Terminal/xterm-6.0.0.js'
 const Autosuggest = require('../../src/sutty.UI/Assets/Terminal/sutty-autosuggest.js');
 
 const nonce = '0123456789abcdef0123456789abcdef';
+const sessionPrompt = '\x1b]777;sutty-cmd;' + nonce + ';0\x07\x1b]133;A\x07$ \x1b]133;B\x07';
 const backTab = { key: 'Tab', shiftKey: true, ctrlKey: false, altKey: false, metaKey: false, repeat: false };
 
 function fixture(config, columns = 60) {
@@ -277,7 +278,7 @@ test('turning the feature on works at the prompt that is already shown', async (
 test('level 2 learns a line only when this session reports its success', async () => {
   const run = async (line, status, options = {}) => {
     const f = fixture({ level: 2, shell: 'powershell', echo: false, nonce });
-    await f.write('\x1b]133;B\x07PS> ');
+    await f.write(sessionPrompt);
     if (options.paste) {
       f.engine.input(line, 'paste');
       await f.write(line);
@@ -307,7 +308,7 @@ test('level 1 never learns, and a learned command ranks above the built-in one',
   assert.deepEqual(one.learned, []);
 
   const two = fixture({ level: 2, shell: 'linux', echo: false, nonce, items: ['df -hT', 'bad\titem', 7] });
-  await two.write('\x1b]133;B\x07$ ');
+  await two.write(sessionPrompt);
   await two.type('df');
   assert.equal(two.ghost(), ' -hT');
 });
@@ -323,14 +324,65 @@ test('learned commands are never offered on a line the shell did not mark', asyn
 
   // The same list at a marked prompt.
   const marked = fixture({ level: 2, shell: 'linux', echo: true, nonce, items: ['df -h /demo'] });
-  await marked.write('\x1b]133;B\x07$ ');
+  await marked.write(sessionPrompt);
   await marked.type('df');
   assert.equal(marked.ghost(), ' -h /demo');
 });
 
+test('a public prompt alone cannot recall or learn personal commands', async () => {
+  for (const session of ['', nonce]) {
+    const f = fixture({ level: 2, nonce: session, items: ['df -h /demo'] });
+    await f.write('$ \x1b]133;B\x07');
+    await f.type('df');
+    assert.equal(f.ghost(), ' -h', 'built-in only');
+    await f.type(' -hT');
+    f.engine.input('\r', 'typed');
+    await f.write('\r\n' + sessionPrompt);
+    assert.deepEqual(f.learned, [], 'later success cannot certify an earlier public prompt');
+    await f.write('$ \x1b]133;B\x07');
+    await f.type('df');
+    assert.equal(f.ghost(), ' -h', 'a report belongs to only one prompt');
+  }
+});
+
+test('changing the session invalidates the old suggestion and pending command', async () => {
+  const f = fixture({ level: 2, nonce, items: ['df -hT'] });
+  await f.write(sessionPrompt);
+  await f.type('df');
+  assert.equal(f.ghost(), ' -hT');
+  const next = 'f'.repeat(32);
+  f.engine.configure({ level: 2, shell: 'linux', nonce: next });
+  assert.equal(f.ghost(), null);
+  assert.equal(f.engine.key(backTab), false);
+  await f.write('\r\n' + sessionPrompt.replace(nonce, next));
+  await f.type('df -hT');
+  f.engine.input('\r', 'typed');
+  f.engine.configure({ level: 2, shell: 'linux', nonce });
+  await f.write('\r\n' + sessionPrompt);
+  assert.deepEqual(f.learned, []);
+});
+
+test('paste and focus loss invalidate the suggestion even when further output arrives', async () => {
+  const f = fixture({ level: 2, nonce, items: ['df -hT'] });
+  await f.write(sessionPrompt);
+  f.engine.input('df', 'paste');
+  await f.write('df');
+  assert.equal(f.ghost(), null);
+  f.engine.input('\r', 'typed');
+  await f.write('\r\n' + sessionPrompt);
+  await f.type('df');
+  assert.equal(f.ghost(), ' -hT');
+  f.engine.pause();
+  await f.write('\x1b[0m');
+  f.engine.resume();
+  assert.equal(f.ghost(), null);
+  assert.equal(f.engine.key(backTab), false);
+  assert.deepEqual(f.sent, []);
+});
+
 test('once a shell marks its prompts, a line without a mark offers nothing', async () => {
   const f = fixture({ level: 2, shell: 'linux', echo: true, nonce, items: ['df -h /demo'] });
-  await f.write('\x1b]133;B\x07$ ');
+  await f.write(sessionPrompt);
   await f.type('./ask');
   f.engine.input('\r', 'typed');
   await f.write('\r\nName: ');
@@ -340,7 +392,7 @@ test('once a shell marks its prompts, a line without a mark offers nothing', asy
   assert.deepEqual(f.sent, []);
   f.engine.input('\r', 'typed');
   // Keys were typed since the last mark, so this prompt counts only with the mark at its end.
-  await f.write('\r\n$ \x1b]133;B\x07');
+  await f.write('\r\n' + sessionPrompt);
   await f.type('df');
   assert.equal(f.ghost(), ' -h /demo', 'the next marked prompt works again');
 });
@@ -348,7 +400,7 @@ test('once a shell marks its prompts, a line without a mark offers nothing', asy
 test('a command learned in this session is offered at once, and stored text is checked again', async () => {
   const f = fixture({ level: 2, shell: 'powershell', echo: false, nonce,
     items: ['Remove-Item C:\\temp\\a.txt', 'kubectl -n qa delete pod demo', 'Get-Volume -DriveLetter C'] });
-  await f.write('\x1b]133;B\x07PS> ');
+  await f.write(sessionPrompt);
   await f.type('Get-Process -Name sutty');
   f.engine.input('\r', 'typed');
   await f.write('\r\n\x1b]777;sutty-cmd;' + nonce + ';0\x07\x1b]133;B\x07PS> ');

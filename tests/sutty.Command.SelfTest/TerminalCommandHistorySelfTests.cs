@@ -31,10 +31,17 @@ internal static class TerminalCommandHistorySelfTests
         assert(trimmed.Count == TerminalCommandHistoryStore.MaxPerScope && trimmed[0] == "uptime",
             "a scope keeps its limit and its most used command");
 
+        // At capacity a first success can rank below every retained row.
+        foreach (var command in trimmed)
+            TerminalCommandHistoryStore.RecordSuccess(server, command);
+        TerminalCommandHistoryStore.RecordSuccess(server, "df -h /demo");
+        assert(!TerminalCommandHistoryStore.Load(server).Contains("df -h /demo"),
+            "a less frequent command does not displace the top commands");
+
         TerminalCommandHistoryStore.RecordSuccess(other, "hostname");
         assert(TerminalCommandHistoryStore.Clear() == TerminalCommandHistoryStore.MaxPerScope + 1 &&
                TerminalCommandHistoryStore.Load(server).Count == 0 &&
                TerminalCommandHistoryStore.Load(other).Count == 0,
-            "clearing removes every learned command");
+            "the stored row count respects the scope limit before clearing");
     }
 }

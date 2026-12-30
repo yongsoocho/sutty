@@ -1785,3 +1785,24 @@ test('an inline suggestion is drawn outside the text and only Shift+Tab types it
     assert.equal((await inputs()).at(-1), '\x1b[Z');
   } finally { await f.close(); }
 });
+
+test('a pane move cannot accept the previous terminal suggestion', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    await f.send({ type: 'paneNavigation', paneNavigation: true });
+    await f.send({ type: 'autosuggest', level: 1, shell: 'linux', echo: true });
+    await f.send({ type: 'focus' });
+    await f.write('$ ');
+    for (const character of 'df') {
+      await f.page.keyboard.press(character);
+      await f.write(character);
+    }
+    await f.page.waitForFunction(() => document.querySelector('.sutty-ghost')?.textContent === ' -h');
+    await f.page.keyboard.press('Control+Alt+ArrowRight');
+    await f.page.keyboard.press('Shift+Tab');
+    const events = await f.page.evaluate(() => window.__suttyTest.messages
+      .filter(m => ['appShortcut', 'moveKey', 'input'].includes(m.type)).slice(-2));
+    assert.equal(events[0].action, 'focusRight');
+    assert.deepEqual(events[1], { version: 1, type: 'moveKey', id: events[0].id, data: '\x1b[Z' });
+  } finally { await f.close(); }
+});

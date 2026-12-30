@@ -294,14 +294,10 @@ namespace sutty.UI.Views
                 UpdateTerminalStatus(state);
                 UpdateStatusPill(ShownState);
                 UpdateReconnectAction(ShownState);
+                _shellIntegrationNonce = string.Empty;
+                UpdateAutosuggestTarget();
                 if (state == TerminalState.Open)
-                {
-                    // A new shell has none of the previous shell's prompt hooks, and only now
-                    // is the server's key known.
-                    _shellIntegrationNonce = string.Empty;
-                    UpdateAutosuggestTarget();
                     TerminalSurface.FocusOnReady();
-                }
             });
         }
 
@@ -309,6 +305,11 @@ namespace sutty.UI.Views
         private void UpdateAutosuggestTarget()
         {
             if (IsDetached) return;
+            if (Session.TerminalState != TerminalState.Open)
+            {
+                _autosuggest.SetTarget(string.Empty, echo: false, null, null);
+                return;
+            }
             // Nothing is run on the server to find out what it is. A Saved Host tagged "aix"
             // gets the AIX list; every other SSH server gets the Linux one.
             var shell = Session.Info.Tags.Any(tag =>

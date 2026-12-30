@@ -46,7 +46,7 @@ internal sealed class TerminalAutosuggestBinding
         nonce ??= string.Empty;
         scope = scope is { Length: > 0 and <= TerminalCommandHistoryStore.MaxScopeLength } ? scope : string.Empty;
         if (_shell == shell && _echo == echo && _nonce == nonce && _scope == scope) return;
-        if (_scope != scope) _items = null;
+        if (_scope != scope || _nonce != nonce) _items = null;
         (_shell, _echo, _nonce, _scope) = (shell, echo, nonce, scope);
         Refresh();
     }
@@ -58,14 +58,16 @@ internal sealed class TerminalAutosuggestBinding
         var level = _shell.Length == 0 ? 0 : Math.Clamp(SettingsService.Current.TerminalAutosuggestLevel, 0, 2);
         // The built-in list needs no database, so it is in effect at once. What was learned stays
         // as it was until the one read below returns.
-        var personal = level == 2 && _scope.Length > 0;
-        Configure(level, personal ? _items : null);
+        var personal = level == 2 && _scope.Length > 0 && _nonce.Length > 0;
+        if (!personal) _items = null;
+        Configure(level, _items);
         if (personal)
             _ = LoadAsync(generation, level, _scope);
     }
 
     private void Configure(int level, string[]? items, bool send = true) =>
-        _surface.ConfigureAutosuggest(level, _shell, _echo && AllowEchoVerifiedLines, _nonce, items, send);
+        _surface.ConfigureAutosuggest(level, _shell, _echo && AllowEchoVerifiedLines,
+            level == 2 && _scope.Length > 0 ? _nonce : string.Empty, items, send);
 
     private async Task LoadAsync(int generation, int level, string scope)
     {
@@ -89,6 +91,7 @@ internal sealed class TerminalAutosuggestBinding
     {
         // Learned only at level 2, only for a known scope, and only from a shell whose
         // success reports carry this session's nonce.
+        var generation = _generation;
         var scope = _scope;
         if (scope.Length == 0 || _nonce.Length == 0 ||
             SettingsService.Current.TerminalAutosuggestLevel != 2 ||
@@ -104,7 +107,7 @@ internal sealed class TerminalAutosuggestBinding
         }
         // The page already offers this command: it added it to its own list when it reported it.
         // Nothing is read back and nothing is sent. The copy here only serves a page that reloads.
-        if (scope != _scope) return;
+        if (generation != _generation) return;
         var items = new System.Collections.Generic.List<string> { command };
         foreach (var item in _items ?? [])
             if (item != command && items.Count < TerminalCommandHistoryStore.MaxPerScope) items.Add(item);
