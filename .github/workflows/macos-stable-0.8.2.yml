@@ -1,0 +1,98 @@
+name: Publish Sutty 0.8.2 for macOS
+
+# Owner-approved one-time stable promotion; only the exact successful manual native CI artifact.
+on:
+  workflow_run:
+    workflows: [macOS CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: stable-macos-v0.8.2
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: macos-v0.8.2
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify source, CI and absence of an existing release or tag
+        id: ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+          for endpoint in "releases/tags/$TAG" "git/ref/tags/$TAG"; do
+            if existing=$(gh api "repos/$GH_REPO/$endpoint" 2>&1); then
+              echo "Existing $endpoint; refusing overwrite"; exit 1
+            elif [[ "$existing" != *"(HTTP 404)"* ]]; then
+              echo "$existing"; exit 1
+            fi
+          done
+          workflow=469492811
+          run=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?branch=main&event=workflow_dispatch&head_sha=$GITHUB_SHA&per_page=10" --jq '.workflow_runs[0]')
+          if [[ -z "$run" || "$run" == null ]] || ! jq -e --arg sha "$GITHUB_SHA" --arg repo "$GH_REPO" --argjson workflow "$workflow" '.workflow_id == $workflow and .status == "completed" and .conclusion == "success" and .head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and .event == "workflow_dispatch"' <<< "$run" >/dev/null; then
+            echo "Waiting for successful manual native CI on $GITHUB_SHA"; exit 0
+          fi
+          echo "run=$(jq -r .id <<< "$run")" >> "$GITHUB_OUTPUT"
+      - name: Verify, publish and redownload native arm64 ZIP
+        if: steps.ci.outputs.run != ''
+        env:
+          MAC_RUN: ${{ steps.ci.outputs.run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir input release
+          gh run download "$MAC_RUN" -n sutty-macos-arm64-dev -D input
+          [[ "$(find input -type f | wc -l)" -eq 1 ]]
+          test -s input/sutty-macos-arm64-dev.zip
+          zip="sutty-$TAG-macos-arm64.zip"
+          cp input/sutty-macos-arm64-dev.zip "release/$zip"
+          cd release
+          unzip -t "$zip"
+          python3 - "$zip" <<'PY'
+          import plistlib, struct, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              info = plistlib.loads(z.read('Sutty.app/Contents/Info.plist'))
+              assert info['CFBundleShortVersionString'] == '0.8.2', info
+              assert info['CFBundleExecutable'] == 'Sutty', info
+              with z.open('Sutty.app/Contents/MacOS/Sutty') as f:
+                  magic, cpu = struct.unpack('<II', f.read(8))
+              assert (magic, cpu) == (0xfeedfacf, 0x0100000c), (magic, cpu)
+          PY
+          sha256sum "$zip" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          [[ "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+          cat > notes.md <<EOF
+          ## Sutty 0.8.2 — macOS arm64
+
+          Stable macOS release for Apple Silicon (M1 or later), macOS 14+. Intel Macs are not supported. Windows 0.8.2 is published independently as v0.8.2.
+
+          - Ad hoc signed app ZIP; **not Developer ID signed or notarized**. Gatekeeper may block first launch; existing Keychain credentials may need to be entered again after an update.
+          - Verify SHA256SUMS.txt before extracting. Native CI, version, arm64 and ZIP integrity checks completed; any skipped Korean IME UI tests remain NOT TESTED. External live-server, real vLLM and owner-device QA are NOT TESTED.
+
+          Apple Silicon 전용 정식 배포입니다. Developer ID 서명·공증은 이번 버전에 한해 예외 승인되었으며 첫 실행 제한 및 키체인 자격증명 재입력 가능성이 있습니다. 실사용 QA는 미검증입니다.
+
+          Source: $GITHUB_SHA
+          [Native CI](https://github.com/$GH_REPO/actions/runs/$MAC_RUN)
+          EOF
+          gh release create "$TAG" "$zip" SHA256SUMS.txt --target "$GITHUB_SHA" --title "Sutty $TAG — Apple Silicon arm64" --notes-file notes.md --draft
+          gh release edit "$TAG" --draft=false --prerelease=false --latest=false
+          gh release view "$TAG" --json isDraft,isPrerelease,assets,url | jq -e --arg zip "$zip" '.isDraft == false and .isPrerelease == false and ([.assets[].name] | sort) == ([$zip,"SHA256SUMS.txt"] | sort)'
+          mkdir verify
+          gh release download "$TAG" --dir verify --pattern "$zip" --pattern SHA256SUMS.txt
+          (cd verify && sha256sum -c SHA256SUMS.txt && unzip -tq "$zip")
+          cmp SHA256SUMS.txt verify/SHA256SUMS.txt
+          [[ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
