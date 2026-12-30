@@ -121,6 +121,8 @@
 | **12-30 R27 · 유효 작업 영역 및 D1~D5 확정** | OS 배율 적용 후 약 1920×1080 이상에 최적화, 작은 창은 핵심 접근과 결함 방지 우선. D1 최소 4행 강제 없음·필요 최소 스크롤, D2 넓은 창 기본 패널 420(폭 1600 이상, 사용자 지정 우선), D3 기존 독립 분기점 1100/960 유지, D4 위아래 배치 서버 위/로컬 아래, D5 최초 1920×1080 논리 단위·작업 영역 제한·이후 사용자 크기 보존. | 소유자 명시 승인 · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · [작업 지침](ui/figma.md) · README/홈페이지 안내 [#354](https://github.com/yongsoocho/sutty/issues/354). 정책만 확정, 구현/실기 QA/도면·기준 이미지 갱신/출시 별도. |
 | **12-30 R07 · vLLM의 macOS 포함** | Windows에 구현되어 출시된 기능은 macOS도 같은 동작으로 포함한다. Windows v0.8.1에 들어 있는 직접 운영 vLLM 서버 연결(주소 입력, 모델 조회·대화, 선택적 키, 주소별 키·대화 분리, 로컬 전용 제한)을 macOS v0.8.1 범위에 넣는다. macOS의 ATS가 막던 `http://도메인` 주소도 Windows와 같이 허용한다. 앱 전체의 ATS http 차단이 해제되지만, 사용자가 입력하는 이 서버 주소 외의 요청은 고정된 https나 이 컴퓨터 주소다. 12-29 R07의 'macOS에 미구현인 vLLM을 이 정책만으로 구현하지 않는다'와 §9의 '자동 구현하지 않는다'를 대체. 새 내장 공급자 확대 중단, 키·대화 메모리 전용, 미검증 표시는 유지. | 소유자 결정 · Standard Windows/macOS · v0.8.1 목표 · PRODUCT_SPEC §9, §10 R07 · Windows [#254](https://github.com/yongsoocho/sutty/pull/254), macOS [#370](https://github.com/yongsoocho/sutty/pull/370). 병합·실제 vLLM 서버 검증·실기 QA·출시 별도. |
 
+| **12-30 R11 갱신 · #372 P01~P06** | PROD 전용 추가 확인창·시스템 생성 배지/강조/접두사·경고 전용 운영 여부 판별/조회/동기화/매칭 및 해당 미사용 문구·테스트 제거. 기존 환경/태그·사용자 이름·가져오기/내보내기 보존. 모든 대상에 같은 일반 확인(기본 취소), 정확한 대상 고정·기존 터미널 입력 동의·중복 방지·장시간 실행/취소/끊김 정책 유지. 12-29 R11 및 후속 P02의 PROD 전용 정책만 대체. 중복 확인과 유지보수 복잡성 제거 목적. | 소유자 명시 승인 · Standard Windows/macOS · 목표 버전 TBD · [#372](https://github.com/yongsoocho/sutty/issues/372) · [PRODUCT_SPEC §8](PRODUCT_SPEC.md). 구현/병합·포함 태그·Figma/실기 QA/출시 별도. |
+
 후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 
 ## 최근 GitHub 근거 인덱스 (2026-12-22~29 UTC 생성 기준)
