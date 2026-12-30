@@ -2207,9 +2207,11 @@ namespace sutty.UI.Views
                 return Helpers.Loc.T("연결 상태가 바뀌었습니다. 대상을 다시 선택하세요. 실행하지 않았습니다.",
                     "Connection state changed. Select targets again. Nothing was executed.");
 
-            var targets = selected.Select(slot => new BroadcastTarget(
+            var selectedTargets = selected.Select(slot => new BroadcastTarget(
                 slot, slot.View?.Session, slot.LocalView, slot.ExecutionMode,
                 slot.HostText, slot.DisplayTitle, slot.IsProduction, slot.TabSuffix, slot.View?.EncodingName)).ToArray();
+            var targets = BroadcastCommandExecution.SelectTargets(selectedTargets, target => target.Session?.Info).ToArray();
+            var skipped = selectedTargets.Except(targets).ToArray();
             var terminalInputCount = targets.Count(target => target.Mode == BroadcastCommandMode.TerminalInput);
             var sshExecCount = targets.Length - terminalInputCount;
             var review = new StackPanel { Spacing = 10 };
@@ -2241,6 +2243,17 @@ namespace sutty.UI.Views
                 TextWrapping = TextWrapping.Wrap,
                 IsTextSelectionEnabled = true,
             });
+            if (skipped.Length > 0)
+            {
+                review.Children.Add(new TextBlock
+                {
+                    Text = Helpers.Loc.T(
+                        $"같은 계정·호스트·포트·경로의 SSH 탭은 첫 번째 탭에서 한 번만 실행합니다. 제외한 탭 {skipped.Length}개",
+                        $"SSH runs once per user, host, port and route using the first selected tab. Skipped {skipped.Length} duplicate tab(s)."),
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = Helpers.ThemeResources.Brush(Root, "StatusAmber"),
+                });
+            }
             CheckBox? terminalInputConsent = null;
             if (terminalInputCount > 0)
             {
@@ -2285,7 +2298,7 @@ namespace sutty.UI.Views
             var terminalInputApproved = terminalInputConsent?.IsChecked == true;
             if (terminalInputCount > 0 && !terminalInputApproved) return null;
 
-            var productionTargets = targets.Where(target => target.IsProduction).ToArray();
+            var productionTargets = selectedTargets.Where(target => target.IsProduction).ToArray();
             if (productionTargets.Length > 0)
             {
                 var targetNames = string.Join("\n", productionTargets.Select(target => $"{target.Title} · {target.Identity}"));
@@ -2342,6 +2355,11 @@ namespace sutty.UI.Views
                     "A target closed or its connection changed. Nothing was executed. Draft retained.");
 
             panel.ApproveBroadcast(submission);
+            foreach (var target in skipped)
+            {
+                target.Slot.ResultText = Helpers.Loc.T("중복 SSH · 실행 제외", "Duplicate SSH · skipped");
+                target.Slot.LastOutput = "";
+            }
             panel.ShowBroadcastStatus(Helpers.Loc.T($"승인한 대상 {targets.Length}개 실행 중 · 끝나거나 취소할 때까지 대기",
                 $"Running on {targets.Length} approved targets · waiting until they finish or you cancel"));
             foreach (var target in targets)
