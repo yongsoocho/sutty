@@ -54,18 +54,32 @@ public sealed partial class FileTreePanel : UserControl
     private string _currentPath = "/";
     private bool _isAvailable = true;
     private bool _localInitialized;
-    private bool _preferRemotePane;
 
-    /// <summary>The global Transfers page starts with its selected server in a stacked layout.</summary>
-    public bool PreferRemotePane
+    private string _serverName = "";
+    private string _remoteTarget = "";
+    private double _headerEndSpace;
+    private bool _remoteHeaderPinned;
+
+    /// <summary>The saved name of the server. The address alone is shown when there is none.</summary>
+    public string ServerName
     {
-        get => _preferRemotePane;
+        get => _serverName;
         set
         {
-            if (_preferRemotePane == value) return;
-            _preferRemotePane = value;
+            _serverName = value;
+            RefreshRemoteTargetIdentity();
+        }
+    }
+
+    /// <summary>Room that the side panel's close button needs at the end of the server line.</summary>
+    public double HeaderEndSpace
+    {
+        get => _headerEndSpace;
+        set
+        {
+            if (_headerEndSpace == value) return;
+            _headerEndSpace = value;
             UpdateBrowserLayout(BrowserViewport.ActualWidth, BrowserViewport.ActualHeight);
-            BrowserViewport.ChangeView(null, 0, null, true);
         }
     }
 
@@ -79,15 +93,36 @@ public sealed partial class FileTreePanel : UserControl
         TransferActionsColumn.Width = wide ? new GridLength(170) : new GridLength(0);
         RemoteBrowserColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         TransferActionsRow.Height = wide ? new GridLength(0) : GridLength.Auto;
-        RemoteBrowserRow.Height = wide ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Grid.SetRow(LocalBrowserCard, !wide && _preferRemotePane ? 2 : 0);
+        // Stacked, the server comes first and gets the larger share. Side by side, this PC stays on the left.
+        FirstBrowserRow.Height = new GridLength(wide ? 1 : 6, GridUnitType.Star);
+        RemoteBrowserRow.Height = wide ? new GridLength(0) : new GridLength(4, GridUnitType.Star);
+        TransferButtonsColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        TransferTextColumn.Width = wide ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        Grid.SetRow(TransferDestinationText, wide ? 1 : 0);
+        Grid.SetColumn(TransferDestinationText, wide ? 0 : 1);
+        PlaceRemoteHeader(pinned: !wide);
+        Grid.SetRow(LocalBrowserCard, wide ? 0 : 2);
         Grid.SetColumnSpan(LocalBrowserCard, wide ? 1 : 3);
         Grid.SetColumn(BrowserTransferActions, wide ? 1 : 0);
         Grid.SetRow(BrowserTransferActions, wide ? 0 : 1);
         Grid.SetColumnSpan(BrowserTransferActions, wide ? 1 : 3);
         Grid.SetColumn(RemoteBrowserCard, wide ? 2 : 0);
-        Grid.SetRow(RemoteBrowserCard, wide || _preferRemotePane ? 0 : 2);
+        Grid.SetRow(RemoteBrowserCard, 0);
         Grid.SetColumnSpan(RemoteBrowserCard, wide ? 1 : 3);
+    }
+
+    // The line that names the server stays on screen while the lists below it scroll.
+    private void PlaceRemoteHeader(bool pinned)
+    {
+        if (_remoteHeaderPinned != pinned)
+        {
+            // Parent is not reliable here: it is empty until the panel is on screen.
+            var (from, to) = pinned ? (RemoteBrowserGrid, PanelRoot) : (PanelRoot, RemoteBrowserGrid);
+            from.Children.Remove(RemoteHeader);
+            to.Children.Insert(0, RemoteHeader);
+            _remoteHeaderPinned = pinned;
+        }
+        RemoteHeader.Margin = new Thickness(0, 0, pinned ? _headerEndSpace : 0, 0);
     }
 
     public FileTreePanel()
@@ -143,16 +178,24 @@ public sealed partial class FileTreePanel : UserControl
     {
         if (_session is not { } session)
         {
-            RemoteTargetText.Text = Loc.T("원격", "REMOTE");
+            _remoteTarget = Loc.T("원격", "REMOTE");
+            RemoteNameRun.Text = _remoteTarget;
+            RemoteDetailRun.Text = "";
             ToolTipService.SetToolTip(RemoteTargetText, null);
             return;
         }
 
         var identity = $"{session.Info.Username}@{session.Info.Host}:{session.Info.Port}";
         // A lost connection looks like a ready one until the next request, so the line says it.
-        var target = $"SFTP · {identity}" + (session.IsSftpConnectionLost
-            ? Loc.T(" · 끊김, 다음 요청 때 재연결", " · disconnected, reconnects on next use") : "");
-        RemoteTargetText.Text = target;
+        var lost = session.IsSftpConnectionLost
+            ? Loc.T("끊김, 다음 요청 때 재연결", "disconnected, reconnects on next use") : "";
+        var target = $"SFTP · {identity}" + (lost.Length > 0 ? $" · {lost}" : "");
+        _remoteTarget = target;
+        var named = _serverName.Length > 0 && _serverName != session.Info.Host && !identity.StartsWith(_serverName, StringComparison.Ordinal);
+        RemoteNameRun.Text = named ? _serverName : identity;
+        // The state comes before the address, so that a narrow panel cuts the address.
+        var details = string.Join(" · ", new[] { lost, named ? identity : "" }.Where(part => part.Length > 0));
+        RemoteDetailRun.Text = details.Length > 0 ? "  " + details : "";
         ToolTipService.SetToolTip(RemoteTargetText, new TextBlock
         {
             MaxWidth = 380,
@@ -824,13 +867,6 @@ public sealed partial class FileTreePanel : UserControl
 
         var localCount = LocalList.SelectedItems.Count;
         var remoteCount = FileTree.SelectedItems.Count;
-        LocalSelectionText.Text = localCount == 0
-            ? Loc.T("선택 없음", "No selection")
-            : Loc.T($"{localCount}개 선택", $"{localCount} selected");
-        RemoteSelectionText.Text = remoteCount == 0
-            ? Loc.T("선택 없음", "No selection")
-            : Loc.T($"{remoteCount}개 선택", $"{remoteCount} selected");
-
         var remoteReady = _isAvailable && !LoadingRing.IsActive && _sftp is not null && RootNodes.Count > 0;
         CompareFoldersButton.IsEnabled = remoteReady && !LocalBrowser.IsLoading && !string.IsNullOrWhiteSpace(LocalBrowser.CurrentPath);
         UploadSelectedButton.IsEnabled = remoteReady && !LocalBrowser.IsLoading && localCount > 0;
@@ -844,10 +880,10 @@ public sealed partial class FileTreePanel : UserControl
     private void UpdateTransferDestination(int downloads, int uploads)
     {
         var places = new List<string>();
-        if (downloads > 0) places.Add(Loc.T($"받을 위치: {LocalBrowser.CurrentPath}", $"Download to: {LocalBrowser.CurrentPath}"));
-        if (uploads > 0) places.Add(Loc.T($"올릴 위치: {_currentPath}", $"Upload to: {_currentPath}"));
+        if (downloads > 0) places.Add(Loc.T($"{downloads}개 → {LocalBrowser.CurrentPath}", $"{downloads} → {LocalBrowser.CurrentPath}"));
+        if (uploads > 0) places.Add(Loc.T($"{uploads}개 → {_currentPath}", $"{uploads} → {_currentPath}"));
         var text = places.Count > 0 ? string.Join(" · ", places)
-            : Loc.T("파일을 선택하면 보낼 위치를 표시합니다.", "Select files to see where they go.");
+            : Loc.T("파일을 선택하세요", "Select files");
         // The same text again would be read aloud again.
         if (TransferDestinationText.Text == text) return;
         TransferDestinationText.Text = text;
@@ -1283,7 +1319,7 @@ public sealed partial class FileTreePanel : UserControl
                     Content = new TextBlock
                     {
                         TextWrapping = TextWrapping.Wrap,
-                        Text = $"{RemoteTargetText.Text}\n{node.FullPath}\n\n" + Loc.T(
+                        Text = $"{_remoteTarget}\n{node.FullPath}\n\n" + Loc.T(
                             "이 파일을 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
                             "Delete this file? This cannot be undone."),
                     },
@@ -1960,8 +1996,8 @@ public sealed partial class FileTreePanel : UserControl
         content.Children.Add(new TextBlock
         {
             Text = Loc.T(
-                $"{RemoteTargetText.Text}\n'{node.FullPath}'에서 파일 {preview.FileCount:N0}개, 폴더 {preview.DirectoryCount:N0}개를 삭제합니다. 총 {FormatBytes(preview.TotalBytes)}입니다.",
-                $"Delete {preview.FileCount:N0} file(s) and {preview.DirectoryCount:N0} folder(s) from '{node.FullPath}' on {RemoteTargetText.Text} ({FormatBytes(preview.TotalBytes)} total)."),
+                $"{_remoteTarget}\n'{node.FullPath}'에서 파일 {preview.FileCount:N0}개, 폴더 {preview.DirectoryCount:N0}개를 삭제합니다. 총 {FormatBytes(preview.TotalBytes)}입니다.",
+                $"Delete {preview.FileCount:N0} file(s) and {preview.DirectoryCount:N0} folder(s) from '{node.FullPath}' on {_remoteTarget} ({FormatBytes(preview.TotalBytes)} total)."),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
         });

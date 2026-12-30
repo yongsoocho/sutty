@@ -40,6 +40,8 @@ internal static class SettingsResetSelfTests
         SettingsService.ResetForTests();
         Assert(JsonSerializer.Serialize(SettingsService.Load(), SettingsJsonContext.Default.AppSettings) == defaults,
             "default settings survive restart");
+        Assert(SettingsService.Current is { MainWindowWidth: 0, MainWindowHeight: 0, RightPanelWidth: 0 },
+            "sizes stay unchosen after a reset");
         Assert(!Directory.EnumerateFiles(scratch, "*.tmp").Any(), "reset cleans atomic temporary files");
         Console.WriteLine("Temporary settings reset, failure preservation, and persistence tests passed.");
     }

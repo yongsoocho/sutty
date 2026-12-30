@@ -7,13 +7,18 @@
     xmlns:local="using:sutty.UI.Views"
     Loaded="Dashboard_Loaded"
     Unloaded="Dashboard_Unloaded">
-        <Grid Padding="12" RowSpacing="12">
+    <!--  A panel below the terminal can be too short for the lists. Then the whole page scrolls.  -->
+    <ScrollViewer x:Name="PageScroll" SizeChanged="PageScroll_SizeChanged"
+                  HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled"
+                  VerticalScrollBarVisibility="Auto" ZoomMode="Disabled">
+        <Grid x:Name="Page">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="3*" />
+                <RowDefinition x:Name="BrowserRow" Height="3*" />
                 <RowDefinition x:Name="QueueRow" Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid ColumnSpacing="8">
+            <!--  An SSH tab is named by the server line of its file browser instead.  -->
+            <Grid x:Name="ShellHeader" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -22,34 +27,32 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="ActiveShellText" VerticalAlignment="Center" FontWeight="SemiBold"
+                <TextBlock x:Name="ActiveShellText" Margin="12,7,0,7" VerticalAlignment="Center" FontWeight="SemiBold"
                            TextTrimming="CharacterEllipsis"
                            Foreground="{ThemeResource TextPrimary}" AutomationProperties.LiveSetting="Polite" />
                 <Button x:Name="ConnectSshButton" Grid.Column="1" Click="ConnectSsh_Click" Visibility="Collapsed"
                         Content="{x:Bind h:Loc.T('SSH 연결…', 'Connect SSH…')}"
                         ToolTipService.ToolTip="{x:Bind h:Loc.T('원격 파일과 전송은 SSH 연결에서 사용할 수 있습니다.', 'Remote files and transfers need an SSH connection.')}" />
-                <TextBlock x:Name="BrowserError" Grid.Row="1" Grid.ColumnSpan="2"
+                <TextBlock x:Name="BrowserError" Margin="12,4" Grid.Row="1" Grid.ColumnSpan="2"
                            Foreground="{ThemeResource StatusRed}" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
             </Grid>
 
-            <Border x:Name="BrowserCard" Grid.Row="1" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"
-                    Background="{ThemeResource CardBg}" CornerRadius="10">
-                <ContentControl x:Name="BrowserHost"
-                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-            </Border>
+            <ContentControl x:Name="BrowserHost" Grid.Row="1"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
 
-            <Border Grid.Row="2" Background="{ThemeResource CardBg}" BorderBrush="{ThemeResource CardBorder}"
+            <Border Grid.Row="2" Background="Transparent" BorderBrush="{ThemeResource Divider}"
                     AllowDrop="True" DragOver="Queue_DragOver" Drop="Queue_Drop"
-                    BorderThickness="1" CornerRadius="10">
-                <Grid RowSpacing="4">
+                    BorderThickness="0,1,0,0">
+                <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <!--  One line while nothing is transferred. It opens by itself when a transfer starts.  -->
                     <Button x:Name="QueueToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Padding="12,8" Background="Transparent" BorderThickness="0" Click="QueueToggle_Click">
+                            Padding="12,6" Background="Transparent" BorderThickness="0" Click="QueueToggle_Click"
+                            ToolTipService.ToolTip="{x:Bind h:Loc.T('모든 탭의 전송을 표시합니다.', 'Shows the transfers of all tabs.')}">
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -68,4 +71,5 @@
                 </Grid>
             </Border>
         </Grid>
+    </ScrollViewer>
 </UserControl>

@@ -8,6 +8,7 @@ internal static class ShellStateSelfTests
     {
         InitialStateIsGlobalHome();
         DetailsPaneWidthPreservesUserIntent();
+        FirstWindowFitsTheWorkArea();
         AcceleratorMapIsStable();
         TabNamePrefersSavedNameThenHostName();
         TerminalPathLeavesTheTabAndKeepsItsTail();
@@ -121,10 +122,28 @@ internal static class ShellStateSelfTests
         width.Restore(316);
         Assert(width.ApplyLayout(300, 800) == 316,
             "a valid legacy or typed width below 360 is respected");
+        var fresh = new DetailsPaneWidthState();
+        Assert(fresh.ApplyLayout(300, 800, 1599) == 316 && fresh.ApplyLayout(300, 800, 1600) == 420 &&
+               fresh.ApplyLayout(280, 600) == 316 && fresh.PreferredWidth == 0,
+            "an unchosen width follows the window and is not saved");
+        Assert(!fresh.CaptureResize(316) && fresh.CaptureResize(500) && fresh.ApplyLayout(300, 800, 2560) == 500,
+            "a chosen width replaces the default in every window");
         width.Restore(double.NaN);
         Assert(!width.CaptureResize(double.NaN) && !width.CaptureResize(0) &&
                width.PreferredWidth == 316,
             "invalid or unarranged width events cannot damage the preference");
+        width.Restore(0);
+        Assert(width.ApplyLayout(300, 800, 1920) == 420, "a settings reset returns to the default width");
+    }
+
+    private static void FirstWindowFitsTheWorkArea()
+    {
+        Assert(InitialWindowSize.Fit(0, 0, 1.5, 3840, 2088) == (2880, 1620), "the default size follows the display scale");
+        Assert(InitialWindowSize.Fit(0, 0, 1, 1366, 728) == (1366, 688), "a small screen limits the default size");
+        Assert(InitialWindowSize.Fit(1360, 850, 1.5, 3840, 2088) == (1360, 850), "a saved size stays as it is");
+        Assert(InitialWindowSize.Place(300, 300, 1920, 1080, 0, 0, 1920, 1080) == (0, 0) &&
+               InitialWindowSize.Place(-1800, 60, 800, 600, -1920, 0, 1920, 1040) == (-1800, 60),
+            "the window stays inside its own monitor");
     }
 
     private static void ConnectionPersistenceRequiresSuccessAndConsent()

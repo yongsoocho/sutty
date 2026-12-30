@@ -27,6 +27,21 @@ public sealed partial class TransfersDashboardPanel : UserControl
         UpdateQueue();
     }
 
+    private double _closeButtonSpace;
+
+    /// <summary>Room at the top right for the side panel's close button, or 0 when it has its own row.</summary>
+    public double CloseButtonSpace
+    {
+        get => _closeButtonSpace;
+        set
+        {
+            _closeButtonSpace = value;
+            ShellHeader.Margin = new Thickness(0, 0, value, 0);
+            if (_activeWorkspace is { } workspace && ReferenceEquals(BrowserHost.Content, workspace.FileTree))
+                workspace.FileTree.HeaderEndSpace = value;
+        }
+    }
+
     /// <summary>No alternate session is selected when the current shell has no SSH workspace.</summary>
     public void SetActiveShell(SessionWorkspaceView? workspace, LocalTerminalView? local)
     {
@@ -69,7 +84,14 @@ public sealed partial class TransfersDashboardPanel : UserControl
     private int _activeTransfers;
     private bool _hasQueueNotice;
 
-    private void QueueToggle_Click(object sender, RoutedEventArgs e) => ShowQueue(TransferQueue.Visibility != Visibility.Visible);
+    private void QueueToggle_Click(object sender, RoutedEventArgs e)
+    {
+        ShowQueue(TransferQueue.Visibility != Visibility.Visible);
+        // In a short panel the queue opens below what is on screen.
+        if (TransferQueue.Visibility != Visibility.Visible) return;
+        UpdateLayout();
+        TransferQueue.StartBringIntoView();
+    }
 
     private void UpdateQueue()
     {
@@ -88,10 +110,30 @@ public sealed partial class TransfersDashboardPanel : UserControl
     private void ShowQueue(bool shown)
     {
         TransferQueue.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        QueueRow.Height = shown ? new GridLength(2, GridUnitType.Star) : GridLength.Auto;
+        UpdateRows();
         QueueChevron.Glyph = shown ? "\uE70D" : "\uE70E";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(QueueToggle, $"{Loc.T("전송 큐", "Transfer queue")}, {QueueSummaryText.Text}, " +
             (shown ? Loc.T("접기", "collapse") : Loc.T("펼치기", "expand")));
+    }
+
+    private void PageScroll_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateRows();
+
+    /// <summary>
+    /// The rows share the height of a tall panel. A short one gives the lists the height they need
+    /// and scrolls, so that every file and both transfer buttons stay within reach.
+    /// </summary>
+    private void UpdateRows()
+    {
+        var (width, height) = (PageScroll.ActualWidth, PageScroll.ActualHeight);
+        if (width <= 0 || height <= 0) return;
+        var shown = TransferQueue.Visibility == Visibility.Visible;
+        var isShort = height < 480;
+        // The lists are side by side from 900, and a local shell has only one.
+        var single = width >= 916 || BrowserHost.Content is LocalBrowserPanel;
+        Page.Height = isShort ? double.NaN : height;
+        BrowserRow.Height = isShort ? new GridLength(single ? 360 : 600) : new GridLength(3, GridUnitType.Star);
+        QueueRow.Height = !shown ? GridLength.Auto
+            : isShort ? new GridLength(260) : new GridLength(2, GridUnitType.Star);
     }
 
     private void UpdateIdentity()
@@ -103,7 +145,7 @@ public sealed partial class TransfersDashboardPanel : UserControl
             : _activeLocal is { IsTelnet: false } local
                 ? $"{local.ConnectionKindText} · {local.DisplayTitle} · {local.ConnectionIdentity}"
                 : Loc.T("이 PC · 로컬 파일", "This PC · local files");
-        BrowserCard.Visibility = Visibility.Visible;
+        ActiveShellText.Visibility = _activeWorkspace is null ? Visibility.Visible : Visibility.Collapsed;
         // A Telnet tab browses this PC only. It never offers a remote connection and
         // never borrows another tab's SSH session for a transfer.
         ConnectSshButton.Visibility = _activeWorkspace is null && _activeLocal?.IsTelnet != true
@@ -175,12 +217,16 @@ public sealed partial class TransfersDashboardPanel : UserControl
         try
         {
             if (_activeWorkspace is { } workspace)
-                await workspace.ShowFileBrowserAsync(BrowserHost);
+            {
+                var shown = workspace.ShowFileBrowserAsync(BrowserHost);
+                CloseButtonSpace = _closeButtonSpace;
+                await shown;
+            }
             else if (_activeLocal is { } local)
             {
                 var browser = _localBrowsers.GetValue(local, _ => new LocalBrowserPanel());
                 browser.RefreshLanguage();
-                BrowserHost.Content = browser;
+                BrowserHost.Content = browser; UpdateRows();
                 if (local.IsExternalCommand)
                     await browser.ShowLocalPcAsync();
                 else
@@ -197,7 +243,7 @@ public sealed partial class TransfersDashboardPanel : UserControl
             {
                 var browser = _standaloneBrowser ??= new LocalBrowserPanel();
                 browser.RefreshLanguage();
-                BrowserHost.Content = browser;
+                BrowserHost.Content = browser; UpdateRows();
                 await browser.ShowLocalPcAsync();
             }
         }
