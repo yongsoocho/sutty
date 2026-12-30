@@ -35,7 +35,7 @@ Current controls are intended to reduce:
 - SSH man-in-the-middle risk through endpoint-scoped host-key verification.
 - Accidental replacement of an existing file through explicit collision decisions and temporary-file promotion.
 - Cross-session SFTP mistakes through session/version checks and serialized access to each SSH.NET SFTP client.
-- Accidental Multi execution through zero default targets and additional confirmation for PROD-tagged sessions.
+- Accidental Multi execution through zero default targets and one default-cancel review of the exact targets and command before every run, whatever the environment or tags.
 
 Current controls do **not** protect against:
 
@@ -127,7 +127,7 @@ Sutty는 로컬 우선 Windows 데스크톱 클라이언트입니다. 계정, �
 - endpoint 범위 호스트키 검증을 통한 SSH 중간자 공격 위험
 - 명시적 충돌 결정과 임시 파일 승격을 통한 기존 파일의 우발적 교체
 - 세션/version 검사와 SSH.NET SFTP client별 직렬 접근을 통한 세션 간 SFTP 오작업
-- 기본 대상 0개와 PROD 태그 세션 추가 확인을 통한 우발적 Multi 실행
+- 기본 대상 0개와, 환경·태그와 무관하게 실행마다 한 번 거치는 대상·명령 확인(기본 취소)을 통한 우발적 Multi 실행
 
 현재 제어는 다음을 **방어하지 못합니다**.
 
