@@ -1410,7 +1410,7 @@ test('selection gestures, Insert and copy acknowledgements use the clipboard bri
       return !element.hidden && value > 0 && value < 1;
     }, null, { timeout: 2500 });
     await toast.waitFor({ state: 'hidden', timeout: 2500 });
-    for (const [fontSize, expected] of [[8, '6px'], [13, '11px'], [32, '30px']]) {
+    for (const [fontSize, expected] of [[8, '6px'], [10, '6px'], [13, '9px'], [32, '28px']]) {
       await f.send({ type: 'options', fontSize });
       assert.equal(await toast.evaluate(element => getComputedStyle(element).fontSize), expected);
     }
