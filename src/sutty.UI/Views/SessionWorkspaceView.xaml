@@ -97,12 +97,14 @@
                                 Text="{x:Bind h:Loc.T('세션 터널', 'Session tunnels')}" />
                             <TextBlock Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
                                 Text="{x:Bind h:Loc.T('Local / SOCKS는 이 PC에서, Remote는 SSH 서버에서 수신합니다. 세션 종료 시 모두 해제됩니다. 여기서 추가한 터널은 이번 세션에만 유지됩니다.', 'Local / SOCKS listen on this PC; Remote listens on the SSH server. All close with the session. Tunnels added here last only for this session.')}" />
-                            <Button x:Name="AddTunnelButton" Click="AddTunnel_Click"
+                            <!--  Keeps the keyboard while it is off during an operation.  -->
+                            <Button x:Name="AddTunnelButton" AllowFocusWhenDisabled="True" Click="AddTunnel_Click"
                                 AutomationProperties.Name="{x:Bind h:Loc.T('이번 세션에 터널 추가', 'Add a tunnel to this session')}"
                                 Content="{x:Bind h:Loc.T('터널 추가…', 'Add tunnel…')}" />
                             <TextBlock x:Name="TunnelOperationMessage" TextWrapping="Wrap"
                                 AutomationProperties.LiveSetting="Polite" />
-                            <ItemsControl x:Name="TunnelsList" ItemsSource="{x:Bind Tunnels}">
+                            <ItemsControl x:Name="TunnelsList" IsTabStop="False" ItemsSource="{x:Bind Tunnels}"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('터널 목록', 'Tunnel list')}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="local:TunnelRow">
                                         <Border Margin="0,0,0,8" Padding="14,11"
@@ -115,11 +117,11 @@
                                                 <TextBlock Text="{x:Bind Error}" Visibility="{x:Bind ErrorVisibility}"
                                                     Foreground="{ThemeResource StatusRed}" TextWrapping="Wrap" />
                                                 <controls:WrapPanel Spacing="8">
-                                                    <Button Click="TunnelStart_Click" Tag="{x:Bind Id}"
+                                                    <Button x:Name="TunnelStartButton" Click="TunnelStart_Click" Tag="{x:Bind Id}"
                                                         IsEnabled="{x:Bind CanStart}"
                                                         AutomationProperties.Name="{x:Bind StartName}"
                                                         Content="{x:Bind h:Loc.T('시작 / 다시 시도', 'Start / retry')}" />
-                                                    <Button Click="TunnelStop_Click" Tag="{x:Bind Id}"
+                                                    <Button x:Name="TunnelStopButton" Click="TunnelStop_Click" Tag="{x:Bind Id}"
                                                         IsEnabled="{x:Bind CanStop}"
                                                         AutomationProperties.Name="{x:Bind StopName}"
                                                         Content="{x:Bind h:Loc.T('중지', 'Stop')}" />
