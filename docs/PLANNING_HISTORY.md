@@ -4,6 +4,8 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+- 2026-12-30 KST · 목표 버전 TBD · 전 에디션 Windows/macOS · [§6](PRODUCT_SPEC.md#6-sshtelnet호스트터널--connections) · 사용자 요청으로 SSH 키를 바로 찾도록 Windows의 바탕 화면 시작과 macOS의 무조건적인 `~/.ssh` 지정을 대체한다. 두 플랫폼 모두 `~/.ssh` 폴더가 없으면 홈에서 시작한다. 이슈/PR 미지정, 병합·태그·실기 QA 대기.
+
 **기준: 2026-12-29 KST**, [v0.8.0-pre.1 기준 커밋](https://github.com/yongsoocho/sutty/commit/5c4e3d0952e566fb3d66a31440321714f5db6014). 아래는 처음 제품 방향부터 현재까지의 역추적 결과다. 날짜는 한국시간(KST), 태그 행의 날짜는 **태그가 가리키는 커밋의 날짜**이며 실제 공개 시각이 아니다. 기획 일자가 직접 확인되지 않는 과거 건은 이슈 등록·PR 병합/릴리스 노트 시점으로 표시한다. 버전은 목표(기획)와 코드가 들어간 태그(확인 가능 시)를 구분한다. 태그 존재나 PR 병합은 배포 자산 다운로드·실기 QA 통과와 별개다. 새 기획은 [PRODUCT_SPEC.md](PRODUCT_SPEC.md)만 기준이며 이력은 그 기준을 대체하지 않는다.
 
 ### 1. 구축기 — v0.1.0 Alpha 1~5

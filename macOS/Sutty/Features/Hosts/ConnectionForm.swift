@@ -176,7 +176,11 @@ final class ConnectionForm: ObservableObject {
 
     func chooseKey() {
         let panel = NSOpenPanel()
-        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh")
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let ssh = home.appendingPathComponent(".ssh", isDirectory: true)
+        var isDirectory: ObjCBool = false
+        let hasSSHFolder = FileManager.default.fileExists(atPath: ssh.path, isDirectory: &isDirectory)
+        panel.directoryURL = hasSSHFolder && isDirectory.boolValue ? ssh : home
         panel.showsHiddenFiles = true
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let file = panel.url else { return }
