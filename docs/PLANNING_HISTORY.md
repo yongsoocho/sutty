@@ -120,6 +120,8 @@
 | **12-30 R27 · Windows 먼저, macOS 후속** | 두 플랫폼을 동시에 개발하면서 화면이 자꾸 어긋나, Windows를 먼저 만들고 macOS가 같은 화면을 따르기로 했다. 화면 기준을 Figma와 docs/ui에 함께 둔다. R23의 "별도 디자인 도구 도입 안 함"만 대체하고 나머지 R23은 유지. 목표 버전 TBD. | 소유자 결정 · Standard Windows/macOS · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · [작업 지침](ui/figma.md) · [Figma](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR). 기준 후보 캡처 등록, 화면별 승인·macOS 구현·실기 QA 미완. |
 | **12-30 R27 · 유효 작업 영역 및 D1~D5 확정** | OS 배율 적용 후 약 1920×1080 이상에 최적화, 작은 창은 핵심 접근과 결함 방지 우선. D1 최소 4행 강제 없음·필요 최소 스크롤, D2 넓은 창 기본 패널 420(폭 1600 이상, 사용자 지정 우선), D3 기존 독립 분기점 1100/960 유지, D4 위아래 배치 서버 위/로컬 아래, D5 최초 1920×1080 논리 단위·작업 영역 제한·이후 사용자 크기 보존. | 소유자 명시 승인 · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · [작업 지침](ui/figma.md) · README/홈페이지 안내 [#354](https://github.com/yongsoocho/sutty/issues/354). 정책만 확정, 구현/실기 QA/도면·기준 이미지 갱신/출시 별도. |
 
+| **12-30 R11 갱신 · #372 P01~P06** | PROD 전용 추가 확인창·시스템 생성 배지/강조/접두사·경고 전용 운영 여부 판별/조회/동기화/매칭 및 해당 미사용 문구·테스트 제거. 기존 환경/태그·사용자 이름·가져오기/내보내기 보존. 모든 대상에 같은 일반 확인(기본 취소), 정확한 대상 고정·기존 터미널 입력 동의·중복 방지·장시간 실행/취소/끊김 정책 유지. 12-29 R11 및 후속 P02의 PROD 전용 정책만 대체. 중복 확인과 유지보수 복잡성 제거 목적. | 소유자 명시 승인 · Standard Windows/macOS · 목표 버전 TBD · [#372](https://github.com/yongsoocho/sutty/issues/372) · [PRODUCT_SPEC §8](PRODUCT_SPEC.md). 구현/병합·포함 태그·Figma/실기 QA/출시 별도. |
+
 후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 
 ## 최근 GitHub 근거 인덱스 (2026-12-22~29 UTC 생성 기준)
