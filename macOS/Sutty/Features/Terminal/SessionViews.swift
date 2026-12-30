@@ -187,7 +187,8 @@ private struct SessionRow<Action: View>: View {
                 }
             }
             .help(explanation).frame(maxWidth: .infinity, alignment: .leading)
-            if isLost || width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label) }
+            // It gets its room before the name does, or a narrow pane would cut off half of the word.
+            if isLost || width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label).layoutPriority(1) }
             if session.isRecording {
                 Text(verbatim: T("● 기록 중", "● Recording")).font(.system(size: 10.5)).foregroundStyle(palette[.statusRed]).lineLimit(1).fixedSize()
             }
@@ -195,7 +196,7 @@ private struct SessionRow<Action: View>: View {
                 Text(verbatim: status).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[state.tone.role]).lineLimit(1).fixedSize()
             }
             if copies, session.hasEncoding, !isLost || width >= 400 { EncodingMenu(session: session) }
-            action
+            action.fixedSize()
             if copies { CopyScreenButton(session: session) }
         }
         .padding(.horizontal, 14).padding(.vertical, 7).background(palette[.terminalBg])
@@ -286,7 +287,7 @@ struct LocalSessionView: View {
         case .opening: ("STARTING", .amber)
         case .open: ("RUNNING", .green)
         case .failed: ("FAILED", .red)
-        case .disconnected: ("DISCONNECTED", .red)
+        case .disconnected: (T("연결 끊김", "DISCONNECTED"), .red)
         case .closed: ("CLOSED", .idle)
         }
     }
@@ -349,11 +350,11 @@ struct SSHSessionView: View {
     /// The connection first, then the terminal on it.
     private var state: (label: String, tone: Pill.Tone, status: String, failure: String?) {
         let transport = ssh.request.mode == .filesOnly ? "SFTP" : "PTY"
-        let starting = ("STARTING", Pill.Tone.amber, T("\(transport) · 시작 중", "\(transport) · starting"), nil as String?)
+        let starting = ("CONNECTING", Pill.Tone.amber, T("\(transport) · 시작 중", "\(transport) · starting"), nil as String?)
         let closed = ("CLOSED", Pill.Tone.idle, T("\(transport) · 닫힘", "\(transport) · closed"), nil as String?)
         func failed(_ reason: String?) -> (String, Pill.Tone, String, String?) { ("FAILED", .red, T("\(transport) · 오류", "\(transport) · error"), reason) }
         func lost(_ reason: String?) -> (String, Pill.Tone, String, String?) {
-            ("DISCONNECTED", .red, T("\(transport) · 연결 끊김", "\(transport) · disconnected"), reason)
+            (T("연결 끊김", "DISCONNECTED"), .red, T("\(transport) · 연결 끊김", "\(transport) · disconnected"), reason)
         }
         switch ssh.state {
         case .connecting: return starting
@@ -365,14 +366,14 @@ struct SSHSessionView: View {
         case .connected:
             if ssh.request.mode == .filesOnly {
                 return switch ssh.files {
-                case .ready: ("RUNNING", .green, "SFTP", nil)
+                case .ready: ("CONNECTED", .green, "SFTP", nil)
                 case .unavailable: failed(ssh.filesError?.text)
                 default: starting
                 }
             }
             return switch session.state {
             case .opening: starting
-            case .open: ("RUNNING", .green, "PTY \(session.size.columns)×\(session.size.rows)", nil)
+            case .open: ("CONNECTED", .green, "PTY \(session.size.columns)×\(session.size.rows)", nil)
             case .failed(let reason): failed(reason)
             case .disconnected(let reason): lost(reason)
             case .closed: closed
