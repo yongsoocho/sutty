@@ -860,6 +860,64 @@
                                     TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
+                        <!--  Author, license and notices. The holder and the license match LICENSE.  -->
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('제작자 및 라이선스', 'Author and license')}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontSize="18" Foreground="{ThemeResource SelectionForeground}" Glyph="&#xE77B;" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock FontSize="12.5" Foreground="{ThemeResource TextPrimary}" Text="yongsoocho" TextWrapping="Wrap" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                            Text="{x:Bind h:Loc.T('Sutty 제작자', 'Creator of Sutty')}" />
+                                    </StackPanel>
+                                    <HyperlinkButton Grid.Column="2" Padding="0" VerticalAlignment="Center"
+                                        Content="{x:Bind h:Loc.T('홈페이지', 'Website')}"
+                                        NavigateUri="https://yongsoocho.github.io/sutty/" />
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource CardBorder}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontSize="18" Foreground="{ThemeResource SelectionForeground}" Glyph="&#xE8A5;" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock FontSize="12.5" Foreground="{ThemeResource TextPrimary}" Text="MIT License" TextWrapping="Wrap" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                            Text="{x:Bind h:Loc.T('저작권·허가 고지를 유지하면 사용·수정·재배포할 수 있으며, 보증은 제공되지 않습니다.', 'Use, modify and redistribute it if you keep the copyright and permission notice. Provided without warranty.')}" />
+                                    </StackPanel>
+                                    <HyperlinkButton Grid.Column="2" Padding="0" VerticalAlignment="Center"
+                                        Content="{x:Bind h:Loc.T('라이선스 전문', 'Full license')}"
+                                        NavigateUri="https://github.com/yongsoocho/sutty/blob/main/LICENSE" />
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource CardBorder}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontSize="18" Foreground="{ThemeResource SelectionForeground}" Glyph="&#xE8F1;" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock FontSize="12.5" Foreground="{ThemeResource TextPrimary}" Text="{x:Bind h:Loc.T('오픈소스 고지', 'Open-source notices')}" TextWrapping="Wrap" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                            Text="{x:Bind h:Loc.T('테마 색상과 터미널 렌더러의 출처 및 라이선스', 'Sources and licenses for theme colors and the terminal renderer')}" />
+                                    </StackPanel>
+                                    <HyperlinkButton Grid.Column="2" Padding="0" VerticalAlignment="Center"
+                                        Content="{x:Bind h:Loc.T('고지 보기', 'View notices')}"
+                                        Click="OpenNotices_Click" />
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource CardBorder}" />
+                                <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" Text="Copyright © 2026 yongsoocho" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="9">
                                 <TextBlock Style="{StaticResource SettingsLabel}" Text="ALPHA NOTICE / 알림" />
