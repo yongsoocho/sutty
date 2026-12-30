@@ -122,6 +122,9 @@ final class TerminalSession: ObservableObject, Identifiable {
 
     var name: String { identity.label }
 
+    /// The tab keeps its alias, but the SSH header always identifies the actual login, even beside a folder.
+    var headerTitle: String { isRemote ? "SSH · \(endpoint)" : name }
+
     static let machine = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
 
     /// Who is signed in where.
@@ -346,14 +349,6 @@ final class TerminalSession: ObservableObject, Identifiable {
             return Notices.shared.show(encoding.refusal)
         }
         backend?.write(sent)
-    }
-
-    func copyScreen() {
-        let text = view.visibleText
-        // A blank screen leaves the clipboard alone.
-        guard !text.isEmpty else { return Notices.shared.show(T("복사할 출력이 없습니다.", "There is no output to copy.")) }
-        Clipboard.copy(text)
-        Notices.shared.show(T("복사되었습니다.", "Copied."), seconds: 1)
     }
 
     func startTranscript() { transcript.start(); updateTranscript() }

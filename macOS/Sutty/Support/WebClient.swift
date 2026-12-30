@@ -1,6 +1,6 @@
 import Foundation
 
-/// Small requests to fixed addresses. No redirects, no cookies, no cache, and answers of a limited size.
+/// Small requests to a single destination. No redirects, no cookies, no cache, and answers of a limited size.
 struct WebClient {
     struct Failure: LocalizedError {
         let status: Int
@@ -11,7 +11,11 @@ struct WebClient {
     struct TooLarge: Error {}
 
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
+        // A redirect must never replay a chat, an attachment or a key at another URL.
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
     }
 
     static func session(timeout: TimeInterval, isDirect: Bool = false, deadline: TimeInterval? = nil) -> URLSession {

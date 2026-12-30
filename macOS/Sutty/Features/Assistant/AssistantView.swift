@@ -9,7 +9,7 @@ struct AssistantHeader: View {
         Text(verbatim: T("AI 채팅", "AI Chat")).font(.system(size: 14, weight: .semibold)).foregroundStyle(palette[.textPrimary]).lineLimit(1)
         Spacer(minLength: 0)
         Button(T("+ 새 대화", "+ New chat")) { chats.open() }.buttonStyle(.sutty(.subtle, height: 28)).accessibilityIdentifier("chat.new")
-        IconButton("gearshape", T("모델과 API 설정", "Model and API settings"), size: 28, fontSize: 13, isPlain: true) { chats.current?.toggleOptions() }
+        IconButton("gearshape", T("모델과 API 설정", "Model and API settings"), size: 32, fontSize: 13, isPlain: true) { chats.current?.toggleOptions() }
             .accessibilityIdentifier("chat.settings")
     }
 }
@@ -56,6 +56,7 @@ private struct ChatView: View {
     let session: TerminalSession?
     @State private var isTyping = false
     @State private var isWarningOpen = false
+    @FocusState private var editingServer: Bool
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -83,6 +84,7 @@ private struct ChatView: View {
     private var address: String {
         switch chat.provider {
         case .ollama: chat.provider.name + " · 127.0.0.1:11434"
+        case .vllm: chat.provider.name + " · " + chat.server.authority
         case .lmStudio: chat.provider.name + " · 127.0.0.1:1234"
         default: chat.provider.name
         }
@@ -97,13 +99,15 @@ private struct ChatView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         ForEach(chat.exchanges) { exchange in
                             VStack(alignment: .leading, spacing: 10) {
-                                prompt(exchange.prompt)
-                                if let reply = exchange.reply { ReplyView(chat: chat, reply: reply, details: exchange.details).id(exchange.id) }
+                                prompt(exchange)
+                                if let reply = exchange.reply {
+                                    ReplyView(chat: chat, reply: reply, parts: exchange.parts, details: exchange.details).id(exchange.id)
+                                }
                             }
                         }
                         if let pending = chat.pending {
                             VStack(alignment: .leading, spacing: 12) {
-                                prompt(pending.prompt)
+                                prompt(pending)
                                 TypingDots().id("typing")
                             }
                         }
@@ -136,11 +140,23 @@ private struct ChatView: View {
         }
     }
 
-    private func prompt(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: 13.5)).lineSpacing(4).foregroundStyle(palette[.textPrimary]).textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.vertical, 8).background(palette[.selectionBg], in: RoundedRectangle(cornerRadius: 12))
-            .padding(.leading, 32).frame(maxWidth: .infinity, alignment: .trailing)
+    /// The names of the files stand above the question, so that the bubble holds only what the user wrote.
+    private func prompt(_ exchange: Chat.Exchange) -> some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            ForEach(exchange.files) { file in
+                HStack(spacing: 6) {
+                    Image(systemName: file.isImage ? "photo" : "doc.text").font(.system(size: 12)).accessibilityHidden(true)
+                    Text(verbatim: file.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 200)
+                }
+                .foregroundStyle(palette[.textPrimary]).padding(.horizontal, 10).padding(.vertical, 5).fixedSize()
+                .background(palette[.pillBg], in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette[.cardBorder]))
+                .help(file.name).accessibilityElement(children: .combine)
+            }
+            Text(verbatim: exchange.prompt).font(.system(size: 13.5)).lineSpacing(4).foregroundStyle(palette[.textPrimary]).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14).padding(.vertical, 9).background(palette[.selectionBg], in: RoundedRectangle(cornerRadius: 14))
+        }
+        .padding(.leading, 32).frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     // MARK: Composer
@@ -170,16 +186,18 @@ private struct ChatView: View {
                     Spacer(minLength: 0)
                     modelMenu
                     if chat.isBusy {
-                        IconButton("stop.fill", T("취소", "Cancel"), size: 32, fontSize: 12) { chat.cancel() }.accessibilityIdentifier("chat.cancel")
+                        Button { chat.cancel() } label: { Image(systemName: "stop.fill").font(.system(size: 12, weight: .medium)) }
+                            .buttonStyle(RoundButton(isAccent: false)).named(T("취소", "Cancel")).accessibilityIdentifier("chat.cancel")
                     } else {
-                        Button { chat.send() } label: { Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)).frame(width: 10) }
-                            .buttonStyle(.sutty(.accent, height: 32)).help(T("전송 (Return)", "Send (Return)")).accessibilityLabel(T("전송", "Send")).accessibilityIdentifier("chat.send")
+                        Button { chat.send() } label: { Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)) }
+                            .buttonStyle(RoundButton()).disabled(!chat.canSend)
+                            .help(T("전송 (Return)", "Send (Return)")).accessibilityLabel(T("전송", "Send")).accessibilityIdentifier("chat.send")
                     }
                 }
             }
             .padding(8)
-            .background(palette[.inputBg], in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(palette[isTyping ? .accentBlue : .cardBorder]))
+            .background(palette[.inputBg], in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(palette[isTyping ? .accentTeal : .cardBorder]))
         }
     }
 
@@ -244,10 +262,24 @@ private struct ChatView: View {
                         }
                         Note(T("공급자를 바꾸면 이 대화의 기록과 키가 지워집니다. 다른 대화를 유지하려면 새 대화를 여세요.",
                                "Changing provider clears this chat and key. Open a new chat to keep this one."), size: 12)
-                        if chat.provider.isCloud {
-                            labeled(T("API 키 · 메모리에만 유지", "API key · in memory only")) {
+                        if chat.provider == .vllm {
+                            labeled(T("서버 주소", "Server address")) {
+                                Field(VLLMServer.standard.address, text: $chat.serverText) { chat.applyServer() }
+                                    .focused($editingServer).accessibilityIdentifier("chat.server")
+                                    .onChange(of: editingServer) { if !$1 { chat.applyServer() } }
+                            }
+                            Note(T("직접 운영하는 vLLM 서버의 주소입니다. 서버를 바꾸면 이 대화의 기록과 키가 지워집니다. http 주소로 보내는 질문과 키는 암호화되지 않습니다.",
+                                   "The address of your own vLLM server. Changing it clears this chat and key. Messages and keys sent to an http address are not encrypted."), size: 12)
+                        }
+                        if chat.provider.usesKey {
+                            let label = chat.provider == .vllm
+                                ? T("API 키 (서버가 요구할 때만) · 메모리에만 유지", "API key (only if your server requires one) · in memory only")
+                                : T("API 키 · 메모리에만 유지", "API key · in memory only")
+                            labeled(label) {
                                 Field(T("API 키", "API key"), text: $chat.key, isSecret: true).accessibilityIdentifier("chat.key")
                             }
+                        }
+                        if chat.provider.isCloud {
                             Expander(T("API 키 보관과 책임 안내", "API key storage and liability"), isOpen: $isWarningOpen) {
                                 Note(T("Sutty는 API 키를 디스크나 서버에 저장하지 않고 이 대화의 메모리에만 보관합니다. 인증 시 선택한 공급자에 키를 보냅니다. 키를 질문이나 첨부에 넣지 마세요. 노출되면 즉시 폐기하고 재발급하세요. 법이 허용하는 범위에서 Sutty는 사용자의 부적절한 API 사용 또는 키 노출로 인한 손해와 요금에 책임을 지지 않습니다.",
                                        "Sutty keeps the API key only in memory for this chat. It never saves the key to disk or a server. The key is sent to the selected provider for authentication. Keep keys out of messages and attachments. Revoke and replace exposed keys immediately. To the extent permitted by law, Sutty disclaims liability for losses and charges caused by user misuse of the API or exposure of the key."), size: 12)
@@ -355,11 +387,46 @@ private struct CaptureButton: View {
     }
 }
 
+/// The round button at the end of the composer: send, or stop while the reply is awaited.
+private struct RoundButton: ButtonStyle {
+    var isAccent = true
+    @Environment(\.palette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(palette[isAccent ? .accentForeground : .textPrimary])
+            .frame(width: 32, height: 32)
+            .background(isAccent ? AnyShapeStyle(palette.accentGradient) : AnyShapeStyle(palette[configuration.isPressed ? .pillBg : .cardBg]), in: Circle())
+            .overlay(Circle().strokeBorder(isAccent ? Color.clear : palette[.inputBorder]))
+            .contentShape(Circle())
+            .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+/// Copies and shows for a moment that it did.
+private struct CopyButton: View {
+    let name: String
+    var size: CGFloat = 30
+    let copy: () -> Void
+    @State private var isCopied = false
+
+    var body: some View {
+        IconButton(isCopied ? "checkmark" : "doc.on.doc", name, size: size, fontSize: 12, isPlain: true, role: .textMuted) {
+            guard !isCopied else { return }
+            copy()
+            isCopied = true
+            Task { try? await Task.sleep(for: .seconds(1.5)); isCopied = false }
+        }
+    }
+}
+
+/// A reply with its headings, lists, tables and code. What is copied is always the text of the model, never what is drawn here.
 private struct ReplyView: View {
     let chat: Chat
     let reply: AIReply
+    let parts: [AIReplySegment.Part]
     let details: String
-    @State private var isCopied = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -370,30 +437,170 @@ private struct ReplyView: View {
                     : T("콘텐츠 필터로 인해 응답이 제한되었습니다. 아래는 부분 응답입니다.", "The response was restricted by the content filter. Partial answer follows."))
                     .font(.system(size: 13)).foregroundStyle(palette[.statusAmber]).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(Array(AIReplySegment.split(reply.text).enumerated()), id: \.offset) { _, segment in
-                if segment.isCode {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if !segment.language.isEmpty { Text(verbatim: segment.language).font(.system(size: 11)).foregroundStyle(palette[.textMuted]).lineLimit(1) }
-                        Text(verbatim: segment.text).font(.system(size: 13, design: .monospaced)).lineSpacing(3).foregroundStyle(palette[.textPrimary])
-                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(palette[.inputBg], in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette[.cardBorder]))
-                } else {
-                    Text(verbatim: segment.text).font(.system(size: 13.5)).lineSpacing(4).foregroundStyle(palette[.textPrimary])
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                }
+            ForEach(parts) { part in
+                if part.segment.isCode { ReplyCode(chat: chat, segment: part.segment) } else { ReplyProse(blocks: part.blocks) }
             }
             HStack(spacing: 4) {
-                IconButton(isCopied ? "checkmark" : "doc.on.doc", T("답변 복사", "Copy response"), size: 30, fontSize: 12, isPlain: true, role: .textMuted) {
-                    guard !isCopied else { return }
-                    chat.copy(reply)
-                    isCopied = true
-                    Task { try? await Task.sleep(for: .seconds(1.5)); isCopied = false }
-                }
-                .padding(.leading, -8)
+                CopyButton(name: T("답변 복사", "Copy response")) { chat.copy(reply) }.padding(.leading, -8).accessibilityIdentifier("chat.copyReply")
                 Text(verbatim: details).font(.system(size: 12)).foregroundStyle(palette[.textMuted]).lineLimit(1).help(details)
             }
+        }
+    }
+}
+
+/// A fenced block: the name of its language, a button that copies only this code, and the code as it came.
+private struct ReplyCode: View {
+    let chat: Chat
+    let segment: AIReplySegment
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text(verbatim: segment.language.isEmpty ? T("코드", "Code") : segment.language).font(.system(size: 11)).foregroundStyle(palette[.textMuted]).lineLimit(1)
+                Spacer(minLength: 0)
+                CopyButton(name: T("코드 복사", "Copy code"), size: 28) { chat.copy(code: segment.text) }.accessibilityIdentifier("chat.copyCode")
+            }
+            .padding(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 4))
+            Rectangle().fill(palette[.cardBorder]).frame(height: 1)
+            Text(verbatim: segment.text).font(.system(size: 13, design: .monospaced)).lineSpacing(3).foregroundStyle(palette[.textPrimary])
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .padding(EdgeInsets(top: 8, leading: 12, bottom: 10, trailing: 12)).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(palette[.inputBg], in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette[.cardBorder]))
+    }
+}
+
+/// The prose between two pieces of code, block by block.
+private struct ReplyProse: View {
+    let blocks: [AIReplyBlock]
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                view(block).padding(.top, index == 0 ? 0 : block.kind == .heading ? 16 : block.kind == .listItem ? 5 : 10)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func view(_ block: AIReplyBlock) -> some View {
+        switch block.kind {
+        case .paragraph:
+            prose(block.inlines, size: 13.5)
+        case .heading:
+            prose(block.inlines, size: block.level == 1 ? 18 : block.level == 2 ? 16 : 15, weight: .semibold).accessibilityAddTraits(.isHeader)
+        case .listItem:
+            // The marker hangs to the left of the wrapped lines.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: block.marker).font(.system(size: 13.5)).monospacedDigit().foregroundStyle(palette[.textPrimary]).fixedSize()
+                prose(block.inlines, size: 13.5)
+            }
+            .padding(.leading, CGFloat(18 * min(block.level, 4)))
+        case .quote:
+            prose(block.inlines, size: 13.5).padding(.leading, 12)
+                .overlay(alignment: .leading) { Rectangle().fill(palette[.accentTeal]).frame(width: 2) }
+        case .rule:
+            Rectangle().fill(palette[.cardBorder]).frame(height: 1).padding(.vertical, 4)
+        case .table:
+            ReplyTable(rows: block.rows)
+        }
+    }
+
+    private func prose(_ inlines: [AIReplyInline], size: CGFloat, weight: Font.Weight = .regular) -> some View {
+        ReplyText.of(inlines, size: size, weight: weight, palette: palette).lineSpacing(4).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private enum ReplyText {
+    /// Bold as bold and code in its own font and color. The line breaks of the model stay.
+    static func of(_ inlines: [AIReplyInline], size: CGFloat, weight: Font.Weight, palette: Palette) -> Text {
+        var text = AttributedString()
+        for inline in inlines {
+            var run = AttributedString(inline.text)
+            let runWeight: Font.Weight = inline.isBold ? .semibold : weight
+            run.swiftUI.font = inline.isCode ? Font.system(size: size - 0.5, weight: runWeight, design: .monospaced) : Font.system(size: size, weight: runWeight)
+            run.swiftUI.foregroundColor = palette[inline.isCode ? .accentTeal : .textPrimary]
+            text.append(run)
+        }
+        return Text(text)
+    }
+}
+
+/// Wider text gets more room, but no column takes everything in a narrow panel.
+private struct ReplyTable: View {
+    let rows: [[[AIReplyInline]]]
+    @Environment(\.palette) private var palette
+
+    /// The space around the text counts too, or a short column would get less than its word needs.
+    private var weights: [CGFloat] {
+        let columns = rows.first?.count ?? 0
+        return (0..<columns).map { (column: Int) -> CGFloat in
+            let longest = rows.map { AIReplyMarkdown.longestLine($0[column]) }.max() ?? 0
+            return CGFloat(min(max(longest, 4), 24) * 8 + 21)
+        }
+    }
+
+    var body: some View {
+        ReplyTableLayout(weights: weights) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { row, cells in
+                ForEach(Array(cells.enumerated()), id: \.offset) { column, cell in
+                    self.cell(cell, row: row, column: column)
+                }
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette[.cardBorder]))
+    }
+
+    private func cell(_ inlines: [AIReplyInline], row: Int, column: Int) -> some View {
+        ReplyText.of(inlines, size: 13, weight: row == 0 ? .semibold : .regular, palette: palette).lineSpacing(3).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay(alignment: .top) { if row > 0 { Rectangle().fill(palette[.cardBorder]).frame(height: 1) } }
+            .overlay(alignment: .leading) { if column > 0 { Rectangle().fill(palette[.cardBorder]).frame(width: 1) } }
+    }
+}
+
+/// Columns share the width by their weights, and a row is as high as its highest cell.
+private struct ReplyTableLayout: Layout {
+    let weights: [CGFloat]
+
+    private func widths(_ width: CGFloat) -> [CGFloat] {
+        let total = max(weights.reduce(0, +), 1)
+        return weights.map { width * $0 / total }
+    }
+
+    private func heights(_ widths: [CGFloat], _ subviews: Subviews) -> [CGFloat] {
+        guard !widths.isEmpty else { return [] }
+        return stride(from: 0, to: subviews.count, by: widths.count).map { (first: Int) -> CGFloat in
+            var height = CGFloat.zero
+            for index in first..<min(first + widths.count, subviews.count) {
+                height = max(height, subviews[index].sizeThatFits(ProposedViewSize(width: widths[index - first], height: nil)).height)
+            }
+            return height
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // Without a width, as when the size is only asked for, the table is as wide as a narrow panel.
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 300
+        return CGSize(width: width, height: heights(widths(width), subviews).reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let columns = widths(bounds.width)
+        var y = bounds.minY
+        for (row, height) in heights(columns, subviews).enumerated() {
+            var x = bounds.minX
+            for column in columns.indices where row * columns.count + column < subviews.count {
+                subviews[row * columns.count + column].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: columns[column], height: height))
+                x += columns[column]
+            }
+            y += height
         }
     }
 }

@@ -65,10 +65,11 @@ private struct EndpointLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(verbatim: title).font(.system(size: size, weight: weight)).foregroundStyle(palette[role]).layoutPriority(1)
+            Text(verbatim: title).font(.system(size: size, weight: weight, design: .monospaced)).foregroundStyle(palette[role])
+                .truncationMode(.middle).layoutPriority(1)
             if !path.isEmpty {
                 Text(verbatim: "│").font(.system(size: size)).foregroundStyle(palette[.textFaint])
-                Text(verbatim: path).font(.system(size: size)).foregroundStyle(palette[.textMuted]).truncationMode(.head).help(path)
+                Text(verbatim: path).font(.system(size: size)).foregroundStyle(palette[.textMuted]).truncationMode(.middle).help(path)
             }
         }
         .lineLimit(1)
@@ -78,12 +79,14 @@ private struct EndpointLine: View {
 /// The button in the accent color that copies the text on the screen.
 private struct CopyScreenButton: View {
     let session: TerminalSession
+    /// Where the button is, for the bubble that answers under it.
+    @State private var place = ViewPlace()
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Button { session.copyScreen() } label: {
+        Button { session.copyScreen(under: place.view) } label: {
             Image(systemName: "doc.on.doc").font(.system(size: 13)).foregroundStyle(palette[.accentForeground]).frame(width: 30, height: 30)
-                .background(palette.accentGradient, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+                .background(palette.accentGradient, in: RoundedRectangle(cornerRadius: 8)).background { PlaceReader(place: place) }.contentShape(Rectangle())
         }
         .buttonStyle(.plain).named(T("현재 화면 텍스트 복사", "Copy visible screen text")).accessibilityIdentifier("copyScreen")
     }
@@ -107,8 +110,8 @@ private struct EncodingMenu: View {
                 Text(verbatim: session.encoding.rawValue).font(.system(size: 10.5, design: .monospaced)).lineLimit(1).fixedSize()
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
             }
-            .foregroundStyle(palette[.textMuted]).padding(.horizontal, 7).frame(height: 24)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette[.inputBorder])).contentShape(Rectangle())
+            .foregroundStyle(palette[.textMuted]).padding(.horizontal, 8).frame(height: 30)
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(palette[.inputBorder])).contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .named(T("이 탭의 문자 인코딩", "Character encoding of this tab")).accessibilityIdentifier("encodingMenu")
@@ -148,13 +151,17 @@ private struct CloseToolsRow: View {
     var body: some View {
         HStack {
             Spacer()
-            IconButton("xmark", T("보조 패널 닫기", "Close tool panel"), size: 28) { model.show(nil, of: session) }
+            Button { model.show(nil, of: session) } label: {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .medium)).frame(width: 37, height: 26)
+            }
+            .buttonStyle(.sutty(.icon, height: nil)).named(T("보조 패널 닫기", "Close tool panel"))
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
 }
 
-/// The one line above every terminal: what the tab is, its folder, its state and the button that copies the screen.
+/// The one line above every terminal: what the tab is, its folder, its state, the encoding, the way back to a lost server
+/// and the button that copies the screen, in this order. A narrow pane drops what the dot of the tab or the pill also says.
 private struct SessionRow<Action: View>: View {
     @ObservedObject var session: TerminalSession
     let width: CGFloat
@@ -169,22 +176,34 @@ private struct SessionRow<Action: View>: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(palette[.accentTeal])
-            VStack(alignment: .leading, spacing: 1) {
-                EndpointLine(title: session.name, path: session.folder, size: 11.5, weight: .semibold, role: .textPrimary)
-                if session.folder.isEmpty, width >= 360 {
-                    Text(verbatim: subtitle).font(.system(size: 9.5)).foregroundStyle(palette[.textMuted]).lineLimit(1)
+        // A lost or failed tab always says so, and makes room for it.
+        let isLost = state.tone == .red
+        // The narrowest panes have room for the state and the way back only. The tab above still names the server.
+        let isTight = isLost && width < 300
+        return HStack(spacing: isTight ? 6 : 10) {
+            if !isLost || width >= 360 { Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(palette[.accentTeal]) }
+            if isTight { Spacer(minLength: 0) } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    EndpointLine(title: session.headerTitle, path: session.folder, size: 11.5, weight: .semibold, role: .textPrimary)
+                    if !session.isRemote, session.folder.isEmpty, width >= 360 {
+                        Text(verbatim: subtitle).font(.system(size: 9.5)).foregroundStyle(palette[.textMuted]).lineLimit(1)
+                    }
                 }
+                .help(explanation).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .help(explanation).frame(maxWidth: .infinity, alignment: .leading)
-            action
-            if width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label) }
-            Text(verbatim: status).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[state.tone.role]).lineLimit(1).fixedSize()
-            if copies, session.hasEncoding { EncodingMenu(session: session) }
+            // It gets its room before the name does, or a narrow pane would cut off half of the word.
+            if isLost || width >= 460 { Pill(state.label, state.tone).help(failure ?? state.label).minimumScaleFactor(0.7).layoutPriority(1) }
+            if session.isRecording {
+                Text(verbatim: isTight ? "●" : T("● 기록 중", "● Recording")).accessibilityLabel(T("기록 중", "Recording")).font(.system(size: 10.5)).foregroundStyle(palette[.statusRed]).lineLimit(1).fixedSize()
+            }
+            if width >= (isLost ? 460 : 360) {
+                Text(verbatim: status).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(palette[state.tone.role]).lineLimit(1).fixedSize()
+            }
+            if copies, session.hasEncoding, !isLost || width >= 400 { EncodingMenu(session: session) }
+            action.fixedSize()
             if copies { CopyScreenButton(session: session) }
         }
-        .padding(.horizontal, 14).padding(.vertical, 7).background(palette[.terminalBg])
+        .padding(.horizontal, isTight ? 8 : 14).padding(.vertical, 7).background(palette[.terminalBg])
         .overlay(alignment: .top) { Line(role: .divider) }.overlay(alignment: .bottom) { Line(role: .divider) }
     }
 }
@@ -313,7 +332,7 @@ struct SSHSessionView: View {
     /// The same line as above a terminal of this Mac. What else can be seen and done is in its context menu.
     private func row(_ width: CGFloat) -> some View {
         let state = state
-        return SessionRow(session: session, width: width, symbol: "terminal", subtitle: "SSH · \(ssh.request.identity)", explanation: "SSH · \(ssh.request.identity)",
+        return SessionRow(session: session, width: width, symbol: "terminal", subtitle: "", explanation: session.headerTitle,
                           state: (state.label, state.tone), status: state.status, failure: state.failure, copies: ssh.request.mode != .filesOnly) {
             if model.canReconnect(session) || session.isReconnecting {
                 Button(session.isReconnecting ? T("재연결 중…", "Reconnecting…") : T("재연결", "Reconnect")) { Task { await model.reconnect(session) } }
@@ -373,7 +392,7 @@ struct SSHSessionView: View {
             if ssh.request.mode == .integrated { CloseToolsRow(session: session, model: model) }
             switch section {
             case .files:
-                if let files = session.files { FileBrowserView(files) { path in Task { await model.offerDirectory(path, of: session) } }.padding(12) }
+                if let files = session.files { FileBrowserView(files, name: session.displayName) { path in Task { await model.offerDirectory(path, of: session) } } }
             case .commands:
                 if let runner = session.runner {
                     GeometryReader { space in
