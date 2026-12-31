@@ -8,6 +8,7 @@
 - [표준 관리 규칙](standards.md)
 - [화면별 작성 템플릿](screen-template.md)
 - [UI 점검 제안 2026-12-31](proposals/2026-12-31-ui-audit/README.md): AS-IS/TO-BE 도안, 6·10·11번 승인 (#410)
+- [UI 개선 제안 2027-01-01](proposals/2027-01-01-ui-improvements/README.md): AS-IS/TO-BE 시안 8건, 승인 대기
 
 | 화면 | 관련 명세 | 스크린샷 상태 |
 | --- | --- | --- |
