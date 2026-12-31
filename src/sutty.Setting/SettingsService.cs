@@ -197,7 +197,7 @@ public static class SettingsService
         string[] shortcuts =
         [
             nameof(AppSettings.SplitPaneShortcut), nameof(AppSettings.MergePaneShortcut),
-            nameof(AppSettings.SplitPaneDownShortcut),
+            nameof(AppSettings.SplitPaneDownShortcut), nameof(AppSettings.AcceptInlineSuggestionShortcut),
         ];
         foreach (var kept in shortcuts.Where(name => !Changed(name)))
         {
@@ -235,6 +235,7 @@ public static class SettingsService
             if (source is { } json && !json.TryGetProperty(name, out _)) return null;
             if (value == "") return "";
             if (!PaneShortcut.TryParse(value, out var shortcut)) return null;
+            if (name == nameof(settings.AcceptInlineSuggestionShortcut) && !shortcut.CanAcceptSuggestion) return null;
             var key = shortcut.ToString();
             return used.Add(key) ? key : "";
         }
@@ -244,9 +245,12 @@ public static class SettingsService
         var right = Reserve(nameof(settings.SplitPaneShortcut), settings.SplitPaneShortcut);
         var merge = Reserve(nameof(settings.MergePaneShortcut), settings.MergePaneShortcut);
         var down = Reserve(nameof(settings.SplitPaneDownShortcut), settings.SplitPaneDownShortcut);
+        var accept = Reserve(nameof(settings.AcceptInlineSuggestionShortcut), settings.AcceptInlineSuggestionShortcut);
         settings.SplitPaneShortcut = right ?? DefaultIfFree(PaneShortcut.DefaultSplit);
         settings.MergePaneShortcut = merge ?? DefaultIfFree(PaneShortcut.DefaultMerge);
         settings.SplitPaneDownShortcut = down ?? DefaultIfFree(PaneShortcut.DefaultSplitDown);
+        settings.AcceptInlineSuggestionShortcut = string.IsNullOrEmpty(accept)
+            ? DefaultIfFree(PaneShortcut.DefaultAcceptSuggestion) : accept;
     }
 
     private static AppSettings Normalize(AppSettings settings, JsonElement? source = null)

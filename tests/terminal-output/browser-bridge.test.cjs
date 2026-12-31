@@ -100,6 +100,227 @@ async function fixture() {
   return { page, send, write, input, copy, close };
 }
 
+test('inline suggestions only accept a visible suffix once and preserve Enter order', { skip: !chromium }, async () => {
+  const f = await fixture();
+  const keys = f.page.keyboard;
+  const ghost = f.page.locator('.sutty-ghost');
+  const frames = () => f.page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const sent = () => f.page.evaluate(() => window.__suttyTest.messages.splice(0)
+    .filter(m => ['input', 'acceptSuggestion', 'moveKey'].includes(m.type))
+    .map(m => [m.type, m.data, m.id]));
+  const type = async text => { await keys.type(text); await f.write(text); await frames(); };
+  const prompt = 'root@server:/home# ';
+  try {
+    await f.send({ type: 'suggestions', id: 7, text: 'unix', number: 1, action: 'Ctrl+Semicolon' });
+    await f.send({ type: 'focus' });
+    await f.write(prompt);
+    await type('d');
+    assert.equal(await ghost.count(), 0);
+    await type('f');
+    assert.deepEqual(await ghost.allTextContents(), [' -h']);
+    assert.equal((await f.copy()).trim(), prompt + 'df');
+    assert.deepEqual(await sent(), [['input', 'd', undefined], ['input', 'f', undefined]]);
+    await keys.down('Control');
+    await keys.down('Semicolon');
+    await keys.down('Semicolon');
+    await keys.up('Semicolon');
+    await keys.up('Control');
+    assert.equal(await ghost.count(), 0);
+    await keys.press('Enter');
+    assert.deepEqual(await sent(), [['acceptSuggestion', ' -h', 7], ['input', '\r', undefined]]);
+    await f.write(' -h\r\nroot@server:/var/log# ');
+    assert.equal(await ghost.count(), 0);
+    await type('ls');
+    assert.deepEqual(await ghost.allTextContents(), [' -al']);
+    await type('b');
+    assert.deepEqual(await ghost.allTextContents(), ['lk']);
+    await keys.press('Enter');
+    assert.deepEqual((await sent()).map(m => m[1]), ['l', 's', 'b', '\r']);
+    await f.write('\r\n' + prompt);
+    await keys.type('lsb');
+    await f.write('ls');
+    await frames();
+    assert.equal(await ghost.count(), 0, 'still waiting for the third cell');
+    await f.write('b');
+    await frames();
+    assert.deepEqual(await ghost.allTextContents(), ['lk']);
+    await keys.press('Backspace');
+    assert.equal(await ghost.count(), 0);
+    await f.write('\b \b');
+    await frames();
+    assert.deepEqual(await ghost.allTextContents(), [' -al']);
+    await keys.press('Tab');
+    assert.equal(await ghost.count(), 0);
+    assert.deepEqual((await sent()).map(m => m[1]), ['l', 's', 'b', '\x7f', '\t']);
+  } finally { await f.close(); }
+});
+
+test('inline suggestions respect prompt identity, local shells and visible space', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const keys = f.page.keyboard;
+    const ghost = f.page.locator('.sutty-ghost');
+    await f.send({ type: 'focus' });
+    const check = async (prompt, input, expected, redraw = input) => {
+      await f.write('\r\n' + prompt);
+      await keys.type(input);
+      await f.write(redraw);
+      await f.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+      assert.deepEqual(await ghost.allTextContents(), expected ? [expected] : [], prompt);
+      await keys.press('Escape');
+      assert.equal(await ghost.count(), 0);
+    };
+    for (const [shell, prompt, input, suffix] of [
+      ['powershell', 'PS C:\\작업 폴더> ', 'ge', 't-ChildItem'],
+      ['cmd', 'D:\\work>', 'IP', 'config'],
+      ['unix', '[root@server log]# ', 'df', ' -h'],
+      ['unix', 'host:/home/me $ ', 'df', ' -h'],
+      ['unix', 'user@host ~ % ', 'df', ' -h'],
+      ['unix', '\x1b[32muser@server:~$ \x1b[m', 'df', ' -h']
+    ]) {
+      await f.send({ type: 'reset' });
+      await f.send({ type: 'suggestions', id: 3, number: 1, text: shell, action: 'Ctrl+Semicolon' });
+      await check(prompt, input, suffix);
+    }
+    for (const prompt of ['root@server:~# ', 'user@other:~$ ', 'SQL> ', 'postgres=# ', 'Password: ',
+      'OTP: ', '127.0.0.1:6379> ', '>>> ', '$ ', 'user@server:~/src (main)$ ']) {
+      await check(prompt, 'df', null);
+    }
+    await check('user@server:/tmp$ ', 'df', ' -h');
+    await check('user@server:~$ ', 'df', null, 'df -g\x1b[3D');
+    await check('user@server:~$ ', 'df', null, '\x1b[8mdf\x1b[0m');
+    await check('user@server:/' + 'x'.repeat(61) + '$ ', 'df', null);
+    await f.write('\x1b[?1049h');
+    await check('user@server:~$ ', 'df', null);
+    await f.write('\x1b[?1049l\x1b[?1000h');
+    await check('user@server:~$ ', 'df', null);
+    await f.write('\x1b[?1000l');
+    await check('user@server:~$ ', 'sudo df', ' -h');
+    await f.send({ type: 'suggestions', id: 4, number: 1, text: 'powershell', action: 'Ctrl+Semicolon' });
+    await f.write('\r\nPS C:\\work> ');
+    await keys.type('d');
+    await f.write('dir\x1b[2D');
+    assert.equal(await ghost.count(), 0);
+    await keys.type('r');
+    await f.write('\x1b[?25l');
+    await f.write('r\x1b[K');
+    assert.equal(await ghost.count(), 0);
+    await f.write('\x1b[?25h');
+    assert.deepEqual(await ghost.allTextContents(), ['iverquery']);
+  } finally { await f.close(); }
+});
+
+test('inline suggestions discard stale, hidden, pasted and unfocused input and honor rebinding', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const keys = f.page.keyboard;
+    const ghost = f.page.locator('.sutty-ghost');
+    const configure = (number = 1, text = 'unix', action = 'Ctrl+Semicolon') =>
+      f.send({ type: 'suggestions', id: 8, text, number, action });
+    const frames = () => f.page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const prompt = '\r\nuser@host:~$ ';
+    const candidate = async () => {
+      await f.write(prompt);
+      await keys.type('df');
+      await f.write('df');
+      await frames();
+      assert.deepEqual(await ghost.allTextContents(), [' -h']);
+    };
+    const accepts = () => f.page.evaluate(() =>
+      window.__suttyTest.messages.filter(m => m.type === 'acceptSuggestion').map(m => m.data));
+    // Observe whether the key reaches the existing terminal path, before xterm handles it.
+    await f.page.evaluate(() => {
+      window.passed = 0;
+      window.__suttyTest.terminal.textarea.addEventListener('keydown', e => {
+        if (e.code === 'Semicolon' && e.ctrlKey) window.passed++;
+      }, true);
+    });
+    await f.send({ type: 'focus' });
+    await configure();
+    await keys.press('Control+Semicolon');
+    assert.equal(await f.page.evaluate(() => window.passed), 1);
+    await candidate();
+    await f.page.evaluate(() => { document.querySelector('.sutty-ghost').style.visibility = 'hidden'; });
+    await keys.press('Control+Semicolon');
+    assert.equal(await f.page.evaluate(() => window.passed), 2);
+    await candidate();
+    await keys.type('x');
+    await keys.press('Control+Semicolon');
+    await f.write('x');
+    await candidate();
+    await f.write('\x1b[D');
+    await keys.press('Control+Semicolon');
+    await candidate();
+    await configure(0);
+    await configure();
+    await keys.press('Control+Semicolon');
+    await candidate();
+    await configure(1, null);
+    await keys.press('Control+Semicolon');
+    await configure();
+    await f.write(prompt);
+    await f.send({ type: 'paste', text: 'df' });
+    await f.write('df');
+    assert.equal(await ghost.count(), 0);
+    await candidate();
+    await f.page.evaluate(() => window.__suttyTest.terminal.blur());
+    await f.send({ type: 'focus' });
+    await keys.press('Control+Semicolon');
+    await candidate();
+    await f.page.evaluate(() => window.__suttyTest.terminal.select(0, 0, 2));
+    await keys.press('Control+Semicolon');
+    await f.page.evaluate(() => window.__suttyTest.terminal.clearSelection());
+    await candidate();
+    await f.send({ type: 'reset' });
+    await keys.press('Control+Semicolon');
+    await configure(1, 'unix', 'Ctrl+Shift+Semicolon');
+    await candidate();
+    await keys.press('Control+Semicolon');
+    assert.deepEqual(await accepts(), []);
+    await candidate();
+    await keys.press('Control+Shift+Semicolon');
+    await f.write(' -h');
+    await frames();
+    assert.deepEqual(await accepts(), [' -h']);
+    assert.equal(await ghost.count(), 0);
+  } finally { await f.close(); }
+});
+
+test('inline suggestions ignore an unpainted frame and preserve keys on dictionary failure', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const keys = f.page.keyboard;
+    const configure = text => f.send({ type: 'suggestions', id: 9, text, number: 1, action: 'Ctrl+Semicolon' });
+    await f.send({ type: 'focus' });
+    await configure('unix');
+    await f.write('user@server:~$ ');
+    await keys.type('df');
+    await f.page.evaluate(() => {
+      window.resumePaint = window.requestAnimationFrame;
+      window.requestAnimationFrame = () => 0;
+    });
+    // No waitForFunction here: it also uses animation frames.
+    await f.send({ type: 'write', id: 44, data: Buffer.from('df').toString('base64') });
+    await f.page.waitForFunction(() => !!document.querySelector('.sutty-ghost'), null,
+      { polling: 10, timeout: 2500 });
+    await keys.press('Control+Semicolon');
+    await f.page.evaluate(() => { window.requestAnimationFrame = window.resumePaint; });
+    await f.send({ type: 'reset' });
+    await configure('cmd');
+    await f.write('C:\\work>');
+    await f.page.evaluate(() => { window.SuttyAutosuggestSearch.suggest = () => { throw Error('test'); }; });
+    await keys.type('ip');
+    await f.write('ip');
+    await keys.press('Control+Semicolon');
+    await keys.press('Enter');
+    const messages = await f.page.evaluate(() => window.__suttyTest.messages);
+    assert.ok(!messages.some(m => m.type === 'acceptSuggestion'));
+    assert.equal(messages.filter(m => m.type === 'input').at(-1).data, '\r');
+  } finally { await f.close(); }
+});
+
 test('active IME routes mixed text and Enter together during pane moves', { skip: !chromium }, async () => {
   const f = await fixture();
   try {

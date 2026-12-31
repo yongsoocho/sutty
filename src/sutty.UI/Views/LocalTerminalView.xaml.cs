@@ -725,6 +725,9 @@ public sealed partial class LocalTerminalView : UserControl
     private void UpdateTerminalStatus(TerminalState state)
     {
         if (Volatile.Read(ref _closed) != 0) return;
+        TerminalSurface.SetSuggestionShell(state != TerminalState.Open || IsTelnet ? null :
+            _launchPlan?.Kind == LocalTerminalLaunchKind.OpenSsh ? "unix" :
+            IsExternalCommand ? null : ShellKind == LocalShellKind.CommandPrompt ? "cmd" : "powershell");
         ReconnectButton.Visibility = CanReconnect ? Visibility.Visible : Visibility.Collapsed;
         if (state != TerminalState.Open) ShowTerminalPath("");
         else if (!IsTelnet) ShowTerminalPath(WorkingDirectory);

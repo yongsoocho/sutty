@@ -68,6 +68,26 @@ try
             (right, down, merge), "pane shortcuts survive migration, collisions, and reload");
     }
 
+    Assert(PaneShortcut.Display(new AppSettings().AcceptInlineSuggestionShortcut, true) == "Ctrl+;" &&
+        new AppSettings().TerminalInlineSuggestions, "inline suggestions on with Ctrl+; by default");
+    foreach (var reserved in new[] { "Ctrl+KeyC", "Ctrl+KeyR", "Ctrl+Shift+KeyW", "Ctrl+Shift+KeyN",
+        "Ctrl+Shift+KeyR", "Alt+F4", "Ctrl+KeyT", "Ctrl+Comma", "Ctrl+KeyI", "Shift+Tab", "Enter", "Escape" })
+        Assert(!PaneShortcut.TryParse(reserved, out var key) || !key.CanAcceptSuggestion,
+            "reserved terminal shortcut: " + reserved);
+    File.WriteAllText(SettingsService.SettingsPath, """{"SplitPaneShortcut":"Ctrl+Semicolon"}""");
+    var inline = SettingsService.Load();
+    Assert(inline.TerminalInlineSuggestions && inline.SplitPaneShortcut == "Ctrl+Semicolon" &&
+        inline.AcceptInlineSuggestionShortcut == "", "preserve a prior shortcut on update");
+    inline.TerminalInlineSuggestions = false;
+    inline.AcceptInlineSuggestionShortcut = "Alt+KeyD";
+    Assert(SettingsService.Save(inline).Succeeded &&
+        SettingsService.Load() is { TerminalInlineSuggestions: false, AcceptInlineSuggestionShortcut: "Alt+KeyD",
+            SplitPaneShortcut: "Ctrl+Semicolon", EnableCommandSuggestions: true },
+        "inline toggle and custom key persist independently of REPL suggestions");
+    File.WriteAllText(SettingsService.SettingsPath, """{"AcceptInlineSuggestionShortcut":"Ctrl+KeyR"}""");
+    Assert(SettingsService.Load().AcceptInlineSuggestionShortcut == "Ctrl+Semicolon",
+        "recover from a protected acceptance shortcut");
+
     foreach (var (settingsJson, expectedCursor) in new[]
     {
         ("{}", "bar"),

@@ -446,11 +446,35 @@
                                 </StackPanel>
                                 <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
                                     Text="{x:Bind h:Loc.T('칸을 선택하고 새 키 조합을 누르세요. 지정한 키는 터미널로 전달되지 않습니다. Vim이나 tmux에서 Alt+₩ 등을 쓰려면 해당 단축키를 바꾸거나 해제하세요.', 'Select a box and press the new keys. Assigned keys do not reach the terminal. Change or turn off a shortcut if you use it in Vim or tmux, including Alt+Backslash.')}" />
+                                <Button x:Name="ResetPaneShortcutsButton" Click="ResetPaneShortcuts_Click"
+                                    Content="{x:Bind h:Loc.T('분할 단축키 기본값', 'Restore default split shortcuts')}" />
+                                <ToggleSwitch
+                                    x:Name="InlineSuggestionsToggle"
+                                    Header="{x:Bind h:Loc.T('터미널 명령어 자동완성', 'Inline command suggestions')}"
+                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                    OnContent="{x:Bind h:Loc.T('켬 (기본)', 'On (default)')}"
+                                    Toggled="TerminalAppearanceToggle_Toggled" />
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SettingsLabel}"
+                                        Text="{x:Bind h:Loc.T('자동완성 단축키 (Ctrl+; 권장)', 'ACCEPT SUGGESTION (Ctrl+; recommended)')}" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="AcceptSuggestionBox" IsReadOnly="True" Tag="Accept"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('자동완성 단축키', 'Accept suggestion shortcut')}"
+                                            PlaceholderText="{x:Bind h:Loc.T('단축키를 지정하세요', 'Choose a shortcut')}"
+                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown" />
+                                        <Button Grid.Column="1" Click="ResetAcceptSuggestion_Click"
+                                            Content="{x:Bind h:Loc.T('기본값', 'Restore default')}" />
+                                    </Grid>
+                                </StackPanel>
+                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
+                                    Text="{x:Bind h:Loc.T('로컬 셸과 SSH에서 흐리게 표시된 부분만 채웁니다. 실행하려면 Enter를 누르세요.', 'In local shells and SSH, the shortcut fills in the dimmed text. Press Enter to run the command.')}" />
                                 <TextBlock x:Name="PaneShortcutMessage" TextWrapping="Wrap" Visibility="Collapsed"
                                     AutomationProperties.LiveSetting="Polite"
                                     Foreground="{ThemeResource StatusRed}" />
-                                <Button x:Name="ResetPaneShortcutsButton" Click="ResetPaneShortcuts_Click"
-                                    Content="{x:Bind h:Loc.T('분할 단축키 기본값', 'Restore default split shortcuts')}" />
                                 <ToggleSwitch
                                     x:Name="BackspaceControlHToggle"
                                     Header="{x:Bind h:Loc.T('Backspace를 Ctrl+H로 보내기', 'Backspace sends Ctrl+H')}"
