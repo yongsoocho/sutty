@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: pull-request-contract-${{ github.event.pull_request.number }}
@@ -16,14 +17,27 @@ jobs:
     name: Pull request body contract
     runs-on: ubuntu-latest
     steps:
-      - name: Require a release from this repository's develop branch
+      - name: Allow develop promotions or same-repository site-only changes
         if: github.base_ref == 'main'
-        env:
-          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          [[ "$GITHUB_HEAD_REF" == develop && "$SOURCE_REPO" == "$GITHUB_REPOSITORY" ]] && exit 0
-          echo '::error::Target develop for normal changes. Only develop can be promoted to main.'
-          exit 1
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request
+            if (pr.head.repo?.id !== context.payload.repository.id) {
+              return core.setFailed('Only same-repository branches can target main.')
+            }
+            if (pr.head.ref === 'develop') return
+            const args = { ...context.repo, pull_number: pr.number }
+            const files = await github.paginate(github.rest.pulls.listFiles, { ...args, per_page: 100 })
+            const { data: current } = await github.rest.pulls.get(args)
+            const inSite = path => path?.startsWith('site/')
+            if (current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha ||
+                current.base.ref !== 'main' || !files.length || files.length !== current.changed_files ||
+                !files.every(f => inSite(f.filename) &&
+                  (f.status === 'renamed' ? inSite(f.previous_filename) :
+                    !f.previous_filename || inSite(f.previous_filename)))) {
+              core.setFailed('Only site/ changes can target main directly. Send other changes to develop.')
+            }
 
       # pull_request_target is safe here only because every executable file is
       # checked out from the trusted base commit. Never run untrusted contribution code.
