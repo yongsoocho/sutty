@@ -225,7 +225,7 @@ struct ChatTests {
         #expect(chat.question == "draft" && chat.model == "group/model")
         chat.serverText = "localhost:8000/?invalid"
         chat.findModels()
-        #expect(!chat.isBusy && chat.catalogStatus.isError)
+        #expect(!chat.isBusy && chat.catalogStatus?.isError == true)
         chat.close()
     }
 

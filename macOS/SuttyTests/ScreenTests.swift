@@ -173,7 +173,8 @@ struct ScreenTests {
         let login = SSHLogin(endpoint: Endpoint(host: "example.test", port: 22)!, user: "me", method: .agent)
         let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: login))), title: { "" })
         let fold = QueueFold()
-        let window = show(FileBrowserView(browser, queue: fold) { _ in }, size: NSSize(width: 316, height: 780))
+        // Lower than the lists and the open queue need together.
+        let window = show(FileBrowserView(browser, queue: fold) { _ in }, size: NSSize(width: 316, height: 560))
         defer { window.close() }
         func page() -> NSScrollView? {
             window.contentView?.layoutSubtreeIfNeeded()
@@ -190,7 +191,73 @@ struct ScreenTests {
         #expect(page()?.contentView.bounds.minY == 0)
     }
 
+    /// S06: the open queue lists the transfers of the tab too. Its own list makes way, so the buttons between the lists stay in sight (#405).
+    @Test func anOpenQueueReplacesTheTransfersOfTheTab() async throws {
+        let server = try SSHServer(), root = server.folder.path + "/files"
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        let ssh = SSHSession(SSHRequest(target: SSHTarget(login: server.login())))
+        try await ssh.connect(Answers().make(), knownHosts: KnownHosts(file: server.folder.appendingPathComponent("known")))
+        let browser = FileBrowser(ssh, title: { "files" })
+        await browser.local.open(root)
+        try await browser.open(on: #require(ssh.connection))
+        let job = browser.job(.upload, root + "/a", root + "/b", 3, .skip), fold = QueueFold()
+        try browser.queue.add([job])
+        browser.queue.update(job.id, try #require(browser.identity), .interrupted, bytes: 1, total: 3)
+        browser.close()
+        let next = FileBrowser(ssh, title: { "files" })
+        await next.local.open(root)
+        try await next.open(on: #require(ssh.connection))
+        #expect(next.rows.count == 1 && next.canResumeRestored)
+
+        fold.isOpen = true
+        let window = show(FileBrowserView(next, queue: fold) { _ in }, size: NSSize(width: 316, height: 780))
+        defer { window.close() }
+        /// How much of the page is below the window.
+        func rest() -> CGFloat? {
+            window.contentView?.layoutSubtreeIfNeeded()
+            guard let page = all(NSTableView.self, in: window).first?.enclosingScrollView?.superview?.enclosingScrollView else { return nil }
+            return page.documentView.map { $0.frame.height - page.contentSize.height }
+        }
+        try await eventually("the page is drawn") { rest() != nil }
+        // Until the page has settled.
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(try #require(rest()) <= 0.5, "The lists and the open queue fit together")
+        _ = try next.queue.cancelUnclaimed(job.id, #require(next.identity))
+        next.close()
+        await ssh.close()
+    }
+
     // MARK: Multi Command
+
+    /// S09: nine cells fit in a window of 1280 × 800, also with two pages of tabs (R27 P02).
+    @Test func nineCellsFitInTheStandardWindow() async throws {
+        let workspace = Workspace()
+        for _ in 0..<10 { workspace.add(.local) }
+        let size = NSSize(width: 1280 - MainView.rail - 316, height: 800 - MainView.strip)
+        let window = show(MultiSessionGrid(workspace: workspace, multi: MultiCommand(workspace)), size: size)
+        defer { window.close() }
+        try await eventually("all cells are in sight") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            guard let grid = all(NSScrollView.self, in: window).max(by: { $0.frame.height < $1.frame.height }), let cells = grid.documentView else { return false }
+            return cells.frame.height >= 3 * 200 && cells.frame.height <= grid.contentSize.height + 0.5 && cells.frame.width <= grid.contentSize.width + 0.5
+        }
+        await workspace.closeAll()
+    }
+
+    /// What there is none of is not mentioned, and the states are those of the line above the terminal.
+    @Test func theGridSaysOnlyWhatThereIs() async throws {
+        #expect(MultiSessionGrid.notice(ssh: 0, terminals: 0, excluded: 0, pages: 1).isEmpty)
+        #expect(MultiSessionGrid.notice(ssh: 2, terminals: 0, excluded: 1, pages: 1) == T("SSH 실행 2개 · 선택 불가 1개", "SSH exec: 2 · Unavailable: 1"))
+        #expect(MultiSessionGrid.notice(ssh: 0, terminals: 9, excluded: 0, pages: 2)
+            == T("터미널 입력 9개 (별도 승인 필요) · 페이지를 바꾸면 선택이 해제됩니다.", "Terminal input: 9 (separate approval required) · Changing pages clears the selection."))
+
+        let server = try SSHServer(), session = TerminalSession(.ssh(SSHRequest(target: SSHTarget(login: server.login())))), ssh = try #require(session.ssh)
+        try await session.connect(Answers().make())
+        #expect(SSHSessionView.state(of: session, ssh).label == "RUNNING" && SSHSessionView.state(of: session, ssh).tone == .green)
+        session.type("exit 0\r")
+        try await eventually("the end of the shell shows") { SSHSessionView.state(of: session, ssh).label == "DISCONNECTED" }
+        await session.close()
+    }
 
     /// No time limit ends a command. It ends by itself, when the user stops waiting, or with its connection, and the card says which.
     @Test func aCommandRunsUntilItEndsOrIsStopped() async throws {

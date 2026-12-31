@@ -8,6 +8,9 @@
 		<string>en</string>
 		<string>ko</string>
 	</array>
+	<!-- What follows the number in the name of a test build. Empty for a stable version. -->
+	<key>SuttyPrerelease</key>
+	<string>$(SUTTY_PRERELEASE)</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>선택한 서버에 연결합니다. / Connects to the servers you choose.</string>
 	<key>CFBundleURLTypes</key>

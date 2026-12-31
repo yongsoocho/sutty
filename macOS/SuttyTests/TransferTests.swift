@@ -916,6 +916,23 @@ struct TransferTests {
         browser.close()
     }
 
+    /// A filter of the queue can hide the transfer, so the status names it. The reason is on its row and in the tooltip.
+    @MainActor @Test func aFailureNamesItsFile() async throws {
+        let browser = try await browser("one"), closed = remote + "/closed"
+        SettingsStore.shared.change { $0.sftpConflictPolicy = "Skip" }
+        try files.createDirectory(atPath: closed, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o500])
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: closed) }
+        try write(Data("a".utf8), local.path + "/report.txt")
+        await browser.upload([local.path + "/report.txt"], to: closed)
+        let row = try #require(browser.rows.last)
+        #expect(row.state == .failed && row.details.hasPrefix(T("실패 · ", "Failed · ")))
+        #expect(browser.status == T("올리기 실패", "Upload failed") + " · report.txt" && !browser.isNotice)
+        #expect(!browser.statusDetail.isEmpty && row.details.hasSuffix(browser.statusDetail), "Also after the folder was read again")
+        browser.status = "x"
+        #expect(browser.statusDetail.isEmpty)
+        browser.close()
+    }
+
     /// What failed for good must not come back with every connection.
     @MainActor @Test func aFailedTransferCanBeDismissed() async throws {
         let first = try await browser("one"), identity = try #require(first.identity)

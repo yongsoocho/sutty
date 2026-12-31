@@ -69,6 +69,40 @@ struct AppFlowTests {
         await model.close(session.id)
     }
 
+    /// From a page of the rail the keyboard goes to the terminal, also with the files beside it (#404). A field of the files keeps it.
+    @Test(arguments: [8, 9]) func theWayBackFromAPageLeadsToTheTerminal(_ number: Int) async throws {
+        func eventually(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(25)) }
+            #expect(condition(), "\(what)")
+        }
+        let server = try trusted()
+        let (run, _) = await launch(["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")], [:])
+        let session = try #require(run.sessionID.flatMap { model.workspace.sessions[$0] })
+        let window = try #require(NSApp.windows.first { $0.identifier == AppModel.windowID })
+        // An earlier test can have left a page open.
+        model.closePage()
+        for page in [AppModel.Page.home, .settings, .multi] {
+            model.open(page)
+            try await eventually("the keyboard has left the terminal") { window.firstResponder !== session.view }
+            model.navigate(number)
+            try await eventually("the terminal has the keyboard after \(page)") { window.firstResponder === session.view }
+            #expect(model.page == nil && session.section == (number == 9 ? .files : nil))
+        }
+        if number == 9 {
+            func fields(_ view: NSView) -> [NSTextField] { ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(fields) }
+            var path: NSTextField?
+            try await eventually("the files are shown") {
+                path = window.contentView.map(fields)?.first { $0.isEditable && $0.stringValue.hasPrefix("/") }
+                return path != nil
+            }
+            window.makeFirstResponder(path)
+            model.navigate(9)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(window.firstResponder is NSTextView && !(window.firstResponder is TerminalSurface), "The path is still being edited")
+        }
+        await model.close(session.id)
+    }
+
     /// Asking again used to save the same server twice, and its tab did not know the name and environment of the saved host.
     @Test func aSavedServerIsNotOfferedAgain() async throws {
         let server = try trusted(), arguments = ["-ssh", "\(SSHServer.user)@127.0.0.1", "-P", "\(server.port)", "-i", server.key("ed25519")]

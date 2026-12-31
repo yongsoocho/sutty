@@ -8,8 +8,8 @@ struct TroubleshootingSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Title(T("문제 해결", "Troubleshooting"), size: 15)
-            Expander(T("고급 · 원시 진단 로그", "Advanced · Raw diagnostic logs"), isOpen: $model.showsLogs) { ConnectionLogView().frame(height: 560) }
-            Expander(T("고급 · 지원 번들 내보내기", "Advanced · Export support bundle"), isOpen: $showsBundle) { SupportBundleView(model: model).padding(.top, 10) }
+            Expander(T("원시 진단 로그", "Raw diagnostic logs"), isOpen: $model.showsLogs) { ConnectionLogView().frame(height: 560) }
+            Expander(T("지원 번들 내보내기", "Export support bundle"), isOpen: $showsBundle) { SupportBundleView(model: model).padding(.top, 10) }
         }
     }
 }

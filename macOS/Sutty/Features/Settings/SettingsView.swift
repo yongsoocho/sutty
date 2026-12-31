@@ -39,12 +39,15 @@ struct SettingsPage: View {
             let isOpen = isOpen ?? (proxy.size.width >= 1000)
             HStack(spacing: 0) {
                 navigation(isOpen)
-                ScrollView {
-                    section
-                        .padding(EdgeInsets(top: 12, leading: proxy.size.width < 676 ? 12 : 20, bottom: 24, trailing: proxy.size.width < 676 ? 12 : 20))
-                        .frame(maxWidth: 1040).frame(maxWidth: .infinity)
+                VStack(spacing: 0) {
+                    ScrollView {
+                        section
+                            .padding(EdgeInsets(top: 12, leading: proxy.size.width < 676 ? 12 : 20, bottom: 24, trailing: proxy.size.width < 676 ? 12 : 20))
+                            .frame(maxWidth: 1040).frame(maxWidth: .infinity)
+                    }
+                    .id(model.settingsSection)
+                    SaveProblem()
                 }
-                .id(model.settingsSection)
             }
         }
         .background(palette[.sidePanelBg])
@@ -94,16 +97,15 @@ private struct SaveFooter: View {
     @ObservedObject private var settings = SettingsStore.shared
 
     var body: some View {
-        let (text, role): (String, Palette.Role) = switch settings.status {
-        case .unchanged: (T("변경 사항은 자동 저장됩니다.", "Changes save automatically."), .statusGreen)
+        let words: (text: String, role: Palette.Role)? = switch settings.status {
+        case .unchanged: (T("변경 사항은 자동 저장됩니다.", "Changes save automatically."), .textMuted)
         case .saving: (T("저장 중…", "Saving…"), .textMuted)
         case .saved: (T("자동 저장됨", "Saved automatically"), .statusGreen)
-        case .failed(true): (T("저장 실패 — 파일 접근 권한을 확인하세요.", "Save failed — check file permissions."), .statusRed)
-        case .failed(false): (T("저장 실패 — 설정 파일을 사용할 수 없습니다. 다시 시도하세요.", "Save failed — the settings file is unavailable. Try again."), .statusRed)
+        // Below the page, where it also shows while the menu is closed.
+        case .failed: nil
         }
         VStack(spacing: 6) {
-            Button(T("지금 저장", "Save now")) { settings.save() }.buttonStyle(.sutty(.accent, height: 36, fills: true))
-            Note(text, role, size: 10.5).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            if let words { Note(words.text, words.role, size: 10.5).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
             if let damaged = settings.damaged {
                 Note(T("설정 파일이 손상되어 기본값으로 시작했습니다. 원본: \(damaged.lastPathComponent)",
                        "The settings file was damaged, so the defaults are used. The original: \(damaged.lastPathComponent)"), .statusRed, size: 10.5)
@@ -111,6 +113,23 @@ private struct SaveFooter: View {
             }
         }
         .padding(.horizontal, 6).padding(.bottom, 6)
+    }
+}
+
+/// Changes that could not be saved (R27 P03). They stay in memory, so saving them can be tried again without another change.
+/// That also reads a file again that could not be read at the start, which Windows does not do in the same run.
+private struct SaveProblem: View {
+    @ObservedObject private var settings = SettingsStore.shared
+
+    var body: some View {
+        if case .failed(let isDenied) = settings.status {
+            HStack(spacing: 12) {
+                Note(isDenied ? T("저장 실패 — 파일 접근 권한을 확인하세요.", "Save failed — check file permissions.")
+                        : T("저장 실패 — 설정 파일을 사용할 수 없습니다. 다시 시도하세요.", "Save failed — the settings file is unavailable. Try again."), .statusRed, size: 12)
+                Button(T("다시 저장", "Retry save")) { settings.save() }.buttonStyle(.sutty).fixedSize().accessibilityIdentifier("settings.retry")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+        }
     }
 }
 
@@ -134,7 +153,7 @@ private struct AppearanceSettings: View {
         VStack(alignment: .leading, spacing: 10) {
             Title(T("모양 / 언어", "Appearance"), size: 15)
             VStack(alignment: .leading, spacing: 8) {
-                Labeled("LANGUAGE / 언어") {
+                Labeled(T("언어", "Language")) {
                     Choice(selection: settings.binding(\.language), options: [("ko", "한국어"), ("en", "English")], label: T("언어", "Language"))
                 }
                 Note(T("현재 열린 화면에 즉시 반영됩니다. macOS가 제공하는 메뉴와 창은 Sutty를 다시 시작하면 바뀝니다.",
@@ -142,11 +161,11 @@ private struct AppearanceSettings: View {
             }
             .card(radius: 8)
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: "Dark / Light").font(.system(size: 13))
+                Text(verbatim: T("다크 모드", "Dark mode")).font(.system(size: 13))
                 HStack(spacing: 10) {
-                    Toggle("Dark / Light", isOn: Binding(get: { theme.isDark }, set: { isDark in settings.change { $0.theme = isDark ? "Dark" : "Light" } }))
+                    Toggle(T("다크 모드", "Dark mode"), isOn: Binding(get: { theme.isDark }, set: { isDark in settings.change { $0.theme = isDark ? "Dark" : "Light" } }))
                         .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette[.controlAccentFill])
-                    Text(verbatim: theme.isDark ? "Dark" : "Light").font(.system(size: 13)).accessibilityHidden(true)
+                    Text(verbatim: theme.isDark ? T("켬", "On") : T("끔", "Off")).font(.system(size: 13)).accessibilityHidden(true)
                 }
             }
             .foregroundStyle(palette[.textPrimary]).card(radius: 8)
@@ -318,7 +337,7 @@ private struct WindowSettings: View {
                               on: T("최대 16개 기억", "Remember up to 16"), off: T("기억 안 함", "Do not remember"))
                 SettingSwitch(T("로컬 탭만 복원할 때도 확인", "Ask even when restoring only local tabs"), \.confirmWorkspaceRestore,
                               on: T("시작할 때 확인", "Ask at startup"), off: T("로컬 전용 작업공간 자동 복원", "Auto-restore local-only workspaces"))
-                Note(T("SSH 탭이 있으면 항상 확인합니다. 로컬 탭과 저장 Host ID만 기록합니다. 비밀번호·키 암호·명령은 저장하거나 재실행하지 않습니다.",
+                Note(T("SSH 탭이 있으면 항상 확인합니다. 로컬 탭과 저장 호스트 ID만 기록합니다. 비밀번호·키 암호·명령은 저장하거나 재실행하지 않습니다.",
                        "SSH tabs always require confirmation. Only local tabs and Saved Host IDs are recorded. Passwords, key passphrases, and commands are never saved or re-run."), size: 10.5)
             }
             .card(radius: 8)
@@ -360,8 +379,9 @@ private struct AboutSettings: View {
                 Note(T("macOS 14 이상 · Apple Silicon (M1 이상) · 로컬 우선 SSH/SFTP 작업공간", "macOS 14 or later · Apple silicon (M1 or later) · Local-first SSH/SFTP workspace"))
             }
             .card(radius: 8)
+            AuthorAndLicense()
             VStack(alignment: .leading, spacing: 9) {
-                FormLabel("ALPHA NOTICE / 알림")
+                FormLabel(T("알림", "Alpha notice"))
                 Note(T("현재 macOS Alpha는 Apple 공증을 받지 않은 시험 배포물입니다.", "The current macOS Alpha is an evaluation build that Apple has not notarized."), .statusAmber)
                 Note(T("공식 Release의 SHA-256을 확인하고 개발·테스트 환경에서 먼저 사용하세요. 실서버 호환성 및 서명 설치 인수는 아직 진행 중입니다.",
                        "Verify SHA-256 from the official Release and evaluate it in development or test environments first. Real-server compatibility and signed installation are still being verified."), size: 10.5)
@@ -369,16 +389,16 @@ private struct AboutSettings: View {
                     Link(T("Alpha 다운로드", "Download Alpha"), destination: URL(string: "https://github.com/yongsoocho/sutty/releases")!)
                     Link(T("보안 정책", "Security policy"), destination: URL(string: "https://github.com/yongsoocho/sutty/security/policy")!)
                 }
-                .font(.system(size: 13)).tint(palette[.accentBlue])
+                .font(.system(size: 13)).foregroundStyle(palette[.accentBlue])
             }
             .card(radius: 8)
             VStack(alignment: .leading, spacing: 10) {
                 Text(verbatim: T("초기화", "Reset")).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(palette[.statusRed])
-                Note(T("초기화할 대상을 선택하세요. 각 작업은 실행 전에 예 / 아니오로 다시 확인합니다.", "Choose what to reset. Each action asks Yes / No before making changes."))
+                Note(T("초기화할 대상을 선택하세요. 실행 전에 다시 확인합니다.", "Choose what to reset. You will be asked to confirm."))
                 Button(T("설정 초기화", "Reset settings")) { reset(resetSettings) }.buttonStyle(.sutty(.danger, height: 38, fills: true))
                 Note(T("테마·언어·터미널·연결 기본값·창 설정을 기본값으로 되돌립니다.", "Restore defaults for themes, language, terminal, connections, and window preferences."), size: 10.5)
                 Button(T("SQLite 데이터 초기화", "Reset SQLite data")) { reset(resetData) }.buttonStyle(.sutty(.danger, height: 38, fills: true))
-                Note(T("저장 Host·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.", "Delete saved hosts, connection history, command templates, launcher favorites, and launcher history."), size: 10.5)
+                Note(T("저장 호스트·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.", "Delete saved hosts, connection history, command templates, launcher favorites, and launcher history."), size: 10.5)
                 if let result { Note(result.text, result.isGood ? .statusGreen : .statusRed) }
             }
             .disabled(isBusy).card(radius: 8)
@@ -396,12 +416,12 @@ private struct AboutSettings: View {
     }
 
     private func isSure(_ title: String, _ message: String) async -> Bool {
-        await DialogCenter.shared.ask(title, message, primary: T("예", "Yes"), close: T("아니오", "No")) == .primary
+        await DialogCenter.shared.ask(title, message, primary: T("초기화", "Reset"), isDangerous: true) == .primary
     }
 
     private func resetSettings() async {
         guard await isSure(T("설정을 초기화할까요?", "Reset settings?"),
-                           T("테마·언어·터미널·연결 기본값·창 설정 등 모든 앱 설정을 기본값으로 되돌립니다. 저장 Host와 SQLite 데이터는 유지됩니다. 계속할까요?",
+                           T("테마·언어·터미널·연결·창 등 모든 앱 설정을 기본값으로 되돌립니다. 저장 호스트와 SQLite 데이터는 유지됩니다.",
                              "Restore all app preferences, including themes, language, terminal, connection defaults, and window settings. Saved hosts and SQLite data are kept. Continue?")) else { return }
         result = SettingsStore.shared.reset()
             ? (T("설정을 기본값으로 초기화했습니다.", "Settings restored to defaults."), true)
@@ -410,8 +430,8 @@ private struct AboutSettings: View {
 
     private func resetData() async {
         let deletesCredentials = Box(false)
-        let answer = await DialogCenter.shared.ask(T("SQLite 데이터를 초기화할까요?", "Reset SQLite data?"), primary: T("예", "Yes"), close: T("아니오", "No")) {
-            DialogText(T("저장 Host, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·전송 복구 파일과 열린 세션은 유지됩니다. 계속할까요?",
+        let answer = await DialogCenter.shared.ask(T("SQLite 데이터를 초기화할까요?", "Reset SQLite data?"), primary: T("초기화", "Reset"), isDangerous: true) {
+            DialogText(T("저장 호스트, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·전송 복구 파일과 열린 세션은 유지됩니다.",
                          "Delete all user data in sutty.db, including saved hosts, connection history, command templates, launcher favorites, and launcher history. This cannot be undone. App settings, trusted keys, transfer recovery files, and open sessions are kept. Continue?"))
             BoxCheck(box: deletesCredentials, label: T("이 Mac의 키체인에 저장한 호스트 비밀번호와 키 암호도 삭제", "Also delete the host passwords and key passphrases saved in this Mac's Keychain"))
         }
@@ -435,4 +455,60 @@ private struct AboutSettings: View {
             result = (T("SQLite 초기화를 완료하지 못했습니다. 데이터베이스 접근 상태를 확인한 후 다시 시도하세요.", "Could not complete the SQLite reset. Check database access and try again."), false)
         }
     }
+}
+
+/// Who made Sutty, and the terms for it and for what it contains.
+private struct AuthorAndLicense: View {
+    /// For the language, which resetting the settings on this page can change.
+    @ObservedObject private var settings = SettingsStore.shared
+    @State private var problem: String?
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FormLabel(T("제작자 및 라이선스", "Author and license"))
+            row("person", "yongsoocho", T("Sutty 제작자", "Creator of Sutty")) {
+                Link(T("홈페이지", "Website"), destination: URL(string: "https://yongsoocho.github.io/sutty/")!)
+            }
+            Line(role: .cardBorder)
+            row("doc.text", "MIT License", T("저작권·허가 고지를 유지하면 사용·수정·재배포할 수 있으며, 보증은 제공되지 않습니다.",
+                                             "Use, modify and redistribute it if you keep the copyright and permission notice. Provided without warranty.")) {
+                Button(T("라이선스 전문", "Full license")) { open(.license, T("라이선스 전문을 열 수 없습니다.", "Could not open the license.")) }
+            }
+            Line(role: .cardBorder)
+            row("books.vertical", T("오픈소스 고지", "Open-source notices"),
+                T("포함된 외부 구성 요소의 출처 및 라이선스", "Sources and licenses for included third-party components")) {
+                Button(T("고지 보기", "View notices")) { open(.notices, T("오픈소스 고지를 열 수 없습니다.", "Could not open the open-source notices.")) }
+            }
+            Line(role: .cardBorder)
+            Note("Copyright © 2026 yongsoocho")
+            if let problem { Note(problem, .statusRed) }
+        }
+        .card(radius: 8)
+    }
+
+    private func row(_ symbol: String, _ title: String, _ text: String, @ViewBuilder link: () -> some View) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(palette[.selectionForeground]).frame(width: 20).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title).font(.system(size: 12.5)).foregroundStyle(palette[.textPrimary])
+                Note(text)
+            }
+            link().buttonStyle(.link).font(.system(size: 13)).foregroundStyle(palette[.accentBlue]).fixedSize()
+        }
+    }
+
+    private func open(_ document: ShippedDocument, _ failure: String) { problem = document.open() ? nil : failure }
+}
+
+/// A text that the app contains, so that it opens without a network. The copy on the web is for an app that lost it.
+enum ShippedDocument: CaseIterable {
+    case license, notices
+
+    var file: URL? { Bundle.main.url(forResource: self == .license ? "LICENSE" : "ThirdPartyNotices", withExtension: "txt") }
+    var page: URL {
+        URL(string: "https://github.com/yongsoocho/sutty/blob/main/" + (self == .license ? "LICENSE" : "macOS/Sutty/Resources/ThirdPartyNotices.txt"))!
+    }
+
+    @MainActor func open() -> Bool { file.map { NSWorkspace.shared.open($0) } == true || NSWorkspace.shared.open(page) }
 }

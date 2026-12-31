@@ -568,6 +568,7 @@ struct SettingsTests {
         #expect(store.isUnread && store.current == AppSettings().normalized)
         #expect(store.status == .failed(isDenied: true), "The settings page says so at once")
         store.change { $0.terminalFontSize = 20 }
+        #expect(store.status == .failed(isDenied: true), "The failure stays on show until the changes are saved (R27 P03)")
         #expect(!store.save() && store.status == .failed(isDenied: true))
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         #expect(try String(contentsOf: file, encoding: .utf8) == text)
@@ -638,6 +639,21 @@ struct SettingsTests {
 }
 
 struct SupportTests {
+    /// macOS knows only the number of a test build. Sutty says all of its name.
+    @Test func aTestBuildSaysSo() {
+        #expect(AppInfo.name("1.0.0", prerelease: "pre.1") == "1.0.0-pre.1" && AppInfo.name("1.0.0", prerelease: "") == "1.0.0")
+        let number = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        #expect(number.wholeMatch(of: #/\d+\.\d+\.\d+/#) != nil && AppInfo.version.hasPrefix(number) && !AppInfo.version.contains("$"))
+    }
+
+    /// The license and the notices open without a network.
+    @Test func theAppContainsItsLicenseAndNotices() throws {
+        let license = try String(contentsOf: #require(ShippedDocument.license.file), encoding: .utf8)
+        let notices = try String(contentsOf: #require(ShippedDocument.notices.file), encoding: .utf8)
+        #expect(license.hasPrefix("MIT License") && license.contains("yongsoocho") && notices.contains(license.trimmed))
+        #expect(notices.contains("SwiftTerm") && notices.contains("libssh2") && notices.contains("OpenSSL"))
+    }
+
     @Test func eventsKeepTheLastStateOfEachStep() {
         let events = ConnectionEvents(limit: 4)
         let start = Date(timeIntervalSince1970: 1_000)

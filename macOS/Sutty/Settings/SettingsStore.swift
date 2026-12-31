@@ -114,7 +114,8 @@ final class SettingsStore: ObservableObject {
         changed = changed.normalized
         guard changed != current else { return }
         current = changed
-        status = .saving
+        // A failure stays on show until the changes are saved.
+        if case .failed = status {} else { status = .saving }
         save(after: 0.4)
     }
 

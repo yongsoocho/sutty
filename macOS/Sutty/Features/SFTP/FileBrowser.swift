@@ -98,7 +98,7 @@ final class TransferRow: ObservableObject, Identifiable {
 
     func details(at now: Date) -> String {
         let direction = job.direction == .upload ? T("업로드", "Upload") : T("다운로드", "Download")
-        if state == .failed, let error { return "\(direction) · \(error)" }
+        if state == .failed, let error { return "\(stateText) · \(error)" }
         guard state == .running, progress.phase == .transferring, let first else { return "\(direction) · \(stateText)" }
         let seconds = now.timeIntervalSince(first.date), rate = Double(progress.bytes - first.bytes) / seconds
         // Without a size or any progress there is nothing to estimate from.
@@ -229,7 +229,9 @@ final class FileBrowser: ObservableObject, TransferWorker {
     @Published var sort = FileSort.name { didSet { order() } }
     @Published var isDescending = false { didSet { order() } }
     @Published var selection: Set<String> = []
-    @Published var status: String? { didSet { isNotice = false } }
+    @Published var status: String? { didSet { (isNotice, statusDetail) = (false, "") } }
+    /// More about the status, for its tooltip.
+    private(set) var statusDetail = ""
     /// The status only tells what goes on. Anything else is a problem.
     private(set) var isNotice = false
     @Published private(set) var rows: [TransferRow] = []
@@ -314,6 +316,13 @@ final class FileBrowser: ObservableObject, TransferWorker {
     func report(_ action: String, _ error: Error) {
         guard !(error is CancellationError), (error as? ConnectionFailure)?.isCancelled != true else { return }
         status = "\(action): \(error.localizedDescription)"
+    }
+
+    /// A filter of the queue can hide the transfer, so this names it. The reason is on its row and in the tooltip.
+    private func fail(_ job: TransferJob, _ error: Error) {
+        guard !(error is CancellationError), (error as? ConnectionFailure)?.isCancelled != true else { return }
+        status = (job.direction == .download ? T("받기 실패", "Download failed") : T("올리기 실패", "Upload failed")) + " · " + job.name
+        statusDetail = error.localizedDescription
     }
 
     private func notice(_ text: String) { (status, isNotice) = (text, true) }
@@ -464,9 +473,9 @@ final class FileBrowser: ObservableObject, TransferWorker {
         if jobs[0].direction == .upload {
             guard !isLoading else { return }
             // Reading the folder again must not take the reason of a failure away.
-            let problem = isNotice ? nil : status
+            let problem = isNotice ? nil : status, detail = statusDetail
             await refresh()
-            if let problem, status == nil { status = problem }
+            if let problem, status == nil { (status, statusDetail) = (problem, detail) }
         } else if !local.path.isEmpty { await local.refresh() }
     }
 
@@ -530,7 +539,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
             } else {
                 row.stop(.failed, error: error.localizedDescription)
                 queue.update(job.id, target, .failed, error: error.localizedDescription, finished: finished?.files)
-                report(T("전송 실패", "Transfer failed"), error)
+                fail(job, error)
             }
             throw error
         }

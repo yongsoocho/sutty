@@ -114,6 +114,15 @@ struct MainView: View {
 
     @State private var panelStart: CGFloat?
 
+    /// What the first line of a page says beside its close button (R27 P01). The other pages have a line of their own.
+    static func title(_ page: AppModel.Page) -> String? {
+        switch page {
+        case .home, .hosts: page.title
+        case .commands: T("명령 모음집", "Command library")
+        default: nil
+        }
+    }
+
     private func panel(_ page: AppModel.Page, _ palette: Palette, isStacked: Bool, ownsHeader: Bool) -> some View {
         VStack(spacing: 0) {
             if !isStacked { WindowDragArea().frame(height: Self.strip).background(palette[.appBg]) }
@@ -121,7 +130,10 @@ struct MainView: View {
                 if !ownsHeader {
                     HStack(spacing: 8) {
                         // The header of the chat has its own space in the middle. A second one would take half of it.
-                        if page == .assistant { AssistantHeader(chats: model.chats) } else { Spacer(minLength: 0) }
+                        if page == .assistant { AssistantHeader(chats: model.chats) } else {
+                            if let title = Self.title(page) { Title(title, size: 15).lineLimit(1).padding(.leading, 8).accessibilityAddTraits(.isHeader) }
+                            Spacer(minLength: 0)
+                        }
                         PanelCloseButton(model: model)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 4)
@@ -136,9 +148,9 @@ struct MainView: View {
                             if let session = workspace.activeSession, !session.isRemote, !session.isTelnet {
                                 Note(T("기본 명령은 Linux 서버용입니다. 이 Mac에서는 일부가 실행되지 않습니다.", "The built-in commands are for Linux servers. Some do not work on this Mac."))
                             }
-                            CommandPanel(target: workspace.activeSession, model: model)
+                            CommandPanel(target: workspace.activeSession, model: model, showsTitle: false)
                         }
-                        .padding(12)
+                        .padding(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                     case .assistant: AssistantView(chats: model.chats, workspace: workspace)
                     case .multi: MultiCommandView(multi: model.multi, transfers: .shared)
                     case .settings: EmptyView()

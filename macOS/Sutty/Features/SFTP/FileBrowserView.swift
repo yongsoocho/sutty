@@ -12,6 +12,9 @@ struct FileBrowserView: View {
     var close: AnyView?
     /// The queue of all tabs below the lists. The tools of a session have none.
     var queue: QueueFold?
+    @ObservedObject private var fold: QueueFold
+    /// Stands for the queue where the page has none. It never opens.
+    private static let noQueue = QueueFold()
     /// What is typed as the folder of the server, and whether its tree shows. The menu in the line of the server needs both.
     @State private var typed = ""
     @State private var showsTree = false
@@ -19,6 +22,7 @@ struct FileBrowserView: View {
 
     init(_ browser: FileBrowser, name: String? = nil, close: AnyView? = nil, queue: QueueFold? = nil, openTerminal: @escaping (String) -> Void) {
         (self.browser, ssh, self.name, self.close, self.queue, self.openTerminal) = (browser, browser.ssh, name, close, queue, openTerminal)
+        fold = queue ?? Self.noQueue
     }
 
     var body: some View {
@@ -27,14 +31,16 @@ struct FileBrowserView: View {
             VStack(spacing: 0) {
                 // Above what scrolls, so that the server is named whatever the lists show.
                 if !isWide { title }
-                FilePage(isShort: space.size.height < 480, needed: isWide ? 360 : 560, least: isWide ? 320 : 560, queue: queue, browser: browser) {
+                FilePage(isShort: space.size.height < 480, needed: isWide ? 360 : 560, least: isWide ? 320 : fold.isOpen ? 400 : 560, queue: queue, browser: browser) {
                     lists(isWide)
                 } below: {
                     if browser.showsEdits { RemoteEditsView(browser: browser).padding(8) }
-                    if !browser.rows.isEmpty || browser.canResumeRestored { TransferRows(browser: browser) }
+                    // The open queue lists the same transfers. Twice they would leave no room for the buttons between the lists.
+                    if !fold.isOpen, !browser.rows.isEmpty || browser.canResumeRestored { TransferRows(browser: browser) }
                     if let status = browser.status {
                         Text(verbatim: status).font(.system(size: 10.5)).foregroundStyle(palette[browser.isNotice ? .textMuted : .statusRed])
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                            .help(browser.statusDetail).accessibilityHint(browser.statusDetail)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 5)
                     }
                 }
@@ -83,6 +89,7 @@ struct FilePage<Lists: View, Below: View>: View {
     let needed: CGFloat
     /// Keep the lists usable even with an expanded queue. At 300 pt the lower list would have
     /// (300 - 46) × 0.4 - 36 - 36 - 26 = 3.6 pt left for its rows. Scroll the page instead.
+    /// The 400 pt beside an open queue leave it 43.6 pt, which is one file and the start of the next.
     let least: CGFloat
     let queue: QueueFold?
     /// Takes what is dropped on the queue.
@@ -141,13 +148,13 @@ private struct TransferBar: View {
                     let items = browser.items.filter { browser.selection.contains($0.path) }
                     Task { await browser.download(items) }
                 } label: { label("arrow.down.to.line", T("받기", "Download")) }
-                    .buttonStyle(.sutty(canDownload ? .accent : .standard)).disabled(!canDownload)
+                    .buttonStyle(.sutty(canDownload ? .accent : .standard, height: 30)).disabled(!canDownload)
                     .help(T("로컬 현재 폴더로 전송", "Transfer to the current local folder")).accessibilityLabel(T("선택한 원격 항목 다운로드", "Download selected remote items"))
                 Button {
                     let paths = local.items.map(\.path).filter(local.selection.contains)
                     Task { await browser.upload(paths) }
                 } label: { label("arrow.up.to.line", T("올리기", "Upload")) }
-                    .buttonStyle(.sutty(canUpload ? .accent : .standard)).disabled(!canUpload)
+                    .buttonStyle(.sutty(canUpload ? .accent : .standard, height: 30)).disabled(!canUpload)
                     .help(T("원격 현재 폴더로 전송", "Transfer to the current remote folder")).accessibilityLabel(T("선택한 로컬 항목 업로드", "Upload selected local items"))
                 Text(verbatim: places.isEmpty ? T("파일을 선택하세요", "Select files") : places.joined(separator: " · "))
                     .font(.system(size: 11)).foregroundStyle(palette[.textMuted]).lineLimit(isColumn ? 4 : 1).truncationMode(.middle)
@@ -195,7 +202,7 @@ private struct DropHint: ViewModifier {
 }
 
 /// The folder of a list. Return opens what was typed.
-private struct PathField: View {
+struct PathField: View {
     let name: String
     var prompt = ""
     @Binding var text: String
@@ -206,7 +213,7 @@ private struct PathField: View {
     var body: some View {
         TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundColor(palette[.textPlaceholder]))
             .textFieldStyle(.plain).labelsHidden()
-            .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(palette[.textPrimary])
+            .font(.system(size: 12, design: .monospaced)).foregroundStyle(palette[.textPrimary])
             .focused($isFocused).onSubmit(open)
             // Pasted text can bring line breaks, which the one line cannot show.
             .onChange(of: text) { if $1.contains(where: \.isNewline) { text = String($1.filter { !$0.isNewline }) } }
@@ -632,6 +639,18 @@ private struct FileDrop: ViewModifier {
 
 // MARK: Transfers and edits below the lists
 
+/// Goes on with what an earlier connection has left. It is above the transfers of the tab, or beside the title of the open queue.
+struct ResumeRestored: View {
+    @ObservedObject var browser: FileBrowser
+
+    var body: some View {
+        if browser.canResumeRestored {
+            Button(T("복원 작업 재개", "Resume restored")) { browser.resumeRestored() }.buttonStyle(.sutty(.standard, height: 24)).fixedSize()
+                .accessibilityIdentifier("resumeRestored")
+        }
+    }
+}
+
 private struct TransferRows: View {
     @ObservedObject var browser: FileBrowser
     @Environment(\.palette) private var palette
@@ -642,9 +661,7 @@ private struct TransferRows: View {
             HStack(spacing: 6) {
                 Text(verbatim: T("전송", "TRANSFERS")).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(palette[.textMuted])
                 Spacer()
-                if browser.canResumeRestored {
-                    Button(T("복원 작업 재개", "Resume restored")) { browser.resumeRestored() }.buttonStyle(.sutty(.standard, height: 24))
-                }
+                ResumeRestored(browser: browser)
             }
             .frame(minHeight: 24)
             ScrollView {

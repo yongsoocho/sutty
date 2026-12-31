@@ -3,7 +3,7 @@ import SwiftUI
 struct SecuritySettings: View {
     @State private var isOpen = false
     var body: some View {
-        Expander(T("고급 · Known Hosts 관리", "Advanced · Known Hosts management"), isOpen: $isOpen) { KnownHostsView().padding(.top, 10) }
+        Expander(T("신뢰한 호스트 키 관리", "Manage trusted host keys"), isOpen: $isOpen) { KnownHostsView().padding(.top, 10) }
     }
 }
 

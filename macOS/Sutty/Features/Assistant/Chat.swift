@@ -78,7 +78,8 @@ final class Chat: ObservableObject, Identifiable {
     @Published private(set) var images: [AIAttachment.ID: CGImage] = [:]
     @Published private(set) var exchanges: [Exchange] = []
     @Published private(set) var status = Status()
-    @Published private(set) var catalogStatus = Status()
+    /// What came of the last look for models. Until then the hint is shown.
+    @Published private(set) var catalogStatus: Status?
     @Published private(set) var isBusy = false
     /// The question that has no answer yet.
     @Published private(set) var pending: Exchange?
@@ -134,13 +135,18 @@ final class Chat: ObservableObject, Identifiable {
         clear()
         question = draft
         key = ""
-        catalogStatus = Status(text: provider.isCloud
-            ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.", "Discovery uses your key only. No messages or files are sent.")
-            : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.", "Start your server and fetch models or enter an installed model ID."))
+        catalogStatus = nil
         serverText = server.address
         let last = settings.current.vllmModel
         let defaults = provider == .vllm && !last.isEmpty && settings.current.vllmServer == server.address ? [last] : provider.presets
         setModels(defaults.map { AIModel(id: $0, efforts: AIModel.efforts(provider, $0)) }, preferred: "")
+    }
+
+    /// Made when it is shown, so that it follows the language.
+    var catalogHint: Status {
+        Status(text: provider.isCloud
+            ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.", "Discovery uses your key only. No messages or files are sent.")
+            : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.", "Start your server and fetch models or enter an installed model ID."))
     }
 
     private func setModels(_ list: [AIModel], preferred: String) {
