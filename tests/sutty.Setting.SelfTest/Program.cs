@@ -175,11 +175,14 @@ try
     Assert(loaded.RestoreWorkspaceOnStartup && loaded.ConfirmWorkspaceRestore,
         "workspace restore settings load");
 
-    Assert(loaded is { MainWindowWidth: 1360, MainWindowHeight: 850, RightPanelWidth: 316 },
+    Assert(loaded is { MainWindowWidth: 1360, MainWindowHeight: 850, RightPanelWidth: 400 },
         "sizes from an earlier version stay as they are");
     Assert(!loaded.HostListAsRows, "settings saved before the host list view keep the cards");
     loaded.HostListAsRows = true;
     loaded.RightPanelWidth = 420;
+    loaded.LastAiProvider = "OpenAi";
+    loaded.LastAiModel = "gpt-6.3-astra";
+    loaded.LastAiEffort = "High";
     loaded.TerminalTheme = "SlateBlue";
     loaded.TerminalCursorStyle = "bar";
     loaded.TerminalScrollbackLines = 12_000;
@@ -210,6 +213,8 @@ try
     Assert(json["DefaultSshPort"]?.GetValue<int>() == 65_535, "PascalCase setting compatibility");
     Assert(!json.ContainsKey("HistoryTopHostCount") && !json.ContainsKey("SettingWindowWidth") &&
            !json.ContainsKey("SettingWindowHeight"), "a file with removed settings loads and drops them on save");
+    Assert(SettingsService.Load() is { LastAiProvider: "OpenAi", LastAiModel: "gpt-6.3-astra", LastAiEffort: "High" },
+        "last AI provider, model and effort survive reload");
     Assert(json["RightPanelWidth"]?.GetValue<int>() == 420, "panel-width persistence");
     Assert(json["HostListAsRows"]?.GetValue<bool>() == true, "host list view persistence");
     Assert(json["TerminalTheme"]?.GetValue<string>() == "SlateBlue", "terminal-theme persistence");

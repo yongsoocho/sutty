@@ -280,26 +280,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Grid x:Name="ChatActions" Visibility="Collapsed" ColumnSpacing="8"
-                          Margin="14,4,48,4" VerticalAlignment="Center">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE8BD;" FontSize="16" Foreground="{ThemeResource AccentTeal}" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind h:Loc.T('AI 채팅', 'AI Chat')}" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
-                            <Button Click="NewChat_Click" Style="{StaticResource SubtleButtonStyle}" Height="32" Padding="8,0"
-                                    Content="{x:Bind h:Loc.T('+ 새 대화', '+ New chat')}" />
-                            <Button Click="ChatSettings_Click" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0"
-                                    AutomationProperties.Name="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}">
-                                <FontIcon Glyph="&#xE713;" FontSize="15" />
-                            </Button>
-                        </StackPanel>
-                    </Grid>
+                    <!--  Only for a page that leaves this row to the close button.  -->
                     <TextBlock
                         x:Name="PanelTitle"
                         Margin="16,0,52,0"
@@ -309,19 +290,26 @@
                         FontWeight="SemiBold"
                         Foreground="{ThemeResource TextPrimary}"
                         TextTrimming="CharacterEllipsis" />
-                    <!--  Above the page, which can use the same row (Transfers).  -->
+                    <!--  Above the page, which puts its search box, path or title on the same row.  -->
                     <Button
+                        x:Name="ClosePanelButton"
                         Canvas.ZIndex="1"
-                        Margin="8,4"
+                        Width="32"
+                        Height="32"
+                        Margin="8"
+                        Padding="0"
+                        CornerRadius="6"
+                        Style="{StaticResource SubtleButtonStyle}"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Top"
                         AutomationProperties.Name="{x:Bind h:Loc.T('보조 패널 닫기', 'Close side panel')}"
                         ToolTipService.ToolTip="{x:Bind h:Loc.T('보조 패널 닫기', 'Close side panel')}"
                         Click="CloseDetailsPane_Click">
-                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                        <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource TextMuted}" />
                     </Button>
                         <ContentControl
                             x:Name="RightPanel"
+                            AutomationProperties.LandmarkType="Custom"
                             Grid.Row="1"
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch" />
@@ -412,5 +400,8 @@
             ResizeDirection="Columns"
             Visibility="Collapsed" />
 
+        <controls:LoadingLogo x:Name="StartupLogo" Grid.RowSpan="2" Grid.ColumnSpan="3"
+                              Canvas.ZIndex="100" Background="{ThemeResource AppBg}"
+                              LogoSize="96" DelayMs="300" />
     </Grid>
 </Window>

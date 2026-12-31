@@ -61,9 +61,9 @@ Append-only history guard는 candidate commit과 acceptance commit을 비교합�
 
 ## Branches and releases / 브랜치와 배포
 
-Open ordinary PRs against the default branch `develop`. GitHub deletes merged topic branches automatically. Run QA prereleases and both Alpha stages on `develop`. For a stable release, promote this repository’s `develop` to `main` by merge commit. Run both platform checks again on the resulting `main` SHA before publishing the stable tag and assets. Signed MSIX and Pages use `main`.
+Open ordinary PRs against the default branch `develop`. GitHub deletes merged topic branches automatically. Run QA prereleases and both Alpha stages on `develop`. For a stable release, promote this repository’s `develop` to `main` by merge commit. Run both platform checks again on the resulting `main` SHA before publishing the stable tag and assets. Signed MSIX and Pages use `main`. A same-repository branch may target `main` directly when every changed path, including both sides of renames, is under `site/`. All required checks still apply.
 
-일반 PR은 기본 브랜치 `develop`으로 보낸다. 병합된 작업 브랜치는 자동 삭제한다. 시험판과 Alpha는 `develop`에서 실행한다. 정식 릴리즈는 같은 저장소의 `develop` → `main` PR로 승격한다. 병합 후 `main`의 동일한 커밋에서 양 플랫폼 검증을 다시 통과한 뒤 정식 태그와 자산을 공개한다. 서명 MSIX와 Pages는 `main`에서 실행한다.
+일반 PR은 기본 브랜치 `develop`으로 보낸다. 병합된 작업 브랜치는 자동 삭제한다. 시험판과 Alpha는 `develop`에서 실행한다. 정식 릴리즈는 같은 저장소의 `develop` → `main` PR로 승격한다. 병합 후 `main`의 동일한 커밋에서 양 플랫폼 검증을 다시 통과한 뒤 정식 태그와 자산을 공개한다. 서명 MSIX와 Pages는 `main`에서 실행한다. 같은 저장소에서 이름 변경 전후를 포함해 모든 변경 경로가 `site/` 아래인 경우에만 일반 작업 브랜치에서 `main`으로 직접 PR을 보낼 수 있다. 기존 필수 검사는 유지한다.
 
 ## Candidate-to-release state machine / Candidate에서 릴리스까지
 

@@ -173,6 +173,13 @@ namespace sutty.UI.Views
 
             _startupWorkspaceHandled = true;
             Root.Loaded -= Root_Loaded;
+            StartupLogo.IsActive = !_launchWindow;
+            try { await InitializeWorkspaceAsync(); }
+            finally { StartupLogo.IsActive = false; }
+        }
+
+        private async Task InitializeWorkspaceAsync()
+        {
             SilenceAltMenuLookup();
             _windowReady.TrySetResult();
             try
@@ -332,6 +339,8 @@ namespace sutty.UI.Views
             if (snapshot.Tabs.Count == 0)
                 return;
 
+            // Restore can wait for user confirmation or network access.
+            StartupLogo.IsActive = false;
             var localCount = snapshot.Tabs.Count(tab =>
                 tab.Kind == WorkspaceTabKinds.LocalTerminal);
             var sshCount = snapshot.Tabs.Count - localCount;
@@ -784,8 +793,6 @@ namespace sutty.UI.Views
         private void ShowDetailsPane()
         {
             RightPanelHost.Visibility = Visibility.Visible;
-            UpdatePanelTitle();
-            ChatActions.Visibility = RightPanel.Content is ChatWorkspace ? Visibility.Visible : Visibility.Collapsed;
             UpdateDetailsPaneWidth();
             _navigation.SetDetailsPaneOpen(true);
             QueueRightPanelState();
@@ -793,13 +800,22 @@ namespace sutty.UI.Views
 
         private void UpdatePanelTitle()
         {
-            PanelTitle.Text = RightPanel.Content switch
+            // Most pages start with their search box or path. A screen reader still gets the page's name.
+            var name = RightPanel.Content switch
             {
                 HomeDashboardPanel => Helpers.Loc.T("홈", "Home"),
                 Border { Child: HostListPanel } => Helpers.Loc.T("호스트", "Hosts"),
+                TransfersDashboardPanel => Helpers.Loc.T("파일과 전송", "Files and transfers"),
                 CommandsDashboardPanel => Helpers.Loc.T("명령 모음집", "Command library"),
+                ChatWorkspace => Helpers.Loc.T("AI 채팅", "AI Chat"),
+                MultiCommandPanel => Helpers.Loc.T("다중 명령", "Multi Command"),
                 _ => "",
             };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RightPanel, name);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetLocalizedLandmarkType(RightPanel, name);
+
+            var transfers = RightPanel.Content as TransfersDashboardPanel;
+            PanelTitle.Text = transfers is { CloseButtonSpace: 0 } ? transfers.LocalIdentity : "";
             PanelTitle.Visibility = PanelTitle.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -831,10 +847,8 @@ namespace sutty.UI.Views
                 else
                 {
                     var available = Math.Max(1, Root.ActualWidth - 48);
-                    var minimum = _isMultiView ? Math.Min(280, available * 0.45) : 300;
-                    var maximum = _isMultiView
-                        ? Math.Min(600, Math.Max(minimum, available * 0.4))
-                        : Math.Min(800, Math.Max(minimum, available - 520));
+                    var minimum = Math.Min(400, available * 0.55);
+                    var maximum = Math.Min(800, Math.Max(minimum, available - 520));
                     RightPanelColumn.MaxWidth = maximum;
                     RightPanelColumn.MinWidth = minimum;
                     RightPanelColumn.Width = new GridLength(_detailsPaneWidth.ApplyLayout(
@@ -843,14 +857,24 @@ namespace sutty.UI.Views
             }
             finally { _updatingDetailsLayout = false; }
 
-            // Transfers keeps its first line clear for the close button. A low panel scrolls as a
-            // whole, so there the button keeps a row of its own.
+            // A page keeps its first line clear for the close button. Transfers scrolls as a whole
+            // in a low panel, so there the button keeps a row of its own.
             var transfers = RightPanel.Content as TransfersDashboardPanel;
-            var sharesRow = transfers is not null && !_isBottomDetailsPane && Root.ActualHeight >= 560;
+            var sharesRow = transfers is null || !_isBottomDetailsPane && Root.ActualHeight >= 560;
             Grid.SetRow(RightPanel, sharesRow ? 0 : 1);
             Grid.SetRowSpan(RightPanel, sharesRow ? 2 : 1);
-            if (transfers is not null) transfers.CloseButtonSpace = sharesRow ? 52 : 0;
+            if (transfers is not null) transfers.CloseButtonSpace = sharesRow ? 44 : 0;
+            UpdatePanelTitle();
+            PlaceCloseButton();
         }
+
+        /// <summary>Centers the close button on the first line of the page.</summary>
+        private void PlaceCloseButton() => ClosePanelButton.Margin = new Thickness(8, RightPanel.Content switch
+        {
+            TransfersDashboardPanel { CloseButtonSpace: 0 } => 2,
+            TransfersDashboardPanel { ShowsSsh: true } => 1,
+            _ => 8,
+        }, 8, RightPanel.Content is TransfersDashboardPanel ? 2 : 4);
 
         // A search box or chat question that is still loading must not take the keyboard later.
         private void CancelPanelFocus()
@@ -894,6 +918,8 @@ namespace sutty.UI.Views
         private void ApplyTheme(string theme)
         {
             Helpers.ThemeManager.Apply(theme, Root);
+            if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var assistant) && assistant is ChatWorkspace workspace)
+                workspace.SelectedChat?.RefreshMascot();
             var preset = Helpers.ThemeManager.Find(theme);
             // Refresh the visible title-bar logo even when RequestedTheme stays the same.
             RailLogo.Fill = new LinearGradientBrush
@@ -945,8 +971,6 @@ namespace sutty.UI.Views
         // ── 왼쪽 네비게이션 ──
 
         private void OpenAssistant() => SelectNavigationItem("Assistant");
-        private void NewChat_Click(object sender, RoutedEventArgs e) => (RightPanel.Content as ChatWorkspace)?.NewChat();
-        private void ChatSettings_Click(object sender, RoutedEventArgs e) => (RightPanel.Content as ChatWorkspace)?.SelectedChat?.ToggleSettings();
 
         private TerminalRendererControl? ActiveTerminal() =>
             _windowClosing || !_shellState.IsSessionContentVisible ? null : TerminalOf(SelectedTab);
@@ -1086,6 +1110,11 @@ namespace sutty.UI.Views
                 _sessionWorkspaces.TryGetValue(active, out var activeWorkspace) ? activeWorkspace : null;
             var local = SelectedTab?.DataContext as LocalTerminalView;
             panel.SetActiveShell(workspace, local);
+            if (ReferenceEquals(RightPanel.Content, panel))
+            {
+                UpdatePanelTitle();
+                PlaceCloseButton();
+            }
         }
 
         private TransfersDashboardPanel CreateTransfersDashboard()
@@ -1127,7 +1156,7 @@ namespace sutty.UI.Views
 
         private static FrameworkElement WrapGlobalPage(FrameworkElement content) => new Border
         {
-            Padding = new Thickness(16, 8, 16, 16),
+            Padding = new Thickness(12, 8, 12, 16),
             Child = content,
         };
 
@@ -4924,6 +4953,10 @@ namespace sutty.UI.Views
                 foreach (var hosts in _hostPanels)
                     hosts.RefreshFromStore();
             }
+
+            if (changes.HasFlag(SettingChangeKind.Chats) &&
+                _globalPages.TryGetValue(AppGlobalPage.Assistant, out var savedPage) && savedPage is ChatWorkspace savedChats)
+                savedChats.ClearSavedChats(clearKeys: changes.HasFlag(SettingChangeKind.Database));
 
             if (changes.HasFlag(SettingChangeKind.Database))
             {

@@ -315,7 +315,7 @@ public static class SettingsService
         settings.HistoryRetentionDays = Math.Clamp(settings.HistoryRetentionDays, 1, 365);
         settings.MainWindowWidth = ChosenSize(settings.MainWindowWidth, 720, 7_680);
         settings.MainWindowHeight = ChosenSize(settings.MainWindowHeight, 480, 4_320);
-        settings.RightPanelWidth = ChosenSize(settings.RightPanelWidth, 300, 800);
+        settings.RightPanelWidth = ChosenSize(settings.RightPanelWidth, 400, 800);
         // Unknown or hand-edited values fall back to the default page.
         if (settings.RightPanelKind is not ("Files" or "Commands"))
             settings.RightPanelKind = "";

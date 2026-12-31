@@ -36,11 +36,17 @@ public sealed partial class TransfersDashboardPanel : UserControl
         set
         {
             _closeButtonSpace = value;
-            ShellHeader.Margin = new Thickness(0, 0, value, 0);
+            BrowserError.Margin = new Thickness(12, 8, Math.Max(12, value), 8);
+            if (BrowserHost.Content is LocalBrowserPanel local) local.HeaderEndSpace = Math.Max(0, value - 12);
             if (_activeWorkspace is { } workspace && ReferenceEquals(BrowserHost.Content, workspace.FileTree))
                 workspace.FileTree.HeaderEndSpace = value;
         }
     }
+
+    /// <summary>Names a local or Telnet tab. Empty for SSH, whose file browser names its server.</summary>
+    public string LocalIdentity { get; private set; } = "";
+
+    public bool ShowsSsh => _activeWorkspace is not null;
 
     /// <summary>No alternate session is selected when the current shell has no SSH workspace.</summary>
     public void SetActiveShell(SessionWorkspaceView? workspace, LocalTerminalView? local)
@@ -141,26 +147,21 @@ public sealed partial class TransfersDashboardPanel : UserControl
 
     private void UpdateIdentity()
     {
-        ActiveShellText.Text = _activeWorkspace is { } workspace
-            ? $"SSH · {workspace.ViewModel.ConnectionIdentity} · {workspace.ViewModel.DisplayName}"
-            // A Telnet tab's title and identity are the same address. It browses this
-            // PC only, so the header says that and nothing else.
+        // A Telnet tab's title and identity are the same address. It browses this
+        // PC only, so the header says that and nothing else.
+        LocalIdentity = _activeWorkspace is not null ? ""
             : _activeLocal is { IsTelnet: false } local
                 ? $"{local.ConnectionKindText} · {local.DisplayTitle} · {local.ConnectionIdentity}"
                 : Loc.T("이 PC · 로컬 파일", "This PC · local files");
-        ActiveShellText.Visibility = _activeWorkspace is null ? Visibility.Visible : Visibility.Collapsed;
+        if (BrowserHost.Content is not LocalBrowserPanel browser) return;
         // A Telnet tab browses this PC only. It never offers a remote connection and
         // never borrows another tab's SSH session for a transfer.
-        ConnectSshButton.Visibility = _activeWorkspace is null && _activeLocal?.IsTelnet != true
-            ? Visibility.Visible : Visibility.Collapsed;
-        ToolTipService.SetToolTip(ActiveShellText, ActiveShellText.Text + "\n" + (_activeWorkspace is not null
-            ? Loc.T("선택한 SSH 연결의 원격 파일입니다. 아래 전송 큐는 모든 탭의 작업을 표시합니다.",
-                "Remote files for the selected SSH connection. The queue below includes all tabs.")
-            : _activeLocal?.IsTelnet == true
+        var isTelnet = _activeLocal?.IsTelnet == true;
+        browser.SetShell(LocalIdentity, LocalIdentity + "\n" + (isTelnet
             ? Loc.T("이 PC의 로컬 파일입니다. Telnet 탭에서는 파일을 전송하지 않습니다.",
                 "Local files on this PC. A Telnet tab does not transfer files.")
             : Loc.T("이 PC의 로컬 파일입니다. 아래 전송 큐는 모든 탭의 작업을 표시합니다.",
-                "Local files on this PC. The queue below includes all tabs.")));
+                "Local files on this PC. The queue below includes all tabs.")), canConnectSsh: !isTelnet);
     }
 
     // The queue accepts a drag only from the selected SSH tab's own file lists.
@@ -228,9 +229,8 @@ public sealed partial class TransfersDashboardPanel : UserControl
             }
             else if (_activeLocal is { } local)
             {
-                var browser = _localBrowsers.GetValue(local, _ => new LocalBrowserPanel());
-                browser.RefreshLanguage();
-                BrowserHost.Content = browser; UpdateRows();
+                var browser = _localBrowsers.GetValue(local, _ => CreateLocalBrowser());
+                ShowLocalBrowser(browser);
                 if (local.IsExternalCommand)
                     await browser.ShowLocalPcAsync();
                 else
@@ -245,9 +245,8 @@ public sealed partial class TransfersDashboardPanel : UserControl
             }
             else
             {
-                var browser = _standaloneBrowser ??= new LocalBrowserPanel();
-                browser.RefreshLanguage();
-                BrowserHost.Content = browser; UpdateRows();
+                var browser = _standaloneBrowser ??= CreateLocalBrowser();
+                ShowLocalBrowser(browser);
                 await browser.ShowLocalPcAsync();
             }
         }
@@ -260,8 +259,21 @@ public sealed partial class TransfersDashboardPanel : UserControl
         }
     }
 
-    private void ConnectSsh_Click(object sender, RoutedEventArgs e) =>
-        ConnectSshRequested?.Invoke(this, EventArgs.Empty);
+    private LocalBrowserPanel CreateLocalBrowser()
+    {
+        var browser = new LocalBrowserPanel();
+        browser.ConnectSshRequested += (_, _) => ConnectSshRequested?.Invoke(this, EventArgs.Empty);
+        return browser;
+    }
+
+    private void ShowLocalBrowser(LocalBrowserPanel browser)
+    {
+        browser.RefreshLanguage();
+        BrowserHost.Content = browser;
+        UpdateRows();
+        UpdateIdentity();
+        CloseButtonSpace = _closeButtonSpace;
+    }
 
     private async void Local_WorkingDirectoryChanged(object? sender, string directory)
     {

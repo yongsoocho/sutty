@@ -120,20 +120,20 @@ internal static class ShellStateSelfTests
                width.ApplyLayout(300, 800) == 650,
             "dragged preference survives subsequent responsive transitions");
         width.Restore(316);
-        Assert(width.ApplyLayout(300, 800) == 316,
-            "a valid legacy or typed width below 360 is respected");
+        Assert(width.ApplyLayout(300, 800) == 400,
+            "legacy widths clamp to 400");
         var fresh = new DetailsPaneWidthState();
-        Assert(fresh.ApplyLayout(300, 800, 1599) == 316 && fresh.ApplyLayout(300, 800, 1600) == 420 &&
-               fresh.ApplyLayout(280, 600) == 316 && fresh.PreferredWidth == 0,
+        Assert(fresh.ApplyLayout(300, 800, 1599) == 400 && fresh.ApplyLayout(300, 800, 1600) == 400 &&
+               fresh.ApplyLayout(280, 600) == 400 && fresh.PreferredWidth == 0,
             "an unchosen width follows the window and is not saved");
-        Assert(!fresh.CaptureResize(316) && fresh.CaptureResize(500) && fresh.ApplyLayout(300, 800, 2560) == 500,
+        Assert(!fresh.CaptureResize(400) && fresh.CaptureResize(500) && fresh.ApplyLayout(300, 800, 2560) == 500,
             "a chosen width replaces the default in every window");
         width.Restore(double.NaN);
         Assert(!width.CaptureResize(double.NaN) && !width.CaptureResize(0) &&
-               width.PreferredWidth == 316,
+               width.PreferredWidth == 400,
             "invalid or unarranged width events cannot damage the preference");
         width.Restore(0);
-        Assert(width.ApplyLayout(300, 800, 1920) == 420, "a settings reset returns to the default width");
+        Assert(width.ApplyLayout(300, 800, 1920) == 400, "a settings reset returns to the default width");
     }
 
     private static void FirstWindowFitsTheWorkArea()

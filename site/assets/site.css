@@ -192,6 +192,25 @@ button { cursor: pointer; }
 .dialog .go { flex-wrap: wrap; margin-top: 16px; }
 .dialog .go > span { flex: 1 1 auto; padding: 8px 12px; }
 
+/* Command completion demo */
+.hero:has(+ .soft) { padding-bottom: 40px; background-size: 100% 230px, auto; }
+.suggest { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px 72px; align-items: center; }
+.nb { white-space: nowrap; }
+.keys { display: flex; flex-wrap: wrap; gap: 20px 36px; margin-top: 32px; }
+.keys > div { display: flex; align-items: center; gap: 10px; position: relative; padding-bottom: 38px; }
+.keys small { position: absolute; inset: auto 0 0; color: var(--muted); font-size: 14.5px; text-align: center; }
+.key { display: grid; place-items: center; min-width: 64px; height: 60px; padding: 0 18px; border: 1.5px solid var(--line); border-radius: 11px; background: var(--bg); box-shadow: 0 5px 0 var(--line); font-weight: 650; font-size: 19px; transition: transform .09s, box-shadow .09s, background-color .15s; }
+.key.down { transform: translateY(4px); box-shadow: 0 1px 0 var(--line); background: var(--fill); border-color: var(--fill); color: #fff; }
+.plus { color: var(--muted); font-size: 20px; }
+.suggest .under { align-items: baseline; }
+.suggest .bar { padding-right: 10px; }
+.suggest .term { min-height: 232px; }
+.suggest .caret { width: 2px; margin-inline: -1px; }
+.ghost { color: light-dark(#7b8894, #6b7885); }
+.filled { border-radius: 3px; background: var(--a-sel); }
+.pause { border: 0; background: none; padding: 4px 0; color: var(--blue); font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
+.pause:not([data-paused]) [data-when="paused"], .pause[data-paused] [data-when="playing"] { display: none; }
+
 /* Launch builder */
 .builder { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px 56px; margin-top: 40px; align-items: start; }
 .fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
@@ -293,7 +312,7 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6p
 }
 @media (max-width: 820px) {
   body { font-size: 16px; }
-  .pitch, .builder, .start { grid-template-columns: minmax(0, 1fr); }
+  .pitch, .builder, .start, .suggest { grid-template-columns: minmax(0, 1fr); }
   .reason, .reason:nth-of-type(even) { grid-template-columns: minmax(0, 1fr); }
   .reason:nth-of-type(even) > :first-child { order: 0; }
   .start { gap: 48px; }

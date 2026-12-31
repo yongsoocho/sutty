@@ -28,6 +28,9 @@
          and the sutty.* icon set) so the MSIX manifest can resolve them.
          CopyToOutputDirectory가 없으면 언패키지 실행(exe 직접 실행)에서
          Assets가 출력 폴더에 복사되지 않아 ms-appx 이미지가 전부 안 보인다. -->
+    <EmbeddedResource Include="..\..\docs\ui\screens\ai-assistant\tt\sutty-ai-error.svg" LogicalName="sutty.tt.error.svg" />
+    <EmbeddedResource Include="..\..\docs\ui\screens\ai-assistant\tt\sutty-ai-writing.svg" LogicalName="sutty.tt.writing.svg" />
+    <EmbeddedResource Include="..\..\docs\ui\screens\ai-assistant\tt\sutty-ai-idle.svg" LogicalName="sutty.tt.idle.svg" />
     <Content Include="Assets\**\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Pinned, package-local xterm.js renderer. Runtime CDN/network loading is forbidden. -->
     <Content Include="Assets\Terminal\**\*" CopyToOutputDirectory="PreserveNewest" />

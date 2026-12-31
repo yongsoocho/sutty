@@ -17,8 +17,91 @@
     VerticalAlignment="Stretch"
     mc:Ignorable="d">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <Grid RowSpacing="12" Padding="16,8,16,16">
+    <UserControl.Resources>
+        <Style x:Key="SegmentButton" TargetType="RadioButton">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="FocusVisualMargin" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid x:Name="Segment" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="Label.Foreground" Value="{ThemeResource TextPrimary}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed" />
+                                    <VisualState x:Name="Disabled" />
+                                </VisualStateGroup>
+                                <VisualStateGroup x:Name="CheckStates">
+                                    <VisualState x:Name="Checked">
+                                        <VisualState.Setters>
+                                            <Setter Target="Segment.Background" Value="{ThemeResource SelectionBg}" />
+                                            <Setter Target="Label.Foreground" Value="{ThemeResource SelectionForeground}" />
+                                            <Setter Target="Label.FontWeight" Value="SemiBold" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Unchecked" />
+                                    <VisualState x:Name="Indeterminate" />
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter x:Name="Label" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextMuted}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <!--  What the page does. The side panel's close button is at the end of this row.  -->
+    <Border
+        Height="32"
+        Margin="12,8,44,8"
+        Padding="2"
+        Background="{ThemeResource InputBg}"
+        BorderBrush="{ThemeResource CardBorder}"
+        BorderThickness="1"
+        CornerRadius="7">
+        <Grid ColumnSpacing="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <RadioButton
+                x:Name="CommandMode"
+                Style="{StaticResource SegmentButton}"
+                AutomationProperties.Name="{x:Bind h:Loc.T('명령 일괄 실행', 'Broadcast command')}"
+                ToolTipService.ToolTip="{x:Bind h:Loc.T('명령 일괄 실행', 'Broadcast command')}"
+                Content="{x:Bind h:Loc.T('명령 실행', 'Command')}"
+                IsChecked="True" />
+            <RadioButton
+                x:Name="SftpMode"
+                Grid.Column="1"
+                Style="{StaticResource SegmentButton}"
+                AutomationProperties.Name="{x:Bind h:Loc.T('다중 SFTP 전송', 'Multi-server SFTP transfer')}"
+                ToolTipService.ToolTip="{x:Bind h:Loc.T('다중 SFTP 전송', 'Multi-server SFTP transfer')}"
+                Content="{x:Bind h:Loc.T('SFTP 전송', 'SFTP')}"
+                Checked="Mode_Changed"
+                Unchecked="Mode_Changed" />
+        </Grid>
+    </Border>
+    <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid Padding="12,0,12,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -26,11 +109,14 @@
         </Grid.RowDefinitions>
 
         <!--  ── 체크된 SSH 세션 대상 다중 SFTP ──  -->
-        <Expander
-            Grid.Row="0"
-            HorizontalAlignment="Stretch"
-            HorizontalContentAlignment="Stretch"
-            Header="{x:Bind h:Loc.T('다중 SFTP 전송', 'Multi-server SFTP transfer')}">
+        <Border
+            x:Name="SftpSection"
+            Padding="12,4,12,8"
+            Background="{ThemeResource CardBg}"
+            BorderBrush="{ThemeResource CardBorder}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Visibility="Collapsed">
             <StackPanel Padding="0,8,0,2" Spacing="7">
                 <TextBox
                     x:Name="SftpRemoteDirectoryBox"
@@ -162,42 +248,48 @@
                     </ItemsControl>
                 </ScrollViewer>
             </StackPanel>
-        </Expander>
+        </Border>
 
         <!--  ── 체크한 세션에 명령 입력 ──  -->
-        <Grid Grid.Row="1" RowSpacing="8">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <TextBlock
-                FontSize="15"
-                FontWeight="SemiBold"
-                Foreground="{ThemeResource TextPrimary}"
-                Text="{x:Bind h:Loc.T('명령 일괄 실행', 'Broadcast command')}" />
-
-            <Grid Grid.Row="1" RowSpacing="6">
+        <Grid x:Name="CommandSection" Grid.Row="1">
+            <Grid RowSpacing="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBox
-                    x:Name="BroadcastBox"
-                    Height="76"
-                    AcceptsReturn="True"
-                    CornerRadius="7"
-                    FontFamily="Cascadia Mono, Consolas"
-                    FontSize="12"
-                    Padding="10,9"
-                    PlaceholderText="{x:Bind h:Loc.T('선택한 SSH·터미널 대상 · Enter=실행 확인', 'Selected SSH/terminal targets · Enter=review')}"
-                    PreviewKeyDown="BroadcastBox_PreviewKeyDown"
-                    TextChanged="BroadcastBox_TextChanged"
-                    TextWrapping="Wrap" />
+                <Grid>
+                    <TextBox
+                        x:Name="BroadcastBox"
+                        MinHeight="160"
+                        MaxHeight="280"
+                        VerticalAlignment="Stretch"
+                        AcceptsReturn="True"
+                        AutomationProperties.HelpText="{Binding Text, ElementName=BroadcastNote}"
+                        AutomationProperties.Name="{x:Bind h:Loc.T('선택한 대상에서 실행할 명령', 'Command for the selected targets')}"
+                        CornerRadius="7"
+                        FontFamily="Cascadia Mono, Consolas"
+                        FontSize="12"
+                        Padding="10,9"
+                        PreviewKeyDown="BroadcastBox_PreviewKeyDown"
+                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        TextChanged="BroadcastBox_TextChanged"
+                        TextWrapping="Wrap" />
+                    <!--  A placeholder with two sizes of text. It leaves when a command is typed.  -->
+                    <StackPanel x:Name="BroadcastHint" Margin="11,10" IsHitTestVisible="False" Spacing="6"
+                                AutomationProperties.AccessibilityView="Raw">
+                        <TextBlock FontSize="12.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                            AutomationProperties.AccessibilityView="Raw"
+                            Text="{x:Bind h:Loc.T('선택한 대상에서 실행할 명령', 'Command for the selected targets')}" />
+                        <TextBlock FontSize="11" Foreground="{ThemeResource TextPlaceholder}" TextWrapping="Wrap"
+                            AutomationProperties.AccessibilityView="Raw"
+                            Text="{x:Bind h:Loc.T('Enter 실행 확인 · Shift+Enter 줄바꿈', 'Enter to review · Shift+Enter for a new line')}" />
+                        <TextBlock x:Name="BroadcastNote" FontSize="11" Foreground="{ThemeResource TextPlaceholder}" TextWrapping="Wrap"
+                            AutomationProperties.AccessibilityView="Raw"
+                            Text="{x:Bind h:Loc.T('Sutty SSH는 독립 exec로 실행합니다. 로컬·외부 터미널 입력은 실행 전 별도 승인이 필요합니다. 명령이 끝나거나 취소할 때까지 기다립니다.', 'Sutty SSH runs independent exec. Local/external terminal input requires separate approval before execution. Waits until the command ends or you cancel.')}" />
+                    </StackPanel>
+                </Grid>
                 <StackPanel Grid.Row="1" Spacing="6">
-                <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                    Text="{x:Bind h:Loc.T('Sutty SSH는 독립 exec로 실행합니다. 로컬·외부 터미널 입력은 실행 전 별도 승인이 필요합니다. 명령이 끝나거나 취소할 때까지 기다립니다.', 'Sutty SSH runs independent exec. Local/external terminal input requires separate approval before execution. Waits until the command ends or you cancel.')}" />
                 <Button
                     x:Name="RunBroadcastButton"
                     MinHeight="32"
@@ -246,8 +338,10 @@
 
         <local:CommandPanel
             x:Name="CommandLibrary"
-            Grid.Row="2" />
+            Grid.Row="2"
+            Margin="0,16,0,0" />
 
     </Grid>
     </ScrollViewer>
+    </Grid>
 </UserControl>

@@ -11,5 +11,6 @@
     <local:CommandPanel
         x:Name="CommandLibrary"
         HeaderVisibility="Collapsed"
-        Margin="16,8,16,12" />
+        HeaderEndSpace="32"
+        Margin="12,8,12,12" />
 </UserControl>

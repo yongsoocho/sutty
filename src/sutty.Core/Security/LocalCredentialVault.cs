@@ -426,7 +426,7 @@ public sealed class LocalCredentialVault : IDisposable
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
-    private static class WindowsDpapi
+    public static class WindowsDpapi
     {
         private const int CryptProtectUiForbidden = 0x1;
 

@@ -17,26 +17,9 @@
                 <RowDefinition x:Name="BrowserRow" Height="3*" />
                 <RowDefinition x:Name="QueueRow" Height="Auto" />
             </Grid.RowDefinitions>
-            <!--  An SSH tab is named by the server line of its file browser instead.  -->
-            <Grid x:Name="ShellHeader" ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <TextBlock x:Name="ActiveShellText" Margin="12,7,0,7" VerticalAlignment="Center" FontWeight="SemiBold"
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{ThemeResource TextPrimary}" AutomationProperties.LiveSetting="Polite" />
-                <Button x:Name="ConnectSshButton" Grid.Column="1" Click="ConnectSsh_Click" Visibility="Collapsed"
-                        Content="{x:Bind h:Loc.T('SSH 연결…', 'Connect SSH…')}"
-                        ToolTipService.ToolTip="{x:Bind h:Loc.T('원격 파일과 전송은 SSH 연결에서 사용할 수 있습니다.', 'Remote files and transfers need an SSH connection.')}" />
-                <TextBlock x:Name="BrowserError" Margin="12,4" Grid.Row="1" Grid.ColumnSpan="2"
-                           Foreground="{ThemeResource StatusRed}" TextWrapping="Wrap"
-                           AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
-            </Grid>
+            <!--  The first line of the file browser names the tab: its server, or the local path.  -->
+            <TextBlock x:Name="BrowserError" Margin="12,8" Foreground="{ThemeResource StatusRed}" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
 
             <ContentControl x:Name="BrowserHost" Grid.Row="1"
                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
