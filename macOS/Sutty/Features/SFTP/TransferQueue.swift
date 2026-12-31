@@ -27,7 +27,10 @@ struct TransferJob: Codable, Identifiable, Equatable, Sendable {
         var links: Int?
         /// Where a folder went, which can be a new name. The job goes on in it.
         var folder: String?
+        /// Old records and server messages have only error. Keep the second translation when available.
         var error: String?
+        var errorKorean: String?
+        var failure: Bilingual? { error.map { Bilingual(errorKorean ?? $0, $0) } }
         var updated = Date()
         /// The files that were copied before a job stopped which keeps both of two files.
         var finished: [FinishedFiles.File]?
@@ -149,7 +152,7 @@ final class TransferQueue: @unchecked Sendable {
     }
 
     func update(_ id: String, _ target: String, _ state: TransferJob.State, bytes: Int64 = 0, total: Int64 = 0, phase: TransferPhase? = nil,
-                error: String? = nil, result: TransferResult? = nil, finished: [FinishedFiles.File]? = nil) {
+                error: Bilingual? = nil, result: TransferResult? = nil, finished: [FinishedFiles.File]? = nil) {
         _ = try? change { jobs in
             guard let job = jobs.firstIndex(where: { $0.id == id }), let index = jobs[job].targets.firstIndex(where: { $0.id == target }) else { return }
             var item = jobs[job].targets[index]
@@ -162,7 +165,8 @@ final class TransferQueue: @unchecked Sendable {
             item.bytes = max(item.bytes, bytes)
             item.total = max(item.total, total)
             item.phase = state == .completed ? .completed : state == .running ? phase ?? .preparing : item.phase
-            item.error = error.map { String($0.prefix(2_048)) }
+            item.error = error.map { String($0.english.prefix(2_048)) }
+            item.errorKorean = error.flatMap { $0.korean == $0.english ? nil : String($0.korean.prefix(2_048)) }
             item.finished = state.isOver ? nil : finished ?? item.finished
             if let result { (item.files, item.skipped, item.resumed, item.links) = (result.files, result.skipped, result.resumed, result.links > 0 ? result.links : nil) }
             item.updated = .now

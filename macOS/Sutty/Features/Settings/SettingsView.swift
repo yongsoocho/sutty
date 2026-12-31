@@ -102,7 +102,7 @@ private struct SaveFooter: View {
         case .saving: (T("저장 중…", "Saving…"), .textMuted)
         case .saved: (T("자동 저장됨", "Saved automatically"), .statusGreen)
         // Below the page, where it also shows while the menu is closed.
-        case .failed: nil
+        case .unreadable, .failed: nil
         }
         VStack(spacing: 6) {
             if let words { Note(words.text, words.role, size: 10.5).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
@@ -116,19 +116,25 @@ private struct SaveFooter: View {
     }
 }
 
-/// Changes that could not be saved (R27 P03). They stay in memory, so saving them can be tried again without another change.
-/// That also reads a file again that could not be read at the start, which Windows does not do in the same run.
+/// Startup read failures only explain why. A failed save can be retried without another edit (R27 P03).
 private struct SaveProblem: View {
     @ObservedObject private var settings = SettingsStore.shared
 
     var body: some View {
-        if case .failed(let isDenied) = settings.status {
+        switch settings.status {
+        case .unreadable:
+            Note(T("시작할 때 설정 파일을 읽지 못했습니다. 파일 접근 권한을 확인하세요.",
+                   "Could not read the settings file at startup. Check file permissions."), .statusRed, size: 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+        case .failed(let isDenied):
             HStack(spacing: 12) {
                 Note(isDenied ? T("저장 실패 — 파일 접근 권한을 확인하세요.", "Save failed — check file permissions.")
                         : T("저장 실패 — 설정 파일을 사용할 수 없습니다. 다시 시도하세요.", "Save failed — the settings file is unavailable. Try again."), .statusRed, size: 12)
                 Button(T("다시 저장", "Retry save")) { settings.save() }.buttonStyle(.sutty).fixedSize().accessibilityIdentifier("settings.retry")
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
+        default: EmptyView()
         }
     }
 }

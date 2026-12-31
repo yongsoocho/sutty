@@ -928,6 +928,14 @@ struct TransferTests {
         #expect(row.state == .failed && row.details.hasPrefix(T("실패 · ", "Failed · ")))
         #expect(browser.status == T("올리기 실패", "Upload failed") + " · report.txt" && !browser.isNotice)
         #expect(!browser.statusDetail.isEmpty && row.details.hasSuffix(browser.statusDetail), "Also after the folder was read again")
+        let language = SettingsStore.shared.current.language
+        defer { SettingsStore.shared.change { $0.language = language } }
+        SettingsStore.shared.change { $0.language = "ko" }
+        #expect(browser.status == "올리기 실패 · report.txt")
+        let korean = browser.statusDetail
+        SettingsStore.shared.change { $0.language = "en" }
+        #expect(browser.status == "Upload failed · report.txt")
+        #expect(browser.statusDetail != korean && row.details == "Failed · " + browser.statusDetail)
         browser.status = "x"
         #expect(browser.statusDetail.isEmpty)
         browser.close()
@@ -938,7 +946,7 @@ struct TransferTests {
         let first = try await browser("one"), identity = try #require(first.identity)
         let job = first.job(.upload, local.path + "/gone", remote + "/gone", 3, .skip)
         try first.queue.add([job])
-        first.queue.update(job.id, identity, .failed, error: "gone")
+        first.queue.update(job.id, identity, .failed, error: Bilingual("gone"))
         let second = try await browser("two"), row = try #require(second.rows.first { $0.job.id == job.id })
         #expect(row.state == .failed && row.canCancel)
         second.cancel(row)
@@ -1038,7 +1046,7 @@ struct TransferTests {
         #expect(try next.removeCompleted() == 1 && next.all().isEmpty)
         // One that failed can be forgotten too, but not while somebody works on it.
         try next.add([job])
-        next.update(job.id, "one", .failed, error: "gone")
+        next.update(job.id, "one", .failed, error: Bilingual("gone"))
         #expect(try !next.remove(job.id), "The other server still waits")
         #expect(next.cancelUnclaimed(job.id, "two") && next.claim(job.id, "one"))
         #expect(try !next.remove(job.id) && next.all().count == 1)
@@ -1047,7 +1055,7 @@ struct TransferTests {
         let other = TransferQueue(file)
         other.update(job.id, "one", .running)
         #expect(try !next.remove(job.id) && next.job(job.id)?.state == .running)
-        other.update(job.id, "one", .failed, error: "gone")
+        other.update(job.id, "one", .failed, error: Bilingual("gone"))
         #expect(try next.remove(job.id) && TransferQueue(file).all().isEmpty)
         try Data("not json".utf8).write(to: file)
         let fresh = TransferQueue(file)
@@ -1089,6 +1097,26 @@ struct TransferTests {
         #expect(try center.remove(job.id) && center.jobs.isEmpty)
     }
 
+    /// Saved reasons still follow the language when the queue is read again. Older records have just one string.
+    @MainActor @Test func savedTransferFailuresKeepBothLanguages() throws {
+        let file = local.appendingPathComponent("failures.json"), queue = TransferQueue(file)
+        let job = TransferJob(direction: .download, source: "/gone", destination: "/local/gone", options: TransferOptions(),
+                              targets: [.init(id: "one", source: "/gone", destination: "/local/gone")])
+        try queue.add([job])
+        let reason = SFTPError(.missing, job.source).reason
+        queue.update(job.id, "one", .failed, error: reason)
+        let restored = TransferQueue(file)
+        #expect(try restored.job(job.id)?.targets.first?.failure == reason)
+        restored.update(job.id, "one", .running)
+        #expect(try queue.job(job.id)?.targets.first?.failure == nil)
+        restored.update(job.id, "one", .failed, error: Bilingual("original"))
+        #expect(try queue.job(job.id)?.targets.first?.failure == Bilingual("original"))
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("errorKorean"))
+        let fold = QueueFold()
+        fold.follow(TransferCenter(queue))
+        #expect(!fold.isOpen, "Old errors are history, not new transfers")
+    }
+
     /// The queue below the files is one line that tells what goes on. A new transfer opens it, and what the user closed stays closed until the next one.
     @MainActor @Test func theQueueLineOpensForANewTransferOnly() throws {
         let queue = TransferQueue(local.appendingPathComponent("fold.json")), center = TransferCenter(queue), fold = QueueFold()
@@ -1124,6 +1152,21 @@ struct TransferTests {
         center.refresh()
         fold.follow(center)
         #expect(fold.isOpen, "A different job started between refreshes even though one job is still active")
+
+        // A tiny file can finish or fail before the first refresh.
+        for state in [TransferJob.State.completed, .failed] {
+            fold.isOpen = false
+            let quick = job("quick")
+            try queue.add([quick])
+            queue.update(quick.id, "one", state)
+            center.refresh()
+            fold.follow(center)
+            #expect(fold.isOpen, "Even a short transfer opens the queue")
+            fold.isOpen = false
+            center.refresh()
+            fold.follow(center)
+            #expect(!fold.isOpen)
+        }
     }
 
     @Test @MainActor func letsOnlySafePairsRunTogether() {

@@ -566,10 +566,10 @@ struct SettingsTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
         let store = SettingsStore(file: file)
         #expect(store.isUnread && store.current == AppSettings().normalized)
-        #expect(store.status == .failed(isDenied: true), "The settings page says so at once")
+        #expect(store.status == .unreadable, "Startup read errors must not offer Retry save")
         store.change { $0.terminalFontSize = 20 }
-        #expect(store.status == .failed(isDenied: true), "The failure stays on show until the changes are saved (R27 P03)")
-        #expect(!store.save() && store.status == .failed(isDenied: true))
+        #expect(store.status == .unreadable, "The failure stays on show until the changes are saved (R27 P03)")
+        #expect(!store.save() && store.status == .unreadable)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         #expect(try String(contentsOf: file, encoding: .utf8) == text)
 

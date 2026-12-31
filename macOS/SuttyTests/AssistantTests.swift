@@ -196,6 +196,28 @@ struct ReplyMarkdownTests {
 
 @MainActor
 struct ChatTests {
+    @Test func modelLookupErrorsFollowTheLanguage() {
+        let language = SettingsStore.shared.current.language
+        defer { SettingsStore.shared.change { $0.language = language } }
+        let chat = Chat(number: 1, client: AIClient { _, _, _ in
+            Issue.record("An empty key must not make a request")
+            return Data()
+        }) { Data() }
+        chat.provider = .openAI
+        SettingsStore.shared.change { $0.language = "ko" }
+        chat.findModels()
+        #expect(chat.catalogStatus?.text == "API 키를 입력하세요.")
+        SettingsStore.shared.change { $0.language = "en" }
+        #expect(chat.catalogStatus?.text == "Enter an API key." && chat.catalogStatus?.isError == true)
+        chat.question = "draft"
+        chat.send()
+        SettingsStore.shared.change { $0.language = "ko" }
+        #expect(chat.status.text == "질문, 모델 ID와 API 키를 확인하세요.")
+        #expect(chat.catalogStatus?.text == "모델 ID와 API 키를 확인하세요." && chat.question == "draft")
+        chat.provider = .ollama
+        #expect(chat.catalogStatus == nil)
+    }
+
     @Test func aNewServerNeverInheritsThePreviousKeyOrHistory() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

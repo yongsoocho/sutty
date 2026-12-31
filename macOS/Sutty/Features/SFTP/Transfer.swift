@@ -94,6 +94,18 @@ struct TransferError: LocalizedError, Equatable {
     var errorDescription: String? { reason.plain }
 }
 
+extension Bilingual {
+    /// Keep Sutty's two descriptions until display. A system or server message has only its original text.
+    init(transferError error: Error) {
+        switch error {
+        case let error as SFTPError: self = error.reason
+        case let error as TransferError: self = error.reason
+        case let error as ConnectionFailure: self = error.reason
+        default: self.init(error.localizedDescription)
+        }
+    }
+}
+
 /// What only the user can decide while a transfer runs.
 struct TransferDecisions: Sendable {
     /// What to do with a name that is taken. Nil gives up the transfer. Without this a conflict is an error.

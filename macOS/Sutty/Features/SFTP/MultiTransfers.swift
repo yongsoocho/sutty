@@ -221,8 +221,9 @@ final class MultiTransfers: ObservableObject {
                 row.stop(.cancelled)
                 queue.update(job.id, target, .interrupted, finished: finished?.files)
             } else {
-                row.stop(.failed, error: error.localizedDescription)
-                queue.update(job.id, target, .failed, error: error.localizedDescription, finished: finished?.files)
+                let reason = Bilingual(transferError: error)
+                row.stop(.failed, error: reason)
+                queue.update(job.id, target, .failed, error: reason, finished: finished?.files)
             }
         }
     }

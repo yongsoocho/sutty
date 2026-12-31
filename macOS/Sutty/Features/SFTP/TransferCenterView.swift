@@ -237,7 +237,7 @@ private struct JobCard: View {
             return T("파일 > 편집본에서 원격 변경을 확인한 뒤 다시 반영하세요. 로컬 편집본은 보관됩니다.",
                      "Review remote changes in Files > Edits before uploading again. The local working copy is retained.")
         }
-        return job.targets.lazy.compactMap(\.error).first { !$0.trimmed.isEmpty } ?? ""
+        return job.targets.lazy.compactMap { $0.failure?.text }.first { !$0.trimmed.isEmpty } ?? ""
     }
 
     private func openFolder() {
@@ -265,14 +265,19 @@ final class QueueFold: ObservableObject {
     static let shared = QueueFold()
 
     @Published var isOpen = false
+    private var known: Set<TransferJob.ID>?
     private var active = Set<TransferJob.ID>()
     private var hadNews = false
 
     func follow(_ center: TransferCenter) {
-        // A completion and the next start can arrive in the same refresh, with no change in count.
+        // A quick job can already be over by the first refresh. Ignore history on first appearance.
+        let ids = Set(center.jobs.map(\.id))
+        let added = known.map { !ids.isSubset(of: $0) } ?? false
+        known = ids
+        // Resuming a known job can also start a transfer.
         let now = Set(center.jobs.lazy.filter { $0.state == .pending || $0.state == .running }.map(\.id))
         let hasNews = center.error != nil || center.damaged != nil
-        if !now.isSubset(of: active) || hasNews && !hadNews { isOpen = true }
+        if added || !now.isSubset(of: active) || hasNews && !hadNews { isOpen = true }
         (active, hadNews) = (now, hasNews)
     }
 }

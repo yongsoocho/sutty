@@ -57,7 +57,11 @@ final class Chat: ObservableObject, Identifiable {
         let isImage: Bool
     }
 
-    struct Status { var text = "", isError = false }
+    struct Status {
+        var message = Bilingual("")
+        var isError = false
+        @MainActor var text: String { message.text }
+    }
 
     static let maximumExchanges = 60
 
@@ -144,9 +148,9 @@ final class Chat: ObservableObject, Identifiable {
 
     /// Made when it is shown, so that it follows the language.
     var catalogHint: Status {
-        Status(text: provider.isCloud
-            ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.", "Discovery uses your key only. No messages or files are sent.")
-            : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.", "Start your server and fetch models or enter an installed model ID."))
+        Status(message: provider.isCloud
+            ? Bilingual("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.", "Discovery uses your key only. No messages or files are sent.")
+            : Bilingual("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.", "Start your server and fetch models or enter an installed model ID."))
     }
 
     private func setModels(_ list: [AIModel], preferred: String) {
@@ -167,11 +171,11 @@ final class Chat: ObservableObject, Identifiable {
         guard provider == .vllm else { return true }
         guard !isBusy, !isClosed else { return false }
         guard let next = VLLMServer(serverText) else {
-            catalogStatus = Status(text: T("서버 주소를 확인하세요. 예: http://127.0.0.1:8000", "Check the server address, for example http://127.0.0.1:8000"), isError: true)
+            catalogStatus = Status(message: Bilingual("서버 주소를 확인하세요. 예: http://127.0.0.1:8000", "Check the server address, for example http://127.0.0.1:8000"), isError: true)
             return false
         }
         guard !AIProvider.isLocalOnly || next.isLoopback else {
-            catalogStatus = Status(text: T("이 Mac의 서버만 사용할 수 있습니다(SUTTY_AI_LOCAL_ONLY).",
+            catalogStatus = Status(message: Bilingual("이 Mac의 서버만 사용할 수 있습니다(SUTTY_AI_LOCAL_ONLY).",
                                            "Only servers on this Mac can be used (SUTTY_AI_LOCAL_ONLY)."), isError: true)
             return false
         }
@@ -198,11 +202,11 @@ final class Chat: ObservableObject, Identifiable {
     func findModels() {
         guard !isClosed, !isBusy, applyServer() else { return }
         guard !provider.isCloud || !key.trimmed.isEmpty else {
-            catalogStatus = Status(text: T("API 키를 입력하세요.", "Enter an API key."), isError: true)
+            catalogStatus = Status(message: Bilingual("API 키를 입력하세요.", "Enter an API key."), isError: true)
             return
         }
         run { [self] in
-            catalogStatus = Status(text: T("모델을 찾고 있습니다…", "Finding models…"))
+            catalogStatus = Status(message: Bilingual("모델을 찾고 있습니다…", "Finding models…"))
             do {
                 let isConfirmed = try await confirmCloud(T("모델 목록만 조회합니다. 질문, 대화와 첨부는 보내지 않습니다.",
                                                            "Model discovery only. No questions, history or files are sent."))
@@ -210,13 +214,13 @@ final class Chat: ObservableObject, Identifiable {
                 try Task.checkCancellation()
                 guard !found.isEmpty else { throw AIFailure.invalidResponse }
                 setModels(found, preferred: model)
-                catalogStatus = Status(text: T("모델 \(found.count)개를 가져왔습니다.", "Found \(found.count) models."))
+                catalogStatus = Status(message: Bilingual("모델 \(found.count)개를 가져왔습니다.", "Found \(found.count) models."))
             } catch is CancellationError {
-                catalogStatus = Status(text: T("조회가 중단됐습니다.", "Lookup stopped."))
+                catalogStatus = Status(message: Bilingual("조회가 중단됐습니다.", "Lookup stopped."))
             } catch {
-                catalogStatus = Status(text: error as? AIFailure == .unauthorized
-                    ? T("API 키와 권한을 확인하세요.", "Check key and permissions.")
-                    : T("목록을 가져오지 못했습니다. 서버를 확인하거나 ID를 입력하세요.", "Check your server or type a model ID."), isError: true)
+                catalogStatus = Status(message: error as? AIFailure == .unauthorized
+                    ? Bilingual("API 키와 권한을 확인하세요.", "Check key and permissions.")
+                    : Bilingual("목록을 가져오지 못했습니다. 서버를 확인하거나 ID를 입력하세요.", "Check your server or type a model ID."), isError: true)
             }
         }
     }
@@ -305,16 +309,16 @@ final class Chat: ObservableObject, Identifiable {
             guard !isClosed else { return }
             for (id, image) in decoded { images[id] = image }
             files += batch
-            status = Status(text: T("첨부를 눌러 민감한 정보를 확인하세요.", "Check attachments for secrets before sending."))
+            status = Status(message: Bilingual("첨부를 눌러 민감한 정보를 확인하세요.", "Check attachments for secrets before sending."))
         } catch is CancellationError {
-            status = Status(text: T("첨부가 중단됐습니다.", "Attachment cancelled."))
+            status = Status(message: Bilingual("첨부가 중단됐습니다.", "Attachment cancelled."))
         } catch {
-            status = Status(text: !isCapture
-                ? T("UTF-8 텍스트 64 KiB, PNG·JPEG·WebP 또는 클라우드 PDF만 지원합니다. 최대 6개, 각 3 MiB, 총 5 MiB입니다.",
+            status = Status(message: !isCapture
+                ? Bilingual("UTF-8 텍스트 64 KiB, PNG·JPEG·WebP 또는 클라우드 PDF만 지원합니다. 최대 6개, 각 3 MiB, 총 5 MiB입니다.",
                     "Use UTF-8 text up to 64 KiB, PNG, JPEG, WebP or cloud PDF. Limit 6 files, 3 MiB each, 5 MiB total.")
                 : error is AIAttachment.Unusable
-                ? T("캡처가 너무 큽니다. 터미널 크기나 첨부 개수를 줄이세요.", "Reduce the terminal size or number of files.")
-                : T("SSH 또는 로컬 터미널 탭을 열고 다시 시도하세요.", "Open an SSH or local terminal and retry."), isError: true)
+                ? Bilingual("캡처가 너무 큽니다. 터미널 크기나 첨부 개수를 줄이세요.", "Reduce the terminal size or number of files.")
+                : Bilingual("SSH 또는 로컬 터미널 탭을 열고 다시 시도하세요.", "Open an SSH or local terminal and retry."), isError: true)
         }
     }
 
@@ -338,11 +342,11 @@ final class Chat: ObservableObject, Identifiable {
         let id = model.trimmed
         guard !id.isEmpty, !provider.isCloud || !key.trimmed.isEmpty else {
             showOptions(true)
-            catalogStatus = Status(text: T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key."), isError: true)
-            status = Status(text: AIFailure.invalidInput.text, isError: true)
+            catalogStatus = Status(message: Bilingual("모델 ID와 API 키를 확인하세요.", "Check model ID and API key."), isError: true)
+            status = Status(message: AIFailure.invalidInput.reason, isError: true)
             return
         }
-        guard question.utf16.count <= AIClient.maximumPrompt else { return status = Status(text: AIFailure.size.text, isError: true) }
+        guard question.utf16.count <= AIClient.maximumPrompt else { return status = Status(message: AIFailure.size.reason, isError: true) }
         let draft = question
         let asked = !draft.trimmed.isEmpty ? draft : files.allSatisfy { $0.name == "terminal.png" }
             ? T("이 터미널 화면의 오류 원인과 안전한 해결 방법을 설명해 주세요.", "Explain the error in this terminal screenshot and suggest safe steps to resolve it.")
@@ -372,14 +376,14 @@ final class Chat: ObservableObject, Identifiable {
                 if reply.limit == nil { history.append(AITurn(question: asked, answer: reply.text)) }
                 while history.count > AIClient.maximumTurns || history.reduce(0, { $0 + $1.length }) > AIClient.maximumHistory { history.removeFirst() }
                 clearFiles()
-                status = Status(text: T("다음 요청에 최근 대화 \(history.count)개 포함 · 첨부 제외", "Next request includes \(history.count) recent turns · text only"))
+                status = Status(message: Bilingual("다음 요청에 최근 대화 \(history.count)개 포함 · 첨부 제외", "Next request includes \(history.count) recent turns · text only"))
                 return
             } catch is CancellationError {
-                status = Status(text: T("취소했습니다.", "Cancelled."))
+                status = Status(message: Bilingual("취소했습니다.", "Cancelled."))
             } catch let failure as AIFailure {
-                status = Status(text: failure.text, isError: true)
+                status = Status(message: failure.reason, isError: true)
             } catch {
-                status = Status(text: T("요청을 완료하지 못했습니다.", "Could not complete the request."), isError: true)
+                status = Status(message: Bilingual("요청을 완료하지 못했습니다.", "Could not complete the request."), isError: true)
             }
             guard !isClosed else { return }
             pending = nil
