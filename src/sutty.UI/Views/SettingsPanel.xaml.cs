@@ -307,6 +307,8 @@ namespace sutty.UI.Views
             AboutPane.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
             CloseSettingsOverlay();
 
+            if (tag == "About") _ = RefreshDatabaseUsageAsync();
+
             if (tag == "Troubleshooting")
             {
                 ConnectionLogsPanel.RefreshLanguage();
@@ -832,6 +834,7 @@ namespace sutty.UI.Views
         {
             SettingsNav.IsPaneOpen = SettingsNav.DisplayMode == NavigationViewDisplayMode.Expanded;
             LoadSettingsControls(SettingsService.Current);
+            if (AboutPane.Visibility == Visibility.Visible) _ = RefreshDatabaseUsageAsync();
         }
 
         private void SettingsPanel_Unloaded(object sender, RoutedEventArgs e)

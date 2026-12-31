@@ -193,7 +193,7 @@ try
            SuttyLaunchAction.Invalid,
         "command line rejects unterminated quotes");
 
-    Assert(!File.Exists(Db.PathOverride), "no bundled local database");
+    Assert(DatabaseUsage.Read().Total == 0 && !File.Exists(Db.PathOverride), "usage does not create a missing database");
     Assert(HostHistoryStore.GetRecent().Count == 0, "new history store has no bundled rows");
 
     var commandChanges = 0;

@@ -74,6 +74,7 @@ public sealed partial class SettingsPanel
                 return;
 
             await Task.Run(LocalDatabaseMaintenance.Reset);
+            _ = RefreshDatabaseUsageAsync();
             SettingsChanged?.Invoke(this, new SettingsChangedEventArgs(
                 SettingChangeKind.Database | SettingChangeKind.HostProfiles | SettingChangeKind.History));
             ShowResetStatus("SQLite 데이터를 초기화했습니다.", "SQLite data reset.", true);
