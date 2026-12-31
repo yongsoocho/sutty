@@ -6,49 +6,69 @@
     xmlns:controls="using:sutty.UI.Controls"
     xmlns:h="using:sutty.UI.Helpers"
     xmlns:vm="using:sutty.UI.ViewModels">
-    <Grid Padding="12" RowSpacing="8">
+    <Grid Padding="12,8,12,12" RowSpacing="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBox x:Name="PathBox" MinHeight="30" Padding="8,6,8,5" FontFamily="Cascadia Mono, Consolas"
+        <TextBox x:Name="PathBox" MinHeight="32" CornerRadius="7" Padding="10,7,10,6" FontFamily="Cascadia Mono, Consolas"
                  FontSize="12" KeyDown="PathBox_KeyDown"
                  AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}" />
-        <!--  One row, never wrapped: back, forward, parent, refresh, Explorer.  -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">
-            <Button x:Name="BackButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="Back_Click"
+        <!--  One row, never wrapped: back, forward, parent, refresh, Explorer, shell folder, SSH.  -->
+        <Grid Grid.Row="1" SizeChanged="Tools_SizeChanged">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal">
+            <Button x:Name="BackButton" Width="30" Height="30" Padding="0" Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" VerticalAlignment="Center" Click="Back_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('뒤로', 'Back')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('뒤로', 'Back')}">
                 <FontIcon FontSize="12" Glyph="&#xE72B;" />
             </Button>
-            <Button x:Name="ForwardButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="Forward_Click"
+            <Button x:Name="ForwardButton" Width="30" Height="30" Padding="0" Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" VerticalAlignment="Center" Click="Forward_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('앞으로', 'Forward')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('앞으로', 'Forward')}">
                 <FontIcon FontSize="12" Glyph="&#xE72A;" />
             </Button>
-            <Button x:Name="ParentButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="Parent_Click"
+            <Button x:Name="ParentButton" Width="30" Height="30" Padding="0" Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" VerticalAlignment="Center" Click="Parent_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('상위 폴더', 'Parent folder')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('상위 폴더', 'Parent folder')}">
                 <FontIcon FontSize="12" Glyph="&#xE74A;" />
             </Button>
-            <Button Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="Refresh_Click"
+            <Button Width="30" Height="30" Padding="0" Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" VerticalAlignment="Center" Click="Refresh_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('새로 고침', 'Refresh')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('새로 고침', 'Refresh')}">
                 <FontIcon FontSize="12" Glyph="&#xE72C;" />
             </Button>
-            <Button Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="OpenExplorer_Click"
+            <Button Width="30" Height="30" Padding="0" Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" VerticalAlignment="Center" Click="OpenExplorer_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('탐색기에서 열기', 'Open in Explorer')}">
                 <FontIcon FontSize="12" Glyph="&#xE8DA;" />
             </Button>
-            <Button x:Name="FollowShellButton" Width="30" Height="30" Padding="0" VerticalAlignment="Center" Click="FollowShell_Click"
+            <Button x:Name="FollowShellButton" Width="30" Height="30" Padding="0" Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" VerticalAlignment="Center" Click="FollowShell_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('현재 셸 폴더', 'Current shell folder')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('현재 셸 폴더', 'Current shell folder')}">
                 <FontIcon FontSize="12" Glyph="&#xE756;" />
             </Button>
         </StackPanel>
+        <Button x:Name="ConnectSshButton" Grid.Column="1" Height="30" Padding="8,0" HorizontalAlignment="Right"
+                Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" Click="ConnectSsh_Click" Visibility="Collapsed"
+                AutomationProperties.Name="{x:Bind h:Loc.T('SSH 연결…', 'Connect SSH…')}"
+                ToolTipService.ToolTip="{x:Bind h:Loc.T('원격 파일과 전송은 SSH 연결에서 사용할 수 있습니다.', 'Remote files and transfers need an SSH connection.')}">
+            <Grid ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon x:Name="ConnectSshIcon" FontSize="12" Foreground="{ThemeResource AccentTeal}" Glyph="&#xE968;" />
+                <TextBlock Grid.Column="1" FontSize="12.5" Foreground="{ThemeResource AccentTeal}" TextTrimming="CharacterEllipsis"
+                           Text="{x:Bind h:Loc.T('SSH 연결…', 'Connect SSH…')}" />
+            </Grid>
+        </Button>
+        </Grid>
         <Grid Grid.Row="2">
             <ListView x:Name="FileList" ItemsSource="{x:Bind Browser.Items}"
                       SelectionMode="Extended" CanDragItems="True" CanReorderItems="False"

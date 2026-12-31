@@ -36,7 +36,6 @@ public sealed partial class AssistantPanel : UserControl
         {
             Composer.MaxHeight = Math.Max(90, args.NewSize.Height * 0.65);
             Welcome.MaxHeight = Math.Max(0, args.NewSize.Height - 165);
-            Notice.Visibility = args.NewSize.Height < 300 ? Visibility.Collapsed : Visibility.Visible;
         };
         Question.MaxLength = AiAssistantClient.MaxPromptChars;
         Question.TextCompositionStarted += (_, _) => _composing = true;
@@ -136,6 +135,25 @@ public sealed partial class AssistantPanel : UserControl
         UpdateLabels();
     }
 
+    /// <summary>The start of the first question. The workspace lists the chat under it.</summary>
+    internal string? Topic { get; private set; }
+    internal string ModelName => ModelLabel.Text;
+
+    private void SetTopic(string? question)
+    {
+        const int longest = 60;
+        var words = string.Join(' ', (question ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // Whole text elements, so that a cut never splits an emoji or a combined letter.
+        var text = new System.Globalization.StringInfo(words);
+        Topic = words.Length == 0 ? null
+            : text.LengthInTextElements > longest ? text.SubstringByTextElements(0, longest) + "…" : words;
+        HeaderChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Where this chat's messages go. The workspace shows it under the model.</summary>
+    internal string Destination { get; private set; } = "";
+    internal event EventHandler? HeaderChanged;
+
     private void ShowProviderTexts()
     {
         var cloud = AiAssistantClient.IsCloud(Selected);
@@ -148,13 +166,14 @@ public sealed partial class AssistantPanel : UserControl
             ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
                 "Ask about your terminal\nAPI charges may apply.")
             : T("터미널에 대해 질문하세요", "Ask about your terminal");
-        Notice.Text = Provider.SelectedItem + Selected switch
+        Destination = Provider.SelectedItem + Selected switch
         {
             AiProvider.Ollama => " · 127.0.0.1:11434",
             AiProvider.LmStudio => " · 127.0.0.1:1234",
             AiProvider.Vllm => " · " + new Uri(_server).Authority,
             _ => ""
         };
+        HeaderChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ChangeProvider()
@@ -257,6 +276,7 @@ public sealed partial class AssistantPanel : UserControl
         ToolTipService.SetToolTip(ModelPicker, string.IsNullOrWhiteSpace(Model.Text)
             ? T("모델과 추론 강도 선택", "Choose model and effort")
             : $"{Model.Text} · {EffortLabel.Text}");
+        HeaderChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private async Task<bool> ConfirmCloudAsync(AiProvider provider, string scope, CancellationToken token)
@@ -381,6 +401,7 @@ public sealed partial class AssistantPanel : UserControl
     private void ClearConversation()
     {
         _history.Clear();
+        SetTopic(null);
         ReplyLogo.IsActive = false;
         Typing.Visibility = Visibility.Collapsed;
         Messages.Children.Clear();
@@ -710,6 +731,7 @@ public sealed partial class AssistantPanel : UserControl
             var effort = CurrentEffort;
             pendingTurn = new StackPanel { Spacing = 10 };
             ShowPending(pendingTurn, question);
+            if (Topic is null) SetTopic(question);
             var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password,
                 cloudConfirmed: cloud, pending.Token, effort, history, files, _server);
             pending.Token.ThrowIfCancellationRequested();
@@ -754,7 +776,11 @@ public sealed partial class AssistantPanel : UserControl
             if (!_closed && pendingTurn != null)
             {
                 Messages.Children.Remove(pendingTurn);
-                if (Messages.Children.Count == 0) Welcome.Visibility = Visibility.Visible;
+                if (Messages.Children.Count == 0)
+                {
+                    Welcome.Visibility = Visibility.Visible;
+                    SetTopic(null);
+                }
                 if (_files.Count > 0) Attachment.Visibility = Visibility.Visible;
                 Question.Text = draft;
                 Question.Select(draft.Length, 0);

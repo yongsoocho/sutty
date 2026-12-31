@@ -50,7 +50,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Margin="2,6" RowSpacing="12">
+    <Grid Margin="0,0,0,6" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -58,18 +58,11 @@
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="14">
-                <StackPanel Spacing="3">
-                    <TextBlock
-                        FontSize="16"
-                        FontWeight="SemiBold"
-                        Foreground="{ThemeResource TextPrimary}"
-                        Text="{x:Bind h:Loc.T('새 연결', 'New connection')}" />
-                    <TextBlock
-                        FontSize="11"
-                        Foreground="{ThemeResource TextMuted}"
-                        x:Name="ProtocolHint"
-                        TextWrapping="Wrap" />
-                </StackPanel>
+                <TextBlock
+                    FontSize="11"
+                    Foreground="{ThemeResource TextMuted}"
+                    x:Name="ProtocolHint"
+                    TextWrapping="Wrap" />
 
                 <StackPanel>
                     <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('연결 방식', 'PROTOCOL')}" />
@@ -112,7 +105,7 @@
                             PlaceholderText="root"
                             Style="{StaticResource FormInput}" />
                     </StackPanel>
-                    <StackPanel x:Name="PortField" Grid.Column="1" Width="88" HorizontalAlignment="Left">
+                    <StackPanel x:Name="PortField" Grid.Column="1" Width="120" HorizontalAlignment="Left">
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('포트', 'PORT')}" />
                         <TextBox
                             x:Name="PortBox"

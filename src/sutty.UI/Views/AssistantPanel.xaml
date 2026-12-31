@@ -125,17 +125,13 @@
                            TextTrimming="CharacterEllipsis" />
             </Grid>
         </DataTemplate>
-</UserControl.Resources>
-    <Grid Padding="10,6,10,10" RowSpacing="8" Background="{ThemeResource SidePanelBg}">
+    </UserControl.Resources>
+    <Grid Padding="10,0,10,10" RowSpacing="8" Background="{ThemeResource SidePanelBg}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <!-- Where messages go. Kept above the conversation so only the composer sits at the bottom. -->
-        <TextBlock x:Name="Notice" Margin="4,0" FontSize="12" Foreground="{ThemeResource TextMuted}"
-                   TextTrimming="CharacterEllipsis" />
-        <Grid x:Name="Conversation" Grid.Row="1">
+        <Grid x:Name="Conversation">
             <StackPanel x:Name="Welcome" VerticalAlignment="Center" Spacing="8" MaxWidth="300">
                 <FontIcon Glyph="&#xE756;" FontSize="24" Foreground="{ThemeResource AccentTeal}" />
                 <TextBlock TextAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
@@ -162,7 +158,7 @@
         </Grid>
         <!-- The width limit belongs to the viewer. On its content, an empty question is measured narrower
              than it is arranged, which pushes Send out of the panel. -->
-        <ScrollViewer x:Name="Composer" Grid.Row="2" MaxWidth="760" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+        <ScrollViewer x:Name="Composer" Grid.Row="1" MaxWidth="760" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="6">
                 <Grid ColumnSpacing="6" Margin="4,0">
                     <Grid.ColumnDefinitions>
@@ -250,7 +246,7 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
-        <Grid x:Name="Options" Grid.RowSpan="3" Visibility="Collapsed" Background="{ThemeResource SidePanelBg}" RowSpacing="8">
+        <Grid x:Name="Options" Grid.RowSpan="2" Visibility="Collapsed" Background="{ThemeResource SidePanelBg}" RowSpacing="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
@@ -297,7 +293,7 @@
             <Button x:Name="SettingsDone" Grid.Row="1" Click="Settings_Click" HorizontalAlignment="Stretch" MaxWidth="560"
                     Style="{StaticResource AccentButtonStyle}" Content="{x:Bind h:Loc.T('완료', 'Done')}" />
         </Grid>
-        <Grid x:Name="Review" Grid.RowSpan="3" Visibility="Collapsed"
+        <Grid x:Name="Review" Grid.RowSpan="2" Visibility="Collapsed"
               Background="{ThemeResource SidePanelBg}" RowSpacing="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />

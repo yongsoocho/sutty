@@ -11,13 +11,11 @@
     VerticalAlignment="Stretch"
     mc:Ignorable="d">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!--  헤더  -->
@@ -37,34 +35,58 @@
         </StackPanel>
 
         <!--  검색  -->
-        <AutoSuggestBox
-            x:Name="SearchBox"
-            Grid.Row="1"
-            Margin="0,0,0,10"
-            MinHeight="36"
-            CornerRadius="7"
-            FontSize="12.5"
-            PlaceholderText="{x:Bind h:Loc.T('명령어 검색...', 'Search commands...')}"
-            QueryIcon="Find"
-            TextChanged="SearchBox_TextChanged">
-            <AutoSuggestBox.Resources>
-                <Thickness x:Key="TextControlThemePadding">10,8,6,7</Thickness>
-            </AutoSuggestBox.Resources>
-        </AutoSuggestBox>
+        <Grid x:Name="SearchRow" Grid.Row="1" Margin="0,0,0,8" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <AutoSuggestBox
+                x:Name="SearchBox"
+                MinHeight="32"
+                CornerRadius="7"
+                FontSize="12.5"
+                PlaceholderText="{x:Bind h:Loc.T('명령어 검색...', 'Search commands...')}"
+                QueryIcon="Find"
+                TextChanged="SearchBox_TextChanged">
+                <AutoSuggestBox.Resources>
+                    <Thickness x:Key="TextControlThemePadding">10,6,6,5</Thickness>
+                </AutoSuggestBox.Resources>
+            </AutoSuggestBox>
+            <ToggleButton
+                x:Name="AddToggle"
+                Grid.Column="1"
+                Width="32"
+                Height="32"
+                MinWidth="0"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                CornerRadius="6"
+                AutomationProperties.Name="{x:Bind h:Loc.T('새 명령', 'New command')}"
+                ToolTipService.ToolTip="{x:Bind h:Loc.T('새 명령', 'New command')}"
+                Checked="AddToggle_Changed"
+                Unchecked="AddToggle_Changed">
+                <FontIcon FontSize="14" Foreground="{ThemeResource AccentTeal}" Glyph="&#xE710;" />
+            </ToggleButton>
+        </Grid>
+
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
         <!--  새 명령 추가  -->
-        <Expander
-            x:Name="AddExpander"
-            Grid.Row="2"
-            Margin="0,0,0,10"
-            HorizontalAlignment="Stretch"
-            HorizontalContentAlignment="Stretch"
+        <Border
+            x:Name="AddForm"
+            Margin="0,0,0,8"
+            Padding="12,4,12,2"
             Background="{ThemeResource CardBg}"
             BorderBrush="{ThemeResource CardBorder}"
+            BorderThickness="1"
             CornerRadius="8"
-            FontSize="12"
-            Foreground="{ThemeResource AccentTeal}"
-            Header="{x:Bind h:Loc.T('+ 새 명령', '+ New command')}">
+            Visibility="Collapsed">
             <StackPanel Padding="0,8,0,10" Spacing="8">
                 <TextBox
                     x:Name="NewNameBox"
@@ -103,10 +125,10 @@
                     </Button.Resources>
                 </Button>
             </StackPanel>
-        </Expander>
+        </Border>
 
         <!--  저장된 playbook 목록 (자주 쓰는 순)  -->
-        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Padding="0,0,0,12">
                 <ItemsControl x:Name="CommandsList" ItemsSource="{x:Bind Items}">
                     <ItemsControl.ItemTemplate>
@@ -234,4 +256,5 @@
         </ScrollViewer>
     </Grid>
     </ScrollViewer>
+    </Grid>
 </UserControl>
