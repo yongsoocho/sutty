@@ -11,8 +11,8 @@ const build = require('../../autosuggest/build.cjs');
 const search = require('../../src/sutty.UI/Assets/Terminal/sutty-autosuggest-search.js');
 const vm = require('node:vm');
 
-// The lists the Windows build packages, built here from the same source.
-const packaged = build.load().data;
+// The committed script the Windows package ships. It is generated; the source is commands.json.
+const packaged = require('../../src/sutty.UI/Assets/Terminal/sutty-autosuggest-data.js');
 
 const unix = search.createIndex(packaged, 'unix');
 const powershell = search.createIndex(packaged, 'powershell');
@@ -30,17 +30,24 @@ function source(groups, options = {}) {
 const problemsOf = (...args) => build.compile(source(...args)).problems;
 const refused = (cmdName, tail, kind) => problemsOf([{ group: 'test', kind, commands: [{ cmd: cmdName, tails: [tail] }] }]).length === 1;
 
-test('the source has no problem and the built page script carries exactly its lists', () => {
+test('the source has no problem and the committed script is exactly what it generates', () => {
   const { data, problems } = build.load();
   assert.deepEqual(problems, []);
   assert.ok(data.sets.unix.lookup.length > 300);
+  assert.equal(build.stale(data), '');
+  assert.deepEqual(packaged, data);
+  // Generation is deterministic: nothing but the source goes in.
+  assert.equal(build.render(data), build.render(build.load().data));
+  assert.match(build.render(data), /^\/\/ GENERATED from autosuggest\/commands\.json\. Do not edit/);
+  // A hand edit or an old script is caught, whatever the change.
+  const other = JSON.parse(JSON.stringify(data));
+  other.sets.unix.lookup.push('uptime -p');
+  assert.match(build.stale(other), /not what autosuggest\/commands\.json generates/);
   // As the terminal page loads it: no module system, only a window to attach to.
   const window = {};
-  vm.runInNewContext(build.render(data), { window });
-  assert.deepEqual(JSON.parse(JSON.stringify(window.SuttyAutosuggestData)), data);
+  vm.runInNewContext(fs.readFileSync(build.assetPath, 'utf8'), { window });
   assert.deepEqual(Object.keys(window), ['SuttyAutosuggestData']);
-  // The repository keeps one copy of the list. A generated copy beside the assets would be a second.
-  assert.equal(fs.existsSync(require('node:path').join(__dirname, '../../src/sutty.UI/Assets/Terminal/sutty-autosuggest-data.js')), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(window.SuttyAutosuggestData)), data);
 });
 
 test('specification examples: one suffix from two characters, the typed name is kept', () => {
@@ -107,7 +114,13 @@ test('catastrophic commands, forced or widened forms and joining syntax are refu
     ['rm', '-rf {path}'], ['rm', '{file}'], ['dd', 'if={file}'], ['mkfs.ext4', '{device}'], ['kill', '-9 {pid}'],
     ['shutdown', '-h now'], ['reboot', ''], ['poweroff', ''], ['systemctl', 'reboot'], ['systemctl', 'poweroff'],
     ['killall', '{name}'], ['kubeadm', 'reset'], ['kubectl', 'delete ns {name}'], ['kubectl', 'delete pods --all'],
-    ['kubectl', 'delete pod --grace-period=0 {name}'], ['docker', 'system prune'], ['docker', 'rm -f {container}'],
+    ['kubectl', 'delete pod --grace-period=0 {name}'],
+    // A whole server or VM going down, restarting or being re-imaged, with or without a target.
+    ['openstack', 'server stop {server}'], ['openstack', 'server reboot {server}'], ['openstack', 'server rebuild {server}'],
+    ['virsh', 'shutdown {domain}'], ['virsh', 'reboot {domain}'], ['aws', 'ec2 stop-instances --instance-ids {ids}'],
+    ['aws', 'ec2 reboot-instances --instance-ids {ids}'], ['az', 'vm stop -g {group}'], ['az', 'vm restart -g {group}'],
+    ['az', 'vm deallocate -g {group}'], ['gcloud', 'compute instances stop {instance}'], ['gcloud', 'compute instances reset {instance}'],
+    ['vagrant', 'halt'], ['vagrant', 'reload'], ['docker', 'system prune'], ['docker', 'rm -f {container}'],
     ['docker', 'compose down -v'], ['git', 'push --force'], ['git', 'push -f'], ['git', 'reset --hard'], ['git', 'clean -fd'],
     ['terraform', 'destroy'], ['terraform', 'apply -auto-approve'], ['virsh', 'destroy {domain}'], ['apt', 'install -y {package}'],
     ['chmod', '-R 777 {path}'], ['crontab', '-r'], ['iptables', '-F'], ['rsync', '-avz --delete {source} {target}'],
@@ -140,9 +153,16 @@ test('lookup groups refuse the writing forms of known tools', () => {
 });
 
 test('a pipe is allowed only from a lookup into a known filter', () => {
-  for (const tail of ['-ef | grep {pattern}', '-ef | sort | uniq -c', '-ef | wc -l', 'aux | head -20']) {
+  // Any number of pipes, as long as each leads into a filter.
+  for (const tail of ['-ef | grep {pattern}', '-ef | sort | uniq -c', '-ef | wc -l', 'aux | head -20',
+    '-ef | sort | uniq -c | head -20', '-eo comm | sort | uniq -c | sort -rn | head -20 | wc -l']) {
     assert.ok(!refused('ps', tail), tail);
   }
+  // A chained entry is registered, generated and offered like any other.
+  assert.ok(packaged.sets.unix.lookup.includes('ps -eo comm | sort | uniq -c | sort -rn | head -20'));
+  assert.equal(suffix(unix, 'ps -eo c'), 'omm | sort | uniq -c | sort -rn | head -20');
+  assert.equal(suffix(unix, 'ps -eo comm | sort | uniq -c | so'), 'rt -rn | head -20');
+  assert.equal(suffix(powershell, 'get-process |'), ' Sort-Object CPU -Descending | Select-Object -First 10');
   for (const tail of ['-ef | sh', '-ef | xargs kill', '-ef | tee {file}', '-ef | awk {script}', '-ef | sed -i {script}',
     '-ef | sort -o {file}', '-ef | sort --output={file}', '-ef | bash', '-ef | grep {pattern} | sh']) {
     assert.ok(refused('ps', tail), tail);
@@ -229,14 +249,38 @@ test('everyday commands outrank nothing but are reachable: lookups first, then o
   assert.equal(search.suggest(unix, 'terraform d'), null);
 });
 
-test('database clients are offered as shell commands only', () => {
-  assert.equal(search.suggest(unix, 'psq').entry, 'psql -h ');
-  assert.equal(search.suggest(unix, 'my').entry, 'mysql -u root -p');
-  assert.equal(search.suggest(unix, 'sqlplus').entry, 'sqlplus / as sysdba');
-  // Nothing that is typed inside a client is in the dictionary.
-  for (const input of ['SELECT', 'select * f', 'show da', 'SHOW TA', 'db.', '\\d']) assert.equal(suffix(unix, input), null, input);
+test('no server or VM power command is offered, while services and starts still are', () => {
+  for (const input of ['openstack server rebo', 'openstack server sto', 'openstack server rebu', 'aws ec2 rebo', 'aws ec2 sto',
+    'aws ec2 term', 'az vm sto', 'az vm res', 'az vm dea', 'gcloud compute instances sto', 'virsh shu', 'virsh reb', 'vagrant ha',
+    'shut', 'rebo', 'powero', 'systemctl reb', 'systemctl pow']) {
+    assert.equal(search.suggest(unix, input), null, input);
+  }
   const texts = packaged.sets.unix.lookup.concat(packaged.sets.unix.change);
+  assert.deepEqual(texts.filter(text => /\b(shutdown|reboot|poweroff|halt|deallocate|rebuild|stop-instances|reboot-instances)\b/.test(text) &&
+    !/^last reboot$/.test(text)), []);
+  const expected = { 'systemctl res': 'systemctl restart ', 'openstack server sta': 'openstack server start ',
+    'aws ec2 sta': 'aws ec2 start-instances --instance-ids ', 'az vm sta': 'az vm start -g ', 'virsh sta': 'virsh start ',
+    'docker res': 'docker restart ', 'kubectl rollout r': 'kubectl rollout restart deploy ', 'last r': 'last reboot' };
+  for (const [input, entry] of Object.entries(expected)) assert.equal(search.suggest(unix, input)?.entry, entry, input);
+});
+
+test('database clients: connection options from the shell, and the approved Redis one-shot lookups', () => {
+  assert.equal(search.suggest(unix, 'psq').entry, 'psql -h ');
+  assert.equal(search.suggest(unix, 'psql --u').entry, 'psql --username=');
+  assert.equal(search.suggest(unix, 'my').entry, 'mysql -p -u ');
+  assert.equal(search.suggest(unix, 'mysql --h').entry, 'mysql --host=');
+  assert.equal(search.suggest(unix, 'sqlplus').entry, 'sqlplus /nolog');
+  const texts = packaged.sets.unix.lookup.concat(packaged.sets.unix.change);
+  // No account is chosen for the user, and nothing typed inside a client is in the dictionary.
+  assert.deepEqual(texts.filter(text => /^(psql|mysql|mysqldump|pg_dump|sqlplus|mongosh) .*\b(root|postgres|sysdba|admin)\b/i.test(text)), []);
+  for (const input of ['SELECT', 'select * f', 'show da', 'SHOW TA', 'db.', '\\d']) assert.equal(suffix(unix, input), null, input);
   assert.equal(texts.filter(text => /^(select|insert|update|delete|create|drop|alter|use) /i.test(text)).length, 0);
+  // Redis from the OS shell: one-shot lookups, ranked as lookups. Nothing that writes or flushes.
+  for (const [input, entry] of [['redis-cli p', 'redis-cli ping'], ['redis-cli i', 'redis-cli info'], ['redis-cli d', 'redis-cli dbsize'],
+    ['redis-cli info r', 'redis-cli info replication'], ['redis-cli info m', 'redis-cli info memory']]) {
+    assert.deepEqual(search.suggest(unix, input), { entry, suffix: entry.slice(input.length), change: false }, input);
+  }
+  assert.deepEqual(texts.filter(text => /^redis-cli .*\b(flush|set|del|config set|shutdown|debug)/i.test(text)), []);
 });
 
 test('every tool named for the practical coverage reaches a suffix of its own', () => {
@@ -253,7 +297,7 @@ test('every tool named for the practical coverage reaches a suffix of its own', 
     'ansible-doc', 'ansible-vault', 'terraform', 'tofu', 'packer', 'pulumi', 'vagrant', 'git', 'gh', 'make', 'cmake', 'ninja', 'mvn',
     'gradle', 'dotnet', 'msbuild', 'npm', 'pnpm', 'yarn', 'pip', 'uv', 'poetry', 'python', 'go', 'cargo', 'pre-commit', 'pytest',
     'shellcheck', 'promtool', 'amtool', 'fluent-bit', 'logrotate', 'etcdctl', 'psql', 'mysql', 'redis-cli', 'mongosh', 'sqlplus',
-    'sqlite3', 'pg_dump', 'mysqldump', 'kafka-topics', 'kafka-consumer-groups', 'hdfs', 'spark-submit', 'ollama', 'ray', 'mlflow'];
+    'sqlite3', 'pg_dump', 'mysqldump', 'pwd', 'yq', 'kafka-topics', 'kafka-consumer-groups', 'hdfs', 'spark-submit', 'ollama', 'ray', 'mlflow'];
   const shown = new Set(build.report(packaged).filter(row => row.family === 'unix' && row.shownAt).map(row => row.text.split(' ')[0]));
   assert.deepEqual(tools.filter(tool => !shown.has(tool)), []);
 });
@@ -263,9 +307,11 @@ test('damaged data never throws and never offers a bad row', () => {
     const index = search.createIndex(data, 'unix');
     assert.equal(search.suggest(index, 'df'), null);
   }
-  const index = search.createIndex({ sets: { unix: { lookup: ['df -h; reboot', 'df -h\nreboot', 'df -h | sh || x', 7, null, 'd',
+  const index = search.createIndex({ sets: { unix: { lookup: ['df -h; reboot', 'df -h\nreboot', 'df -h | sh || x', 'df -h | sh',
+    'df -h | grep x | sh', 'df -h |', 'df -h | | head', 7, null, 'd',
     ' df -h', 'df  -h', 'df $(reboot)', 'df -h'.padEnd(201, 'x'), 'df -h'], change: {} } } }, 'unix');
   assert.deepEqual(index.lists.map(list => list.map(row => row.text)), [['df -h'], []]);
+  assert.ok(search.isUsableEntry('df -h | grep x | sort | head -3'));
   assert.equal(search.suggest(null, 'df'), null);
   assert.equal(search.suggest({}, 'df'), null);
   assert.equal(search.suggest(unix, null), null);

@@ -1,2 +1,4 @@
 *.docx binary
 extensions/*.json text eol=lf
+autosuggest/* text eol=lf
+src/sutty.UI/Assets/Terminal/sutty-autosuggest-data.js text eol=lf

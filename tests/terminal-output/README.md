@@ -78,7 +78,8 @@ in AGENTS.md. Use a fake clipboard for contention and large inputs.
 node --test tests/terminal-output/autosuggest-dictionary.test.cjs
 ```
 
-Checks the dictionary source rules, the build order, the page script the Windows build
-generates from `autosuggest/commands.json`, and the candidate search. It opens
+Checks the dictionary source rules, the build order, that the committed
+`sutty-autosuggest-data.js` is exactly what `autosuggest/commands.json` generates
+(`node autosuggest/build.cjs --check` does the same on its own), and the candidate search. It opens
 no terminal, browser or shell: prompt recognition, drawing and the accept key are not
 covered here.

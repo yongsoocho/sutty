@@ -306,6 +306,13 @@ jobs:
       - name: Run packaged terminal output capture regressions
         run: node --test tests/terminal-output/terminal-output.test.cjs
 
+      # The committed dictionary script must be exactly what autosuggest/commands.json generates.
+      - name: Check the generated autosuggestion dictionary script is fresh
+        run: node autosuggest/build.cjs --check
+
+      - name: Run built-in autosuggestion dictionary tests
+        run: node --test tests/terminal-output/autosuggest-dictionary.test.cjs
+
       - name: Verify terminal key routing in Microsoft Edge
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh

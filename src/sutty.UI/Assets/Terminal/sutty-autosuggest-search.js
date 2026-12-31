@@ -20,9 +20,16 @@
   // still arrives here (a damaged or hand-edited data file) is dropped instead of being offered.
   const unsafe = /[;&<>`\\'"]|\$[({]|\|\|/;
 
+  // Every command a pipe may lead into, for any shell. Each built row was checked against its own
+  // shell's list; this is the page's floor, so a damaged row such as "df -h | sh" is not offered.
+  const pipeFilters = new Set(['grep', 'head', 'tail', 'sort', 'uniq', 'wc', 'less', 'more', 'findstr', 'find',
+    'select-string', 'sort-object', 'select-object', 'measure-object', 'format-table', 'format-list']);
+
   function isUsableEntry(text) {
-    return typeof text === 'string' && text.length >= minimumInput && text.length <= maximumEntry &&
-      printable.test(text) && !unsafe.test(text) && text[0] !== ' ' && !text.includes('  ');
+    if (typeof text !== 'string' || text.length < minimumInput || text.length > maximumEntry ||
+        !printable.test(text) || unsafe.test(text) || text[0] === ' ' || text.includes('  ')) return false;
+    // Pipes may follow one another without limit; what follows each must be a filter.
+    return text.split('|').slice(1).every(part => pipeFilters.has(part.trim().split(' ')[0].toLowerCase()));
   }
 
   // data: the object in sutty-autosuggest-data.js. name: 'unix', 'powershell' or 'cmd'.

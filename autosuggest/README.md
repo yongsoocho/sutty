@@ -8,7 +8,7 @@ This is the reviewed source of the R17 dictionary. It ships inside the app, is n
 | --- | --- |
 | `commands.json` | 사람이 고치는 원본 |
 | `build.cjs` | 검사, 목록 생성, 순위 보고 |
-| `sutty-autosuggest-data.js` | Windows 빌드가 `obj` 아래에 만들어 패키지에 넣는 산출물. 저장소에 두지 않는다 |
+| `../src/sutty.UI/Assets/Terminal/sutty-autosuggest-data.js` | `build.cjs`가 원본에서 만든 Windows 터미널 리소스. 커밋하지만 **두 번째 사전이 아니다. 직접 고치지 않는다** |
 
 ## 구조
 
@@ -44,9 +44,9 @@ R17의 승인 정책(A 인자 대기형 변경 명령, B 단일 조회 파이프
 3. **고정 옵션을 앞에 쓴다.** 자리표시 뒤의 고정 글자는 추천할 수 없어 빌드가 거부한다. `logs {pod} --tail=100`이 아니라 `logs --tail=100 {pod}`.
 4. **접두어마다 자리는 하나다.** 같은 접두어로 시작하는 항목 중 맨 앞 하나만 보인다. 가장 자주 쓰는 형태를 앞에 둔다. 넓게 갈리는 도구는 `"{subcommand}"`를 맨 앞에 두어 이름에서 한 번 멈춘다.
 5. **짧은 옵션 변형은 넣지 않는다.** `ls -lh`는 다 쳐야 구분되므로 아끼는 타수가 없다.
-6. **재앙급 명령과 강제·전체 범위 형태는 넣지 않는다.** 전원 종료·재부팅, 디스크 초기화·덮어쓰기, `rm -rf`, `kill -9`, `--force`, `-y`, `--all`과 결합한 삭제·중지, `destroy`, `prune`, 네임스페이스·노드 삭제 등. 빌드가 아는 형태는 `build.cjs`의 `never`, `neverPairs`, `neverForms`에 있다.
-7. **파이프는 조회 명령에서 등록된 필터로만 잇는다.** `;`, `&`, `>`, `<`, 백틱, `$(`, 따옴표, 역슬래시는 어디에도 넣지 않는다.
-8. **DB 클라이언트는 셸에서 치는 접속 명령과 일반 옵션까지만 넣는다.** SQL이나 클라이언트 내부 명령은 넣지 않는다.
+6. **재앙급 명령과 강제·전체 범위 형태는 넣지 않는다.** 물리·가상·클라우드 서버 자체의 종료·재부팅·정지·할당 해제·재이미징(`openstack server stop`, `virsh shutdown`, `aws ec2 stop-instances`, `az vm deallocate` 등. 대상을 비워 두어도 안 된다), 디스크 초기화·덮어쓰기, `rm -rf`, `kill -9`, `--force`, `-y`, `--all`과 결합한 삭제·중지, `destroy`, `prune`, 네임스페이스·노드 삭제 등. 빌드가 아는 형태는 `build.cjs`의 `never`, `neverPairs`, `neverForms`에 있다.
+7. **파이프는 조회 명령에서 등록된 필터로만 잇는다. 개수 제한은 없다**(`ps -eo comm | sort | uniq -c | sort -rn | head -20`). 변경 항목에서 시작하는 파이프는 안 된다. `;`, `&`, `>`, `<`, 백틱, `$(`, 따옴표, 역슬래시는 어디에도 넣지 않는다.
+8. **DB 클라이언트는 셸에서 치는 접속 명령과 연결 옵션까지만 넣는다.** 계정은 자리표시로 두고 `root`, `postgres`, SYSDBA 같은 관리자 계정을 채우지 않는다. SQL이나 클라이언트 내부 명령은 넣지 않는다. 예외로 OS 셸에서 한 번 실행하고 끝나는 Redis 조회·진단(`redis-cli ping`, `info`, `dbsize`)은 넣을 수 있고, 쓰기·flush는 넣지 않는다. `pg_dump`, `mysqldump` 같은 별도 셸 도구는 일반 운영 CLI다. 클라이언트 안의 프롬프트에서 추천을 끄는 것은 엔진의 프롬프트 판정이 한다.
 9. **이름만 남는 항목은 이름 보존용이다.** `"vi": ["{file}"]`은 보여 줄 것이 없지만, `vi`를 다 친 뒤 `virsh`가 이어 붙는 것을 막는다.
 
 구문은 각 도구의 공개 도움말에 맞춰 쓴다. 도구 버전에 따라 다를 수 있으므로 넣기 전에 확인한다.
@@ -54,13 +54,16 @@ R17의 승인 정책(A 인자 대기형 변경 명령, B 단일 조회 파이프
 ## 명령
 
 ```powershell
-node autosuggest/build.cjs --check    # 원본 오류가 있으면 실패
+node autosuggest/build.cjs            # 원본을 고친 뒤 생성물 다시 만들기
+node autosuggest/build.cjs --check    # 원본 오류, 또는 생성물이 없거나 손으로 고쳐졌거나 오래됐으면 실패
 node autosuggest/build.cjs --report   # 항목별로 처음 보이는 입력과 아끼는 타수
 node --test tests/terminal-output/autosuggest-dictionary.test.cjs
 ```
 
-명령 목록은 `commands.json` 한 곳에만 있다. Windows 앱 빌드(`sutty.UI.csproj`)가 `build.cjs --out`을 실행해 페이지용 스크립트를 만들고 패키지에 넣으므로, 원본만 고쳐 커밋하면 된다. 빌드 PC에 Node.js가 있어야 하고, 원본이 규칙을 어기면 앱 빌드가 실패한다.
+원본을 고치면 `node autosuggest/build.cjs`로 생성물을 다시 만들어 **원본과 함께 커밋한다.** 같은 원본은 항상 같은 바이트를 만든다(시간·경로·호스트가 들어가지 않는다). CI가 `--check`와 테스트를 실행하므로 생성물을 빠뜨리거나 손으로 고치면 실패한다.
 
-`--report`의 "never shown"은 어떤 입력에서도 보이지 않는 항목이다. 의도한 경우(`df -g`)가 아니면 순서를 바꾸거나 지운다. 사용 통계를 수집하지 않으므로 이 보고가 순위 검토 자료다.
+Node.js는 사전을 고치고 검사할 때만 쓴다. 앱의 빌드·패키징·실행에는 필요 없다. 생성물은 다른 터미널 리소스와 같은 경로로 패키지에 들어간다. macOS는 포팅 때 같은 `commands.json`을 직접 읽으며 이 생성물과 Node.js에 의존하지 않는다.
 
-검사는 리뷰를 대신하지 않는다. 검사가 아는 것은 명령을 잇는 문법과 몇몇 도구의 쓰기 형태뿐이다.
+`--report`의 "never shown"은 어떤 입력에서도 보이지 않는 항목이다. 의도한 경우(`df -g`)가 아니면 순서를 바꾸거나 지운다. "name guard"는 이름 보존용 항목이다. 사용 통계를 수집하지 않으므로 이 보고가 순위 검토 자료다.
+
+검사는 리뷰를 대신하지 않는다. 검사가 아는 것은 명령을 잇는 문법과 `build.cjs`에 적힌 형태뿐이다.

@@ -1,22 +1,26 @@
 'use strict';
 
-// Turns autosuggest/commands.json (the reviewed source) into the ordered lists the terminal page
-// searches, and refuses a source that breaks the R17 dictionary rules (docs/PRODUCT_SPEC.md §5).
-// The lists exist in one place only: the Windows build runs this and packages the result, so no
-// generated copy is kept in the repository.
+// Turns autosuggest/commands.json (the one hand-written source) into the ordered lists the
+// terminal page searches, and refuses a source that breaks the R17 dictionary rules
+// (docs/PRODUCT_SPEC.md §5). The generated script is committed next to the other terminal assets,
+// so building, packaging and running the app never need Node.js. This tool is for whoever
+// changes the dictionary, and for CI.
 //
-//   node autosuggest/build.cjs --out <file>   write the page script (run by the Windows build)
-//   node autosuggest/build.cjs --check        fail when the source has a problem
-//   node autosuggest/build.cjs --report       print, per entry, where it is first shown and what it saves
+//   node autosuggest/build.cjs            regenerate sutty-autosuggest-data.js after editing the source
+//   node autosuggest/build.cjs --check    fail when the source has a problem, or the committed
+//                                         script is missing, hand-edited or stale
+//   node autosuggest/build.cjs --out <f>  write the script somewhere else
+//   node autosuggest/build.cjs --report   print, per entry, where it is first shown and what it saves
 //
 // The checks are a net under review, not a replacement for it: they know the syntax that joins
-// commands and the writing forms of a few well-known tools, nothing more.
+// commands and the forms listed below, nothing more.
 
 const fs = require('node:fs');
 const path = require('node:path');
 const search = require('../src/sutty.UI/Assets/Terminal/sutty-autosuggest-search.js');
 
 const sourcePath = path.join(__dirname, 'commands.json');
+const assetPath = path.join(__dirname, '..', 'src', 'sutty.UI', 'Assets', 'Terminal', 'sutty-autosuggest-data.js');
 
 const commandName = /^[A-Za-z$][A-Za-z0-9._-]*$/;
 const slots = /^\{[a-z][a-z0-9-]*\}( \{[a-z][a-z0-9-]*\})*$/;
@@ -48,6 +52,11 @@ const neverForms = [
   /^git (push .*(-f\b|--force)|reset --hard|clean\b|branch -D\b)/,
   /^(kubectl|oc) delete (ns|namespace|namespaces|node|nodes|pv|crd|all)\b/, /^(kubectl|oc) delete .*--grace-period=0/,
   /^(iptables|ip6tables) .*(-F|--flush|-X)\b/, /^ceph osd pool (delete|rm)\b/, /^(hdfs|hadoop) .*-rm\b/,
+  // A whole server or VM going down, restarting or being re-imaged, target typed or not.
+  /^openstack server (stop|reboot|rebuild|shelve|pause|suspend|delete)\b/, /^virsh (shutdown|reboot|reset|suspend|destroy)\b/,
+  /^aws ec2 (stop|reboot|terminate)-instances\b/, /^az (vm|vmss) (stop|restart|deallocate|redeploy|reimage|delete)\b/,
+  /^gcloud compute instances (stop|reset|suspend|delete)\b/, /^oci compute instance (action|terminate)\b/,
+  /^vagrant (halt|reload|suspend)\b/, /^nova (stop|reboot|rebuild)\b/,
   /^(terraform|tofu) state rm\b/, /^aws .*\b(terminate-instances|delete-[a-z-]+|rb)\b/, /^(rsync) .*--delete/
 ];
 
@@ -118,6 +127,7 @@ const needsArgument = new Set(['crontab', 'rpm', 'dpkg', 'firewall-cmd', 'sysctl
 // With an operand these set a value instead of showing it.
 const noOperand = new Set(['hostname', 'date']);
 // What may stand to the right of a pipe.
+// Any number of pipes may follow one another (R17 B as revised): each must lead into one of these.
 const filters = {
   unix: new Set(['grep', 'head', 'tail', 'sort', 'uniq', 'wc', 'less', 'more']),
   powershell: new Set(['select-string', 'sort-object', 'select-object', 'measure-object', 'format-table',
@@ -295,12 +305,22 @@ function report(data) {
   return rows;
 }
 
+// The same source always gives the same bytes: no time, host or path goes into the script.
 function render(data) {
-  const banner = '// Generated at build time by autosuggest/build.cjs from autosuggest/commands.json.\n';
+  const banner = '// GENERATED from autosuggest/commands.json. Do not edit: this is not a second dictionary.\n' +
+    '// Change the source, then run: node autosuggest/build.cjs\n';
   const head = "(function (root, data) {\n  'use strict';\n  if (typeof module === 'object' && module.exports) {\n" +
     '    module.exports = data;\n  } else {\n    root.SuttyAutosuggestData = data;\n  }\n' +
     "}(typeof window === 'object' ? window : globalThis, ";
   return banner + head + JSON.stringify(data, null, 1) + '));\n';
+}
+
+// What is wrong with the committed script, or '' when it is exactly what the source generates.
+// A checkout that turned line endings into CRLF is still the same script.
+function stale(data) {
+  if (!fs.existsSync(assetPath)) return 'sutty-autosuggest-data.js is missing';
+  const committed = fs.readFileSync(assetPath, 'utf8').replace(/\r\n/g, '\n');
+  return committed === render(data) ? '' : 'sutty-autosuggest-data.js is not what autosuggest/commands.json generates';
 }
 
 function load() {
@@ -326,10 +346,18 @@ if (require.main === module) {
   } else if (mode === '--out' && process.argv[3]) {
     fs.mkdirSync(path.dirname(path.resolve(process.argv[3])), { recursive: true });
     fs.writeFileSync(process.argv[3], render(data));
-  } else if (mode !== '--check') {
-    console.error('usage: node autosuggest/build.cjs --out <file> | --check | --report');
+  } else if (mode === '--check') {
+    const fault = stale(data);
+    if (fault) {
+      console.error(`${fault}. Run: node autosuggest/build.cjs`);
+      process.exit(1);
+    }
+  } else if (mode === '') {
+    fs.writeFileSync(assetPath, render(data));
+  } else {
+    console.error('usage: node autosuggest/build.cjs [--check | --report | --out <file>]');
     process.exit(2);
   }
 }
 
-module.exports = { compile, report, render, load, sourcePath };
+module.exports = { compile, report, render, stale, load, sourcePath, assetPath };
