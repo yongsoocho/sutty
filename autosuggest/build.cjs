@@ -24,8 +24,6 @@ const assetPath = path.join(__dirname, '..', 'src', 'sutty.UI', 'Assets', 'Termi
 
 const commandName = /^[A-Za-z$][A-Za-z0-9._-]*$/;
 const slots = /^\{[a-z][a-z0-9-]*\}( \{[a-z][a-z0-9-]*\})*$/;
-// The same characters the page drops at load. "|" alone is allowed and checked per segment.
-const joining = /[;&<>`\\'"]|\$[({]|\|\|/;
 
 // R17 as approved on 2026-12-31: everyday operation commands are offered, lookups first. Only what
 // can take down or wipe a whole system, or forces or widens a destructive action, is kept out.
@@ -53,12 +51,15 @@ const neverForms = [
   /^(kubectl|oc) delete (ns|namespace|namespaces|node|nodes|pv|crd|all)\b/, /^(kubectl|oc) delete .*--grace-period=0/,
   /^(iptables|ip6tables) .*(-F|--flush|-X)\b/, /^ceph osd pool (delete|rm)\b/, /^(hdfs|hadoop) .*-rm\b/,
   // P02: a whole server or VM stopping, restarting, pausing, being deleted or re-imaged, target typed or not.
-  /^openstack server (stop|reboot|rebuild|shelve|pause|suspend|delete)\b/, /^virsh (shutdown|reboot|reset|suspend|destroy)\b/,
+  // Resize and the default cold migration shut down the instance. Only explicit live migration stays.
+  /^openstack server (stop|reboot|rebuild|shelve|pause|suspend|delete|resize)\b/,
+  /^openstack server migrate\b(?! --live-migration( |$))/, /^virsh (shutdown|reboot|reset|suspend|destroy)\b/,
   /^aws ec2 (stop|reboot|terminate)-instances\b/, /^az (vm|vmss) (stop|restart|deallocate|redeploy|reimage|delete)\b/,
   /^gcloud compute instances (stop|reset|suspend|delete)\b/, /^oci compute instance (action|terminate)\b/,
   /^vagrant (halt|reload|suspend|destroy)\b/, /^nova (stop|reboot|rebuild|pause|suspend|delete)\b/,
   /^(openstack server|virsh|az vm|gcloud compute instances) .*\b(terminate|poweroff|power-off)\b/,
-  /^(terraform|tofu) state rm\b/, /^aws .*\b(terminate-instances|delete-[a-z-]+|rb)\b/, /^(rsync) .*--delete/
+  // The deprecated refresh command implies -auto-approve.
+  /^(terraform|tofu) (state rm|refresh)\b/, /^aws .*\b(terminate-instances|delete-[a-z-]+|rb)\b/, /^(rsync) .*--delete/
 ];
 
 // Lookup groups are searched first, so what is in one must really only read. For tools whose
@@ -180,7 +181,6 @@ function expand(cmd, tail) {
 function checkEntry(family, kind, cmd, entry) {
   const text = entry.text;
   if (!search.isUsableEntry(text)) return 'is not plain single-spaced text the page accepts';
-  if (joining.test(text)) return 'joins, redirects or substitutes commands';
   const segments = text.split('|').map(part => part.trim());
   if (segments.some(part => part === '')) return 'has an empty side of a pipe';
   const parts = segments.map(part => part.split(' '));

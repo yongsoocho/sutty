@@ -11,10 +11,9 @@
   // R17 (TERM-011) candidate search over the built-in dictionary. It only answers "which one
   // registered text continues this input"; it does not read the screen, draw or send anything.
   // The lists come from autosuggest/commands.json through autosuggest/build.cjs, already in rank
-  // order, so the search is one pass over a few hundred strings. No tree, cache or storage.
+  // order, so the search is one pass over the registered strings. No tree, cache or storage.
 
   const minimumInput = 2;
-  const maximumEntry = 200;
   const printable = /^[\x20-\x7e]+$/;
   // What joins, redirects or substitutes commands. The build refuses such a row; a row that
   // still arrives here (a damaged or hand-edited data file) is dropped instead of being offered.
@@ -26,7 +25,7 @@
     'select-string', 'sort-object', 'select-object', 'measure-object', 'format-table', 'format-list']);
 
   function isUsableEntry(text) {
-    if (typeof text !== 'string' || text.length < minimumInput || text.length > maximumEntry ||
+    if (typeof text !== 'string' || text.length < minimumInput ||
         !printable.test(text) || unsafe.test(text) || text[0] === ' ' || text.includes('  ')) return false;
     // Pipes may follow one another without limit; what follows each must be a filter.
     return text.split('|').slice(1).every(part => pipeFilters.has(part.trim().split(' ')[0].toLowerCase()));
@@ -99,5 +98,5 @@
     return null;
   }
 
-  return { createIndex, suggest, isUsableEntry, minimumInput, maximumEntry };
+  return { createIndex, suggest, isUsableEntry, minimumInput };
 }));

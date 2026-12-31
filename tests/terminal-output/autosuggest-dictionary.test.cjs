@@ -124,6 +124,8 @@ test('catastrophic commands, forced or widened forms and joining syntax are refu
     ['kubectl', 'delete pod --grace-period=0 {name}'],
     // A whole server or VM going down, restarting or being re-imaged, with or without a target.
     ['openstack', 'server stop {server}'], ['openstack', 'server reboot {server}'], ['openstack', 'server rebuild {server}'],
+    ['openstack', 'server migrate {server}'], ['openstack', 'server resize --flavor {flavor} {server}'],
+    ['terraform', 'refresh'], ['tofu', 'refresh'],
     ['virsh', 'shutdown {domain}'], ['virsh', 'reboot {domain}'], ['aws', 'ec2 stop-instances --instance-ids {ids}'],
     ['aws', 'ec2 reboot-instances --instance-ids {ids}'], ['az', 'vm stop -g {group}'], ['az', 'vm restart -g {group}'],
     ['az', 'vm deallocate -g {group}'], ['gcloud', 'compute instances stop {instance}'], ['gcloud', 'compute instances reset {instance}'],
@@ -167,6 +169,12 @@ test('a pipe is allowed only from a lookup into a known filter', () => {
     '-ef | sort | uniq -c | head -20', '-eo comm | sort | uniq -c | sort -rn | head -20 | wc -l']) {
     assert.ok(!refused('ps', tail), tail);
   }
+  // A long registered pipeline is eligible on a wide terminal. The renderer decides what fits.
+  const long = '-ef' + ' | sort'.repeat(28);
+  const built = build.compile(source([{ cmd: 'ps', tails: [long] }]));
+  assert.deepEqual(built.problems, []);
+  assert.equal(suffix(search.createIndex(built.data, 'unix'), 'ps '), long);
+  assert.ok(refused('ps', long + ' | sh'));
   // A chained entry is registered, generated and offered like any other.
   assert.ok(packaged.sets.unix.lookup.includes('ps -eo comm | sort | uniq -c | sort -rn | head -20'));
   assert.equal(suffix(unix, 'ps -eo c'), 'omm | sort | uniq -c | sort -rn | head -20');
@@ -259,10 +267,24 @@ test('everyday commands outrank nothing but are reachable: lookups first, then o
   };
   for (const [input, entry] of Object.entries(expected)) assert.equal(search.suggest(unix, input)?.entry, entry, input);
   assert.equal(search.suggest(unix, 'terraform d'), null);
+  assert.equal(search.suggest(unix, 'terraform ref'), null);
+  assert.equal(search.suggest(unix, 'terraform apply -r').entry, 'terraform apply -refresh-only');
+});
+
+test('operations leave project paths, remotes and values to the user', () => {
+  for (const [input, entry] of [['pip install -', 'pip install -r '], ['cmake --b', 'cmake --build '],
+    ['git push -', 'git push -u '], ['git reset', 'git reset --soft '], ['python -m v', 'python -m venv '],
+    ['ansible-galaxy ins', 'ansible-galaxy install -r ']]) {
+    assert.equal(search.suggest(unix, input)?.entry, entry, input);
+  }
+  for (const input of ['git push o', 'chmod -R 7', 'python manage.', 'pip install -r r']) {
+    assert.equal(search.suggest(unix, input), null, input);
+  }
 });
 
 test('no server or VM power command is offered, while services and starts still are', () => {
-  for (const input of ['openstack server rebo', 'openstack server sto', 'openstack server rebu', 'openstack server pa', 'openstack server su',
+  for (const input of ['openstack server rebo', 'openstack server sto', 'openstack server rebu', 'openstack server resi', 'sudo openstack server resi',
+    'openstack server pa', 'openstack server su',
     'openstack server de', 'virsh su', 'vagrant su', 'aws ec2 rebo', 'aws ec2 sto',
     'aws ec2 term', 'az vm sto', 'az vm res', 'az vm dea', 'gcloud compute instances sto', 'virsh shu', 'virsh reb', 'vagrant ha',
     'shut', 'rebo', 'powero', 'systemctl reb', 'systemctl pow']) {
@@ -273,7 +295,8 @@ test('no server or VM power command is offered, while services and starts still 
     !/^last reboot$/.test(text)), []);
   const expected = { 'systemctl res': 'systemctl restart ', 'openstack server sta': 'openstack server start ',
     'aws ec2 sta': 'aws ec2 start-instances --instance-ids ', 'az vm sta': 'az vm start -g ', 'virsh sta': 'virsh start ',
-    'docker res': 'docker restart ', 'kubectl rollout r': 'kubectl rollout restart deploy ', 'last r': 'last reboot' };
+    'openstack server mi': 'openstack server migrate --live-migration ', 'openstack server resu': 'openstack server resume ',
+    'docker res': 'docker restart ', 'kubectl rollout r': 'kubectl rollout restart deploy/', 'last r': 'last reboot' };
   for (const [input, entry] of Object.entries(expected)) assert.equal(search.suggest(unix, input)?.entry, entry, input);
 });
 
@@ -322,7 +345,7 @@ test('damaged data never throws and never offers a bad row', () => {
   }
   const index = search.createIndex({ sets: { unix: { lookup: ['df -h; reboot', 'df -h\nreboot', 'df -h | sh || x', 'df -h | sh',
     'df -h | grep x | sh', 'df -h |', 'df -h | | head', 7, null, 'd',
-    ' df -h', 'df  -h', 'df $(reboot)', 'df -h'.padEnd(201, 'x'), 'df -h'], change: {} } } }, 'unix');
+    ' df -h', 'df  -h', 'df $(reboot)', 'df -h'], change: {} } } }, 'unix');
   assert.deepEqual(index.lists.map(list => list.map(row => row.text)), [['df -h'], []]);
   assert.ok(search.isUsableEntry('df -h | grep x | sort | head -3'));
   assert.equal(search.suggest(null, 'df'), null);
