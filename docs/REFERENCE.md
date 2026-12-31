@@ -190,7 +190,7 @@ See [Contributing](../CONTRIBUTING.md) for the authoritative local verification 
 
 ### License
 
-Sutty is available under the [MIT License](../LICENSE). Theme palette sources are credited in the [third-party notices](../THIRD_PARTY_NOTICES.txt).
+Sutty is available under the [MIT License](../LICENSE). Bundled libraries and theme palette sources are credited in the [third-party notices](../THIRD_PARTY_NOTICES.txt) and keep their own licenses.
 
 ---
 
@@ -357,4 +357,4 @@ dotnet run --project tests/sutty.Sftp.SelfTest/sutty.Sftp.SelfTest.csproj -c Deb
 
 ### 라이선스
 
-Sutty는 [MIT License](../LICENSE)로 배포합니다. 테마 색상 출처는 [서드파티 고지](../THIRD_PARTY_NOTICES.txt)에 있습니다.
+Sutty는 [MIT License](../LICENSE)로 배포합니다. 함께 배포하는 라이브러리와 테마 색상 출처는 [서드파티 고지](../THIRD_PARTY_NOTICES.txt)에 있으며 각자의 라이선스를 따릅니다.
