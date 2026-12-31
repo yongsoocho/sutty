@@ -124,9 +124,12 @@ public sealed partial class TransfersDashboardPanel : UserControl
     /// </summary>
     private void UpdateRows()
     {
+        var shown = TransferQueue.Visibility == Visibility.Visible;
+        if (BrowserHost.Content is FileTreePanel files)
+            files.SetExpandedQueueHeader(shown ? QueueHeader : null);
+
         var (width, height) = (PageScroll.ActualWidth, PageScroll.ActualHeight);
         if (width <= 0 || height <= 0) return;
-        var shown = TransferQueue.Visibility == Visibility.Visible;
         var isShort = height < 480;
         // The lists are side by side from 900, and a local shell has only one.
         var single = width >= 916 || BrowserHost.Content is LocalBrowserPanel;
@@ -219,6 +222,7 @@ public sealed partial class TransfersDashboardPanel : UserControl
             if (_activeWorkspace is { } workspace)
             {
                 var shown = workspace.ShowFileBrowserAsync(BrowserHost);
+                UpdateRows();
                 CloseButtonSpace = _closeButtonSpace;
                 await shown;
             }
