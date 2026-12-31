@@ -2578,6 +2578,9 @@ namespace sutty.UI.Views
                     out var section))
             {
                 ActivateWorkspace(workspace, section);
+                // The previous page can still own focus until WinUI finishes showing the pane.
+                // Repeating Alt+9 should leave an already focused file control alone.
+                QueueActivePaneFocus(force: section == SessionWorkspaceSection.Terminal);
                 return;
             }
 
@@ -2756,7 +2759,7 @@ namespace sutty.UI.Views
                 .GetKeyStateForCurrentThread(key)
                 .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
-        private void ShowNewTabMenu() => NewTabMenu.ShowAt(ActivePaneView.Tabs);
+        private void ShowNewTabMenu() => NewTabMenu.ShowAt(ActivePaneView.NewTabMenuAnchor);
 
         private void NewSshConnection_Click(object sender, RoutedEventArgs e) => OpenNewSshConnection();
 

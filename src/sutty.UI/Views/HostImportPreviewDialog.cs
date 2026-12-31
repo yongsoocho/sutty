@@ -98,7 +98,7 @@ public static class HostImportPreviewDialog
         {
             var content = new StackPanel { Spacing = 5 };
             content.Children.Add(Paragraph($"{Label(row.Kind)} · {row.Name}", true));
-            content.Children.Add(new TextBox { Text = row.CommandText, IsReadOnly = true, AcceptsReturn = true,
+            content.Children.Add(new TextBox { AcceptsReturn = true, Text = row.CommandText, IsReadOnly = true,
                 TextWrapping = TextWrapping.Wrap, MaxHeight = 180 });
             var choices = Choices(row.Kind, row.Existing is not null, row.Name,
                 choice => { row.Choice = choice; RefreshApply(); });
