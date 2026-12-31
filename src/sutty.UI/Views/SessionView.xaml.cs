@@ -336,6 +336,8 @@ namespace sutty.UI.Views
 
         private void UpdateTerminalStatus(TerminalState state)
         {
+            TerminalSurface.SetSuggestionShell(state == TerminalState.Open && Session.State == SessionState.Connected
+                ? "unix" : null);
             // A closed or reconnecting shell has no known directory: clear the old one.
             if (state != TerminalState.Open) EndpointLine.ShowPath("");
             var (label, resourceKey) = state switch
@@ -493,6 +495,7 @@ namespace sutty.UI.Views
             UpdateReconnectAction(ShownState);
 
             var connected = state == SessionState.Connected;
+            TerminalSurface.SetSuggestionShell(connected && HasOpenInteractiveTerminal ? "unix" : null);
             CommandBox.IsEnabled = connected;
             RunButton.IsEnabled = connected;
             // An ended shell takes no input, but its output can still be read, searched and copied.

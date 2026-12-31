@@ -210,6 +210,41 @@ public sealed class TerminalRendererControl : UserControl
     /// </summary>
     internal bool AllowsFocus { get; set; } = true;
 
+    private string? _suggestionShell;
+    private bool _suggestionTarget;
+    private long _suggestionRevision;
+
+    internal void SetSuggestionShell(string? shell)
+    {
+        if (_suggestionShell == shell) return;
+        _suggestionShell = shell;
+        UpdateSuggestions();
+    }
+
+    internal void SetSuggestionTarget(bool active)
+    {
+        if (_suggestionTarget == active) return;
+        _suggestionTarget = active;
+        UpdateSuggestions();
+    }
+
+    // A key can already be on its way from the page when the user moves a tab, changes
+    // shortcuts or disconnects. Never route an acceptance to another page or a new shell.
+    private void UpdateSuggestions()
+    {
+        if (!_rendererReady || IsClosed) return;
+        var settings = SettingsService.Current;
+        var enabled = settings.TerminalInlineSuggestions && !settings.TerminalScreenReaderMode;
+        Post(new TerminalBridgeMessage
+        {
+            Type = "suggestions",
+            Id = ++_suggestionRevision,
+            Text = enabled ? _suggestionShell : null,
+            Action = settings.AcceptInlineSuggestionShortcut,
+            Number = _suggestionTarget && IsLoaded ? 1 : 0,
+        });
+    }
+
     private bool IsClosed => Volatile.Read(ref _closed) != 0;
 
     public TerminalRendererControl()
@@ -438,7 +473,10 @@ public sealed class TerminalRendererControl : UserControl
         ApplyLoadingTheme(settings, preset);
 
         if (_rendererReady)
+        {
             Post(_pendingOptions);
+            UpdateSuggestions();
+        }
     }
 
     // A shell or WebView can finish opening after Alt+2 or Alt+5. Only an explicit request
@@ -581,6 +619,7 @@ public sealed class TerminalRendererControl : UserControl
 
     private void TerminalRendererControl_Unloaded(object sender, RoutedEventArgs e)
     {
+        UpdateSuggestions();
         InvalidatePaste();
         _screenCopy.Cancel();
         // A tab that is not shown may start slowly, which is no fault of the renderer.
@@ -596,6 +635,7 @@ public sealed class TerminalRendererControl : UserControl
             StartStartupTimer();
         if (_rendererReady)
         {
+            UpdateSuggestions();
             FocusOnReady();
             return;
         }
@@ -733,6 +773,15 @@ public sealed class TerminalRendererControl : UserControl
                     if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength } &&
                         _moveTarget?.Resolve(message.Id) is { IsClosed: false, IsLoaded: true, _failed: false } target)
                         target.ReceiveUserInput(message.Data);
+                    break;
+
+                case "acceptSuggestion":
+                    if (message.Id == _suggestionRevision && _suggestionTarget && _suggestionShell != null &&
+                        AllowsFocus && CanCapture && HasPageKeyboard() && !_resetPending && _inFlightId == 0 &&
+                        SettingsService.Current is { TerminalInlineSuggestions: true, TerminalScreenReaderMode: false } &&
+                        message.Data is { Length: > 0 and <= 4096 } suffix &&
+                        !suffix.AsSpan().ContainsAnyExceptInRange(' ', '~'))
+                        ReceiveUserInput(suffix);
                     break;
 
                 case "input":
@@ -888,6 +937,7 @@ public sealed class TerminalRendererControl : UserControl
         if (_resetPending)
         {
             Post(new TerminalBridgeMessage { Type = "reset", Text = _resetText });
+            UpdateSuggestions();
             _resetPending = false;
             _resetText = null;
         }

@@ -82,11 +82,13 @@ public sealed partial class MainWindow
 
             // Before anything is shown again: a terminal asks for the keyboard when it loads.
             var split = _panes.PaneCount > 1;
+            var suggestionTarget = _tabDrag.IsActive ? null : ActiveTerminal();
             foreach (var tab in OpenTabs)
             {
                 if (TerminalOf(tab) is { } terminal)
                 {
                     terminal.AllowsFocus = _panes.PaneOf(tab) == _panes.ActivePane;
+                    terminal.SetSuggestionTarget(terminal == suggestionTarget);
                     terminal.SetPaneNavigation(split);
                 }
             }
@@ -544,6 +546,7 @@ public sealed partial class MainWindow
             return;
         }
 
+        ActiveTerminal()?.SetSuggestionTarget(false);
         // TabDragCompleted has no DataPackage. Bind the handler to this start and
         // allow only one outstanding native drag, even after Escape.
         var timer = DispatcherQueue.CreateTimer();
@@ -575,6 +578,7 @@ public sealed partial class MainWindow
             if (_endTabDrag != End) return;
             _endTabDrag = null;
             _tabDrag.Cancel(operation);
+            ActiveTerminal()?.SetSuggestionTarget(true);
             timer.Stop();
             timer.Tick -= Tick;
             sender.TabDragCompleted -= Completed;

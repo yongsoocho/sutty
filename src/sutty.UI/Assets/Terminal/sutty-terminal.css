@@ -104,6 +104,24 @@ body {
   background: var(--terminal-background) !important;
 }
 
+.sutty-ghost {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  z-index: 8;
+  pointer-events: none;
+  user-select: none;
+  white-space: pre;
+  color: var(--foreground);
+  opacity: 0.53;
+}
+
+.sutty-ghost > span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
 .search {
   position: absolute;
   z-index: 20;

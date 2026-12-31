@@ -83,3 +83,12 @@ Checks the dictionary source rules, the build order, that the committed
 (`node autosuggest/build.cjs --check` does the same on its own), and the candidate search. It opens
 no terminal, browser or shell: prompt recognition, drawing and the accept key are not
 covered here.
+
+With the browser fixture installed, run the production terminal page with synthetic
+shell prompts and real keyboard events. These tests check that only a painted
+suffix can be accepted, that Enter stays separate, and that interrupted input,
+partial output and switching targets discard stale suggestions.
+
+```powershell
+node --test --test-name-pattern="inline suggestions" tests/terminal-output/browser-bridge.test.cjs
+```

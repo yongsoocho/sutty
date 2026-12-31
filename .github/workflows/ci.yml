@@ -331,7 +331,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:SUTTY_COPY_REPLAY_DIRECTORY = "$env:RUNNER_TEMP/sutty-replay"
           $required = @('the copy button', 'Insert and Ctrl\+Shift', 'selection gestures', 'Hosts and AI Chat shortcuts', 'paste limits', 'held app shortcuts', 'syllables committed', 'what the user types')
-          $pattern = 'full-screen programs|active IME|ConPTY traffic|SGR colors|pointer drags copy|Alt pointer gestures|multi-click|' + ($required -join '|')
+          $pattern = 'inline suggestions|full-screen programs|active IME|ConPTY traffic|SGR colors|pointer drags copy|Alt pointer gestures|multi-click|' + ($required -join '|')
           node --test --test-reporter=tap --test-name-pattern="$pattern" tests/terminal-output/browser-bridge.test.cjs | Tee-Object -Variable results
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($name in $required) {

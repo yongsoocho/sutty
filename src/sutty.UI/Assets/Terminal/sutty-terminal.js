@@ -122,6 +122,15 @@
   let typedKey = null;
   let pasting = false;
 
+  let suggestions;
+  try {
+    suggestions = window.SuttyInlineSuggestions?.(terminal, {
+      parseShortcut: parsePaneShortcut, physicalKey, composing,
+      ready: () => !move && !composition && !pasting && searchElement.hidden,
+      accept: (data, id) => post({ type: 'acceptSuggestion', id, data })
+    });
+  } catch { /* The terminal also works without the optional dictionary and overlay. */ }
+
   function endMove() {
     if (move) post({ type: 'moveEnd', id: move });
     move = 0;
@@ -605,6 +614,11 @@
   }
 
   function handleAppShortcut(event) {
+    if (suggestions?.key(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
     if (composing(event)) {
       return false;
     }
@@ -893,8 +907,10 @@
             return;
           }
           const bytes = decodeBase64(message.data);
+          suggestions?.writing();
           terminal.write(bytes, function () {
             post({ type: 'writeComplete', id: message.id });
+            suggestions?.written();
           });
           break;
         }
@@ -906,6 +922,7 @@
           }
           break;
         case 'reset':
+          suggestions?.reset();
           clearClipboardState();
           if (outputCapture.recording) {
             outputCapture.stopRecording();
@@ -942,15 +959,21 @@
           if (message.id === move) endMove();
           break;
         case 'paneNavigation':
+          suggestions?.cancel();
           paneNavigation = message.paneNavigation === true;
           if (!paneNavigation) endMove();
           break;
+        case 'suggestions':
+          suggestions?.configure(message);
+          break;
         case 'options':
+          suggestions?.cancel();
           applyOptions(message);
           // Lets the host remove its loading logo once the selected theme is painted.
           post({ type: 'optionsApplied' });
           break;
         case 'paste':
+          suggestions?.cancel();
           if (typeof message.text !== 'string') break;
           if (message.text.length > maxPasteLength) post({ type: 'pasteTooLarge' });
           else {

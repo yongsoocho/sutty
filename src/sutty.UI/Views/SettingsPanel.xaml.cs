@@ -136,6 +136,7 @@ namespace sutty.UI.Views
                 ContrastCorrectionToggle.IsOn = settings.TerminalContrastCorrection;
                 BackspaceControlHToggle.IsOn = settings.TerminalBackspaceSendsControlH;
                 HomeEndTildeToggle.IsOn = settings.TerminalHomeEndSendsTilde;
+                InlineSuggestionsToggle.IsOn = settings.TerminalInlineSuggestions;
                 ShowPaneShortcuts(settings);
                 ScreenReaderToggle.IsOn = settings.TerminalScreenReaderMode;
                 LoadShellProfileToggle.IsOn = settings.LoadLocalShellProfile;
@@ -457,6 +458,7 @@ namespace sutty.UI.Views
             SettingsService.Current.TerminalContrastCorrection = ContrastCorrectionToggle.IsOn;
             SettingsService.Current.TerminalBackspaceSendsControlH = BackspaceControlHToggle.IsOn;
             SettingsService.Current.TerminalHomeEndSendsTilde = HomeEndTildeToggle.IsOn;
+            SettingsService.Current.TerminalInlineSuggestions = InlineSuggestionsToggle.IsOn;
             SettingsService.Current.TerminalScreenReaderMode = ScreenReaderToggle.IsOn;
             SettingsService.Current.LoadLocalShellProfile = LoadShellProfileToggle.IsOn;
             CommitChangesNow(SettingChangeKind.TerminalAppearance);
