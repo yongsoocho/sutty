@@ -4956,7 +4956,7 @@ namespace sutty.UI.Views
 
             if (changes.HasFlag(SettingChangeKind.Chats) &&
                 _globalPages.TryGetValue(AppGlobalPage.Assistant, out var savedPage) && savedPage is ChatWorkspace savedChats)
-                savedChats.ClearSavedChats();
+                savedChats.ClearSavedChats(clearKeys: changes.HasFlag(SettingChangeKind.Database));
 
             if (changes.HasFlag(SettingChangeKind.Database))
             {

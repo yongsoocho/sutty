@@ -269,11 +269,14 @@
                         <TextBox x:Name="Server" Visibility="Collapsed" MaxLength="2048" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
                                  Header="{x:Bind h:Loc.T('서버 주소', 'Server address')}" LostFocus="Server_LostFocus" />
                         <TextBlock x:Name="ServerHint" Visibility="Collapsed" Style="{StaticResource Hint}"
-                                   Text="{x:Bind h:Loc.T('직접 운영하는 vLLM 서버의 주소입니다. 서버를 바꾸면 입력한 키가 지워집니다. http 주소로 보내는 질문과 키는 암호화되지 않습니다.', 'The address of your own vLLM server. Changing it clears the key. Messages and keys sent to an http address are not encrypted.')}" />
+                                   Text="{x:Bind h:Loc.T('직접 운영하는 vLLM 서버의 주소입니다. 서버와 모델에 맞는 키만 불러옵니다. http 주소로 보내는 질문과 키는 암호화되지 않습니다.', 'The address of your own vLLM server. Only a key saved for this server and model is used. Messages and keys sent to an http address are not encrypted.')}" />
                         <ToggleSwitch x:Name="LocalKey" Visibility="Collapsed" Toggled="LocalKey_Toggled"
                             OffContent="{x:Bind h:Loc.T('메모리에 저장', 'Keep in memory')}"
                             OnContent="{x:Bind h:Loc.T('로컬 저장소에 저장', 'Save locally')}"
                             AutomationProperties.Name="{x:Bind h:Loc.T('API 키 로컬 저장', 'Save API key locally')}" />
+                        <TextBlock x:Name="KeyStorageHint" Style="{StaticResource Hint}"
+                                   Visibility="Collapsed"
+                                   Text="{x:Bind h:Loc.T('모델별로 키 1개를 등록할 수 있습니다. 로컬 저장 시 Windows DPAPI로 암호화합니다.', 'One key per model. Local keys are encrypted with Windows DPAPI.')}" />
                         <PasswordBox x:Name="Key" PasswordChanged="Key_Changed" LostFocus="Key_LostFocus" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden" />
                         <Expander x:Name="KeyWarning" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                   Header="{x:Bind h:Loc.T('API 키 보관과 책임 안내', 'API key storage and liability')}">

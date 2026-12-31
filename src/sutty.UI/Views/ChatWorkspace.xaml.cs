@@ -145,9 +145,10 @@ public sealed partial class ChatWorkspace : UserControl
         catch { SelectedChat?.StorageError(); }
     }
 
-    internal void ClearSavedChats()
+    internal void ClearSavedChats(bool clearKeys)
     {
-        foreach (var entry in _chats.ToArray()) entry.Panel?.Close();
+        _draft?.Panel?.ResetDraft(clearKeys);
+        foreach (var entry in _chats.ToArray()) entry.Panel?.Close(clearKeys);
         _chats.Clear();
         NewChat();
     }

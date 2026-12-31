@@ -5,25 +5,33 @@ using static sutty.Core.Security.LocalCredentialVault.WindowsDpapi;
 
 namespace sutty.Command;
 
-// Shared by chats in this process. A key is bound to one provider and, for vLLM,
-// one normalized endpoint. Never use the model name as a credential scope.
+// Only explicit memory keys are cached. Local credentials are read on demand so
+// another process can replace or delete them without a background synchronizer.
 public static class AssistantKeys
 {
-    private static readonly Dictionary<string, (string Key, bool Local)> Cache = new();
+    private static readonly Dictionary<string, string> Memory = new();
 
-    public static string Scope(AiProvider provider, string server) => provider switch
+    public static string Scope(AiProvider provider, string server, string model)
     {
-        AiProvider.Vllm => "vllm|" + (AiAssistantClient.NormalizeServer(server) ?? throw new ArgumentException()),
-        AiProvider.OpenAi or AiProvider.Claude or AiProvider.Gemini => provider.ToString(),
-        _ => ""
-    };
+        model = model.Trim();
+        if (model.Length == 0) return "";
+        if (model.Any(char.IsControl)) throw new ArgumentException("Invalid model ID.");
+        var endpoint = provider switch
+        {
+            AiProvider.Vllm => "vllm|" + (AiAssistantClient.NormalizeServer(server) ?? throw new ArgumentException()),
+            AiProvider.OpenAi or AiProvider.Claude or AiProvider.Gemini => provider.ToString(),
+            _ => ""
+        };
+        // A legacy provider-only entry has no reliable model association.
+        return endpoint.Length == 0 ? "" : endpoint + "\n" + model;
+    }
 
     public static (string Key, bool Local) Get(string scope)
     {
         if (scope.Length == 0) return ("", false);
-        lock (Cache)
+        lock (Memory)
         {
-            if (Cache.TryGetValue(scope, out var entry)) return entry;
+            if (Memory.TryGetValue(scope, out var key)) return (key, false);
             using var db = Db.Open();
             using var cmd = db.CreateCommand();
             cmd.CommandText = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='ai_keys'";
@@ -36,7 +44,7 @@ public static class AssistantKeys
             {
                 var text = Encoding.UTF8.GetString(bytes);
                 if (!text.StartsWith(scope + "\0", StringComparison.Ordinal)) throw new InvalidDataException();
-                return Cache[scope] = (text[(scope.Length + 1)..], true);
+                return (text[(scope.Length + 1)..], true);
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
@@ -47,9 +55,9 @@ public static class AssistantKeys
     public static void Set(string scope, string key, bool local)
     {
         if (scope.Length == 0) return;
-        lock (Cache)
+        lock (Memory)
         {
-            if (local || !Cache.TryGetValue(scope, out var old) || old.Local)
+            if (local || !Memory.ContainsKey(scope))
             {
                 using var db = Db.Open();
                 using var cmd = db.CreateCommand();
@@ -66,9 +74,10 @@ public static class AssistantKeys
                 }
                 cmd.ExecuteNonQuery();
             }
-            Cache[scope] = (key, local);
+            if (local || key.Length == 0) Memory.Remove(scope);
+            else Memory[scope] = key;
         }
     }
 
-    internal static void Forget() { lock (Cache) Cache.Clear(); }
+    internal static void Forget() { lock (Memory) Memory.Clear(); }
 }

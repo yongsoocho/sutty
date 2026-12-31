@@ -69,6 +69,14 @@ public static partial class AiAssistantClient
         return address + path;
     }
 
+    // Apply the same check before persisting editable fields and before sending.
+    public static bool ContainsApiKey(string key, string model, string prompt = "",
+        IReadOnlyList<AiAttachment>? attachments = null, IReadOnlyList<AiTurn>? history = null) =>
+        key.Length > 0 && (model.Contains(key, StringComparison.Ordinal) ||
+            prompt.Contains(key, StringComparison.Ordinal) ||
+            history?.Any(t => t.Question.Contains(key) || t.Answer.Contains(key)) == true ||
+            attachments?.Any(f => f.Name.Contains(key) || f.Text?.Contains(key) == true) == true);
+
     public static HttpRequestMessage CreateRequest(AiProvider provider, string model, string prompt,
         string apiKey, bool cloudConfirmed, AiEffort effort = AiEffort.Default,
         IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null, string? server = null)
@@ -82,7 +90,7 @@ public static partial class AiAssistantClient
             throw new ArgumentException("Invalid prompt length.");
         if (!UsesKey(provider)) apiKey = "";
         if (apiKey.Length > 4096 || apiKey.Any(c => c <= 32 || c >= 127) || (IsCloud(provider) && apiKey.Length == 0) ||
-            (apiKey.Length > 0 && (model.Contains(apiKey, StringComparison.Ordinal) || prompt.Contains(apiKey, StringComparison.Ordinal))))
+            ContainsApiKey(apiKey, model, prompt))
             throw new ArgumentException("Invalid API key.");
 
         if (!Enum.IsDefined(effort)) throw new ArgumentException("Invalid reasoning effort.");
@@ -91,8 +99,7 @@ public static partial class AiAssistantClient
             throw new InvalidDataException("Context too large.");
         attachments ??= [];
         AiAttachment.Validate(attachments, provider);
-        if (apiKey.Length > 0 && (history.Any(t => t.Question.Contains(apiKey) || t.Answer.Contains(apiKey)) ||
-            attachments.Any(f => f.Name.Contains(apiKey) || f.Text?.Contains(apiKey) == true)))
+        if (ContainsApiKey(apiKey, "", "", attachments, history))
             throw new ArgumentException("Invalid API key.");
         foreach (var file in attachments.Where(f => f.Text != null))
             prompt += $"\n\n--- {file.Name} ---\n{file.Text}";

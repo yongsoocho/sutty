@@ -4,6 +4,12 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+### 2027-01-01 KST · 모델별 API 키 · [#421](https://github.com/yongsoocho/sutty/pull/421)
+
+소유자 확정. 전 에디션 공통 [§9.4](PRODUCT_SPEC.md#94-모델과-api-키의-수명), 목표 버전 TBD. Windows 선행, macOS 구현과 실기 QA는 후속이다. 아래 #419 후속의 공급자 단위 키 공유를 대체한다. 같은 공급자의 서로 다른 모델에 다른 인증 정보를 쓸 수 있도록 모델 ID별 한 개만 보관한다. 직접 지정한 서버는 주소와 경로도 구분한다. 메모리가 기본이며 선택한 경우만 Windows DPAPI로 보호해 SQLite에 저장한다. 저장 옵션 옆에 작게 안내하고 모델을 복원하면 키도 자동으로 채운다.
+
+[저장 전 검사](https://github.com/yongsoocho/sutty/pull/421#discussion_r5111253989)와 [창 간 변경 처리](https://github.com/yongsoocho/sutty/pull/421#discussion_r5111276802)를 적용한다. 이전 키의 오사용을 막기 위해 요청 직전에 저장값을 확인한다. 키 입력 중 네트워크 검사, 추가 팝업, 실시간 동기화는 제외한다. 기획 확정과 병합·배포·실환경 검증은 별개다.
+
 <a id="after-419"></a>
 ### #419에서 이어진 보조 패널, 대화와 로컬 데이터
 

@@ -50,9 +50,16 @@ public sealed partial class AssistantPanel : UserControl
         Provider.SelectionChanged += Provider_SelectionChanged;
         Model.SelectionChanged += (_, _) =>
         {
-            if (Model.SelectedItem is string id && Model.Text != id) Model.Text = id;
+            if (Model.SelectedItem is not string id) return;
+            if (Model.Text != id) Model.Text = id;
+            if (!_changingModels) LoadKey(refresh: false);
         };
-        Model.RegisterPropertyChangedCallback(ComboBox.TextProperty, (_, _) => UpdateLevels());
+        // Wait for the edit to finish. Do not query SQLite for each typed character.
+        Model.LostFocus += (_, _) => LoadKey(refresh: false);
+        Model.RegisterPropertyChangedCallback(ComboBox.TextProperty, (_, _) =>
+        {
+            if (CheckKeyInput(Model.Text ?? "")) UpdateLevels();
+        });
         Effort.SelectionChanged += (_, _) => UpdateLabels();
         Provider.SelectedIndex = previous?.Provider.SelectedIndex ?? 0;
         if (previous == null) RestoreLastModel();
@@ -197,12 +204,11 @@ public sealed partial class AssistantPanel : UserControl
         ClearConversation();
         Question.Text = draft;
         SaveKey();
-        _editedKey = false;
-        LoadKey();
+        DisplayKey("", "", false);
         bool cloud = AiAssistantClient.IsCloud(Selected);
         bool vllm = Selected == AiProvider.Vllm;
         KeyWarning.Visibility = cloud || vllm ? Visibility.Visible : Visibility.Collapsed;
-        LocalKey.Visibility = Key.Visibility = cloud || vllm ? Visibility.Visible : Visibility.Collapsed;
+        KeyStorageHint.Visibility = LocalKey.Visibility = Key.Visibility = cloud || vllm ? Visibility.Visible : Visibility.Collapsed;
         Server.Visibility = ServerHint.Visibility = vllm ? Visibility.Visible : Visibility.Collapsed;
         Server.Text = _server;
         KeyWarning.IsExpanded = false;
@@ -230,12 +236,13 @@ public sealed partial class AssistantPanel : UserControl
             _server = server;
             ChangeProvider();
             Model.Text = model;
+            if (!LoadKey(refresh: false)) return false;
         }
         Server.Text = server;
         return true;
     }
 
-    // The address and the model come back after a restart. The key does not.
+    // The Loaded handler restores only the key matching the final model and server.
     private void RestoreLastModel()
     {
         var settings = SettingsService.Current;
@@ -252,6 +259,7 @@ public sealed partial class AssistantPanel : UserControl
     {
         var settings = SettingsService.Current;
         string model = Model.Text.Trim();
+        if (!LoadKey(refresh: false) || !CheckKeyInput(model)) return;
         string provider = Selected.ToString();
         string effort = CurrentEffort.ToString();
         bool vllm = Selected == AiProvider.Vllm;
@@ -267,12 +275,18 @@ public sealed partial class AssistantPanel : UserControl
 
     private void SetModels(AiModel[] models, string preferred)
     {
-        _models = models;
-        Model.ItemsSource = models.Select(m => m.Id).ToArray();
-        int index = Array.FindIndex(models, m => m.Id == preferred);
-        Model.SelectedIndex = index < 0 && models.Length > 0 ? 0 : index;
-        Model.Text = Model.SelectedItem as string ?? "";
-        UpdateLevels();
+        _changingModels = true;
+        try
+        {
+            _models = models;
+            Model.ItemsSource = models.Select(m => m.Id).ToArray();
+            int index = Array.FindIndex(models, m => m.Id == preferred);
+            Model.SelectedIndex = index < 0 && models.Length > 0 ? 0 : index;
+            Model.Text = Model.SelectedItem as string ?? "";
+            UpdateLevels();
+        }
+        finally { _changingModels = false; }
+        LoadKey(refresh: false);
     }
 
     private void UpdateLevels()
@@ -337,8 +351,7 @@ public sealed partial class AssistantPanel : UserControl
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        if (_closed || _active != null || !ApplyServer() || !SaveKey()) return;
-        LoadKey();
+        if (_closed || _active != null || !ApplyServer() || !LoadKey()) return;
         if (AiAssistantClient.IsCloud(Selected) && string.IsNullOrWhiteSpace(Key.Password))
         {
             ShowCatalogStatus(T("API 키를 입력하세요.", "Enter an API key."), true);
@@ -353,6 +366,12 @@ public sealed partial class AssistantPanel : UserControl
             bool confirmed = await ConfirmCloudAsync(provider,
                 T("모델 목록만 조회합니다. 질문, 대화와 첨부는 보내지 않습니다.",
                   "Model discovery only. No questions, history or files are sent."), pending.Token);
+            if (!LoadKey()) return;
+            if (AiAssistantClient.IsCloud(provider) && string.IsNullOrWhiteSpace(Key.Password))
+            {
+                ShowCatalogStatus(T("API 키를 입력하세요.", "Enter an API key."), true);
+                return;
+            }
             var results = await AiAssistantClient.ListModelsAsync(provider, Key.Password, confirmed, pending.Token, _server);
             pending.Token.ThrowIfCancellationRequested();
             if (results.Length == 0) throw new InvalidDataException();
@@ -419,10 +438,11 @@ public sealed partial class AssistantPanel : UserControl
         bool open = !IsSettingsOpen;
         if (!open)
         {
-            if (!ApplyServer() || !SaveKey()) return;
+            if (!ApplyServer() || !LoadKey(refresh: false)) return;
             RememberModel();
         }
         ShowOptions(open);
+        if (open) LoadKey();
     }
 
     private static string LocalOnlyText => T("이 PC의 서버만 사용할 수 있습니다(SUTTY_AI_LOCAL_ONLY).",
@@ -436,9 +456,17 @@ public sealed partial class AssistantPanel : UserControl
         if (!open) FocusQuestion();
     }
 
-    internal void Close()
+    internal void ResetDraft(bool clearKeys)
     {
-        SaveKey();
+        _active?.Cancel();
+        if (clearKeys) DisplayKey(_keyScope, "", false);
+    }
+
+    internal void Close() => Close(clearKeys: false);
+
+    internal void Close(bool clearKeys)
+    {
+        if (!clearKeys) SaveKey();
         _closed = true;
         CancelQuestionFocus();
         _active?.Cancel();
@@ -520,6 +548,7 @@ public sealed partial class AssistantPanel : UserControl
         Refresh.IsEnabled = ModelPicker.IsEnabled = Provider.IsEnabled = Model.IsEnabled =
             Effort.IsEnabled = Server.IsEnabled = LocalKey.IsEnabled = Key.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
         SetCaptureAvailable(_captureAvailable);
+        LocalKey.IsEnabled = ready && _keyScope.Length != 0;
         Provider.IsEnabled = Server.IsEnabled = ready && Topic == null;
         Question.IsReadOnly = !ready;
         UpdateSend();
@@ -800,8 +829,7 @@ public sealed partial class AssistantPanel : UserControl
     {
         if (_active != null || _closed || Review.Visibility == Visibility.Visible || Options.Visibility == Visibility.Visible) return;
         if (string.IsNullOrWhiteSpace(Question.Text) && _files.Count == 0) return;
-        if (!SaveKey()) return;
-        LoadKey();
+        if (!LoadKey()) return;
         string draft = Question.Text;
         StackPanel? pendingTurn = null;
         using var pending = new CancellationTokenSource();
@@ -822,22 +850,31 @@ public sealed partial class AssistantPanel : UserControl
                 ShowCatalogStatus(T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key."), true);
                 throw new AssistantException(AssistantFailure.InvalidInput);
             }
+            var files = _files.ToArray();
+            if (!CheckKeyInput(model, question, files)) return;
             RememberModel();
             ReplyError.Hide();
             var history = _history.ToArray();
-            var files = _files.ToArray();
             var effort = CurrentEffort;
             var header = new ChatHeader(ChatId, Topic ?? MakeTopic(question)!, provider, _server);
             var first = Topic == null;
             long turn;
-            try { turn = await Task.Run(() => ChatStore.Append(header, first, question, model, files)); }
+            var revision = ChatStore.Revision;
+            try { turn = await Task.Run(() => ChatStore.Append(header, first, question, model, files, revision)); }
+            catch (OperationCanceledException) { throw; }
             catch { if (!_closed) StorageError(); return; }
-            if (_closed) return;
+            if (_closed || revision != ChatStore.Revision) return;
             Topic = header.Title;
             HeaderChanged?.Invoke(this, EventArgs.Empty);
             pendingTurn = new StackPanel { Spacing = 10 };
             ShowPending(pendingTurn, question, turn);
             pending.Token.ThrowIfCancellationRequested();
+            if (!LoadKey() || !CheckKeyInput(model, question, files)) return;
+            if (cloud && string.IsNullOrWhiteSpace(Key.Password))
+            {
+                ShowStatus(T("API 키를 입력하세요.", "Enter an API key."), true);
+                return;
+            }
             var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password,
                 cloudConfirmed: cloud, pending.Token, effort, history, files, _server);
             pending.Token.ThrowIfCancellationRequested();

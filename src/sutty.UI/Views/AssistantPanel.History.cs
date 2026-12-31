@@ -25,11 +25,13 @@ public sealed partial class AssistantPanel
         var index = Array.IndexOf(_providers, header.Provider);
         if (index < 0) throw new InvalidOperationException();
         ChatId = header.Id;
-        _server = AiAssistantClient.NormalizeServer(header.Server) ?? _server;
+        if (header.Provider == AiProvider.Vllm)
+            _server = AiAssistantClient.NormalizeServer(header.Server) ?? throw new InvalidDataException();
         Provider.SelectedIndex = index;
         Server.Text = _server;
         ShowProviderTexts();
         Model.Text = turns[^1].Prompt.Model;
+        LoadKey();
         Topic = header.Title;
         Provider.IsEnabled = Server.IsEnabled = false;
         Welcome.Visibility = Visibility.Collapsed;

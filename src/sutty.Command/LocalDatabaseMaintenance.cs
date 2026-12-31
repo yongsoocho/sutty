@@ -73,7 +73,8 @@ public static class LocalDatabaseMaintenance
                     throw new InvalidOperationException("Database reset could not clear every application table.");
             }
 
-            transaction.Commit();
+            if (category is null or LocalDataCategory.Chats) ChatStore.CommitReset(transaction);
+            else transaction.Commit();
         }
 
         if (category is null) AssistantKeys.Forget();

@@ -117,13 +117,26 @@ internal static class DatabaseResetSelfTests
         LocalDatabaseMaintenance.DeleteCategory(LocalDataCategory.Chats);
         assert(ChatStore.List().Count == 0 && Counts()["ai_turns"] == 0, "chat category cleared");
         LocalDatabaseMaintenance.Reset();
-        var scope = AssistantKeys.Scope(AiProvider.OpenAi, "");
+        var scope = AssistantKeys.Scope(AiProvider.OpenAi, "", "model-a");
+        var alternate = AssistantKeys.Scope(AiProvider.OpenAi, "", "model-b");
+        assert(AssistantKeys.Scope(AiProvider.OpenAi, "", "  ") == "" &&
+               AssistantKeys.Scope(AiProvider.Ollama, "", "model-a") == "" &&
+               AssistantKeys.Scope(AiProvider.OpenAi, "", " model-a ") == scope &&
+               AssistantKeys.Scope(AiProvider.OpenAi, "", "Model-A") != scope &&
+               scope != AiProvider.OpenAi.ToString(), "explicit model identity, no provider-only fallback");
         var marker = Guid.NewGuid().ToString("N");
         AssistantKeys.Set(scope, marker, false);
         assert(AssistantKeys.Get(scope) == (marker, false) &&
-            AssistantKeys.Get(AssistantKeys.Scope(AiProvider.Claude, "")).Key == "", "keys separated across providers");
-        assert(AssistantKeys.Scope(AiProvider.Vllm, "localhost:8000") !=
-            AssistantKeys.Scope(AiProvider.Vllm, "localhost:8001"), "vLLM scopes include endpoint");
+            AssistantKeys.Get(alternate).Key == "" &&
+            AssistantKeys.Get(AssistantKeys.Scope(AiProvider.Claude, "", "model-a")).Key == "",
+            "memory keys separated across providers and models");
+        var endpoint = AssistantKeys.Scope(AiProvider.Vllm, "localhost:8000/team/v1/", "model-a");
+        assert(endpoint == AssistantKeys.Scope(AiProvider.Vllm, "http://localhost:8000/team", "model-a") &&
+               endpoint != AssistantKeys.Scope(AiProvider.Vllm, "localhost:8001/team", "model-a") &&
+               endpoint != AssistantKeys.Scope(AiProvider.Vllm, "localhost:8000/other", "model-a") &&
+               endpoint != AssistantKeys.Scope(AiProvider.Vllm, "https://localhost:8000/team", "model-a") &&
+               endpoint != AssistantKeys.Scope(AiProvider.Vllm, "localhost:8000/team", "model-b"),
+               "normalize endpoint and separate scheme, port, path and model");
         AssistantKeys.Forget();
         assert(AssistantKeys.Get(scope).Key == "", "memory keys do not survive cache clearing");
         AssistantKeys.Set(scope, marker, true);
@@ -136,11 +149,33 @@ internal static class DatabaseResetSelfTests
             var stored = (byte[])query.ExecuteScalar()!;
             assert(stored.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(marker)) < 0, "no plaintext key in blob");
         }
+        var second = Guid.NewGuid().ToString("N");
+        var replacement = Guid.NewGuid().ToString("N");
+        AssistantKeys.Set(alternate, second, true);
+        AssistantKeys.Set(scope, replacement, true);
+        AssistantKeys.Forget();
+        assert(Counts()["ai_keys"] == 2 && AssistantKeys.Get(scope) == (replacement, true) &&
+               AssistantKeys.Get(alternate) == (second, true) && AssistantKeys.Get(endpoint).Key == "",
+               "restart restores one current key per model and never borrows another model's key");
+        // Use a separate connection to simulate another window removing the persisted keys.
+        Execute("DELETE FROM ai_keys");
+        assert(AssistantKeys.Get(scope) == ("", false) && AssistantKeys.Get(alternate) == ("", false),
+               "previous reads do not hide a deletion by another process");
+        AssistantKeys.Set(scope, marker, true);
         AssistantKeys.Set(scope, marker, false);
         assert(Counts()["ai_keys"] == 0 && AssistantKeys.Get(scope).Key == marker, "memory switch removes saved copy");
-        AssistantKeys.Set(scope, marker, true);
+        AssistantKeys.Set(alternate, second, true);
+        var queuedRevision = ChatStore.Revision;
+        LocalDatabaseMaintenance.DeleteCategory(LocalDataCategory.Chats);
+        bool cancelled = false;
+        try { ChatStore.Append(header, true, header.Title, "local", [image], queuedRevision); }
+        catch (OperationCanceledException) { cancelled = true; }
+        assert(cancelled && ChatStore.List().Count == 0 && Counts()["ai_images"] == 0,
+            "a queued first post cannot restore cleared chats");
+        assert(AssistantKeys.Get(scope) == (marker, false) && AssistantKeys.Get(alternate) == (second, true),
+            "deleting chats keeps per-model keys");
         LocalDatabaseMaintenance.Reset();
-        assert(AssistantKeys.Get(scope).Key == "", "reset clears key cache and disk");
+        assert(AssistantKeys.Get(scope).Key == "" && AssistantKeys.Get(alternate).Key == "", "reset clears key cache and disk");
         Console.WriteLine("Temporary SQLite reset, rollback, schema preservation, and observer tests passed.");
     }
 

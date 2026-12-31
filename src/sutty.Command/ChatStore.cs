@@ -11,6 +11,20 @@ public sealed record SavedTurn(long Id, ChatPrompt Prompt, AiReply? Reply);
 
 public static class ChatStore
 {
+    // Do not let a first post queued before a successful reset recreate a deleted chat.
+    private static readonly object ResetGate = new();
+    private static long _revision;
+    public static long Revision { get { lock (ResetGate) return _revision; } }
+
+    internal static void CommitReset(SqliteTransaction transaction)
+    {
+        lock (ResetGate)
+        {
+            transaction.Commit();
+            _revision++;
+        }
+    }
+
     private static SqliteConnection Open()
     {
         var db = Db.Open();
@@ -43,13 +57,15 @@ public static class ChatStore
         return result;
     }
 
-    public static long Append(ChatHeader header, bool first, string question, string model, AiAttachment[] files)
+    public static long Append(ChatHeader header, bool first, string question, string model, AiAttachment[] files, long? expectedRevision = null)
     {
         var images = files.Where(f => f.IsImage).ToArray();
         var payloads = images.Select(f => Protect(f.Bytes.ToArray())).ToArray();
         var prompt = Pack(new ChatPrompt(question, model, images.Select(f => f.Name).ToArray()));
         using var db = Open();
-        using var tx = db.BeginTransaction();
+        using var tx = db.BeginTransaction(deferred: false);
+        if (expectedRevision.HasValue && expectedRevision.Value != Revision)
+            throw new OperationCanceledException();
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.Parameters.AddWithValue("$chat", header.Id);

@@ -32,6 +32,13 @@ internal static class AiAssistantSelfTests
                 { Content = new StringContent(body) };
             Check(await AiAssistantClient.ClassifyFailureAsync(mock, CancellationToken.None) == expected);
         }
+        var marker = Guid.NewGuid().ToString("N");
+        Check(AiAssistantClient.ContainsApiKey(marker, "model-" + marker));
+        Check(AiAssistantClient.ContainsApiKey(marker, "model", "prompt " + marker));
+        Check(AiAssistantClient.ContainsApiKey(marker, "model", "prompt",
+            [new AiAttachment(marker + ".png", [137, 80, 78, 71])]));
+        Check(!AiAssistantClient.ContainsApiKey(marker, "model", "ordinary question"));
+        Check(!AiAssistantClient.ContainsApiKey("", "model", "ordinary question"));
         var fixtures = new[]
         {
             (AiProvider.Ollama, "127.0.0.1", 11434, """{"choices":[{"message":{"content":"ok"}}]}"""),
