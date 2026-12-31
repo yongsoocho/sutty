@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
+
 using Microsoft.Web.WebView2.Core;
 using sutty.Core.Terminal;
 using sutty.Setting;
@@ -40,10 +40,11 @@ public sealed class TerminalRendererControl : UserControl
     private readonly WebView2 _webView = new();
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _keyboardFocusTimer;
     private readonly Grid _root = new();
-    private Border? _loadingOverlay;
-    private Storyboard? _loadingPulse;
+    private LoadingLogo? _loadingOverlay;
+
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _startupTimer;
     private bool _started;
+    private bool _connecting;
     private readonly TerminalOutputQueue _output = new();
     private int _sendQueued;
     private long _inFlightId;
@@ -712,7 +713,7 @@ public sealed class TerminalRendererControl : UserControl
                     _started = true;
                     CaptureAvailabilityChanged?.Invoke();
                     StopStartupTimer();
-                    RemoveLoadingLogo();
+                    if (!_connecting) RemoveLoadingLogo();
                     break;
 
                 case "writeComplete":
@@ -971,50 +972,26 @@ public sealed class TerminalRendererControl : UserControl
     /// Cover the web view with the terminal background and a softly pulsing Sutty logo
     /// until the packaged page has applied its first theme. There is no minimum display time.
     /// </summary>
+    internal void SetConnecting(bool connecting)
+    {
+        if (IsClosed || _failed) return;
+        _connecting = connecting;
+        if (connecting && _loadingOverlay is null)
+            ShowLoadingLogo();
+        else if (!connecting && _started)
+            RemoveLoadingLogo();
+    }
+
     private void ShowLoadingLogo()
     {
-        var logo = new Microsoft.UI.Xaml.Shapes.Path
-        {
-            Width = 72,
-            Height = 72,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        // The shared vector path of Assets/sutty.svg. Its colors come from ApplyLoadingTheme.
-        if (Application.Current.Resources.TryGetValue("AppLogo", out var style) && style is Style logoStyle)
-            logo.Style = logoStyle;
-
-        _loadingOverlay = new Border
-        {
-            IsHitTestVisible = false,
-            Child = logo,
-        };
+        _loadingOverlay = new LoadingLogo { IsActive = true };
         var settings = SettingsService.Current;
         ApplyLoadingTheme(settings, TerminalThemeCatalog.Resolve(settings.TerminalTheme, settings.Theme));
         AutomationProperties.SetAccessibilityView(
             _loadingOverlay, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         _root.Children.Add(_loadingOverlay);
 
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
-            return;
-
-        var fade = new DoubleAnimation
-        {
-            From = 1,
-            To = 0.35,
-            Duration = new Duration(TimeSpan.FromMilliseconds(900)),
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-        };
-        Storyboard.SetTarget(fade, logo);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        _loadingPulse = new Storyboard();
-        _loadingPulse.Children.Add(fade);
-        logo.Loaded += LoadingLogo_Loaded;
     }
-
-    private void LoadingLogo_Loaded(object sender, RoutedEventArgs e) => _loadingPulse?.Begin();
 
     private void RemoveLoadingLogo()
     {
@@ -1022,10 +999,7 @@ public sealed class TerminalRendererControl : UserControl
             return;
 
         _loadingOverlay = null;
-        if (overlay.Child is FrameworkElement logo)
-            logo.Loaded -= LoadingLogo_Loaded;
-        _loadingPulse?.Stop();
-        _loadingPulse = null;
+        overlay.IsActive = false;
         _root.Children.Remove(overlay);
     }
 
@@ -1045,28 +1019,7 @@ public sealed class TerminalRendererControl : UserControl
             return;
 
         overlay.Background = new SolidColorBrush(background);
-        if (overlay.Child is not Microsoft.UI.Xaml.Shapes.Path logo)
-            return;
-
-        var colors = ThemeManager.Find(
-            ThemeCatalog.ResolveTerminal(settings.TerminalTheme, settings.Theme).Name).Colors;
-        var gradient = new LinearGradientBrush
-        {
-            // Same direction as the gradient in Assets/sutty.svg.
-            StartPoint = new Windows.Foundation.Point(0.08, 1),
-            EndPoint = new Windows.Foundation.Point(0.92, 0),
-        };
-        gradient.GradientStops.Add(new GradientStop
-        {
-            Offset = 0,
-            Color = ParseColor(colors.GetValueOrDefault("GradientStart"), 0x2E7CD6),
-        });
-        gradient.GradientStops.Add(new GradientStop
-        {
-            Offset = 1,
-            Color = ParseColor(colors.GetValueOrDefault("GradientEnd"), 0x14A79C),
-        });
-        logo.Fill = gradient;
+        overlay.SetTerminalTheme(ThemeCatalog.ResolveTerminal(settings.TerminalTheme, settings.Theme).Name);
     }
 
     private static Windows.UI.Color ParseColor(string? hex, uint fallback)

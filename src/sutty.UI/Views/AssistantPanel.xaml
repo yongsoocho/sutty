@@ -2,7 +2,7 @@
     x:Class="sutty.UI.Views.AssistantPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:h="using:sutty.UI.Helpers"
+    xmlns:controls="using:sutty.UI.Controls" xmlns:h="using:sutty.UI.Helpers"
     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
     <UserControl.Resources>
         <Style x:Key="ProseText" TargetType="TextBlock">
@@ -125,15 +125,7 @@
                            TextTrimming="CharacterEllipsis" />
             </Grid>
         </DataTemplate>
-        <Storyboard x:Name="TypingPulse" RepeatBehavior="Forever" Duration="0:0:1.2">
-            <DoubleAnimation Storyboard.TargetName="DotOne" Storyboard.TargetProperty="Opacity"
-                             From="0.35" To="1" Duration="0:0:0.32" AutoReverse="True" />
-            <DoubleAnimation Storyboard.TargetName="DotTwo" Storyboard.TargetProperty="Opacity"
-                             From="0.35" To="1" BeginTime="0:0:0.16" Duration="0:0:0.32" AutoReverse="True" />
-            <DoubleAnimation Storyboard.TargetName="DotThree" Storyboard.TargetProperty="Opacity"
-                             From="0.35" To="1" BeginTime="0:0:0.32" Duration="0:0:0.32" AutoReverse="True" />
-        </Storyboard>
-    </UserControl.Resources>
+</UserControl.Resources>
     <Grid Padding="10,6,10,10" RowSpacing="8" Background="{ThemeResource SidePanelBg}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -160,9 +152,7 @@
                             AutomationProperties.LiveSetting="Polite"
                             AutomationProperties.Name="{x:Bind h:Loc.T('AI가 답변을 작성하고 있습니다.', 'AI is typing.')}">
                         <StackPanel Orientation="Horizontal" Spacing="5" Height="20">
-                            <Ellipse x:Name="DotOne" Width="6" Height="6" Fill="{ThemeResource AccentTeal}" Opacity="0.35" />
-                            <Ellipse x:Name="DotTwo" Width="6" Height="6" Fill="{ThemeResource AccentTeal}" Opacity="0.35" />
-                            <Ellipse x:Name="DotThree" Width="6" Height="6" Fill="{ThemeResource AccentTeal}" Opacity="0.35" />
+                            <controls:LoadingLogo x:Name="ReplyLogo" LogoSize="20" />
                             <TextBlock Margin="5,0,0,0" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextMuted}"
                                        Text="{x:Bind h:Loc.T('답변 작성 중', 'Writing a reply')}" />
                         </StackPanel>
