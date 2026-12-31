@@ -204,7 +204,7 @@ if ($WriteManifest) {
         repository = $Repository
         tag = $Tag
         commit = $Commit
-        source_ref = 'refs/heads/main'
+        source_ref = 'refs/heads/develop'
         candidate_run_id = $CandidateRunId
         candidate_run_attempt = $CandidateRunAttempt
         artifact_name = $ArtifactName
@@ -282,7 +282,7 @@ try {
         repository = $Repository
         tag = $Tag
         commit = $Commit
-        source_ref = 'refs/heads/main'
+        source_ref = 'refs/heads/develop'
         candidate_run_id = $CandidateRunId
         artifact_name = $ArtifactName
         workflow_file = $workflowFile

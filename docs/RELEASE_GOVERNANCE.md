@@ -11,10 +11,11 @@ This document defines the repository controls that make an Alpha release traceab
 
 The canonical GitHub ruleset request bodies are tracked in:
 
+- [`.github/rulesets/develop.json`](../.github/rulesets/develop.json)
 - [`.github/rulesets/main.json`](../.github/rulesets/main.json)
 - [`.github/rulesets/release-tags.json`](../.github/rulesets/release-tags.json)
 
-`main` has no bypass actor. When the contract is active, every change must arrive through a pull request, the branch must be current with its base, and these six exact checks must pass. Each context is pinned to the GitHub Actions integration (`15368`), not just to a reusable status name:
+Neither `develop` nor `main` has a bypass actor. When the contract is active, every change must arrive through a pull request, the branch must be current with its base, and these six exact checks must pass. Each context is pinned to the GitHub Actions integration (`15368`), not just to a reusable status name:
 
 1. `Governance guards`
 2. `Pull request body contract`
@@ -23,13 +24,13 @@ The canonical GitHub ruleset request bodies are tracked in:
 5. `ARM64 compile`
 6. `Validate unsigned x64 release artifact`
 
-Deletion and non-fast-forward updates are rejected. Review conversations must be resolved, stale reviews are dismissed on a new push, and only squash or rebase merge is allowed. The approval count is intentionally zero because this is currently a one-maintainer repository; the pull-request boundary and required checks are enforced, but they are not misrepresented as an independent human approval.
+Deletion and non-fast-forward updates are rejected. Review conversations must be resolved, stale reviews are dismissed on a new push, and only squash is allowed on `develop` and only merge commits on `main`. The approval count is intentionally zero because this is currently a one-maintainer repository; the pull-request boundary and required checks are enforced, but they are not misrepresented as an independent human approval.
 
 `release-tags` targets `refs/tags/v*`, permits the first creation of a version tag, and rejects every later update or deletion. It also has no bypass actor.
 
 `Pull request body contract` is the dedicated sixth required check. Its read-only `pull_request_target` job checks out and executes only the exact trusted base commit with persisted credentials disabled; it never executes pull-request-head code. The context was observed from the default branch before both tracked and live `main` rulesets were updated. The duplicate head-controlled enforcement was then removed. Body edits retrigger this small trusted check without rerunning the full Windows CI.
 
-`main`에는 bypass actor가 없습니다. 계약이 활성화되면 모든 변경은 pull request를 거쳐야 하고 base의 최신 상태여야 하며 GitHub Actions integration(`15368`)에 고정된 위 여섯 검사를 정확히 통과해야 합니다. 삭제와 non-fast-forward update, 미해결 review 대화, stale review를 허용하지 않으며 squash 또는 rebase merge만 사용합니다. 현재 단일 maintainer 저장소이므로 승인 수는 의도적으로 0입니다. PR 경계와 자동 검사는 강제하지만 독립적인 사람 승인으로 과장하지 않습니다.
+`develop`과 `main`에는 bypass actor가 없습니다. 계약이 활성화되면 모든 변경은 pull request를 거쳐야 하고 base의 최신 상태여야 하며 GitHub Actions integration(`15368`)에 고정된 위 여섯 검사를 정확히 통과해야 합니다. 삭제와 non-fast-forward update, 미해결 review 대화, stale review를 허용하지 않으며 `develop`에는 squash, `main`에는 merge commit만 사용합니다. 현재 단일 maintainer 저장소이므로 승인 수는 의도적으로 0입니다. PR 경계와 자동 검사는 강제하지만 독립적인 사람 승인으로 과장하지 않습니다.
 
 `release-tags`는 `refs/tags/v*`의 최초 생성을 허용하지만 이후 모든 update와 삭제를 거부하며 bypass actor가 없습니다.
 
@@ -58,15 +59,21 @@ The append-only history guard compares the candidate commit with the acceptance 
 
 Append-only history guard는 candidate commit과 acceptance commit을 비교합니다. 새 bundle은 추가할 수 있지만 candidate commit에 이미 존재한 bundle 아래 파일은 수정·삭제·rename·추가할 수 없습니다.
 
+## Branches and releases / 브랜치와 배포
+
+Open ordinary PRs against the default branch `develop`. GitHub deletes merged topic branches automatically. Run QA prereleases and both Alpha stages on `develop`. For a stable release, promote this repository’s `develop` to `main` by merge commit. Run both platform checks again on the resulting `main` SHA before publishing the stable tag and assets. Signed MSIX and Pages use `main`.
+
+일반 PR은 기본 브랜치 `develop`으로 보낸다. 병합된 작업 브랜치는 자동 삭제한다. 시험판과 Alpha는 `develop`에서 실행한다. 정식 릴리즈는 같은 저장소의 `develop` → `main` PR로 승격한다. 병합 후 `main`의 동일한 커밋에서 양 플랫폼 검증을 다시 통과한 뒤 정식 태그와 자산을 공개한다. 서명 MSIX와 Pages는 `main`에서 실행한다.
+
 ## Candidate-to-release state machine / Candidate에서 릴리스까지
 
-1. Merge the release-preparation source commit `C` through the protected `main` workflow.
+1. Merge the release-preparation source commit `C` through the protected `develop` workflow.
 2. Run `alpha-candidate.yml` once for `C`. It builds and seals both ZIP files, `SHA256SUMS.txt`, and `CANDIDATE-MANIFEST.json` in one immutable Actions artifact.
 3. Execute the exact x64 Candidate UI and record `PKG-001` startup, shutdown, and silent `Alt+1`–`Alt+7` navigation in an unreviewed source bundle. The recorder validates the locked ZIP against the complete unpacked physical tree by path, size, and SHA-256, but never performs or invents the observations.
 4. Execute the exact x64 candidate bytes in the formal SSH gate. A successful automated run still creates a separate unreviewed `SSH-LIVE-001` source bundle.
 5. Human-review both source bundles into new reviewed directories, then merge them as acceptance commit `A`, where `A` descends from `C`.
 6. Create the version tag once at `C`. The tag ruleset then prevents movement or deletion.
-7. Dispatch `alpha-release.yml` from protected `main` with the exact candidate run identity, `A`, and both reviewed manifest paths under the `alphaN` directory matching the tag's `-alpha.N` suffix.
+7. Dispatch `alpha-release.yml` from protected `develop` with the exact candidate run identity, `A`, and both reviewed manifest paths under the `alphaN` directory matching the tag's `-alpha.N` suffix.
 8. Promotion rechecks the candidate artifact ID and digest, commit ancestry, append-only evidence history, reviewed `PKG-001` and `SSH-LIVE-001` Pass semantics bound to the same Candidate x64 ZIP, active rulesets, immutable-release setting, and tag target.
 9. Publish exactly five assets without rebuilding:
    - x64 ZIP
