@@ -36,7 +36,9 @@ internal static class AiAssistantSelfTests
         Check(AiAssistantClient.ContainsApiKey(marker, "model-" + marker));
         Check(AiAssistantClient.ContainsApiKey(marker, "model", "prompt " + marker));
         Check(AiAssistantClient.ContainsApiKey(marker, "model", "prompt",
-            [new AiAttachment(marker + ".png", [137, 80, 78, 71])]));
+            [new AiAttachment(marker + ".txt", Encoding.UTF8.GetBytes("ordinary text"))]));
+        Check(AiAssistantClient.ContainsApiKey(marker, "model", "prompt",
+            [new AiAttachment("note.txt", Encoding.UTF8.GetBytes("content " + marker))]));
         Check(!AiAssistantClient.ContainsApiKey(marker, "model", "ordinary question"));
         Check(!AiAssistantClient.ContainsApiKey("", "model", "ordinary question"));
         var fixtures = new[]
