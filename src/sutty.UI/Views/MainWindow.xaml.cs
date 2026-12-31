@@ -173,6 +173,13 @@ namespace sutty.UI.Views
 
             _startupWorkspaceHandled = true;
             Root.Loaded -= Root_Loaded;
+            StartupLogo.IsActive = !_launchWindow;
+            try { await InitializeWorkspaceAsync(); }
+            finally { StartupLogo.IsActive = false; }
+        }
+
+        private async Task InitializeWorkspaceAsync()
+        {
             SilenceAltMenuLookup();
             _windowReady.TrySetResult();
             try
@@ -332,6 +339,8 @@ namespace sutty.UI.Views
             if (snapshot.Tabs.Count == 0)
                 return;
 
+            // Restore can wait for user confirmation or network access.
+            StartupLogo.IsActive = false;
             var localCount = snapshot.Tabs.Count(tab =>
                 tab.Kind == WorkspaceTabKinds.LocalTerminal);
             var sshCount = snapshot.Tabs.Count - localCount;

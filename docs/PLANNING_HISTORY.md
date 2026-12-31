@@ -4,6 +4,8 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+- 2026-12-31 KST · 목표 버전 TBD · 전 에디션 Windows/macOS 해당 기능 · [공통 로딩 표시](PRODUCT_SPEC.md#공통-로딩-표시) · 소유자 확정. 첫 접속 중심의 로고와 AI 점 표시를 공통 방향 애니메이션으로 통합한다. 빠른 작업의 깜빡임과 강제 대기를 피하도록 앱 300ms, SFTP 500ms를 적용하고 터미널과 AI는 즉시 표시한다. Windows 로컬 구현, macOS 적용 및 실환경 QA 대기. 이슈·PR 미지정, 병합·태그·배포 미진행.
+
 - **2026-12-31 KST · Standard macOS arm64 · 1.0.0-pre.1** — 소유자 요청으로 Windows v1.0.0-pre.1에 들어간 화면 변경([#391](https://github.com/yongsoocho/sutty/pull/391)·[#408](https://github.com/yongsoocho/sutty/pull/408)·[#410](https://github.com/yongsoocho/sutty/pull/410), [§10 R27](PRODUCT_SPEC.md#10-디자인설정배포-ux--appearance-and-settings) P01~P03)을 macOS에 독립 구현하고 버전을 맞춘다. 항목별 상태와 플랫폼 차이는 [기능 비교](../macOS/FEATURE_PARITY.md)에 기록한다. R17은 Windows 구현과 실기 확인 뒤에 옮기는 순서를 유지해 포함하지 않는다. 실제 공개, 소유자 실기 QA, 기준 이미지 승인은 별개다.
 - **2026-12-31 KST · Standard Windows x64 · v1.0.0-pre.1** — 소유자 요청으로 [#410](https://github.com/yongsoocho/sutty/pull/410)까지 병합된 기능을 단일 EXE ZIP으로 시험 배포한다. [§2](PRODUCT_SPEC.md#2-플랫폼패키징--platform-and-packaging)의 통합 정식 배포 정책과 기존 Latest, macOS 버전은 유지한다. R17은 [내장 사전과 접두어 검색](https://github.com/yongsoocho/sutty/pull/397)까지 포함하며 터미널 추천 표시와 수락은 후속 작업이다. 실제 공개와 검증 결과는 해당 시험판의 릴리스 기록에서 구분한다.
 - **2026-12-31 KST · Standard · Windows/macOS 공통 · 버전 미정 · [§10 R27](PRODUCT_SPEC.md#10-디자인설정배포-ux--appearance-and-settings)** — 소유자가 [#407](https://github.com/yongsoocho/sutty/pull/407)의 6·10·11번을 [#410](https://github.com/yongsoocho/sutty/pull/410) 구현안으로 확정했다. P01은 빈 행을 없애 목록 공간을 확보한다. P02는 1280×800에서 마지막 행이 잘리지 않도록 최소 높이를 210에서 200 DIP로 줄인다. P03은 자동 저장과 상시 수동 저장 버튼이 함께 보여 생기는 혼란을 줄인다. 최초 도안의 버튼 완전 삭제 대신 파일 잠금 해제 후 설정을 바꾸지 않고 다시 저장할 수 있게 한다. Windows 선행, macOS 후속이며 [Windows 검증 기록](ui/reviews/2026-12-31-windows/README.md)과 소유자 실기 QA·기준 이미지 승인·출시는 별개다.
