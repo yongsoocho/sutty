@@ -790,12 +790,12 @@
                                         ValueChanged="NumberBox_ValueChanged"
                                         Style="{StaticResource SettingsNumber}" />
                                 </Grid>
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('오른쪽 패널 너비 (픽셀, 300~800)', 'RIGHT PANEL WIDTH (PX, 300~800)')}" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('오른쪽 패널 너비 (픽셀, 400~800)', 'RIGHT PANEL WIDTH (PX, 400~800)')}" />
                                 <NumberBox
                                     x:Name="PanelWidthBox"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽 패널 너비', 'Right panel width')}"
                                     Maximum="800"
-                                    Minimum="300"
+                                    Minimum="400"
                                     PlaceholderText="{x:Bind h:Loc.T('자동', 'Auto')}"
                                     SpinButtonPlacementMode="Hidden"
                                     ValueChanged="NumberBox_ValueChanged"
@@ -971,16 +971,17 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                     </Grid>
                                     <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                        Text="{x:Bind h:Loc.T('테이블과 인덱스에 할당된 용량입니다. 초기화 후에도 빈 공간은 재사용을 위해 남을 수 있습니다.', 'Includes allocated table and index pages. Free space may remain available for reuse after reset.')}" />
+                                        Text="{x:Bind h:Loc.T('항목을 선택하면 해당 데이터만 삭제할 수 있습니다. 삭제 후에도 빈 공간은 재사용을 위해 남을 수 있습니다.', 'Select a category to delete only its data. Free space may remain available for reuse.')}" />
                                 </StackPanel>
                                 <Button x:Name="ResetDatabaseButton" Style="{StaticResource SettingsDangerButton}"
                                     Click="ResetDatabase_Click"
-                                    Content="{x:Bind h:Loc.T('SQLite 데이터 초기화', 'Reset SQLite data')}" />
+                                    Content="{x:Bind h:Loc.T('로컬 데이터 전체 초기화', 'Reset all local data')}" />
                                 <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                    Text="{x:Bind h:Loc.T('저장 호스트·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.', 'Delete saved hosts, connection history, command templates, launcher favorites, and launcher history.')}" />
+                                    Text="{x:Bind h:Loc.T('AI 대화·사진·저장 호스트·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.', 'Delete AI chats, images, saved hosts, connection history, command templates, launcher favorites, and launcher history.')}" />
                                 <TextBlock x:Name="ResetStatusText" FontSize="11" TextWrapping="Wrap"
                                     AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
                             </StackPanel>

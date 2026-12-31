@@ -133,9 +133,10 @@
         </Grid.RowDefinitions>
         <Grid x:Name="Conversation">
             <StackPanel x:Name="Welcome" VerticalAlignment="Center" Spacing="8" MaxWidth="300">
-                <FontIcon Glyph="&#xE756;" FontSize="24" Foreground="{ThemeResource AccentTeal}" />
+                <controls:TtMascot x:Name="WelcomeMascot" Margin="0,0,0,8" Width="84" Height="84" HorizontalAlignment="Center"
+                                 AutomationProperties.Name="{x:Bind h:Loc.T('티티', 'tt')}" />
                 <TextBlock TextAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
-                           Text="{x:Bind h:Loc.T('터미널 오류를 함께 살펴보세요', 'Troubleshoot a terminal error')}" />
+                           Text="{x:Bind h:Loc.T('티티와 함께 무엇을 해결해볼까요?', 'What would you like to solve with tt?')}" />
                 <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
                            Text="{x:Bind h:Loc.T('Enter 전송 · Alt+Enter 줄바꿈', 'Enter to send · Alt+Enter for a new line')}" />
                 <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
@@ -146,11 +147,11 @@
                     <StackPanel x:Name="Messages" Spacing="28" />
                     <Border x:Name="Typing" HorizontalAlignment="Left" Visibility="Collapsed"
                             AutomationProperties.LiveSetting="Polite"
-                            AutomationProperties.Name="{x:Bind h:Loc.T('AI가 답변을 작성하고 있습니다.', 'AI is typing.')}">
-                        <StackPanel Orientation="Horizontal" Spacing="5" Height="20">
-                            <controls:LoadingLogo x:Name="ReplyLogo" LogoSize="20" />
-                            <TextBlock Margin="5,0,0,0" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextMuted}"
-                                       Text="{x:Bind h:Loc.T('답변 작성 중', 'Writing a reply')}" />
+                            AutomationProperties.Name="{x:Bind h:Loc.T('티티가 답변을 작성하고 있습니다.', 'tt is writing a reply.')}">
+                        <StackPanel Orientation="Horizontal" Spacing="6" MinHeight="36">
+                            <controls:TtMascot x:Name="ReplyLogo" Writing="True" Visibility="Collapsed" Width="36" Height="36" />
+                            <TextBlock FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextMuted}"
+                                       Text="{x:Bind h:Loc.T('티티가 답변 작성중', 'tt is writing a reply')}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -160,6 +161,7 @@
              than it is arranged, which pushes Send out of the panel. -->
         <ScrollViewer x:Name="Composer" Grid.Row="1" MaxWidth="760" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
             <StackPanel Spacing="6">
+                <controls:TtErrorCard x:Name="ReplyError" Visibility="Collapsed" />
                 <Grid ColumnSpacing="6" Margin="4,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -263,16 +265,23 @@
                         <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Bind h:Loc.T('1. 연결', '1. Connection')}" />
                         <ComboBox x:Name="Provider" HorizontalAlignment="Stretch" Header="{x:Bind h:Loc.T('공급자', 'Provider')}" />
                         <TextBlock Style="{StaticResource Hint}"
-                                   Text="{x:Bind h:Loc.T('공급자를 바꾸면 이 대화의 기록과 키가 지워집니다. 다른 대화를 유지하려면 새 대화를 여세요.', 'Changing provider clears this chat and key. Open a new chat to keep this one.')}" />
+                                   Text="{x:Bind h:Loc.T('전송한 질문·답변·사진은 이 PC에 암호화해 저장합니다. 공급자나 서버를 바꾸려면 새 대화를 여세요.', 'Sent questions, replies and images are encrypted on this PC. Start a new chat to change provider or server.')}" />
                         <TextBox x:Name="Server" Visibility="Collapsed" MaxLength="2048" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
                                  Header="{x:Bind h:Loc.T('서버 주소', 'Server address')}" LostFocus="Server_LostFocus" />
                         <TextBlock x:Name="ServerHint" Visibility="Collapsed" Style="{StaticResource Hint}"
-                                   Text="{x:Bind h:Loc.T('직접 운영하는 vLLM 서버의 주소입니다. 서버를 바꾸면 이 대화의 기록과 키가 지워집니다. http 주소로 보내는 질문과 키는 암호화되지 않습니다.', 'The address of your own vLLM server. Changing it clears this chat and key. Messages and keys sent to an http address are not encrypted.')}" />
-                        <PasswordBox x:Name="Key" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden" />
+                                   Text="{x:Bind h:Loc.T('직접 운영하는 vLLM 서버의 주소입니다. 서버와 모델에 맞는 키만 불러옵니다. http 주소로 보내는 질문과 키는 암호화되지 않습니다.', 'The address of your own vLLM server. Only a key saved for this server and model is used. Messages and keys sent to an http address are not encrypted.')}" />
+                        <ToggleSwitch x:Name="LocalKey" Visibility="Collapsed" Toggled="LocalKey_Toggled"
+                            OffContent="{x:Bind h:Loc.T('메모리에 저장', 'Keep in memory')}"
+                            OnContent="{x:Bind h:Loc.T('로컬 저장소에 저장', 'Save locally')}"
+                            AutomationProperties.Name="{x:Bind h:Loc.T('API 키 로컬 저장', 'Save API key locally')}" />
+                        <TextBlock x:Name="KeyStorageHint" Style="{StaticResource Hint}"
+                                   Visibility="Collapsed"
+                                   Text="{x:Bind h:Loc.T('모델별로 키 1개를 등록할 수 있습니다. 로컬 저장 시 Windows DPAPI로 암호화합니다.', 'One key per model. Local keys are encrypted with Windows DPAPI.')}" />
+                        <PasswordBox x:Name="Key" PasswordChanged="Key_Changed" LostFocus="Key_LostFocus" Visibility="Collapsed" MaxLength="1024" PasswordRevealMode="Hidden" />
                         <Expander x:Name="KeyWarning" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                   Header="{x:Bind h:Loc.T('API 키 보관과 책임 안내', 'API key storage and liability')}">
                             <TextBlock Style="{StaticResource Hint}"
-                                       Text="{x:Bind h:Loc.T('Sutty는 API 키를 디스크나 서버에 저장하지 않고 이 대화의 메모리에만 보관합니다. 인증 시 선택한 공급자에 키를 보냅니다. 키를 질문이나 첨부에 넣지 마세요. 노출되면 즉시 폐기하고 재발급하세요. 법이 허용하는 범위에서 Sutty는 사용자의 부적절한 API 사용 또는 키 노출로 인한 손해와 요금에 책임을 지지 않습니다.', 'Sutty keeps the API key only in memory for this chat. It never saves the key to disk or a server. The key is sent to the selected provider for authentication. Keep keys out of messages and attachments. Revoke and replace exposed keys immediately. To the extent permitted by law, Sutty disclaims liability for losses and charges caused by user misuse of the API or exposure of the key.')}" />
+                                       Text="{x:Bind h:Loc.T('기본값은 앱 종료까지 메모리에 보관합니다. 로컬 저장은 Windows 사용자 계정으로 암호화합니다. 메모리로 전환하면 저장된 키를 삭제합니다. 인증 시 선택한 공급자에 키를 보냅니다. 키를 질문이나 첨부에 넣지 마세요. 노출되면 즉시 폐기하고 재발급하세요. 법이 허용하는 범위에서 Sutty는 사용자의 부적절한 API 사용 또는 키 노출로 인한 손해와 요금에 책임을 지지 않습니다.', 'Keys stay in memory until exit by default. Local keys are encrypted for your Windows account. Switch to memory to remove the saved key. The key is sent to the selected provider for authentication. Keep keys out of messages and attachments. Revoke and replace exposed keys immediately. To the extent permitted by law, Sutty disclaims liability for losses and charges caused by user misuse of the API or exposure of the key.')}" />
                         </Expander>
                     </StackPanel>
                     <Border Height="1" Background="{ThemeResource Divider}" />
@@ -293,17 +302,25 @@
             <Button x:Name="SettingsDone" Grid.Row="1" Click="Settings_Click" HorizontalAlignment="Stretch" MaxWidth="560"
                     Style="{StaticResource AccentButtonStyle}" Content="{x:Bind h:Loc.T('완료', 'Done')}" />
         </Grid>
-        <Grid x:Name="Review" Grid.RowSpan="2" Visibility="Collapsed"
+        <Grid x:Name="Review" PreviewKeyDown="Review_KeyDown" Grid.RowSpan="2" Visibility="Collapsed"
               Background="{ThemeResource SidePanelBg}" RowSpacing="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock x:Name="ReviewTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <ScrollViewer x:Name="ReviewContent" Grid.Row="1" VerticalScrollBarVisibility="Auto" />
-            <Button x:Name="Back" Grid.Row="2" HorizontalAlignment="Right" Click="Back_Click"
-                    Content="{x:Bind h:Loc.T('돌아가기', 'Back')}" />
+            <Grid>
+                <TextBlock x:Name="ReviewTitle" VerticalAlignment="Center" Margin="0,0,40,0"
+                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="Back" HorizontalAlignment="Right" Click="Back_Click" Width="32" Height="32"
+                        Padding="0" Style="{StaticResource SubtleButtonStyle}"
+                        AutomationProperties.Name="{x:Bind h:Loc.T('미리보기 닫기', 'Close preview')}"
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('미리보기 닫기 (Esc)', 'Close preview (Esc)')}">
+                    <FontIcon Glyph="&#xE711;" FontSize="13" />
+                </Button>
+            </Grid>
+            <ScrollViewer x:Name="ReviewContent" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Auto" MinZoomFactor="0.25" MaxZoomFactor="8" />
         </Grid>
     </Grid>
 </UserControl>

@@ -14,7 +14,7 @@ public sealed record AiReply(string Text, int? InputTokens, int? OutputTokens)
     public AiTurn? HistoryTurn(string question) => Limit is null ? new(question, Text) : null;
 }
 
-public enum AssistantFailure { InvalidInput, Consent, Unauthorized, RateLimit, Server, Offline, Timeout, InvalidResponse, Size, IncompatibleModel, ContentFilter }
+public enum AssistantFailure { InvalidInput, Consent, Unauthorized, ExpiredKey, ContextLimit, Quota, RateLimit, Server, Offline, Timeout, InvalidResponse, Size, IncompatibleModel, ContentFilter }
 public sealed class AssistantException(AssistantFailure failure) : Exception(failure.ToString())
 {
     public AssistantFailure Failure { get; } = failure;
@@ -69,6 +69,14 @@ public static partial class AiAssistantClient
         return address + path;
     }
 
+    // Apply the same check before persisting editable fields and before sending.
+    public static bool ContainsApiKey(string key, string model, string prompt = "",
+        IReadOnlyList<AiAttachment>? attachments = null, IReadOnlyList<AiTurn>? history = null) =>
+        key.Length > 0 && (model.Contains(key, StringComparison.Ordinal) ||
+            prompt.Contains(key, StringComparison.Ordinal) ||
+            history?.Any(t => t.Question.Contains(key) || t.Answer.Contains(key)) == true ||
+            attachments?.Any(f => f.Name.Contains(key) || f.Text?.Contains(key) == true) == true);
+
     public static HttpRequestMessage CreateRequest(AiProvider provider, string model, string prompt,
         string apiKey, bool cloudConfirmed, AiEffort effort = AiEffort.Default,
         IReadOnlyList<AiTurn>? history = null, IReadOnlyList<AiAttachment>? attachments = null, string? server = null)
@@ -82,7 +90,7 @@ public static partial class AiAssistantClient
             throw new ArgumentException("Invalid prompt length.");
         if (!UsesKey(provider)) apiKey = "";
         if (apiKey.Length > 4096 || apiKey.Any(c => c <= 32 || c >= 127) || (IsCloud(provider) && apiKey.Length == 0) ||
-            (apiKey.Length > 0 && (model.Contains(apiKey, StringComparison.Ordinal) || prompt.Contains(apiKey, StringComparison.Ordinal))))
+            ContainsApiKey(apiKey, model, prompt))
             throw new ArgumentException("Invalid API key.");
 
         if (!Enum.IsDefined(effort)) throw new ArgumentException("Invalid reasoning effort.");
@@ -91,8 +99,7 @@ public static partial class AiAssistantClient
             throw new InvalidDataException("Context too large.");
         attachments ??= [];
         AiAttachment.Validate(attachments, provider);
-        if (apiKey.Length > 0 && (history.Any(t => t.Question.Contains(apiKey) || t.Answer.Contains(apiKey)) ||
-            attachments.Any(f => f.Name.Contains(apiKey) || f.Text?.Contains(apiKey) == true)))
+        if (ContainsApiKey(apiKey, "", "", attachments, history))
             throw new ArgumentException("Invalid API key.");
         foreach (var file in attachments.Where(f => f.Text != null))
             prompt += $"\n\n--- {file.Name} ---\n{file.Text}";
@@ -228,12 +235,7 @@ public static partial class AiAssistantClient
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
                 deadline.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                throw new AssistantException(response.StatusCode switch
-                {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AssistantFailure.Unauthorized,
-                    HttpStatusCode.TooManyRequests => AssistantFailure.RateLimit,
-                    _ => AssistantFailure.Server
-                });
+                throw new AssistantException(await ClassifyFailureAsync(response, deadline.Token).ConfigureAwait(false));
             if (response.Content.Headers.ContentLength > MaxResponseBytes)
                 throw new AssistantException(AssistantFailure.Size);
             await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
@@ -331,4 +333,33 @@ public static partial class AiAssistantClient
     private static JsonElement First(JsonElement root, string name) =>
         root.TryGetProperty(name, out var items) && items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0
             ? items[0] : default;
+    // Only return a known category. Never display or log a provider error body.
+    internal static async Task<AssistantFailure> ClassifyFailureAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        var fallback = response.StatusCode switch
+        {
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AssistantFailure.Unauthorized,
+            HttpStatusCode.TooManyRequests => AssistantFailure.RateLimit,
+            HttpStatusCode.RequestEntityTooLarge => AssistantFailure.Size,
+            _ => AssistantFailure.Server
+        };
+        if ((int)response.StatusCode is not (400 or 401 or 403 or 422 or 429)) return fallback;
+        try
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            var bytes = new byte[8192];
+            var count = await stream.ReadAtLeastAsync(bytes, bytes.Length, false, token).ConfigureAwait(false);
+            var body = System.Text.Encoding.UTF8.GetString(bytes, 0, count).ToLowerInvariant();
+            if (body.Contains("context_length_exceeded") || body.Contains("maximum context length") ||
+                body.Contains("too many input tokens") || body.Contains("exceeds the maximum number of tokens") ||
+                body.Contains("prompt is too long")) return AssistantFailure.ContextLimit;
+            if (body.Contains("insufficient_quota") || body.Contains("billing_hard_limit_reached"))
+                return AssistantFailure.Quota;
+            if (body.Contains("api_key_expired") || body.Contains("expired_api_key") ||
+                body.Contains("api key expired") || body.Contains("api key has expired"))
+                return AssistantFailure.ExpiredKey;
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException) { }
+        return fallback;
+    }
 }

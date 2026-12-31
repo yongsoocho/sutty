@@ -98,6 +98,12 @@ namespace sutty.UI
             // Create the main window (its constructor sets the title bar, icon,
             // navigation, etc. — see MainWindow.xaml.cs).
             var arguments = System.Environment.GetCommandLineArgs()[1..];
+            if (arguments is ["--preview-tt-errors"])
+            {
+                _window = Controls.TtErrorCard.Preview();
+                _window.Activate();
+                return;
+            }
 
             // Connection requests share one window per Windows user, logon session and
             // elevation level. A separate process of this same executable owns that

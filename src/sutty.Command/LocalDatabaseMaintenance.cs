@@ -2,6 +2,8 @@ using Microsoft.Data.Sqlite;
 
 namespace sutty.Command;
 
+public enum LocalDataCategory { Hosts, History, Commands, Launcher, Chats }
+
 /// <summary>Explicit, user-confirmed maintenance of Sutty's local SQLite data.</summary>
 public static class LocalDatabaseMaintenance
 {
@@ -10,8 +12,22 @@ public static class LocalDatabaseMaintenance
     /// triggers, schema migration markers, and monotonic SQLite ids. The caller must obtain explicit confirmation.
     /// Separate settings, workspace, trust, vault, and recovery files are not touched.
     /// </summary>
-    public static void Reset()
+    public static void Reset() => ResetCore(null);
+
+    public static void DeleteCategory(LocalDataCategory category) => ResetCore(category);
+
+    private static void ResetCore(LocalDataCategory? category)
     {
+        string[]? selected = category switch
+        {
+            null => null,
+            LocalDataCategory.Hosts => ["host_profiles", "personal_host_routes", "host_pins", "command_launcher_favorites"],
+            LocalDataCategory.Chats => ["ai_images", "ai_turns", "ai_chats"],
+            LocalDataCategory.History => ["connection_log"],
+            LocalDataCategory.Commands => ["commands", "linux_command_preferences"],
+            LocalDataCategory.Launcher => ["command_launcher_history"],
+            _ => throw new ArgumentOutOfRangeException(nameof(category))
+        };
         using (var connection = Db.Open())
         using (var transaction = connection.BeginTransaction(deferred: false))
         {
@@ -30,7 +46,12 @@ public static class LocalDatabaseMaintenance
                 // a legacy Saved Host migration on the next application start.
                 inventory.CommandText = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name COLLATE NOCASE <> 'storage_migrations' ORDER BY name";
                 using var reader = inventory.ExecuteReader();
-                while (reader.Read()) tables.Add(reader.GetString(0));
+                while (reader.Read())
+                {
+                    var name = reader.GetString(0);
+                    if (selected == null || selected.Contains(name, StringComparer.OrdinalIgnoreCase))
+                        tables.Add(name);
+                }
             }
 
             foreach (var table in tables)
@@ -52,11 +73,15 @@ public static class LocalDatabaseMaintenance
                     throw new InvalidOperationException("Database reset could not clear every application table.");
             }
 
-            transaction.Commit();
+            if (category is null or LocalDataCategory.Chats) ChatStore.CommitReset(transaction);
+            else transaction.Commit();
         }
 
-        CommandStore.NotifyDatabaseReset();
-        CommandLauncherStore.NotifyDatabaseReset();
+        if (category is null) AssistantKeys.Forget();
+        if (category is null or LocalDataCategory.Commands)
+            CommandStore.NotifyDatabaseReset();
+        if (category is null or LocalDataCategory.Hosts or LocalDataCategory.Launcher)
+            CommandLauncherStore.NotifyDatabaseReset();
     }
 
     private static string QuoteIdentifier(string value) => '"' + value.Replace("\"", "\"\"") + '"';

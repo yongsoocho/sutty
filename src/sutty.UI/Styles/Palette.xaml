@@ -630,7 +630,7 @@
     <Thickness x:Key="TabViewItemAddButtonContainerPadding">3,0,0,2</Thickness>
     <!-- Each loading animation needs its own geometry. The shared AppLogo style can yield a null Data on a second Path. -->
     <DataTemplate x:Key="TerminalLoadingLogo">
-        <Path Width="72" Height="72" HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="Uniform" Data="F0 M44 24 H212 A20 20 0 0 1 232 44 V212 A20 20 0 0 1 212 232 H44 A20 20 0 0 1 24 212 V44 A20 20 0 0 1 44 24 Z
+        <Path Width="72" Height="72" HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="Uniform" Fill="{ThemeResource AppLogoGradient}" Data="F0 M44 24 H212 A20 20 0 0 1 232 44 V212 A20 20 0 0 1 212 232 H44 A20 20 0 0 1 24 212 V44 A20 20 0 0 1 44 24 Z
             M75.6 121 H65 C64 117 62 116 58.5 116 C55 116 53 117 53 119
             C53 124 76.6 120 76.6 136 C76.6 144 70 149.3 59 149.3 C48 149.3 41 144 40.7 135
             H52 C52 139 55 140.7 59 140.7 C63 140.7 65.5 139 65.5 137 C65.5 131 42 136 42 120

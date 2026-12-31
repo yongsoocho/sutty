@@ -18,6 +18,7 @@
 
         <Border
             Grid.Row="0"
+            MinHeight="48"
             Padding="14,7"
             BorderBrush="{ThemeResource Divider}"
             BorderThickness="0,1,0,1">
