@@ -128,6 +128,7 @@
 | **12-30 R13 · 세션 상태 문구** | 헤더 상태 알약을 로컬·SSH·Telnet 모두 STARTING/RUNNING/DISCONNECTED/FAILED 영어로 고정한다. S02의 CONNECTING/CONNECTED/연결 끊김을 대체하며 기존 macOS 문구를 공통 기준으로 삼는다. 상태 문구는 번역할 필요가 없다는 판단. | 소유자 결정 · Standard Windows/macOS · 목표 버전 TBD · PRODUCT_SPEC §3 R13 · [S02](ui/screens/main-terminal/README.md) · macOS [#370](https://github.com/yongsoocho/sutty/pull/370). Windows 구현·Figma와 기준 캡처 갱신·실기 QA 별도. |
 
 | **12-30 R11 갱신 · #372 P01~P06** | PROD 전용 추가 확인창·시스템 생성 배지/강조/접두사·경고 전용 운영 여부 판별/조회/동기화/매칭 및 해당 미사용 문구·테스트 제거. 기존 환경/태그·사용자 이름·가져오기/내보내기 보존. 모든 대상에 같은 일반 확인(기본 취소), 정확한 대상 고정·기존 터미널 입력 동의·중복 방지·장시간 실행/취소/끊김 정책 유지. 12-29 R11 및 후속 P02의 PROD 전용 정책만 대체. 중복 확인과 유지보수 복잡성 제거 목적. | 소유자 명시 승인 · Standard Windows/macOS · 목표 버전 TBD · [#372](https://github.com/yongsoocho/sutty/issues/372) · [PRODUCT_SPEC §8](PRODUCT_SPEC.md). 구현/병합·포함 태그·Figma/실기 QA/출시 별도. |
+| **12-31 · 정보 화면 제작자·라이선스 카드** | 설정 > 정보에서 제작자와 라이선스를 바로 확인할 수 있게 카드를 추가한다. 기존 MIT 정책과 다른 카드는 불변. | 소유자 승인 · Standard · Windows 먼저, macOS 미반영 · 목표 버전 TBD · 이슈/PR 미정 · [PRODUCT_SPEC §10](PRODUCT_SPEC.md) · 실기 QA/출시 별도 |
 
 후속 P01~P08은 Standard Windows/macOS 공통 v0.8.0 후속 QA 후보로 기록한다. 정책 확정이며 구현·병합·실기 QA·정식 배포 승인이나 출시 버전 확정은 아니다.
 
