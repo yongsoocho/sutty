@@ -895,7 +895,7 @@
                                     </StackPanel>
                                     <HyperlinkButton Grid.Column="2" Padding="0" VerticalAlignment="Center"
                                         Content="{x:Bind h:Loc.T('라이선스 전문', 'Full license')}"
-                                        NavigateUri="https://github.com/yongsoocho/sutty/blob/main/LICENSE" />
+                                        Click="OpenLicense_Click" />
                                 </Grid>
                                 <Border Height="1" Background="{ThemeResource CardBorder}" />
                                 <Grid ColumnSpacing="12">
