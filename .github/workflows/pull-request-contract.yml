@@ -16,6 +16,15 @@ jobs:
     name: Pull request body contract
     runs-on: ubuntu-latest
     steps:
+      - name: Require a release from this repository's develop branch
+        if: github.base_ref == 'main'
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          [[ "$GITHUB_HEAD_REF" == develop && "$SOURCE_REPO" == "$GITHUB_REPOSITORY" ]] && exit 0
+          echo '::error::Target develop for normal changes. Only develop can be promoted to main.'
+          exit 1
+
       # pull_request_target is safe here only because every executable file is
       # checked out from the trusted base commit. Never run untrusted contribution code.
       - name: Checkout trusted base contract

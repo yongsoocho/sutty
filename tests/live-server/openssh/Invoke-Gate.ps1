@@ -286,16 +286,16 @@ if ($worktreeStatus.Count -ne 0) {
     throw 'The formal SSH-LIVE-001 run requires a completely clean Git worktree.'
 }
 
-& git -C $repositoryRoot show-ref --verify --quiet refs/remotes/origin/main
+& git -C $repositoryRoot show-ref --verify --quiet refs/remotes/origin/develop
 $originMainStatus = $LASTEXITCODE
 if ($originMainStatus -eq 0) {
-    & git -C $repositoryRoot merge-base --is-ancestor $Commit refs/remotes/origin/main
+    & git -C $repositoryRoot merge-base --is-ancestor $Commit refs/remotes/origin/develop
     if ($LASTEXITCODE -ne 0) {
-        throw 'The gate commit is not contained in the available origin/main reference.'
+        throw 'The gate commit is not contained in the available origin/develop reference.'
     }
 }
 elseif ($originMainStatus -ne 1) {
-    throw 'The available origin/main reference could not be verified.'
+    throw 'The available origin/develop reference could not be verified.'
 }
 
 $temporaryBase = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())

@@ -20,7 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$contractNames = @('main', 'release-tags')
+$contractNames = @('main', 'develop', 'release-tags')
 $requiredStatusContexts = @(
     'Governance guards'
     'Pull request body contract'
@@ -265,6 +265,7 @@ function Assert-UpdateRule {
 
 function Assert-PullRequestRule {
     param(
+        [Parameter(Mandatory)][string]$Method,
         [Parameter(Mandatory)][System.Text.Json.JsonElement]$Rule,
         [Parameter(Mandatory)][string]$Description,
         [switch]$StrictContract
@@ -305,13 +306,13 @@ function Assert-PullRequestRule {
                 -Description "$Description.parameters"
             if ($requiredReviewers.ValueKind -ne [System.Text.Json.JsonValueKind]::Array -or
                 @($requiredReviewers.EnumerateArray()).Count -ne 0) {
-                throw 'main pull_request must not add beta required reviewers.'
+                throw 'Branch pull_request must not add beta required reviewers.'
             }
             if (-not (Get-RequiredBoolean `
                     -Object $parameters `
                     -Name require_extra_approval_for_unattributed_changes `
                     -Description "$Description.parameters")) {
-                throw 'main pull_request must retain GitHub extra approval for unattributed changes.'
+                throw 'Branch pull_request must retain GitHub extra approval for unattributed changes.'
             }
         }
     }
@@ -320,7 +321,7 @@ function Assert-PullRequestRule {
             -Object $parameters `
             -Name required_approving_review_count `
             -Description "$Description.parameters") -ne 0) {
-        throw 'main pull_request must require zero approvals for the solo repository.'
+        throw 'Branch pull_request must require zero approvals for the solo repository.'
     }
     $expectedBooleans = [ordered]@{
         dismiss_stale_reviews_on_push = $true
@@ -333,13 +334,13 @@ function Assert-PullRequestRule {
                 -Object $parameters `
                 -Name $entry.Key `
                 -Description "$Description.parameters") -ne $entry.Value) {
-            throw "main pull_request $($entry.Key) does not match the governance contract."
+            throw "Branch pull_request $($entry.Key) does not match the governance contract."
         }
     }
     Assert-ExactStringArray `
         -Element (Get-RequiredProperty `
             -Object $parameters -Name allowed_merge_methods -Description "$Description.parameters") `
-        -Expected @('squash', 'rebase') `
+        -Expected @($Method) `
         -Description "$Description.parameters.allowed_merge_methods" `
         -OrderIndependent
 }
@@ -362,13 +363,13 @@ function Assert-StatusChecksRule {
             -Object $parameters `
             -Name strict_required_status_checks_policy `
             -Description "$Description.parameters")) {
-        throw 'main required status checks must use the strict up-to-date policy.'
+        throw 'Branch required status checks must use the strict up-to-date policy.'
     }
     if (Get-RequiredBoolean `
             -Object $parameters `
             -Name do_not_enforce_on_create `
             -Description "$Description.parameters") {
-        throw 'main required status checks must not be skipped on branch creation.'
+        throw 'Branch required status checks must not be skipped on branch creation.'
     }
 
     $checksElement = Get-RequiredProperty `
@@ -405,14 +406,14 @@ function Assert-StatusChecksRule {
     [Array]::Sort($actualContexts, [StringComparer]::Ordinal)
     [Array]::Sort($expectedContexts, [StringComparer]::Ordinal)
     if ([string]::Join('|', $actualContexts) -cne [string]::Join('|', $expectedContexts)) {
-        throw 'main required status contexts do not match the exact six-check contract.'
+        throw 'Branch required status contexts do not match the exact six-check contract.'
     }
 }
 
 function Assert-RulesetContract {
     param(
         [Parameter(Mandatory)][System.Text.Json.JsonElement]$Root,
-        [Parameter(Mandatory)][ValidateSet('main', 'release-tags')][string]$ContractName,
+        [Parameter(Mandatory)][ValidateSet('main', 'develop', 'release-tags')][string]$ContractName,
         [Parameter(Mandatory)][string]$Description,
         [switch]$StrictRoot,
         [switch]$AllowOmittedBypassActors
@@ -436,7 +437,7 @@ function Assert-RulesetContract {
     if ((Get-RequiredString -Object $Root -Name name -Description $Description) -cne $ContractName) {
         throw "$Description does not have the required ruleset name $ContractName."
     }
-    $expectedTarget = if ($ContractName -ceq 'main') { 'branch' } else { 'tag' }
+    $expectedTarget = if ($ContractName -cne 'release-tags') { 'branch' } else { 'tag' }
     if ((Get-RequiredString -Object $Root -Name target -Description $Description) -cne
         $expectedTarget) {
         throw "$ContractName ruleset has the wrong target."
@@ -463,7 +464,7 @@ function Assert-RulesetContract {
     Assert-ExactProperties -Element $conditions -Expected @('ref_name') -Description "$Description.conditions"
     $refName = Get-RequiredProperty -Object $conditions -Name ref_name -Description "$Description.conditions"
     Assert-ExactProperties -Element $refName -Expected @('include', 'exclude') -Description "$Description.conditions.ref_name"
-    $expectedRef = if ($ContractName -ceq 'main') { 'refs/heads/main' } else { 'refs/tags/v*' }
+    $expectedRef = if ($ContractName -cne 'release-tags') { "refs/heads/$ContractName" } else { 'refs/tags/v*' }
     Assert-ExactStringArray `
         -Element (Get-RequiredProperty `
             -Object $refName -Name include -Description "$Description.conditions.ref_name") `
@@ -480,7 +481,7 @@ function Assert-RulesetContract {
         throw "$Description.rules must be a JSON array."
     }
     $rules = @($rulesElement.EnumerateArray())
-    $expectedTypes = if ($ContractName -ceq 'main') {
+    $expectedTypes = if ($ContractName -cne 'release-tags') {
         @('deletion', 'non_fast_forward', 'pull_request', 'required_status_checks')
     }
     else {
@@ -507,12 +508,12 @@ function Assert-RulesetContract {
         -Rule $rulesByType.deletion `
         -ExpectedType deletion `
         -Description "$Description.rules.deletion"
-    if ($ContractName -ceq 'main') {
+    if ($ContractName -cne 'release-tags') {
         Assert-RuleWithoutParameters `
             -Rule $rulesByType.non_fast_forward `
             -ExpectedType non_fast_forward `
             -Description "$Description.rules.non_fast_forward"
-        Assert-PullRequestRule `
+        Assert-PullRequestRule -Method $(if ($ContractName -ceq 'main') { 'merge' } else { 'squash' }) `
             -Rule $rulesByType.pull_request `
             -Description "$Description.rules.pull_request" `
             -StrictContract:$StrictRoot
@@ -684,4 +685,4 @@ if ($PSCmdlet.ParameterSetName -ceq 'GitHub' -and $AllowOmittedBypassActors) {
         'The GitHub token may omit bypass_actors. Observable rule semantics were checked, ' +
         'but this invocation is not a complete bypass-actor audit.')
 }
-Write-Host 'Repository governance ruleset contract passed for main and release-tags.'
+Write-Host 'Repository governance ruleset contract passed for main, develop and release-tags.'

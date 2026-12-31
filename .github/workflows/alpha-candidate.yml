@@ -37,8 +37,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_TAG: ${{ inputs.tag }}
         run: |
-          if ($env:GITHUB_REF -cne 'refs/heads/main') {
-            throw 'Alpha candidates must be dispatched from refs/heads/main.'
+          if ($env:GITHUB_REF -cne 'refs/heads/develop') {
+            throw 'Alpha candidates must be dispatched from refs/heads/develop.'
           }
           if ($env:CANDIDATE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$') {
             throw 'Candidate tag is not a supported Alpha tag.'
