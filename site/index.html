@@ -59,15 +59,15 @@
       <p lang="ko">Sutty는 서버 터미널과 파일 전송, 로컬 <span data-os="win">PowerShell을</span><span data-os="mac">셸을</span> 나란히 놓고 쓰는 무료 오픈소스 앱입니다. 계정을 만들 필요가 없습니다.</p>
       <div class="btns">
         <a class="btn white" data-os="win" href="https://github.com/yongsoocho/sutty/releases/latest"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-down"/></svg><span lang="en">Download for Windows x64</span><span lang="ko">Windows x64용 다운로드</span></a>
-        <a class="btn white" data-os="mac" href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-down"/></svg><span lang="en">Download for Mac</span><span lang="ko">Mac용 다운로드</span></a>
+        <a class="btn white" data-os="mac" href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-down"/></svg><span lang="en">Download for Mac</span><span lang="ko">Mac용 다운로드</span></a>
         <a class="btn ghost" href="guide.html"><span lang="en">Read the guide</span><span lang="ko">사용 가이드 보기</span></a>
       </div>
-      <p class="other-os"><a data-os="win" href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1"><span lang="en">Also available for Mac</span><span lang="ko">Mac용도 있습니다</span></a><a data-os="mac" href="https://github.com/yongsoocho/sutty/releases/latest"><span lang="en">Also available for Windows</span><span lang="ko">Windows용도 있습니다</span></a></p>
+      <p class="other-os"><a data-os="win" href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2"><span lang="en">Also available for Mac</span><span lang="ko">Mac용도 있습니다</span></a><a data-os="mac" href="https://github.com/yongsoocho/sutty/releases/latest"><span lang="en">Also available for Windows</span><span lang="ko">Windows용도 있습니다</span></a></p>
       <ul class="facts">
         <li data-os="mac"><span lang="en">macOS 14 or later, Apple silicon (M1 or later)</span><span lang="ko">macOS 14 이상, Apple Silicon(M1 이상)</span></li>
         <li data-os="win"><span lang="en">Windows 11 24H2 or later</span><span lang="ko">Windows 11 24H2 이상</span></li>
         <li><span lang="en">MIT license</span><span lang="ko">MIT 라이선스</span></li>
-        <li><span lang="en">Unsigned test build</span><span lang="ko">서명되지 않은 시험 버전</span></li>
+        <li><span lang="en">0.8.2 stable · no trusted publisher signature</span><span lang="ko">0.8.2 정식 · 신뢰된 배포 서명 없음</span></li>
       </ul>
       <p class="fit"><span lang="en">Optimized for an effective workspace of around 1920 × 1080 or larger (after display scaling). Smaller windows may offer limited workspace.</span><span lang="ko">디스플레이 배율 적용 후 약 1920×1080 이상의 작업 영역에 최적화되어 있습니다. 작은 창에서는 일부 패널 공간이 제한될 수 있습니다.</span></p>
     </div>
@@ -302,12 +302,12 @@ Gi1/0/3   <u>notconnect</u>   20     auto
   <p class="lead" lang="ko">Apple Silicon(M1 이상)과 macOS 14 이상이 필요합니다. Intel Mac은 지원하지 않습니다.</p>
   <ol class="start">
     <li><h3><span lang="en">Download the ZIP</span><span lang="ko">ZIP 받기</span></h3>
-      <p><span lang="en">Open the <a href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1">Mac release</a> and get the file ending in <code>macos-arm64.zip</code>, plus <code>SHA256SUMS.txt</code>.</span><span lang="ko"><a href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1">Mac 릴리스</a>에서 <code>macos-arm64.zip</code>으로 끝나는 파일과 <code>SHA256SUMS.txt</code>를 받으세요.</span></p></li>
+      <p><span lang="en">Open the <a href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2">Mac release</a> and get the file ending in <code>macos-arm64.zip</code>, plus <code>SHA256SUMS.txt</code>.</span><span lang="ko"><a href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2">Mac 릴리스</a>에서 <code>macos-arm64.zip</code>으로 끝나는 파일과 <code>SHA256SUMS.txt</code>를 받으세요.</span></p></li>
     <li><h3><span lang="en">Check the file</span><span lang="ko">파일 확인하기</span></h3>
       <p><span lang="en">Run this in your download folder. It should print <code>OK</code>.</span><span lang="ko">다운로드 폴더에서 실행했을 때 <code>OK</code>가 나와야 합니다.</span></p>
       <pre class="cmd"><code>shasum -a 256 -c SHA256SUMS.txt</code></pre></li>
     <li><h3><span lang="en">Allow the first launch</span><span lang="ko">첫 실행 허용하기</span></h3>
-      <p><span lang="en">Extract the ZIP, move <code>Sutty.app</code> to Applications and open it. This test build is not notarized by Apple, so macOS blocks it the first time.</span><span lang="ko">압축을 풀어 <code>Sutty.app</code>을 응용 프로그램 폴더로 옮기고 여세요. Apple 공증을 받지 않은 시험 버전이라 처음에는 macOS가 실행을 막습니다.</span></p>
+      <p><span lang="en">Extract the ZIP, move <code>Sutty.app</code> to Applications and open it. The 0.8.2 stable build is not Developer ID signed or notarized, so macOS may block it the first time. Existing Keychain credentials may need to be entered again after an update.</span><span lang="ko">압축을 풀어 <code>Sutty.app</code>을 응용 프로그램 폴더로 옮기고 여세요. 0.8.2 정식 버전은 Developer ID 서명·공증을 받지 않아 macOS가 첫 실행을 막을 수 있습니다. 업데이트 후 기존 키체인 자격증명을 다시 입력해야 할 수 있습니다.</span></p>
       <p><span lang="en">Close the warning without moving the app to the Trash. Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and choose <strong>Open Anyway</strong> next to the message about Sutty. Confirm with your password or Touch ID. You only do this once for each version.</span><span lang="ko">경고 창에서 휴지통으로 옮기지 말고 창을 닫으세요. <strong>시스템 설정 → 개인정보 보호 및 보안</strong>을 열고 아래로 내려 Sutty 관련 메시지 옆의 <strong>그래도 열기</strong>를 누른 뒤 암호나 Touch ID로 확인합니다. 버전마다 한 번만 하면 됩니다.</span></p>
       <p><span lang="en">Do this only if the file check printed <code>OK</code>. Then press <kbd>⌘N</kbd> for a new SSH connection.</span><span lang="ko">파일 확인에서 <code>OK</code>가 나온 경우에만 허용하세요. 앱이 열리면 <kbd>⌘N</kbd>으로 새 SSH 연결을 시작합니다.</span></p></li>
   </ol>
@@ -317,10 +317,10 @@ Gi1/0/3   <u>notconnect</u>   20     auto
 
 <section class="end"><div class="wrap">
   <h2><span lang="en">Try it on a test server first</span><span lang="ko">시험용 서버에서 먼저 사용해 보세요</span></h2>
-  <p style="margin-top:14px;max-width:56ch"><span lang="en">Sutty is still an unsigned test version. Tell us what breaks or what you miss.</span><span lang="ko">Sutty는 아직 서명되지 않은 시험 버전입니다. 문제가 있거나 필요한 기능이 있으면 알려 주세요.</span></p>
+  <p style="margin-top:14px;max-width:56ch"><span lang="en">Sutty 0.8.2 is a stable release without trusted publisher signing. Try it in your environment and report any issues.</span><span lang="ko">Sutty 0.8.2는 신뢰된 배포 서명이 없는 정식 버전입니다. 사용 환경에서 확인하고 문제가 있으면 알려 주세요.</span></p>
   <div class="btns">
     <a class="btn white" data-os="win" href="https://github.com/yongsoocho/sutty/releases/latest"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-down"/></svg><span lang="en">Download for Windows x64</span><span lang="ko">Windows x64용 다운로드</span></a>
-        <a class="btn white" data-os="mac" href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-down"/></svg><span lang="en">Download for Mac</span><span lang="ko">Mac용 다운로드</span></a>
+        <a class="btn white" data-os="mac" href="https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-down"/></svg><span lang="en">Download for Mac</span><span lang="ko">Mac용 다운로드</span></a>
     <a class="btn ghost" href="https://github.com/yongsoocho/sutty/issues"><span lang="en">Report an issue</span><span lang="ko">문제 신고</span></a>
   </div></div>
   <img src="assets/wordmark.svg" alt="" width="1200" height="469">

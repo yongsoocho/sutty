@@ -8,7 +8,7 @@ Sutty is a free, open-source SSH and SFTP client for Windows and macOS. Manage r
 
 **[Product specification](docs/PRODUCT_SPEC.md)** · [Documentation index](docs/README.md)
 
-**[Website](https://yongsoocho.github.io/sutty/)** · **[Download for Windows x64](https://github.com/yongsoocho/sutty/releases/latest)** · **[Download for macOS (Apple silicon)](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1)** · [User guide](https://yongsoocho.github.io/sutty/guide.html)
+**[Website](https://yongsoocho.github.io/sutty/)** · **[Download for Windows x64](https://github.com/yongsoocho/sutty/releases/latest)** · **[Download for macOS (Apple silicon)](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2)** · [User guide](https://yongsoocho.github.io/sutty/guide.html)
 
 Optimized for an effective workspace of around 1920 × 1080 or larger (after display scaling). Smaller windows may offer limited workspace.
 
@@ -23,9 +23,9 @@ Optimized for an effective workspace of around 1920 × 1080 or larger (after dis
 
 ## First launch on macOS
 
-The macOS version is an unsigned test build for Apple silicon and macOS 14 or later. It is not notarized by Apple, so macOS blocks the first launch.
+The macOS 0.8.2 stable release is for Apple silicon (M1 or later) and macOS 14 or later. This release is ad hoc signed, not Developer ID signed or notarized; Gatekeeper may block the first launch. Existing Keychain credentials may need to be entered again after an update.
 
-1. Download the ZIP and `SHA256SUMS.txt` from the [macOS release](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1), then run `shasum -a 256 -c SHA256SUMS.txt` in that folder. Continue only if it prints `OK`.
+1. Download the ZIP and `SHA256SUMS.txt` from the [macOS release](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2), then run `shasum -a 256 -c SHA256SUMS.txt` in that folder. Continue only if it prints `OK`.
 2. Extract the ZIP, move `Sutty.app` to Applications and open it. Close the warning without moving the app to the Trash.
 3. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to the message about Sutty.
 
