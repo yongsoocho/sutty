@@ -33,6 +33,7 @@ namespace sutty.UI.Views
         HostProfiles = 1 << 10,
         Workspace = 1 << 11,
         Database = 1 << 12,
+        Chats = 1 << 13,
         All = Language | Theme | TerminalAppearance | TerminalMode | TerminalFeatures |
               Connection | History | Window | Sftp | HostProfiles | Workspace,
     }
@@ -174,7 +175,7 @@ namespace sutty.UI.Views
 
                 MainWidthBox.Value = PositiveOrNaN(settings.MainWindowWidth);
                 MainHeightBox.Value = PositiveOrNaN(settings.MainWindowHeight);
-                PanelWidthBox.Value = PositiveOrNaN(settings.RightPanelWidth);
+                PanelWidthBox.Value = settings.RightPanelWidth > 0 ? settings.RightPanelWidth : 400;
             }
             finally
             {
@@ -307,6 +308,8 @@ namespace sutty.UI.Views
             WindowPane.Visibility = tag == "Window" ? Visibility.Visible : Visibility.Collapsed;
             AboutPane.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
             CloseSettingsOverlay();
+
+            if (tag == "About") _ = RefreshDatabaseUsageAsync();
 
             if (tag == "Troubleshooting")
             {
@@ -834,6 +837,7 @@ namespace sutty.UI.Views
         {
             SettingsNav.IsPaneOpen = SettingsNav.DisplayMode == NavigationViewDisplayMode.Expanded;
             LoadSettingsControls(SettingsService.Current);
+            if (AboutPane.Visibility == Visibility.Visible) _ = RefreshDatabaseUsageAsync();
         }
 
         private void SettingsPanel_Unloaded(object sender, RoutedEventArgs e)

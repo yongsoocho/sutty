@@ -143,7 +143,6 @@
 
                     <!--  ── Appearance: 언어/테마 (선택 즉시 적용/저장) ──  -->
                     <StackPanel x:Name="AppearancePane" Spacing="10">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('모양 / 언어', 'Appearance')}" />
 
                         <!--  언어  -->
                         <Border Style="{StaticResource SettingsCard}">
@@ -234,7 +233,6 @@
                         x:Name="TerminalPane"
                         Spacing="10"
                         Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('터미널', 'Terminal')}" />
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
                                 <StackPanel>
@@ -552,7 +550,6 @@
                         x:Name="ConnectionPane"
                         Spacing="10"
                         Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('연결 기본값', 'Connection defaults')}" />
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
                                 <StackPanel>
@@ -731,7 +728,6 @@
                         x:Name="SecurityPane"
                         Spacing="12"
                         Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('보안', 'Security')}" />
                         <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                             Header="{x:Bind h:Loc.T('신뢰한 호스트 키 관리', 'Manage trusted host keys')}">
                             <local:KnownHostsManagerPanel x:Name="KnownHostsPanel" />
@@ -743,7 +739,6 @@
                         x:Name="SupportPane"
                         Spacing="12"
                         Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('문제 해결', 'Troubleshooting')}" />
                         <Expander
                             x:Name="RawLogsExpander"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -763,7 +758,6 @@
                         x:Name="WindowPane"
                         Spacing="10"
                         Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('창과 작업공간', 'Window and workspace')}" />
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
                                 <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('작업공간 복원', 'WORKSPACE RESTORE')}" />
@@ -820,12 +814,12 @@
                                         ValueChanged="NumberBox_ValueChanged"
                                         Style="{StaticResource SettingsNumber}" />
                                 </Grid>
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('오른쪽 패널 너비 (픽셀, 300~800)', 'RIGHT PANEL WIDTH (PX, 300~800)')}" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('오른쪽 패널 너비 (픽셀, 400~800)', 'RIGHT PANEL WIDTH (PX, 400~800)')}" />
                                 <NumberBox
                                     x:Name="PanelWidthBox"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽 패널 너비', 'Right panel width')}"
                                     Maximum="800"
-                                    Minimum="300"
+                                    Minimum="400"
                                     PlaceholderText="{x:Bind h:Loc.T('자동', 'Auto')}"
                                     SpinButtonPlacementMode="Hidden"
                                     ValueChanged="NumberBox_ValueChanged"
@@ -839,7 +833,6 @@
                         x:Name="AboutPane"
                         Spacing="10"
                         Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('Sutty 정보', 'About Sutty')}" />
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="12">
                                 <Grid ColumnSpacing="12">
@@ -989,11 +982,30 @@
                                     Content="{x:Bind h:Loc.T('설정 초기화', 'Reset settings')}" />
                                 <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
                                     Text="{x:Bind h:Loc.T('테마·언어·터미널·연결 기본값·창 설정을 기본값으로 되돌립니다.', 'Restore defaults for themes, language, terminal, connections, and window preferences.')}" />
+                                <StackPanel Spacing="8" Margin="0,6,0,4">
+                                    <TextBlock x:Name="UsageTotal" FontSize="13" FontWeight="SemiBold"
+                                        AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
+                                    <Grid x:Name="UsageBar" Height="10" CornerRadius="5" />
+                                    <Grid x:Name="UsageLegend" ColumnSpacing="16" RowSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition />
+                                            <ColumnDefinition />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                    </Grid>
+                                    <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                        Text="{x:Bind h:Loc.T('항목을 선택하면 해당 데이터만 삭제할 수 있습니다. 삭제 후에도 빈 공간은 재사용을 위해 남을 수 있습니다.', 'Select a category to delete only its data. Free space may remain available for reuse.')}" />
+                                </StackPanel>
                                 <Button x:Name="ResetDatabaseButton" Style="{StaticResource SettingsDangerButton}"
                                     Click="ResetDatabase_Click"
-                                    Content="{x:Bind h:Loc.T('SQLite 데이터 초기화', 'Reset SQLite data')}" />
+                                    Content="{x:Bind h:Loc.T('로컬 데이터 전체 초기화', 'Reset all local data')}" />
                                 <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                    Text="{x:Bind h:Loc.T('저장 호스트·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.', 'Delete saved hosts, connection history, command templates, launcher favorites, and launcher history.')}" />
+                                    Text="{x:Bind h:Loc.T('AI 대화·사진·저장 호스트·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.', 'Delete AI chats, images, saved hosts, connection history, command templates, launcher favorites, and launcher history.')}" />
                                 <TextBlock x:Name="ResetStatusText" FontSize="11" TextWrapping="Wrap"
                                     AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
                             </StackPanel>

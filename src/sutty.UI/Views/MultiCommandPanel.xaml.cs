@@ -89,8 +89,20 @@ namespace sutty.UI.Views
             StopBroadcastButton.IsEnabled = true;
         }
 
+        // Both parts stay loaded, so a running command or transfer keeps its state while the other is open.
+        private void Mode_Changed(object sender, RoutedEventArgs e)
+        {
+            var sftp = SftpMode.IsChecked == true;
+            SftpSection.Visibility = sftp ? Visibility.Visible : Visibility.Collapsed;
+            CommandSection.Visibility = CommandLibrary.Visibility = sftp ? Visibility.Collapsed : Visibility.Visible;
+            PageScroll.ChangeView(null, 0, null, disableAnimation: true);
+        }
+
         private void BroadcastBox_TextChanged(object sender, TextChangedEventArgs e)
-            => _broadcastDraft.Update(BroadcastBox.Text);
+        {
+            _broadcastDraft.Update(BroadcastBox.Text);
+            BroadcastHint.Visibility = BroadcastBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         private void StopBroadcast_Click(object sender, RoutedEventArgs e)
         {

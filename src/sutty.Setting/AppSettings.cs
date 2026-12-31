@@ -122,6 +122,9 @@ public sealed class AppSettings
     public string VllmServer { get; set; } = "";
     /// <summary>Model last used with that server.</summary>
     public string VllmModel { get; set; } = "";
+    public string LastAiProvider { get; set; } = "";
+    public string LastAiModel { get; set; } = "";
+    public string LastAiEffort { get; set; } = "";
 
     /// <summary>Home 화면에서 마지막으로 선택한 SSH 인증 방식.</summary>
     public string LastAuthMethod { get; set; } = "Password";

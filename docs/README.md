@@ -2,6 +2,8 @@
 
 **기획은 한 곳에서만 관리한다: [PRODUCT_SPEC.md — 통합 제품 기획](PRODUCT_SPEC.md).** Windows/macOS는 같은 기획이며 별도 명세를 중복 작성하지 않는다. macOS는 Apple Silicon arm64만 지원한다.
 
+#419 이후의 [AI 대화와 티티](PRODUCT_SPEC.md#9-ai-채팅--ai-chat), [패널 폭과 로컬 데이터](PRODUCT_SPEC.md#settings-local-data)는 통합 기획에서 확인한다. [변경 이력](PLANNING_HISTORY.md#after-419)에 초기 화면에서 발견한 문제와 최종 결정을 정리했다.
+
 | 문서 | 역할 |
 | --- | --- |
 | [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | 최신 확정 제품 범위, 공통 기능·UX·기본값·플랫폼 차이, 미확정 사항, QA/CI 원칙 |

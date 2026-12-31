@@ -9,6 +9,7 @@ using sutty.UI.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using static sutty.UI.Helpers.Loc;
 
 namespace sutty.UI.Views;
@@ -25,9 +26,41 @@ public sealed partial class AssistantPanel
             answer.Children.Add(CodeBlock(segment));
             return;
         }
+        int start = 0;
+        foreach (Match match in DisplayMath.Matches(segment.Text))
+        {
+            if (match.Index > start) AddMarkdown(answer, segment.Text[start..match.Index]);
+            var formula = new ReplyFormula(match.Groups["math"].Value.Trim(), this);
+            answer.Children.Add(new Border
+            {
+                Style = (Style)Resources["TableFrame"], Padding = new Thickness(10, 12, 10, 12),
+                Child = Horizontal(formula.Render(true))
+            });
+            start = match.Index + match.Length;
+        }
+        if (start < segment.Text.Length) AddMarkdown(answer, segment.Text[start..]);
+    }
+
+    private static readonly Regex DisplayMath = new(
+        @"(?ms)^[ \t]*(?:\\\[(?<math>.*?)\\\]|\$\$(?<math>.*?)\$\$)[ \t]*\r?$",
+        RegexOptions.NonBacktracking);
+
+    private static readonly Regex InlineMath = new(
+        @"\\\((?<math>[^\\\n]*(?:\\[^\)\n][^\\\n]*)*)\\\)|\$(?<math>[^\s$\n][^$\n]*?)\$",
+        RegexOptions.NonBacktracking);
+
+    private static ScrollViewer Horizontal(FrameworkElement content) => new()
+    {
+        Content = content, HorizontalScrollMode = ScrollMode.Enabled,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+    };
+
+    private void AddMarkdown(StackPanel answer, string markdown)
+    {
         // Neighbouring blocks share one text control, so a selection can span paragraphs.
         RichTextBlock? prose = null;
-        foreach (var block in AiReplyMarkdown.Parse(segment.Text))
+        foreach (var block in AiReplyMarkdown.Parse(markdown))
         {
             if (block.Kind is AiBlockKind.Rule or AiBlockKind.Table)
             {
@@ -88,6 +121,22 @@ public sealed partial class AssistantPanel
     {
         foreach (var inline in inlines)
         {
+            if (!inline.Code && InlineMath.IsMatch(inline.Text))
+            {
+                int start = 0;
+                foreach (Match match in InlineMath.Matches(inline.Text))
+                {
+                    if (match.Index > start) paragraph.Inlines.Add(new Run { Text = inline.Text[start..match.Index] });
+                    var math = match.Groups["math"].Value;
+                    paragraph.Inlines.Add(new InlineUIContainer
+                    {
+                        Child = new ReplyFormula(math, scope).Render(false)
+                    });
+                    start = match.Index + match.Length;
+                }
+                if (start < inline.Text.Length) paragraph.Inlines.Add(new Run { Text = inline.Text[start..] });
+                continue;
+            }
             var lines = inline.Text.Split('\n');
             for (int i = 0; i < lines.Length; i++)
             {
@@ -110,10 +159,7 @@ public sealed partial class AssistantPanel
         var grid = new Grid();
         for (int column = 0; column < rows[0].Count; column++)
         {
-            // Wider text gets more room, but no column takes everything in a narrow panel.
-            // The space around the text counts too, or a short column would get less than its word needs.
-            int longest = Math.Clamp(rows.Max(row => AiReplyMarkdown.LongestLine(row[column])), 4, 24);
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(longest * 8 + 21, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 360 });
         }
         for (int row = 0; row < rows.Count; row++)
         {
@@ -122,6 +168,7 @@ public sealed partial class AssistantPanel
             {
                 var text = Prose();
                 text.FontSize = 13;
+                text.MaxWidth = 336;
                 var paragraph = new Paragraph();
                 if (row == 0) paragraph.FontWeight = FontWeights.SemiBold;
                 AddInlines(paragraph, rows[row][column], text);
@@ -131,12 +178,13 @@ public sealed partial class AssistantPanel
                     Style = (Style)Resources["TableCell"], Child = text,
                     BorderThickness = new Thickness(column > 0 ? 1 : 0, row > 0 ? 1 : 0, 0, 0)
                 };
+                if (row == 0) cell.Background = ThemeResources.Brush(this, "CardBgHover");
                 Grid.SetRow(cell, row);
                 Grid.SetColumn(cell, column);
                 grid.Children.Add(cell);
             }
         }
-        return new Border { Style = (Style)Resources["TableFrame"], Child = grid };
+        return new Border { Style = (Style)Resources["TableFrame"], Child = Horizontal(grid) };
     }
 
     private Border CodeBlock(AiReplySegment segment)
@@ -159,10 +207,10 @@ public sealed partial class AssistantPanel
 
         var content = new StackPanel();
         content.Children.Add(header);
-        content.Children.Add(new TextBlock
+        content.Children.Add(Horizontal(new TextBlock
         {
-            Text = segment.Text, Style = (Style)Resources["CodeText"], Margin = new Thickness(12, 8, 12, 10)
-        });
+            TextWrapping = TextWrapping.NoWrap, Text = segment.Text, Style = (Style)Resources["CodeText"], Margin = new Thickness(12, 8, 12, 10)
+        }));
         return new Border { Style = (Style)Resources["CodeBlock"], Child = content };
     }
 

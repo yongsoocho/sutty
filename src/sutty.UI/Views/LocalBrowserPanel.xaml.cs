@@ -35,6 +35,29 @@ public sealed partial class LocalBrowserPanel : UserControl, IDisposable
         UpdateState();
     }
 
+    public event EventHandler? ConnectSshRequested;
+
+    /// <summary>Room after the path for the side panel's close button.</summary>
+    public double HeaderEndSpace
+    {
+        set => PathBox.Margin = new Thickness(0, 0, value, 0);
+    }
+
+    /// <summary>Names the shell on the path, and offers an SSH connection where one can be used.</summary>
+    public void SetShell(string identity, string description, bool canConnectSsh)
+    {
+        ToolTipService.SetToolTip(PathBox, description);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PathBox, identity);
+        ConnectSshButton.Visibility = canConnectSsh ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ConnectSsh_Click(object sender, RoutedEventArgs e) =>
+        ConnectSshRequested?.Invoke(this, EventArgs.Empty);
+
+    // The narrowest panel has room for the words or the icon, not for both.
+    private void Tools_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ConnectSshIcon.Visibility = e.NewSize.Width >= (Loc.IsKorean ? 278 : 298) ? Visibility.Visible : Visibility.Collapsed;
+
     public Task FollowWorkingDirectoryAsync(string directory, bool force = false)
     {
         if (_disposed) return Task.CompletedTask;
