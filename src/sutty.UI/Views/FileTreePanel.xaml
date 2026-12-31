@@ -427,7 +427,7 @@
                             </ListView.ItemTemplate>
                         </ListView>
 
-                        <ProgressRing x:Name="LoadingRing" Width="28" Height="28"
+                        <controls:LoadingLogo x:Name="LoadingRing" LogoSize="48" DelayMs="500"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsActive="False" />
                         <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Spacing="8" Visibility="Collapsed">

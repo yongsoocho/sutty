@@ -483,6 +483,7 @@ namespace sutty.UI.Views
         private void ApplyState(SessionState state, bool initial = false)
         {
             if (IsDetached) return;
+            TerminalSurface.SetConnecting(state == SessionState.Connecting);
             var info = Session.Info;
 
             if (state == SessionState.Connected) _wasConnected = true;

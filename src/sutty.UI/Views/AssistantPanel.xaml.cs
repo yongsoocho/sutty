@@ -32,8 +32,6 @@ public sealed partial class AssistantPanel : UserControl
     {
         _capture = capture;
         InitializeComponent();
-        Loaded += (_, _) => UpdateTypingAnimation();
-        Unloaded += (_, _) => TypingPulse.Stop();
         SizeChanged += (_, args) =>
         {
             Composer.MaxHeight = Math.Max(90, args.NewSize.Height * 0.65);
@@ -383,7 +381,7 @@ public sealed partial class AssistantPanel : UserControl
     private void ClearConversation()
     {
         _history.Clear();
-        TypingPulse.Stop();
+        ReplyLogo.IsActive = false;
         Typing.Visibility = Visibility.Collapsed;
         Messages.Children.Clear();
         Welcome.Visibility = Visibility.Visible;
@@ -609,14 +607,6 @@ public sealed partial class AssistantPanel : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch
     };
 
-    private void UpdateTypingAnimation()
-    {
-        if (IsLoaded && Typing.Visibility == Visibility.Visible && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
-            TypingPulse.Begin();
-        else
-            TypingPulse.Stop();
-    }
-
     private void ShowPending(StackPanel block, string question)
     {
         Welcome.Visibility = Attachment.Visibility = Visibility.Collapsed;
@@ -625,7 +615,7 @@ public sealed partial class AssistantPanel : UserControl
         foreach (var file in _files) block.Children.Add(SentFile(file));
         block.Children.Add(Bubble("PromptTemplate", question));
         Typing.Visibility = Visibility.Visible;
-        UpdateTypingAnimation();
+        ReplyLogo.IsActive = true;
         block.Loaded += RevealTyping;
         Messages.Children.Add(block);
     }
@@ -759,7 +749,7 @@ public sealed partial class AssistantPanel : UserControl
         }
         finally
         {
-            TypingPulse.Stop();
+            ReplyLogo.IsActive = false;
             Typing.Visibility = Visibility.Collapsed;
             if (!_closed && pendingTurn != null)
             {
