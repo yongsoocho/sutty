@@ -148,6 +148,75 @@
     redraw.push(draw);
   }
 
+  // Every grey text below is what the app's own dictionary (autosuggest/commands.json)
+  // offers for that input: [typed length from which it shows, full command].
+  const examples = [
+    { type: 'df', offers: [[2, 'df -h']],
+      out: 'Filesystem  Size  Used Avail Use% Mounted on\n/dev/sda2    80G   31G   49G  39% /\n/dev/sdb1   500G  212G  288G  43% /data' },
+    { type: 'kubectl get e', offers: [[2, 'kubectl '], [7, 'kubectl get pods'], [13, 'kubectl get events --sort-by=.lastTimestamp']],
+      out: 'LAST SEEN  TYPE    REASON     OBJECT\n3m         Normal  Scheduled  pod/web-7d9f\n2m         Normal  Pulled     pod/web-7d9f\n2m         Normal  Started    pod/web-7d9f' },
+    { type: 'ps -eo c', offers: [[2, 'ps -ef'], [6, 'ps -eo pid,ppid,cmd,%mem,%cpu --sort=-%cpu | head'], [8, 'ps -eo comm | sort | uniq -c | sort -rn | head -20']],
+      out: '      8 nginx\n      4 php-fpm\n      2 sshd\n      1 systemd' },
+  ];
+
+  // Plays only while on screen. With reduced motion the still picture in the markup stays.
+  function suggestDemo(app) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const [typed, ghost, out] = ['typed', 'ghost', 'out'].map((name) => app.querySelector(`[data-${name}]`));
+    const button = document.getElementById('suggest-pause');
+    let visible = false;
+    let paused = false;
+    let resume = () => {};
+    const wait = async (ms) => {
+      await new Promise((done) => { setTimeout(done, ms); });
+      while (paused || !visible) await new Promise((done) => { resume = done; });
+    };
+    const press = async (name) => {
+      const keys = all(`[data-key=${name}]`);
+      for (const key of keys) key.classList.add('down');
+      await wait(260);
+      for (const key of keys) key.classList.remove('down');
+    };
+
+    async function play() {
+      for (let at = 0; ; at = (at + 1) % examples.length) {
+        const { type, offers, out: result } = examples[at];
+        typed.textContent = ghost.textContent = out.textContent = '';
+        await wait(700);
+        for (let n = 1; n <= type.length; n += 1) {
+          typed.textContent = type.slice(0, n);
+          const offer = offers.findLast(([from]) => from <= n);
+          ghost.textContent = offer ? offer[1].slice(n) : '';
+          await wait(130);
+        }
+        await wait(1100);
+        const filled = document.createElement('span');
+        filled.className = 'filled';
+        filled.textContent = ghost.textContent;
+        ghost.textContent = '';
+        typed.append(filled);
+        await press('accept');
+        await wait(1300);
+        filled.className = '';
+        out.textContent = `\n${result}`;
+        await press('enter');
+        await wait(2400);
+      }
+    }
+
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      paused = !paused;
+      button.toggleAttribute('data-paused', paused);
+      resume();
+    });
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      resume();
+    }, { threshold: 0.3 }).observe(app);
+    wait(0).then(play);
+  }
+
   function contents(toc) {
     const links = all('a', toc);
     const sections = links.map((link) => document.querySelector(link.hash));
@@ -171,6 +240,8 @@
     }
     const form = document.getElementById('builder');
     if (form) builder(form);
+    const demo = document.getElementById('suggest-demo');
+    if (demo) suggestDemo(demo);
     const toc = document.querySelector('.toc');
     if (toc) contents(toc);
 

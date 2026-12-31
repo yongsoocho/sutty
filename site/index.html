@@ -183,6 +183,28 @@ Gi1/0/3   <u>notconnect</u>   20     auto
   </div>
 </div></section>
 
+<section class="band soft" id="suggest"><div class="wrap suggest">
+  <div>
+    <h2><span lang="en">Just press <span class="nb"><span data-os="win">Ctrl</span><span data-os="mac">Control</span> + ;</span> to finish the command</span><span lang="ko"><span class="nb"><span data-os="win">Ctrl</span><span data-os="mac">Control</span> + ;</span> 한 번이면<br>명령어 완성</span></h2>
+    <p class="lead"><span lang="en">Start typing and the rest of the command appears in grey. Press the shortcut to fill it in. Nothing runs until you press Enter.</span><span lang="ko">입력을 시작하면 이어질 명령이 흐리게 나타납니다. 단축키를 누르면 나머지가 채워지고, 실행은 Enter로 직접 합니다.</span></p>
+    <div class="keys" aria-hidden="true">
+      <div><span class="key" data-key="accept"><span data-os="win">Ctrl</span><span data-os="mac">Control</span></span><span class="plus">+</span><span class="key" data-key="accept">;</span><small><span lang="en">Complete</span><span lang="ko">완성</span></small></div>
+      <div><span class="key" data-key="enter">Enter</span><small><span lang="en">Run</span><span lang="ko">실행</span></small></div>
+    </div>
+  </div>
+  <div>
+    <div class="app" id="suggest-demo" role="img" aria-label="Illustration: typing kubectl get e shows the rest of kubectl get events --sort-by=.lastTimestamp in grey, and the shortcut fills it in" data-label-ko="예시 화면: kubectl get e까지 입력하면 kubectl get events --sort-by=.lastTimestamp의 나머지가 흐리게 나타나고, 단축키를 누르면 채워집니다">
+      <div class="bar"><img src="assets/icon.svg" alt=""><span class="tab on dot">web-01</span><span class="tab dot">db-01</span></div>
+      <div class="stat"><span>SSH · deploy@web-01.example</span><span class="pill">CONNECTED</span></div>
+      <div class="term"><b>deploy@web-01</b>:<i>~</i>$ <em data-typed>kubectl get e</em><span class="caret"></span><span class="ghost" data-ghost>vents --sort-by=.lastTimestamp</span><span data-out></span></div>
+    </div>
+    <div class="under">
+      <p><span lang="en">Illustration with sample data</span><span lang="ko">예시 데이터로 그린 화면</span></p>
+      <button type="button" class="pause" id="suggest-pause" hidden><span data-when="playing"><span lang="en">Pause animation</span><span lang="ko">애니메이션 멈춤</span></span><span data-when="paused"><span lang="en">Play animation</span><span lang="ko">애니메이션 재생</span></span></button>
+    </div>
+  </div>
+</div></section>
+
 <section class="band" id="launch"><div class="wrap">
   <h2><span lang="en">Open a server with one command</span><span lang="ko">명령어 한 줄로 서버 열기</span></h2>
   <p class="lead" lang="en">Other programs, shortcuts and scripts can start Sutty over SSH, SFTP or Telnet. Each request opens as a new tab in the same window.</p>
