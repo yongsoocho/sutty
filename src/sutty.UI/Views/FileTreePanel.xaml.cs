@@ -59,6 +59,7 @@ public sealed partial class FileTreePanel : UserControl
     private string _remoteTarget = "";
     private double _headerEndSpace;
     private bool _remoteHeaderPinned;
+    private Grid? _expandedQueueHeader;
 
     /// <summary>The saved name of the server. The address alone is shown when there is none.</summary>
     public string ServerName
@@ -83,13 +84,32 @@ public sealed partial class FileTreePanel : UserControl
         }
     }
 
+    // The dashboard queue already lists the transfers. Keep the session's own resume
+    // action beside the queue toggle, including when the queue filters hide its jobs.
+    internal void SetExpandedQueueHeader(Grid? header)
+    {
+        if (ReferenceEquals(header, _expandedQueueHeader)) return;
+        (_expandedQueueHeader ?? TransfersHeader).Children.Remove(ResumeRestoredButton);
+        _expandedQueueHeader = header;
+        ResumeRestoredButton.Margin = header is null ? default : new Thickness(0, 0, 12, 0);
+        (header ?? TransfersHeader).Children.Add(ResumeRestoredButton);
+        UpdateTransferCard();
+        UpdateBrowserLayout(BrowserViewport.ActualWidth, BrowserViewport.ActualHeight);
+    }
+
+    private void UpdateTransferCard() =>
+        TransfersPanel.Visibility = _expandedQueueHeader is null && Transfers.Count > 0
+            ? Visibility.Visible : Visibility.Collapsed;
+
     private void BrowserViewport_SizeChanged(object sender, SizeChangedEventArgs e)
         => UpdateBrowserLayout(e.NewSize.Width, e.NewSize.Height);
 
     private void UpdateBrowserLayout(double width, double height)
     {
         var wide = width >= 900;
-        BrowserLayout.Height = Math.Max(wide ? 320 : 560, height);
+        // With the queue open, let both stacked lists fit above it before resorting to scrolling.
+        var stackedMinimum = _expandedQueueHeader is null ? 560 : 400;
+        BrowserLayout.Height = Math.Max(wide ? 320 : stackedMinimum, height);
         TransferActionsColumn.Width = wide ? new GridLength(170) : new GridLength(0);
         RemoteBrowserColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         TransferActionsRow.Height = wide ? new GridLength(0) : GridLength.Auto;
@@ -128,6 +148,7 @@ public sealed partial class FileTreePanel : UserControl
     public FileTreePanel()
     {
         InitializeComponent();
+        Transfers.CollectionChanged += (_, _) => UpdateTransferCard();
         UpdateColumnHeaders();
         RefreshRemoteTargetIdentity();
         InitializeRemoteEditing();
@@ -459,7 +480,7 @@ public sealed partial class FileTreePanel : UserControl
             foreach (var transfer in Transfers.Where(item => !item.IsActive))
                 transfer.Dispose();
             Transfers.Clear();
-            TransfersPanel.Visibility = Visibility.Collapsed;
+            ResumeRestoredButton.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -1615,8 +1636,6 @@ public sealed partial class FileTreePanel : UserControl
         }
 
         ReconcileRestoredTransferRows(jobs);
-        if (jobs.Count > 0)
-            TransfersPanel.Visibility = Visibility.Visible;
         if (_transferQueue.DamagedCopyPath is { } damaged && damaged != _shownDamagedQueue)
         {
             _shownDamagedQueue = damaged;
@@ -1955,7 +1974,6 @@ public sealed partial class FileTreePanel : UserControl
         var transfer = new SftpTransferItemVm(
             name, source, destination, size, direction, queueJobId);
         Transfers.Add(transfer);
-        TransfersPanel.Visibility = Visibility.Visible;
         return transfer;
     }
 

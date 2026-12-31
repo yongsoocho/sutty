@@ -7,6 +7,7 @@
 - [Windows 기준과 macOS 작업 지침](figma.md): 창 크기 규칙, 단축키, 색과 치수, 결정할 것, Figma 노드
 - [표준 관리 규칙](standards.md)
 - [화면별 작성 템플릿](screen-template.md)
+- [UI 점검 제안 2026-12-31](proposals/2026-12-31-ui-audit/README.md): AS-IS/TO-BE 도안, 6·10·11번 승인 (#410)
 
 | 화면 | 관련 명세 | 스크린샷 상태 |
 | --- | --- | --- |
