@@ -3,6 +3,9 @@ name: macOS CI
 on:
   workflow_dispatch:
   workflow_call:
+    secrets:
+      M2_DISPATCH:
+        required: false
 
 permissions:
   contents: read
@@ -12,7 +15,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 56
+    outputs:
+      local: ${{ steps.bridge.outputs.local }}
+    steps:
+      - id: bridge
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.user.login == 'yongsoocho' &&
+          github.event.pull_request.head.repo.full_name == 'yongsoocho/sutty' &&
+          github.actor == 'yongsoocho' && github.triggering_actor == 'yongsoocho'
+        env:
+          GH_TOKEN: ${{ secrets.M2_DISPATCH }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          [[ -n "$GH_TOKEN" ]] || exit 0
+          api=repos/yongsoocho/sutty-macos-ci/actions
+          call() { timeout 15 gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$@" 2>/dev/null; }
+          id=$(call "$api/workflows/build.yml/dispatches" -f ref=master -f "inputs[pr]=$PR" -f "inputs[sha]=$GITHUB_SHA" --jq .workflow_run_id) || exit 0
+          [[ "$id" =~ ^[0-9]+$ ]] || exit 0
+          run="$api/runs/$id"
+          start=$SECONDS
+          active=false
+          while true; do
+            jobs=$(call "$run/jobs") || {
+              if $active; then exit 1; fi
+              call -X POST "$run/cancel" >/dev/null || true
+              exit 0
+            }
+            state=$(jq -r '[.jobs[] | select(.name=="Native app arm64") | (.conclusion // .status)][0] // "pending"' <<< "$jobs")
+            case "$state" in
+              success) echo local=true >> "$GITHUB_OUTPUT"; exit 0 ;;
+              in_progress) active=true ;;
+              failure|timed_out) echo 'M2 build failed'; exit 1 ;;
+              skipped|cancelled) if $active; then exit 1; fi; exit 0 ;;
+            esac
+            if ! $active && (( SECONDS-start >= 60 )); then
+              call -X POST "$run/cancel" >/dev/null || true
+              exit 0
+            fi
+            sleep 6
+          done
+
   app:
+    needs: route
+    if: needs.route.outputs.local != 'true'
     # Apple silicon only. This runner has an M1, the oldest one that Sutty supports.
     name: Native app arm64
     runs-on: macos-15
@@ -22,6 +72,8 @@ jobs:
         working-directory: macOS
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Check platform isolation
         working-directory: .
