@@ -412,5 +412,8 @@
             ResizeDirection="Columns"
             Visibility="Collapsed" />
 
+        <controls:LoadingLogo x:Name="StartupLogo" Grid.RowSpan="2" Grid.ColumnSpan="3"
+                              Canvas.ZIndex="100" Background="{ThemeResource AppBg}"
+                              LogoSize="96" DelayMs="300" />
     </Grid>
 </Window>

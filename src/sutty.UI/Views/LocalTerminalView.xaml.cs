@@ -341,6 +341,7 @@ public sealed partial class LocalTerminalView : UserControl
             if (Volatile.Read(ref _closed) != 0)
                 return;
 
+            TerminalSurface.SetConnecting(state == TerminalState.Opening);
             UpdateTerminalStatus(state);
             // Say why, in the tab. A tooltip on the status alone is easy to miss.
             if (IsTelnet && state == TerminalState.Failed)
