@@ -52,11 +52,12 @@ const neverForms = [
   /^git (push .*(-f\b|--force)|reset --hard|clean\b|branch -D\b)/,
   /^(kubectl|oc) delete (ns|namespace|namespaces|node|nodes|pv|crd|all)\b/, /^(kubectl|oc) delete .*--grace-period=0/,
   /^(iptables|ip6tables) .*(-F|--flush|-X)\b/, /^ceph osd pool (delete|rm)\b/, /^(hdfs|hadoop) .*-rm\b/,
-  // A whole server or VM going down, restarting or being re-imaged, target typed or not.
+  // P02: a whole server or VM stopping, restarting, pausing, being deleted or re-imaged, target typed or not.
   /^openstack server (stop|reboot|rebuild|shelve|pause|suspend|delete)\b/, /^virsh (shutdown|reboot|reset|suspend|destroy)\b/,
   /^aws ec2 (stop|reboot|terminate)-instances\b/, /^az (vm|vmss) (stop|restart|deallocate|redeploy|reimage|delete)\b/,
   /^gcloud compute instances (stop|reset|suspend|delete)\b/, /^oci compute instance (action|terminate)\b/,
-  /^vagrant (halt|reload|suspend)\b/, /^nova (stop|reboot|rebuild)\b/,
+  /^vagrant (halt|reload|suspend|destroy)\b/, /^nova (stop|reboot|rebuild|pause|suspend|delete)\b/,
+  /^(openstack server|virsh|az vm|gcloud compute instances) .*\b(terminate|poweroff|power-off)\b/,
   /^(terraform|tofu) state rm\b/, /^aws .*\b(terminate-instances|delete-[a-z-]+|rb)\b/, /^(rsync) .*--delete/
 ];
 

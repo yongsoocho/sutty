@@ -57,7 +57,8 @@
 
   // input: what is on the input line after the prompt, exactly as shown.
   // previous: the result shown for the shorter input, if any. While it still continues the
-  // input it stays, so typing along a suggestion never swaps it for another one.
+  // input it stays, so typing along a suggestion never swaps it for another one. Only a finished
+  // command name (P01) comes before it.
   // Returns { entry, suffix, change } or null. suffix is the only text an accept may send.
   function suggest(index, input, previous) {
     if (!index || !Array.isArray(index.lists) || typeof input !== 'string' || !printable.test(input)) return null;
@@ -74,25 +75,25 @@
     // An empty or blank remainder is nothing to show: the entry is skipped, not the search.
     const continues = row => row.key.startsWith(key) && rest(row.text).trim() !== '';
 
+    // P01: the input is a registered command's whole name. Only that command's own entries may
+    // follow, lookups first, even when a suggestion for a longer name was on display ("wh" showed
+    // "whoami"; "who" now offers "who -b"). With nothing of its own to show ("vi", "cd", "mv"),
+    // nothing is shown: a finished name is never run on into another command.
+    if (index.names && index.names.has(key)) {
+      for (let at = 0; at < index.lists.length; at += 1) {
+        const own = index.lists[at].find(row => row.name === key && continues(row));
+        if (own) return { entry: own.text, suffix: rest(own.text), change: at === 1 };
+      }
+      return null;
+    }
     if (previous && typeof previous.entry === 'string') {
       const kept = { text: previous.entry, key: index.fold(previous.entry) };
       if (index.known.has(kept.key) && continues(kept)) {
         return { entry: kept.text, suffix: rest(kept.text), change: previous.change === true };
       }
     }
-    // The input is a registered command's whole name and that command has nothing more to offer
-    // ("vi", "cd"): say nothing, rather than run the finished name on into another command.
-    if (index.names && index.names.has(key) &&
-        !index.lists.some(list => list.some(row => row.name === key && continues(row)))) return null;
     for (let at = 0; at < index.lists.length; at += 1) {
-      let found = null;
-      for (const row of index.lists[at]) {
-        if (!continues(row)) continue;
-        // The input is this command's whole name: its own entries come before a longer name
-        // that merely starts the same way ("ls" offers "ls -al", not "lsblk").
-        if (row.name === key) { found = row; break; }
-        found = found || row;
-      }
+      const found = index.lists[at].find(continues);
       if (found) return { entry: found.text, suffix: rest(found.text), change: at === 1 };
     }
     return null;

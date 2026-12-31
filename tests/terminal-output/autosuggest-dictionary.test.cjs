@@ -70,14 +70,21 @@ test('specification examples: one suffix from two characters, the typed name is 
   assert.equal(suffix(unix, 'tail -f'), ' /var/log/messages');
 });
 
-test('a suggestion being followed stays; the whole-name rule applies to a fresh search', () => {
+test('a suggestion being followed stays, until the input is a finished command name (P01)', () => {
   const first = search.suggest(unix, 'wh');
   assert.equal(first.entry, 'whoami');
-  assert.equal(search.suggest(unix, 'who', first).entry, 'whoami');
-  assert.equal(search.suggest(unix, 'who').entry, 'who -b');
+  assert.equal(search.suggest(unix, 'who', first).entry, 'who -b');
+  assert.equal(search.suggest(unix, 'whoa', first).entry, 'whoami');
   assert.equal(search.suggest(unix, 'whi', first).entry, 'which ');
+  const docker = search.suggest(unix, 'docker p');
+  assert.equal(docker.entry, 'docker ps');
+  assert.equal(search.suggest(unix, 'docker pu').entry, 'docker pull ');
+  // Following along keeps what is shown, even where a fresh search would pick something else.
+  const kept = search.createIndex({ sets: { unix: { lookup: ['abc one', 'abd two'], change: [] } } }, 'unix');
+  assert.equal(search.suggest(kept, 'ab', { entry: 'abd two' }).entry, 'abd two');
+  assert.equal(search.suggest(kept, 'ab').entry, 'abc one');
   // A previous result that is not in the dictionary is not trusted.
-  assert.equal(search.suggest(unix, 'df', { entry: 'df -h; reboot' }).entry, 'df -h');
+  assert.equal(search.suggest(unix, 'ps -', { entry: 'ps -ef; reboot' }).entry, 'ps -ef');
 });
 
 test('order comes from the arrays: group, command, tail, first of equal texts', () => {
@@ -120,7 +127,9 @@ test('catastrophic commands, forced or widened forms and joining syntax are refu
     ['virsh', 'shutdown {domain}'], ['virsh', 'reboot {domain}'], ['aws', 'ec2 stop-instances --instance-ids {ids}'],
     ['aws', 'ec2 reboot-instances --instance-ids {ids}'], ['az', 'vm stop -g {group}'], ['az', 'vm restart -g {group}'],
     ['az', 'vm deallocate -g {group}'], ['gcloud', 'compute instances stop {instance}'], ['gcloud', 'compute instances reset {instance}'],
-    ['vagrant', 'halt'], ['vagrant', 'reload'], ['docker', 'system prune'], ['docker', 'rm -f {container}'],
+    ['vagrant', 'halt'], ['vagrant', 'reload'], ['openstack', 'server pause {server}'], ['openstack', 'server suspend {server}'],
+    ['openstack', 'server delete {server}'], ['virsh', 'suspend {domain}'], ['virsh', 'reset {domain}'],
+    ['aws', 'ec2 terminate-instances --instance-ids {ids}'], ['az', 'vm delete -g {group}'], ['gcloud', 'compute instances delete {instance}'], ['docker', 'system prune'], ['docker', 'rm -f {container}'],
     ['docker', 'compose down -v'], ['git', 'push --force'], ['git', 'push -f'], ['git', 'reset --hard'], ['git', 'clean -fd'],
     ['terraform', 'destroy'], ['terraform', 'apply -auto-approve'], ['virsh', 'destroy {domain}'], ['apt', 'install -y {package}'],
     ['chmod', '-R 777 {path}'], ['crontab', '-r'], ['iptables', '-F'], ['rsync', '-avz --delete {source} {target}'],
@@ -201,12 +210,15 @@ test('a change entry is never shown while a lookup continues the same input', ()
       const input = text.slice(0, length);
       const found = search.suggest(unix, input);
       // Nothing at all is also fine: a finished name whose own entries have nothing to show.
-      if (found && search.suggest(lookupOnly, input)) assert.equal(found.change, false, input);
+      // A finished name is the one exception: its own entries come before any other command's (P01).
+      if (found && !unix.names.has(input) && search.suggest(lookupOnly, input)) assert.equal(found.change, false, input);
     }
   }
-  // Even when the change entry is the typed name's own and the lookup belongs to a longer name.
+  // P01 comes first: a finished name keeps to its own entries, lookups before changes among them.
   const mixed = search.createIndex({ sets: { unix: { lookup: ['tarsum -c'], change: ['tar -xzvf '] } } }, 'unix');
-  assert.equal(search.suggest(mixed, 'tar').entry, 'tarsum -c');
+  assert.equal(search.suggest(mixed, 'tar').entry, 'tar -xzvf ');
+  assert.equal(search.suggest(mixed, 'ta').entry, 'tarsum -c');
+  assert.equal(search.suggest(unix, 'tar').entry, 'tar -tzvf ');
 });
 
 test('sudo before a command is passed over, and nothing else is', () => {
@@ -229,7 +241,7 @@ test('every packaged entry is offered text only, and all but the documented one 
   }
 });
 
-test('a finished command name with nothing more to offer is not run on into another command', () => {
+test('P01: a finished command name keeps to its own entries, or to nothing', () => {
   for (const input of ['vi', 'vim', 'cd', 'mv', 'sudo vi']) assert.equal(suffix(unix, input), null, input);
   assert.equal(search.suggest(unix, 'vir').entry, 'virsh list --all');
   assert.equal(search.suggest(unix, 'mvn').entry, 'mvn -v');
@@ -250,7 +262,8 @@ test('everyday commands outrank nothing but are reachable: lookups first, then o
 });
 
 test('no server or VM power command is offered, while services and starts still are', () => {
-  for (const input of ['openstack server rebo', 'openstack server sto', 'openstack server rebu', 'aws ec2 rebo', 'aws ec2 sto',
+  for (const input of ['openstack server rebo', 'openstack server sto', 'openstack server rebu', 'openstack server pa', 'openstack server su',
+    'openstack server de', 'virsh su', 'vagrant su', 'aws ec2 rebo', 'aws ec2 sto',
     'aws ec2 term', 'az vm sto', 'az vm res', 'az vm dea', 'gcloud compute instances sto', 'virsh shu', 'virsh reb', 'vagrant ha',
     'shut', 'rebo', 'powero', 'systemctl reb', 'systemctl pow']) {
     assert.equal(search.suggest(unix, input), null, input);
