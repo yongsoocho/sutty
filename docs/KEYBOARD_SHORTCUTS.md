@@ -2,6 +2,8 @@
 
 > **공통 기획 / Common specification:** [PRODUCT_SPEC.md §4](PRODUCT_SPEC.md#4-단축키입력--keyboard-contract). 아래 Windows 상세 매핑과 [macOS 대응표](../macOS/FEATURE_PARITY.md)는 같은 사용자 동작의 플랫폼 구현을 설명한다.
 
+> **Standard 1.0.0 예정 (R17 최종 확정, 현재 릴리즈 미포함):** Windows `Ctrl+;` / macOS `Control+;` (⌃;) — 실제로 보이는 유효 후보가 있을 때만 수락 조합을 소비해 접미사만 한 번 입력. 그 외 기존 키 처리 유지. 사용자 변경 가능(기본값 권장), 기존 Terminal 단축키 설정 사용. 모든 상세 조건과 QA는 [R17](PRODUCT_SPEC.md#r17--standard-100-터미널-인라인-자동완성) 기준; 아래 현재 구현 매핑은 바꾸지 않는다.
+
 
 | Shortcut | 한국어 | English |
 | --- | --- | --- |
