@@ -12,7 +12,7 @@
     mc:Ignorable="d">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <Grid RowSpacing="10">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -21,7 +21,7 @@
         </Grid.RowDefinitions>
 
         <!--  헤더  -->
-        <StackPanel Spacing="5">
+        <StackPanel Spacing="5" Margin="0,0,0,10" Visibility="{x:Bind HeaderVisibility}">
             <TextBlock
                 FontSize="15"
                 FontWeight="SemiBold"
@@ -40,17 +40,23 @@
         <AutoSuggestBox
             x:Name="SearchBox"
             Grid.Row="1"
+            Margin="0,0,0,10"
             MinHeight="36"
             CornerRadius="7"
             FontSize="12.5"
             PlaceholderText="{x:Bind h:Loc.T('명령어 검색...', 'Search commands...')}"
             QueryIcon="Find"
-            TextChanged="SearchBox_TextChanged" />
+            TextChanged="SearchBox_TextChanged">
+            <AutoSuggestBox.Resources>
+                <Thickness x:Key="TextControlThemePadding">10,8,6,7</Thickness>
+            </AutoSuggestBox.Resources>
+        </AutoSuggestBox>
 
         <!--  새 명령 추가  -->
         <Expander
             x:Name="AddExpander"
             Grid.Row="2"
+            Margin="0,0,0,10"
             HorizontalAlignment="Stretch"
             HorizontalContentAlignment="Stretch"
             Background="{ThemeResource CardBg}"
@@ -125,6 +131,7 @@
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource TextPrimary}"
                                             Text="{x:Bind Name, Mode=OneWay}"
+                                            ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}"
                                             TextTrimming="CharacterEllipsis" />
                                         <!--  실행 (자리표시자가 있으면 입력칸이 펼쳐짐)  -->
                                         <Button

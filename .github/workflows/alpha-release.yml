@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       acceptance_commit:
-        description: Commit on main containing the reviewed live-evidence bundle
+        description: Commit on develop containing the reviewed live-evidence bundle
         required: true
         type: string
       evidence_manifest_path:
@@ -60,7 +60,7 @@ jobs:
           EVIDENCE_MANIFEST_PATH: ${{ inputs.evidence_manifest_path }}
           PACKAGE_EVIDENCE_MANIFEST_PATH: ${{ inputs.package_evidence_manifest_path }}
         run: |
-          if ($env:GITHUB_REF -cne 'refs/heads/main') { throw 'Alpha promotion must be dispatched from refs/heads/main.' }
+          if ($env:GITHUB_REF -cne 'refs/heads/develop') { throw 'Alpha promotion must be dispatched from refs/heads/develop.' }
           $tagPattern = '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.(?<alpha>[0-9]+)$'
           $tagMatch = [regex]::Match($env:CANDIDATE_TAG, $tagPattern)
           if (-not $tagMatch.Success) { throw 'Promotion tag is not a supported Alpha tag.' }
@@ -131,8 +131,8 @@ jobs:
           if ([string]$run.event -cne 'workflow_dispatch' -or [string]$run.status -cne 'completed' -or [string]$run.conclusion -cne 'success') {
             throw 'The candidate workflow run is not a completed successful manual run.'
           }
-          if ([string]$run.head_repository.full_name -cne $repository -or [string]$run.head_branch -cne 'main' -or [string]$run.head_sha -cnotmatch '^[0-9a-f]{40}$') {
-            throw 'The candidate workflow run does not identify an exact commit from this repository main branch.'
+          if ([string]$run.head_repository.full_name -cne $repository -or [string]$run.head_branch -cne 'develop' -or [string]$run.head_sha -cnotmatch '^[0-9a-f]{40}$') {
+            throw 'The candidate workflow run does not identify an exact commit from this repository develop branch.'
           }
           if ([int]$run.run_attempt -ne [int]$env:CANDIDATE_RUN_ATTEMPT) { throw 'The candidate workflow run attempt does not match the promotion input.' }
 
@@ -191,8 +191,8 @@ jobs:
           $acceptanceHead = (& git -C .\acceptance rev-parse HEAD).Trim()
           if ($LASTEXITCODE -ne 0 -or $acceptanceHead -cne $env:ACCEPTANCE_COMMIT) { throw 'The checked-out acceptance source does not match acceptance_commit.' }
 
-          & git -C .\acceptance merge-base --is-ancestor $env:ACCEPTANCE_COMMIT refs/remotes/origin/main
-          if ($LASTEXITCODE -ne 0) { throw 'acceptance_commit is not reachable from the current origin/main history.' }
+          & git -C .\acceptance merge-base --is-ancestor $env:ACCEPTANCE_COMMIT refs/remotes/origin/develop
+          if ($LASTEXITCODE -ne 0) { throw 'acceptance_commit is not reachable from the current origin/develop history.' }
           & git -C .\acceptance merge-base --is-ancestor $env:CANDIDATE_SHA $env:ACCEPTANCE_COMMIT
           if ($LASTEXITCODE -ne 0) { throw 'acceptance_commit does not descend from the exact candidate commit.' }
 
@@ -322,12 +322,12 @@ jobs:
             $PSNativeCommandUseErrorActionPreference = $false
             & gh auth setup-git
             if ($LASTEXITCODE -ne 0) { throw 'Could not configure authenticated Git access for the final ancestry check.' }
-            & git -C .\acceptance fetch --force --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
-            if ($LASTEXITCODE -ne 0) { throw 'Could not refresh origin/main immediately before publication.' }
+            & git -C .\acceptance fetch --force --no-tags origin '+refs/heads/develop:refs/remotes/origin/develop'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not refresh origin/develop immediately before publication.' }
             & git -C .\acceptance merge-base --is-ancestor $env:CANDIDATE_SHA $env:ACCEPTANCE_COMMIT
             if ($LASTEXITCODE -ne 0) { throw 'acceptance_commit no longer descends from the exact candidate commit.' }
-            & git -C .\acceptance merge-base --is-ancestor $env:ACCEPTANCE_COMMIT refs/remotes/origin/main
-            if ($LASTEXITCODE -ne 0) { throw 'acceptance_commit is no longer reachable from the current origin/main history.' }
+            & git -C .\acceptance merge-base --is-ancestor $env:ACCEPTANCE_COMMIT refs/remotes/origin/develop
+            if ($LASTEXITCODE -ne 0) { throw 'acceptance_commit is no longer reachable from the current origin/develop history.' }
           }
           finally {
             $PSNativeCommandUseErrorActionPreference = $previousNativeErrorPreference

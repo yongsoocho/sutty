@@ -334,6 +334,27 @@ namespace sutty.UI.Views
             CommitChangesNow(SettingChangeKind.Language);
         }
 
+        private void RefreshLanguage()
+        {
+            // The closed ComboBox caches the old string even after its items are localized.
+            var wasLoading = _loading;
+            _loading = true;
+            try
+            {
+                Bindings.Update();
+                foreach (var combo in new[] { SftpVerificationCombo, SftpConflictPolicyCombo })
+                {
+                    var selection = combo.SelectedIndex;
+                    combo.SelectedIndex = -1;
+                    combo.SelectedIndex = selection;
+                }
+            }
+            finally { _loading = wasLoading; }
+            KnownHostsPanel.RefreshLanguage();
+            ConnectionLogsPanel.RefreshLanguage();
+            SupportBundlePanel.RefreshLanguage();
+        }
+
         private void DarkModeToggle_Toggled(object sender, RoutedEventArgs e)
         {
             if (_loading)
@@ -745,7 +766,7 @@ namespace sutty.UI.Views
             var result = SettingsService.Save();
             if (!result.Succeeded)
             {
-                // Keep every dirty flag so "Save now" or the next edit can retry the
+                // Keep every dirty flag so "Retry save" or the next edit can retry the
                 // complete in-memory settings snapshot. No persistence exception escapes
                 // this dispatcher callback.
                 _pendingChanges |= changes;
@@ -756,12 +777,7 @@ namespace sutty.UI.Views
             _pendingChanges &= ~changes;
 
             if (changes.HasFlag(SettingChangeKind.Language))
-            {
-                Bindings.Update();
-                KnownHostsPanel.RefreshLanguage();
-                ConnectionLogsPanel.RefreshLanguage();
-                SupportBundlePanel.RefreshLanguage();
-            }
+                RefreshLanguage();
 
             ShowSaveStatus("자동 저장됨", "Saved automatically", "StatusGreen");
 
@@ -790,12 +806,17 @@ namespace sutty.UI.Views
                     ("저장 실패 — 다시 시도하세요.", "Save failed — try again."),
             };
 
-            ShowSaveStatus(ko, en, "StatusRed");
+            SavedText.Visibility = Visibility.Collapsed;
+            SaveErrorText.Text = Loc.T(ko, en);
+            RetrySaveButton.Visibility = error is SettingsFileUnreadException ? Visibility.Collapsed : Visibility.Visible;
+            SaveErrorBar.Visibility = Visibility.Visible;
             System.Diagnostics.Debug.WriteLine($"Settings save failed: {error}");
         }
 
         private void ShowSaveStatus(string korean, string english, string brushKey)
         {
+            if (_pendingChanges == SettingChangeKind.None)
+                SaveErrorBar.Visibility = Visibility.Collapsed;
             SavedText.Text = Loc.T(korean, english);
             SavedText.Foreground = ThemeResources.Brush(this, brushKey);
             SavedText.Visibility = Visibility.Visible;

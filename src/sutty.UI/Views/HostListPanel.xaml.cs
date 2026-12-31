@@ -274,8 +274,9 @@ public sealed partial class HostListPanel : UserControl
             if (original is null || original.IsExternalCommand) return;
             var name = new TextBox { Header = Helpers.Loc.T("이름", "Name"), Text = original.DisplayName, MaxLength = 128 };
             var group = new TextBox { Header = Helpers.Loc.T("그룹", "Group"), Text = original.GroupName, MaxLength = 64 };
+            // WinUI truncates Text at the first newline if AcceptsReturn is still false.
             var tags = new TextBox { Header = Helpers.Loc.T("태그 (줄마다 하나, 최대 16개)", "Tags (one per line, up to 16)"),
-                Text = string.Join(Environment.NewLine, original.Tags), AcceptsReturn = true, MaxHeight = 120 };
+                AcceptsReturn = true, Text = string.Join(Environment.NewLine, original.Tags), MaxHeight = 120 };
             var environments = new[] { HostEnvironments.Unclassified, HostEnvironments.Development,
                 HostEnvironments.Staging, HostEnvironments.Production };
             var environment = new ComboBox { Header = Helpers.Loc.T("환경", "Environment"),
@@ -287,10 +288,11 @@ public sealed partial class HostListPanel : UserControl
             fields.Children.Add(group);
             fields.Children.Add(tags);
             fields.Children.Add(environment);
-            var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = original.DisplayName,
+            var dialog = new ContentDialog { XamlRoot = XamlRoot,
+                Title = Helpers.Loc.T("이름·그룹·태그 편집", "Edit name, group and tags"),
                 Content = new ScrollViewer { Content = fields, MaxHeight = 440 },
                 PrimaryButtonText = Helpers.Loc.T("저장", "Save"), CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
-                DefaultButton = ContentDialogButton.Close };
+                DefaultButton = ContentDialogButton.Primary };
             if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
             if (!HostProfileStore.UpdateOrganization(original, name.Text, group.Text,
                     tags.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries), environments[environment.SelectedIndex]))

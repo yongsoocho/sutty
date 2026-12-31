@@ -19,6 +19,8 @@ public sealed partial class PaneView : UserControl
 
     internal TabView Tabs => TabStrip;
     internal FrameworkElement SplitButton => SplitMenuButton;
+    internal FrameworkElement NewTabMenuAnchor =>
+        AddTabButton is { IsLoaded: true, Visibility: Visibility.Visible } add ? add : TabStrip;
 
     internal event EventHandler? SplitMenuRequested;
     internal event EventHandler? RemoveRequested;
@@ -90,12 +92,15 @@ public sealed partial class PaneView : UserControl
         AutomationProperties.SetName(this, Loc.T("분할 영역", "Split pane"));
     }
 
+    // WinUI keeps the add button and its style inside the TabView template.
+    private Button? AddTabButton =>
+        VisualTreeHelper.GetChildrenCount(TabStrip) > 0 &&
+        VisualTreeHelper.GetChild(TabStrip, 0) is FrameworkElement root
+            ? root.FindName("AddButton") as Button : null;
+
     private void SplitMenuButton_Loaded(object sender, RoutedEventArgs args)
     {
-        // WinUI keeps TabViewButtonStyle private to its template.
-        if (VisualTreeHelper.GetChildrenCount(TabStrip) > 0 &&
-            VisualTreeHelper.GetChild(TabStrip, 0) is FrameworkElement root &&
-            root.FindName("AddButton") is Button add)
+        if (AddTabButton is { } add)
             SplitMenuButton.Style = add.Style;
     }
 

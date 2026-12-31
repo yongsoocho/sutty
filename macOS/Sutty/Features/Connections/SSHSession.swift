@@ -107,7 +107,7 @@ final class SSHSession: ObservableObject {
         organized(as: host)
     }
 
-    /// The warning before a command runs on a production server goes by these.
+    /// The saved host is filed differently. Remote edits show the environment, and a reconnection compares it.
     func organized(as host: HostProfile) { (request.environment, request.tags, request.group) = (host.environment, host.tags, host.groupName) }
 
     func note(_ stage: ConnectionStage, _ status: StageStatus) {

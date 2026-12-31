@@ -784,10 +784,23 @@ namespace sutty.UI.Views
         private void ShowDetailsPane()
         {
             RightPanelHost.Visibility = Visibility.Visible;
+            UpdatePanelTitle();
             ChatActions.Visibility = RightPanel.Content is ChatWorkspace ? Visibility.Visible : Visibility.Collapsed;
             UpdateDetailsPaneWidth();
             _navigation.SetDetailsPaneOpen(true);
             QueueRightPanelState();
+        }
+
+        private void UpdatePanelTitle()
+        {
+            PanelTitle.Text = RightPanel.Content switch
+            {
+                HomeDashboardPanel => Helpers.Loc.T("홈", "Home"),
+                Border { Child: HostListPanel } => Helpers.Loc.T("호스트", "Hosts"),
+                CommandsDashboardPanel => Helpers.Loc.T("명령 모음집", "Command library"),
+                _ => "",
+            };
+            PanelTitle.Visibility = PanelTitle.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void UpdateDetailsPaneWidth()
@@ -1114,7 +1127,7 @@ namespace sutty.UI.Views
 
         private static FrameworkElement WrapGlobalPage(FrameworkElement content) => new Border
         {
-            Padding = new Thickness(16),
+            Padding = new Thickness(16, 8, 16, 16),
             Child = content,
         };
 
@@ -2126,7 +2139,7 @@ namespace sutty.UI.Views
 
         private sealed record BroadcastTarget(
             MultiSlotVm Slot, ISshSession? Session, LocalTerminalView? LocalView,
-            BroadcastCommandMode Mode, string Identity, string Title, bool IsProduction, string TabSuffix, string? Encoding)
+            BroadcastCommandMode Mode, string Identity, string Title, string TabSuffix, string? Encoding)
         {
             public string CommandHeader(string command) =>
                 TabSuffix.Length == 0 ? $"$ {command}" : $"{Title} · {Identity}\n$ {command}";
@@ -2218,7 +2231,7 @@ namespace sutty.UI.Views
 
             var selectedTargets = selected.Select(slot => new BroadcastTarget(
                 slot, slot.View?.Session, slot.LocalView, slot.ExecutionMode,
-                slot.HostText, slot.DisplayTitle, slot.IsProduction, slot.TabSuffix, slot.View?.EncodingName)).ToArray();
+                slot.HostText, slot.DisplayTitle, slot.TabSuffix, slot.View?.EncodingName)).ToArray();
             var targets = BroadcastCommandExecution.SelectTargets(selectedTargets, target => target.Session?.Info).ToArray();
             var skipped = selectedTargets.Except(targets).ToArray();
             var terminalInputCount = targets.Count(target => target.Mode == BroadcastCommandMode.TerminalInput);
@@ -2234,7 +2247,7 @@ namespace sutty.UI.Views
             review.Children.Add(new TextBlock
             {
                 Text = string.Join("\n", targets.Select(target =>
-                    $"{(target.IsProduction ? "[PROD] " : "")}[{(target.Mode == BroadcastCommandMode.SshExec ? "SSH exec" : "Terminal input")}] {target.Title} · {target.Identity}")),
+                    $"[{(target.Mode == BroadcastCommandMode.SshExec ? "SSH exec" : "Terminal input")}] {target.Title} · {target.Identity}")),
                 TextWrapping = TextWrapping.Wrap,
                 IsTextSelectionEnabled = true,
             });
@@ -2306,51 +2319,6 @@ namespace sutty.UI.Views
             if (await preview.ShowThemedAsync() != ContentDialogResult.Primary) return null;
             var terminalInputApproved = terminalInputConsent?.IsChecked == true;
             if (terminalInputCount > 0 && !terminalInputApproved) return null;
-
-            var productionTargets = selectedTargets.Where(target => target.IsProduction).ToArray();
-            if (productionTargets.Length > 0)
-            {
-                var targetNames = string.Join("\n", productionTargets.Select(target => $"{target.Title} · {target.Identity}"));
-                var warning = new StackPanel { Spacing = 10 };
-                warning.Children.Add(new TextBlock
-                {
-                    Text = Helpers.Loc.T(
-                        $"운영(PROD)으로 표시한 세션 {productionTargets.Length}개가 포함되어 있습니다.",
-                        $"This broadcast includes {productionTargets.Length} session(s) marked as production."),
-                    Foreground = Helpers.ThemeResources.Brush(Root, "StatusRed"),
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    TextWrapping = TextWrapping.Wrap,
-                });
-                warning.Children.Add(new TextBlock
-                {
-                    Text = targetNames,
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextMuted"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-                warning.Children.Add(new TextBlock
-                {
-                    Text = command,
-                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextPrimary"),
-                    TextWrapping = TextWrapping.Wrap,
-                    IsTextSelectionEnabled = true,
-                });
-
-                var confirm = new ContentDialog
-                {
-                    Title = Helpers.Loc.T("PROD 브로드캐스트 확인", "Confirm PROD broadcast"),
-                    Content = new ScrollViewer { Content = warning, MaxHeight = 440,
-                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-                    PrimaryButtonText = Helpers.Loc.T(
-                        $"{targets.Length}개 세션에서 실행",
-                        $"Run on {targets.Length} sessions"),
-                    CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
-                    DefaultButton = ContentDialogButton.Close,
-                    XamlRoot = Content.XamlRoot,
-                };
-                if (await confirm.ShowThemedAsync() != ContentDialogResult.Primary)
-                    return null;
-            }
 
             if (_windowClosing || cancellationToken.IsCancellationRequested ||
                 targets.Any(target => target.Mode == BroadcastCommandMode.SshExec
@@ -2623,6 +2591,9 @@ namespace sutty.UI.Views
                     out var section))
             {
                 ActivateWorkspace(workspace, section);
+                // The previous page can still own focus until WinUI finishes showing the pane.
+                // Repeating Alt+9 should leave an already focused file control alone.
+                QueueActivePaneFocus(force: section == SessionWorkspaceSection.Terminal);
                 return;
             }
 
@@ -2801,7 +2772,7 @@ namespace sutty.UI.Views
                 .GetKeyStateForCurrentThread(key)
                 .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
-        private void ShowNewTabMenu() => NewTabMenu.ShowAt(ActivePaneView.Tabs);
+        private void ShowNewTabMenu() => NewTabMenu.ShowAt(ActivePaneView.NewTabMenuAnchor);
 
         private void NewSshConnection_Click(object sender, RoutedEventArgs e) => OpenNewSshConnection();
 
@@ -4910,6 +4881,7 @@ namespace sutty.UI.Views
                 foreach (var handle in PaneArea.Children.OfType<PaneBoundaryHandle>())
                     handle.RefreshLanguage();
                 MultiGrid.RefreshLanguage();
+                UpdatePanelTitle();
                 _homeDashboard?.RefreshLanguage();
                 foreach (var hosts in _hostPanels)
                     hosts.RefreshLanguage();

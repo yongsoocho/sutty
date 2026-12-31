@@ -13,8 +13,8 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBox x:Name="PathBox" MinHeight="40" Padding="10,7" FontFamily="Cascadia Mono, Consolas"
-                 FontSize="14" KeyDown="PathBox_KeyDown"
+        <TextBox x:Name="PathBox" MinHeight="30" Padding="8,6,8,5" FontFamily="Cascadia Mono, Consolas"
+                 FontSize="12" KeyDown="PathBox_KeyDown"
                  AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}" />
         <!--  One row, never wrapped: back, forward, parent, refresh, Explorer.  -->
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">

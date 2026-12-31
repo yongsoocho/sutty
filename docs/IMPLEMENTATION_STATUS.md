@@ -82,7 +82,7 @@ changes. This is Alpha 4 development work, not an exact published or signed cand
   remote-looking local browser. Existing stale-response and pinned-target protection remains.
 - Multi retains the 3×3 layout and 16-tab/two-page model, but commands select only connected
   Sutty SSH. Every run previews all endpoints, off-page/type counts and the exact command,
-  followed by extra PROD confirmation. Canceled/invalid requests retain drafts; the approved
+  in one review that is the same for every environment and tag. Canceled/invalid requests retain drafts; the approved
   set uses independent SSH exec without inheriting the visible PTY's directory/environment/sudo.
   A command has no time limit; only the user or a lost connection ends the wait. Cancellation requests,
   unknown outcomes, missing exit codes and truncated output remain explicit; no automatic replay.

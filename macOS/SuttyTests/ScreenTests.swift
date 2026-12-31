@@ -149,6 +149,47 @@ struct ScreenTests {
         }
     }
 
+    /// S06: opening the queue must not squeeze the local table below a single selectable row.
+    @Test(arguments: [480, 560, 780])
+    func anOpenQueueLeavesRoomForBothFileLists(_ height: Int) async throws {
+        let login = SSHLogin(endpoint: Endpoint(host: "example.test", port: 22)!, user: "me", method: .agent)
+        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: login))), title: { "" })
+        let fold = QueueFold()
+        fold.isOpen = true
+        let window = show(FileBrowserView(browser, queue: fold) { _ in }, size: NSSize(width: 316, height: CGFloat(height)))
+        defer { window.close() }
+        try await eventually("both file tables retain a selectable row inside the scrolling page") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let tables = all(NSTableView.self, in: window)
+            return [T("원격 파일 목록", "Remote file list"), T("로컬 파일 목록", "Local file list")].allSatisfy { label in
+                let table = tables.first { $0.accessibilityLabel() == label }
+                return (table?.enclosingScrollView?.frame.height ?? 0) >= 30
+            }
+        }
+    }
+
+    /// S06: a transfer that opens the queue leaves the files where they are. Only the user's own press scrolls to the queue.
+    @Test func aTransferOpensTheQueueWithoutMovingTheFiles() async throws {
+        let login = SSHLogin(endpoint: Endpoint(host: "example.test", port: 22)!, user: "me", method: .agent)
+        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: login))), title: { "" })
+        let fold = QueueFold()
+        let window = show(FileBrowserView(browser, queue: fold) { _ in }, size: NSSize(width: 316, height: 780))
+        defer { window.close() }
+        func page() -> NSScrollView? {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return all(NSTableView.self, in: window).first?.enclosingScrollView?.superview?.enclosingScrollView
+        }
+        try await eventually("the page is drawn") { page() != nil }
+        fold.isOpen = true
+        try await eventually("the open queue makes the page higher than the window") {
+            guard let page = page(), let content = page.documentView else { return false }
+            return content.frame.height > page.contentSize.height + 100
+        }
+        // Longer than a scroll takes.
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(page()?.contentView.bounds.minY == 0)
+    }
+
     // MARK: Multi Command
 
     /// No time limit ends a command. It ends by itself, when the user stops waiting, or with its connection, and the card says which.
@@ -173,7 +214,7 @@ struct ScreenTests {
         await workspace.closeAll()
     }
 
-    /// The command library can be open while its tab turns out to be a saved production server, or while that is changed.
+    /// The command library can be open while its tab turns out to be a saved server, or while that one is renamed. How it is filed is not marked (R11).
     @Test func theCommandLibraryNamesItsTargetAsItIsNow() async throws {
         let workspace = Workspace(), endpoint = try #require(Endpoint(host: "127.0.0.1", port: 1))
         let session = workspace.add(.ssh(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: endpoint, user: "u", method: .agent)))))
@@ -186,11 +227,13 @@ struct ScreenTests {
 
         session.displayName = "Main server"
         try await eventually("the new name is shown") { try picture(window) != before }
+        try await Task.sleep(for: .milliseconds(300))
         before = try picture(window)
         var host = HostProfile()
         host.environment = .production
         session.ssh?.organized(as: host)
-        try await eventually("the production mark is shown") { try picture(window) != before }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try picture(window) == before, "The environment draws no mark")
         await workspace.closeAll()
     }
 
@@ -281,5 +324,20 @@ struct ScreenTests {
         type("; echo back-$((6*7))\r")
         try await eventually("and works") { terminal.visibleText.contains("back-42") }
         for tab in [other, session] { model.workspace.close(tab.id) }
+    }
+
+    /// One above the other, the server's list is the upper one (R27 D4), and every file has one line with its size and date in columns (R15).
+    @Test func theServerIsAboveThisMac() async throws {
+        let browser = FileBrowser(SSHSession(SSHRequest(target: SSHTarget(login: SSHLogin(endpoint: Endpoint(host: "example.com", port: 22)!, user: "me", method: .password(""))))), title: { "" })
+        let window = show(FileBrowserView(browser) { _ in }, size: NSSize(width: 480, height: 640))
+        defer { window.close() }
+        try await eventually("both lists are drawn, the server's first") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let tables = all(NSTableView.self, in: window)
+            guard let remote = tables.first(where: { $0.accessibilityLabel() == T("원격 파일 목록", "Remote file list") })?.enclosingScrollView,
+                  let local = tables.first(where: { $0.accessibilityLabel() == T("로컬 파일 목록", "Local file list") })?.enclosingScrollView else { return false }
+            // In the window up is the larger number.
+            return remote.convert(remote.bounds, to: nil).minY >= local.convert(local.bounds, to: nil).maxY && tables.allSatisfy { $0.rowHeight == 29 }
+        }
     }
 }

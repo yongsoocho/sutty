@@ -25,12 +25,12 @@ jobs:
         with:
           persist-credentials: false
       - id: version
-        name: Require protected main and matching version
+        name: Require protected develop and matching version
         env:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$GITHUB_REF" == refs/heads/develop ]]
           [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-pre\.[1-9][0-9]*$ ]]
           version="${BASH_REMATCH[1]}"
           python3 - "$version" <<'PY'
@@ -134,6 +134,10 @@ jobs:
           - 변경·QA 기록: #286, #287, #312. macOS 잔여 구현 항목은 #287에 추적합니다.
 
           Unsigned test packages only; no stable-release or live-validation claim. Apple Silicon only (macOS 14+). Verify both ZIP hashes before use.
+
+          Sutty는 MIT License로 배포합니다. Windows판을 사용하면 포함된 Windows App SDK와 WinUI 파일에 적용되는 Microsoft 사용 조건에 동의하게 됩니다. [라이선스 및 서드파티 고지](https://github.com/$GH_REPO/blob/$TAG/THIRD_PARTY_NOTICES.txt)
+
+          Sutty is available under the MIT License. By using the Windows version, you agree to the Microsoft terms for the included Windows App SDK and WinUI files. [License and third-party notices](https://github.com/$GH_REPO/blob/$TAG/THIRD_PARTY_NOTICES.txt)
           EOF
           gh release create "$TAG" "$win" "$mac" SHA256SUMS.txt --target "$GITHUB_SHA" \
             --title "Sutty $TAG — Windows x64 / macOS arm64 (QA)" --prerelease --latest=false --notes-file notes.md

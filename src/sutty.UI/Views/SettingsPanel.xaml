@@ -60,6 +60,8 @@
         <Style x:Key="SettingsDangerConfirmationButton" TargetType="Button"
             BasedOn="{StaticResource SettingsDangerButton}">
             <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="12,5,12,6" />
+            <Setter Property="CornerRadius" Value="4" />
         </Style>
     </UserControl.Resources>
 
@@ -125,6 +127,11 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
+            <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <ScrollViewer x:Name="SettingsScrollViewer"
                 HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                 HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto">
@@ -141,7 +148,7 @@
                         <!--  언어  -->
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="8">
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="LANGUAGE / 언어" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('언어', 'Language')}" />
                                 <ComboBox
                                     x:Name="LanguageCombo"
                                     AutomationProperties.Name="{x:Bind h:Loc.T('언어', 'Language')}"
@@ -165,9 +172,9 @@
                             <ToggleSwitch
                                 x:Name="DarkModeToggle"
                                 FontSize="12.5"
-                                Header="Dark / Light"
-                                OffContent="Light"
-                                OnContent="Dark"
+                                Header="{x:Bind h:Loc.T('다크 모드', 'Dark mode')}"
+                                OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
+                                OnContent="{x:Bind h:Loc.T('켬', 'On')}"
                                 Toggled="DarkModeToggle_Toggled" />
                         </Border>
                         <Border Style="{StaticResource SettingsCard}">
@@ -701,12 +708,13 @@
                         Spacing="12"
                         Visibility="Collapsed">
                         <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('보안', 'Security')}" />
-                        <Expander Header="{x:Bind h:Loc.T('고급 · Known Hosts 관리', 'Advanced · Known Hosts management')}">
+                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Header="{x:Bind h:Loc.T('신뢰한 호스트 키 관리', 'Manage trusted host keys')}">
                             <local:KnownHostsManagerPanel x:Name="KnownHostsPanel" />
                         </Expander>
                     </StackPanel>
 
-                    <!--  ── Troubleshooting: raw diagnostics remain explicitly advanced. ──  -->
+                    <!--  ── Troubleshooting ──  -->
                     <StackPanel
                         x:Name="SupportPane"
                         Spacing="12"
@@ -714,12 +722,14 @@
                         <TextBlock Style="{StaticResource SettingsHeading}" Text="{x:Bind h:Loc.T('문제 해결', 'Troubleshooting')}" />
                         <Expander
                             x:Name="RawLogsExpander"
-                            Header="{x:Bind h:Loc.T('고급 · 원시 진단 로그', 'Advanced · Raw diagnostic logs')}">
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Header="{x:Bind h:Loc.T('원시 진단 로그', 'Raw diagnostic logs')}">
                             <local:ConnectionLogPanel
                                 x:Name="ConnectionLogsPanel"
                                 Height="560" />
                         </Expander>
-                        <Expander Header="{x:Bind h:Loc.T('고급 · 지원 번들 내보내기', 'Advanced · Export support bundle')}">
+                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Header="{x:Bind h:Loc.T('지원 번들 내보내기', 'Export support bundle')}">
                             <local:SupportBundlePanel x:Name="SupportBundlePanel" />
                         </Expander>
                     </StackPanel>
@@ -748,7 +758,7 @@
                                 <TextBlock
                                     FontSize="10.5"
                                     Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('SSH 탭이 있으면 항상 확인합니다. 로컬 탭과 저장 Host ID만 기록합니다. 비밀번호·키 암호·명령은 저장하거나 재실행하지 않습니다.', 'SSH tabs always require confirmation. Only local tabs and Saved Host IDs are recorded. Passwords, key passphrases, and commands are never stored or replayed.')}"
+                                    Text="{x:Bind h:Loc.T('SSH 탭이 있으면 항상 확인합니다. 로컬 탭과 저장 호스트 ID만 기록합니다. 비밀번호·키 암호·명령은 저장하거나 재실행하지 않습니다.', 'SSH tabs always require confirmation. Only local tabs and Saved Host IDs are recorded. Passwords, key passphrases, and commands are never stored or replayed.')}"
                                     TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
@@ -860,9 +870,67 @@
                                     TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
+                        <!--  Author, license and notices. The holder and the license match LICENSE.  -->
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('제작자 및 라이선스', 'Author and license')}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontSize="18" Foreground="{ThemeResource SelectionForeground}" Glyph="&#xE77B;" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock FontSize="12.5" Foreground="{ThemeResource TextPrimary}" Text="yongsoocho" TextWrapping="Wrap" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                            Text="{x:Bind h:Loc.T('Sutty 제작자', 'Creator of Sutty')}" />
+                                    </StackPanel>
+                                    <HyperlinkButton Grid.Column="2" Padding="0" VerticalAlignment="Center"
+                                        Content="{x:Bind h:Loc.T('홈페이지', 'Website')}"
+                                        NavigateUri="https://yongsoocho.github.io/sutty/" />
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource CardBorder}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontSize="18" Foreground="{ThemeResource SelectionForeground}" Glyph="&#xE8A5;" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock FontSize="12.5" Foreground="{ThemeResource TextPrimary}" Text="MIT License" TextWrapping="Wrap" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                            Text="{x:Bind h:Loc.T('저작권·허가 고지를 유지하면 사용·수정·재배포할 수 있으며, 보증은 제공되지 않습니다.', 'Use, modify and redistribute it if you keep the copyright and permission notice. Provided without warranty.')}" />
+                                    </StackPanel>
+                                    <HyperlinkButton Grid.Column="2" Padding="0" VerticalAlignment="Center"
+                                        Content="{x:Bind h:Loc.T('라이선스 전문', 'Full license')}"
+                                        Click="OpenLicense_Click" />
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource CardBorder}" />
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon FontSize="18" Foreground="{ThemeResource SelectionForeground}" Glyph="&#xE8F1;" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock FontSize="12.5" Foreground="{ThemeResource TextPrimary}" Text="{x:Bind h:Loc.T('오픈소스 고지', 'Open-source notices')}" TextWrapping="Wrap" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                            Text="{x:Bind h:Loc.T('포함된 외부 구성 요소의 출처 및 라이선스', 'Sources and licenses for included third-party components')}" />
+                                    </StackPanel>
+                                    <HyperlinkButton Grid.Column="2" Padding="0" VerticalAlignment="Center"
+                                        Content="{x:Bind h:Loc.T('고지 보기', 'View notices')}"
+                                        Click="OpenNotices_Click" />
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource CardBorder}" />
+                                <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" Text="Copyright © 2026 yongsoocho" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="9">
-                                <TextBlock Style="{StaticResource SettingsLabel}" Text="ALPHA NOTICE / 알림" />
+                                <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('알림', 'Alpha notice')}" />
                                 <TextBlock
                                     FontSize="11"
                                     Foreground="{ThemeResource StatusAmber}"
@@ -891,7 +959,7 @@
                                     Foreground="{ThemeResource StatusRed}"
                                     Text="{x:Bind h:Loc.T('초기화', 'Reset')}" />
                                 <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                    Text="{x:Bind h:Loc.T('초기화할 대상을 선택하세요. 각 작업은 실행 전에 예 / 아니오로 다시 확인합니다.', 'Choose what to reset. Each action asks Yes / No before making changes.')}" />
+                                    Text="{x:Bind h:Loc.T('초기화할 대상을 선택하세요. 실행 전에 다시 확인합니다.', 'Choose what to reset. You will be asked to confirm.')}" />
                                 <Button x:Name="ResetSettingsButton" Style="{StaticResource SettingsDangerButton}"
                                     Click="ResetSettings_Click"
                                     Content="{x:Bind h:Loc.T('설정 초기화', 'Reset settings')}" />
@@ -901,7 +969,7 @@
                                     Click="ResetDatabase_Click"
                                     Content="{x:Bind h:Loc.T('SQLite 데이터 초기화', 'Reset SQLite data')}" />
                                 <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                    Text="{x:Bind h:Loc.T('저장 Host·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.', 'Delete saved hosts, connection history, command templates, launcher favorites, and launcher history.')}" />
+                                    Text="{x:Bind h:Loc.T('저장 호스트·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.', 'Delete saved hosts, connection history, command templates, launcher favorites, and launcher history.')}" />
                                 <TextBlock x:Name="ResetStatusText" FontSize="11" TextWrapping="Wrap"
                                     AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
                             </StackPanel>
@@ -911,39 +979,30 @@
                 </Grid>
                 </Grid>
             </ScrollViewer>
+            <!-- Save failures must remain visible even when the navigation pane is closed. -->
+            <Grid x:Name="SaveErrorBar" Grid.Row="1" Margin="16,8" ColumnSpacing="12" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="SaveErrorText" VerticalAlignment="Center" TextWrapping="Wrap"
+                    AutomationProperties.LiveSetting="Assertive" Foreground="{ThemeResource StatusRed}" />
+                <Button x:Name="RetrySaveButton" Grid.Column="1" Click="Save_Click"
+                    Content="{x:Bind h:Loc.T('다시 저장', 'Retry save')}" />
+            </Grid>
+            </Grid>
 
             <NavigationView.PaneFooter>
-                <!--  자동 저장 debounce가 남아 있을 때 즉시 flush하는 보조 동작  -->
                 <StackPanel
                     x:Name="SettingsPaneFooter"
                     Margin="12,0,12,12"
-                    Orientation="Vertical"
-                    Spacing="6"
                     Visibility="{x:Bind SettingsNav.IsPaneOpen, Mode=OneWay}">
-                    <Button
-                        Height="36"
-                        HorizontalAlignment="Stretch"
-                        Background="{ThemeResource AccentGradient}"
-                        BorderThickness="0"
-                        Click="Save_Click"
-                        Content="{x:Bind h:Loc.T('지금 저장', 'Save now')}"
-                        CornerRadius="8"
-                        FontSize="12.5"
-                        FontWeight="SemiBold"
-                        Foreground="{ThemeResource AccentForeground}">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AccentGradientHover" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AccentGradient" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="AccentForeground" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="AccentForeground" />
-                        </Button.Resources>
-                    </Button>
                     <TextBlock
                         x:Name="SavedText"
                         HorizontalAlignment="Center"
                         AutomationProperties.LiveSetting="Polite"
                         FontSize="10.5"
-                        Foreground="{ThemeResource StatusGreen}"
+                        Foreground="{ThemeResource TextMuted}"
                         Text="{x:Bind h:Loc.T('변경 사항은 자동 저장됩니다.', 'Changes save automatically.')}"
                         TextAlignment="Center"
                         TextWrapping="Wrap"

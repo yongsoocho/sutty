@@ -21,8 +21,9 @@ internal static class SettingsAppearanceSelfTests
             "navigation wires resize and repeat-selection dismissal handlers");
         var footer = FindNamed(document, "SettingsPaneFooter");
         Assert(footer.Parent?.Name == Ui + "NavigationView.PaneFooter" &&
-               Attribute(footer, "Visibility") == "{x:Bind SettingsNav.IsPaneOpen, Mode=OneWay}",
-            "full-width save controls are hidden in the closed compact navigation rail");
+               Attribute(footer, "Visibility") == "{x:Bind SettingsNav.IsPaneOpen, Mode=OneWay}" &&
+               !footer.Descendants(Ui + "Button").Any(),
+            "the compact navigation rail hides the auto-save note and has no save action");
 
         var navigationResources = navigation.Element(Ui + "NavigationView.Resources");
         Assert(navigationResources is not null, "navigation has local opaque pane resources");
@@ -35,6 +36,12 @@ internal static class SettingsAppearanceSelfTests
         }
 
         var scrollViewer = FindNamed(document, "SettingsScrollViewer");
+        var saveError = FindNamed(document, "SaveErrorBar");
+        var retry = FindNamed(document, "RetrySaveButton");
+        Assert(saveError.Parent == scrollViewer.Parent && Attribute(saveError, "Grid.Row") == "1" &&
+               Attribute(saveError, "Visibility") == "Collapsed" &&
+               retry.Parent == saveError && Attribute(retry, "Click") == "Save_Click",
+            "a save failure can offer retry outside the scrolling form and the collapsible pane");
         Assert(scrollViewer.Name == Ui + "ScrollViewer" &&
                Attribute(scrollViewer, "HorizontalScrollMode") == "Disabled" &&
                Attribute(scrollViewer, "HorizontalScrollBarVisibility") == "Disabled" &&

@@ -363,27 +363,19 @@ namespace sutty.UI.Views
                         : null);
         }
 
-        private static string StatusResourceKey(SessionState state) => state switch
+        internal (string Label, string ResourceKey) GetStatus(SessionState state) => state switch
         {
-            SessionState.Connected => "StatusGreen",
-            SessionState.Connecting or SessionState.Disconnecting => "StatusAmber",
-            SessionState.Failed => "StatusRed",
-            _ => "StatusIdle",
+            SessionState.Connecting => ("STARTING", "StatusAmber"),
+            SessionState.Connected => ("RUNNING", "StatusGreen"),
+            SessionState.Disconnecting => ("DISCONNECTING", "StatusAmber"),
+            SessionState.Disconnected => ("DISCONNECTED", "StatusIdle"),
+            SessionState.Failed => (HadShell ? "DISCONNECTED" : "FAILED", "StatusRed"),
+            _ => ("READY", "StatusIdle"),
         };
 
         private void UpdateStatusPill(SessionState state)
         {
-            var label = state switch
-            {
-                SessionState.Connecting => "CONNECTING",
-                SessionState.Connected => "CONNECTED",
-                SessionState.Disconnecting => "DISCONNECTING",
-                SessionState.Disconnected => Loc.T("연결 끊김", "DISCONNECTED"),
-                SessionState.Failed when HadShell => Loc.T("연결 끊김", "DISCONNECTED"),
-                SessionState.Failed => "FAILED",
-                _ => "READY",
-            };
-            var resourceKey = StatusResourceKey(state);
+            var (label, resourceKey) = GetStatus(state);
             var foreground = ThemeResources.Brush(this, resourceKey);
 
             StatusPillText.Text = label;

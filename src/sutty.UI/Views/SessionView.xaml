@@ -53,6 +53,9 @@
                         <Style BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
                             <Setter Property="MinWidth" Value="0" />
                             <Setter Property="Padding" Value="12" />
+                            <Setter Property="Background" Value="{ThemeResource CardBg}" />
+                            <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+                            <Setter Property="Foreground" Value="{ThemeResource TextPrimary}" />
                         </Style>
                     </Flyout.FlyoutPresenterStyle>
                     <StackPanel x:Name="ConnectionInfoPanel" Width="420" Spacing="8">

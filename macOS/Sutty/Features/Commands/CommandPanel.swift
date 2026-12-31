@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The tab that the commands go to. Its name and environment can come or change while the panel is open, so the tab and its
-/// connection are observed. So are the settings, for the language: what this view is given stays the same.
+/// The tab that the commands go to. Its name can change while the panel is open, so the tab is observed.
+/// So are the settings, for the language: what this view is given stays the same.
 private struct CommandTarget: View {
     @ObservedObject var session: TerminalSession
     @ObservedObject private var settings = SettingsStore.shared
@@ -9,26 +9,10 @@ private struct CommandTarget: View {
     init(session: TerminalSession) { self.session = session }
 
     static func text(_ session: TerminalSession) -> String {
-        (MultiCommand.isProduction(session) ? "PROD · " : "") + (session.name == session.endpoint ? session.name : "\(session.name) · \(session.endpoint)")
+        session.name == session.endpoint ? session.name : "\(session.name) · \(session.endpoint)"
     }
 
-    private static func line(_ session: TerminalSession) -> Note {
-        Note(T("실행 대상: ", "Runs on: ") + text(session), MultiCommand.isProduction(session) ? .statusRed : .textMuted)
-    }
-
-    var body: some View {
-        if let ssh = session.ssh { Remote(session: session, ssh: ssh) } else { Self.line(session) }
-    }
-
-    private struct Remote: View {
-        @ObservedObject var session: TerminalSession
-        @ObservedObject var ssh: SSHSession
-        @ObservedObject private var settings = SettingsStore.shared
-
-        init(session: TerminalSession, ssh: SSHSession) { (self.session, self.ssh) = (session, ssh) }
-
-        var body: some View { CommandTarget.line(session) }
-    }
+    var body: some View { Note(T("실행 대상: ", "Runs on: ") + Self.text(session)) }
 }
 
 /// The library of commands: search, add, fill in the values and run.

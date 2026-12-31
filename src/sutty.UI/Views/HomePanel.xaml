@@ -16,9 +16,12 @@
             <Setter Property="CharacterSpacing" Value="55" />
             <Setter Property="Foreground" Value="{ThemeResource TextFaint}" />
         </Style>
+        <DataTemplate x:Key="FormHeader">
+            <TextBlock Text="{Binding}" Style="{StaticResource FormLabel}" Margin="1,0,0,0" TextWrapping="Wrap" />
+        </DataTemplate>
         <Style x:Key="FormInput" TargetType="TextBox">
             <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Padding" Value="10,8,10,7" />
             <Setter Property="Background" Value="{ThemeResource InputBg}" />
             <Setter Property="BorderBrush" Value="{ThemeResource InputBorder}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -28,7 +31,7 @@
         </Style>
         <Style x:Key="FormPassword" TargetType="PasswordBox">
             <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Padding" Value="10,8,10,7" />
             <Setter Property="Background" Value="{ThemeResource InputBg}" />
             <Setter Property="BorderBrush" Value="{ThemeResource InputBorder}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -64,7 +67,7 @@
                     <TextBlock
                         FontSize="11"
                         Foreground="{ThemeResource TextMuted}"
-                        Text="{x:Bind h:Loc.T('SSH와 SFTP를 하나의 작업 공간에서 시작합니다.', 'Start SSH and SFTP in one workspace.')}"
+                        x:Name="ProtocolHint"
                         TextWrapping="Wrap" />
                 </StackPanel>
 
@@ -89,14 +92,14 @@
                         FontFamily="Cascadia Mono, Consolas"
                         KeyDown="QuickConnectInput_KeyDown"
                         TextChanged="ProxyCommandInput_TextChanged"
-                        PlaceholderText="hostname or IP"
+                        PlaceholderText="{x:Bind h:Loc.T('호스트 이름 또는 IP', 'Hostname or IP')}"
                         Style="{StaticResource FormInput}" />
                 </StackPanel>
 
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="88" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel x:Name="UsernameField">
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('사용자', 'USERNAME')}" />
@@ -109,7 +112,7 @@
                             PlaceholderText="root"
                             Style="{StaticResource FormInput}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="1">
+                    <StackPanel x:Name="PortField" Grid.Column="1" Width="88" HorizontalAlignment="Left">
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('포트', 'PORT')}" />
                         <TextBox
                             x:Name="PortBox"
@@ -214,7 +217,6 @@
                                 x:Name="KeyPathBox"
                                 Height="36"
                                 MinHeight="36"
-                                Padding="10,5"
                                 AutomationProperties.Name="{x:Bind h:Loc.T('개인 키 파일 경로', 'Private-key file path')}"
                                 CornerRadius="7"
                                 FontFamily="Cascadia Mono, Consolas"
@@ -224,7 +226,11 @@
                                 PlaceholderText="~/.ssh/id_ed25519"
                                 SuggestionChosen="KeyPathBox_SuggestionChosen"
                                 TextChanged="KeyPathBox_TextChanged"
-                                UpdateTextOnSelect="True" />
+                                UpdateTextOnSelect="True">
+                                <AutoSuggestBox.Resources>
+                                    <Thickness x:Key="TextControlThemePadding">10,8,6,7</Thickness>
+                                </AutoSuggestBox.Resources>
+                            </AutoSuggestBox>
                             <Button
                                 Grid.Column="1"
                                 Height="36"
@@ -447,10 +453,12 @@
                             </Grid>
                             <TextBox
                                 x:Name="ProxyUsernameBox"
+                                HeaderTemplate="{StaticResource FormHeader}"
                                 TextChanged="BastionIdentity_TextChanged"
                                 Style="{StaticResource FormInput}" />
                             <PasswordBox
                                 x:Name="ProxyPasswordBox"
+                                HeaderTemplate="{StaticResource FormHeader}"
                                 Style="{StaticResource FormPassword}" />
                             <StackPanel x:Name="JumpOptionsPanel" Spacing="8" Visibility="Collapsed">
                                 <TextBlock
@@ -460,6 +468,8 @@
                                     TextWrapping="Wrap" />
                                 <ComboBox
                                     x:Name="JumpAuthCombo"
+                                    MinHeight="36"
+                                    HeaderTemplate="{StaticResource FormHeader}"
                                     Header="{x:Bind h:Loc.T('점프 호스트 인증', 'Jump-host authentication')}"
                                     SelectedIndex="0"
                                     SelectionChanged="JumpAuthCombo_SelectionChanged">
@@ -470,12 +480,14 @@
                                 <StackPanel x:Name="JumpKeyPanel" Spacing="8" Visibility="Collapsed">
                                     <TextBox
                                         x:Name="JumpKeyPathBox"
+                                        HeaderTemplate="{StaticResource FormHeader}"
                                         TextChanged="BastionIdentity_TextChanged"
                                         Header="{x:Bind h:Loc.T('점프 호스트 개인 키 경로', 'Jump-host private-key path')}"
                                         PlaceholderText="C:\Users\name\.ssh\id_ed25519"
                                         Style="{StaticResource FormInput}" />
                                     <PasswordBox
                                         x:Name="JumpPassphraseBox"
+                                        HeaderTemplate="{StaticResource FormHeader}"
                                         Header="{x:Bind h:Loc.T('점프 키 암호 (선택)', 'Jump-key passphrase (optional)')}"
                                         Style="{StaticResource FormPassword}" />
                                 </StackPanel>
@@ -484,6 +496,7 @@
                         <StackPanel x:Name="ProxyCommandPanel" Spacing="6" Visibility="Collapsed">
                             <TextBox
                                 x:Name="ProxyCommandBox"
+                                HeaderTemplate="{StaticResource FormHeader}"
                                 Header="ProxyCommand"
                                 PlaceholderText="ssh -W %h:%p jump-user@jump-host"
                                 TextChanged="ProxyCommandInput_TextChanged"
@@ -533,11 +546,13 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBox
                                     x:Name="ForwardBindHostBox"
+                                    HeaderTemplate="{StaticResource FormHeader}"
                                     Header="{x:Bind h:Loc.T('바인드 주소', 'Bind host')}"
                                     Style="{StaticResource FormInput}"
                                     Text="127.0.0.1" />
                                 <TextBox
                                     x:Name="ForwardBindPortBox"
+                                    HeaderTemplate="{StaticResource FormHeader}"
                                     Grid.Column="1"
                                     BeforeTextChanging="PortBox_BeforeTextChanging"
                                     Header="{x:Bind h:Loc.T('포트', 'Port')}"
@@ -552,11 +567,13 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBox
                                     x:Name="ForwardDestinationHostBox"
+                                    HeaderTemplate="{StaticResource FormHeader}"
                                     Header="{x:Bind h:Loc.T('대상 주소', 'Destination host')}"
                                     Style="{StaticResource FormInput}"
                                     Text="127.0.0.1" />
                                 <TextBox
                                     x:Name="ForwardDestinationPortBox"
+                                    HeaderTemplate="{StaticResource FormHeader}"
                                     Grid.Column="1"
                                     BeforeTextChanging="PortBox_BeforeTextChanging"
                                     Header="{x:Bind h:Loc.T('포트', 'Port')}"

@@ -80,11 +80,11 @@ Commands includes 28 Linux templates for processes, storage, LVM, networking, se
 - [SSH launcher and portable rename guide](MIGRATION.md#ssh-launch) covers supported options, rollback, and pending live checks. For v0.4.1, use the x64 single-file ZIP: extract it into a new folder and run `sutty.exe`. It is unsigned, needs WebView2 Runtime, and on first start unpacks about 176 MB into a per-user folder. If you use an earlier regular ZIP, keep all of its files together and do not move its `sutty.exe` out on its own. Clean Windows startup and live server use of the single file are not yet verified.
 - Credential-free Saved Host launcher: `sutty.exe --host <id or exact name>` opens an existing profile while rejecting password/passphrase arguments; `sutty.exe --version` reports the Alpha build.
 - Opt-in local credential storage using a per-user Windows-protected AES-256-GCM vault; SQLite and settings contain only opaque credential references.
-- Up to 16 mixed local/SSH tabs and a separate **Multi Command** destination (`Alt+6`). The fixed 3×3 grid shows up to nine tabs per page and scrolls horizontally in narrow windows. Previous and Next appear when two pages are needed. Select page checks eligible sessions on the current page. Changing pages clears selection and keeps session results. Local/external targets require separate, default-off advanced input approval for every run. New sessions start unchecked; exact-target/command and additional PROD confirmation remain required.
+- Up to 16 mixed local/SSH tabs and a separate **Multi Command** destination (`Alt+6`). The fixed 3×3 grid shows up to nine tabs per page and scrolls horizontally in narrow windows. Previous and Next appear when two pages are needed. Select page checks eligible sessions on the current page. Changing pages clears selection and keeps session results. Local/external targets require separate, default-off advanced input approval for every run. New sessions start unchecked; one exact-target/command confirmation is required for every run, whatever the environment or tags.
 - Optional restart-safe Workspace restoration remembers each local tab's PowerShell/CMD choice and opaque Saved Host ids. Older local entries default to PowerShell. SSH reconnection asks first by default, and previous commands are never stored or replayed.
 - Retained failed or disconnected SSH tabs expose an explicit Reconnect action that always creates a new shell. Saved Hosts are reloaded from the current profile and optional encrypted vault; one-off sessions return to Quick Connect with a credential-free draft. Previous commands, terminal input, transport objects, and trust-once decisions are never replayed. Reconnect is manual only. A changed destination or route requires separate review. Resume files and start tunnels explicitly.
 - Immediately applied Korean/English settings, atomic settings persistence, and [96 app and terminal themes](THEMES.md), 64 dark and 32 light, all under Sutty's own names. Plum Pink pairs purple and pink on dark plum. Mono Light uses white and charcoal, and Warm Ivory combines warm beige with orange. **Follow application** applies the selected named palette and ANSI colors. Cursor/scrollback/accessibility controls and optional PowerShell profile loading remain available.
-- Numeric settings use direct entry without spin buttons. About provides separate red settings and SQLite reset actions, each with a Yes/No dialog defaulting to No. Settings reset atomically applies defaults; SQLite reset deletes user rows transactionally while keeping schema, migration metadata, open sessions, and separate settings/trust/vault/recovery files.
+- Numeric settings use direct entry without spin buttons. About provides separate red settings and SQLite reset actions, each with Reset and Cancel buttons. Cancel is the default. Settings reset atomically applies defaults. SQLite reset deletes user rows transactionally while keeping schema, migration metadata, open sessions, and separate settings/trust/vault/recovery files.
 - A clipboard icon beside the `CONPTY` / `PTY` dimensions copies what the active terminal shows right now as plain text, including prompts and typed commands. Scrollback outside the view is left out, and a scrolled-back view copies the rows being read. Full-screen programs such as Vim and tmux work the same way. A blank screen only shows a notice and leaves the clipboard unchanged.
 - Direct, HTTP CONNECT, SOCKS4, SOCKS5, SSH jump, and external ProxyCommand routes shared by SSH and SFTP. Strict route policy rejects direct routes instead of silently falling back.
 - The connected session's **Tunnels** page, opened with **Port forwarding** in the tab's right-click menu, lists local/remote/dynamic bind, destination, state, and errors, and can add a stopped rule or start/stop a tunnel. New rules default to loopback; starting an external bind requires confirmation. Runtime rules last for that session and all listeners stop with it.
@@ -149,7 +149,7 @@ build; publishing requires the existing exact-candidate validation and promotion
 - Windows 11 24H2 or later
 - x64 or ARM64
 - .NET SDK 10.0.400, selected by `global.json`. Install the SDK system-wide or extract the matching SDK into `artifacts/sdk400` (the directory containing `dotnet.exe`). The system installation is checked first.
-- Windows App SDK 2.3.1 and SSH.NET 2026.0.0, pinned by the project and lock files
+- Windows App SDK 2.4.0 and SSH.NET 2026.0.0, pinned by the project and lock files
 - Internet access for the first NuGet restore
 
 For x64:
@@ -190,7 +190,7 @@ See [Contributing](../CONTRIBUTING.md) for the authoritative local verification 
 
 ### License
 
-Sutty is available under the [MIT License](../LICENSE). Theme palette sources are credited in the [third-party notices](../THIRD_PARTY_NOTICES.txt).
+Sutty is available under the [MIT License](../LICENSE). Bundled libraries and theme palette sources are credited in the [third-party notices](../THIRD_PARTY_NOTICES.txt) and keep their own licenses.
 
 ---
 
@@ -250,11 +250,11 @@ Multi Command는 중앙에 3×3 세션 그리드를 표시하고 오른쪽에 �
 - [SSH 실행 및 파일명 변경 안내](MIGRATION.md#ssh-launch)에서 지원 옵션과 복원 절차를 확인하세요. v0.4.1은 x64 단일 파일 ZIP을 사용하세요. 새 폴더에 풀고 `sutty.exe`를 실행하세요. 서명되지 않았고 WebView2 Runtime이 필요하며, 처음 실행할 때 사용자별 폴더에 약 176MB를 풉니다. 이전 일반 ZIP을 쓰고 있다면 파일을 모두 함께 두고, 그 안의 `sutty.exe`만 따로 옮기지 마세요. 단일 파일의 새 Windows 환경 시작과 실제 서버 사용은 아직 검증되지 않았습니다.
 - 자격증명 없는 저장 Host 실행: `sutty.exe --host <ID 또는 정확한 이름>`으로 기존 프로필을 열며 비밀번호·키 암호 인자는 거부하고, `sutty.exe --version`으로 Alpha 버전을 확인
 - Windows 사용자별 보호와 AES-256-GCM을 사용하는 선택형 로컬 자격증명 보관소. SQLite와 설정에는 불투명 참조만 저장
-- 로컬/SSH 혼합 최대 16개 탭과 독립 **Multi Command** 화면(`Alt+6`). 고정 3×3 그리드는 페이지당 최대 9개 탭을 표시하며 좁은 창에서는 가로로 스크롤합니다. 두 페이지가 필요하면 이전·다음 버튼을 표시합니다. 현재 페이지 선택은 이 페이지의 선택 가능한 세션을 모두 체크합니다. 페이지를 바꾸면 대상 선택을 해제하고 세션별 결과는 유지합니다. 로컬·외부 입력에는 매 실행마다 기본 해제된 별도 승인이 필요합니다. 새 세션은 미선택이며 대상·명령 확인과 PROD 추가 확인은 유지합니다.
+- 로컬/SSH 혼합 최대 16개 탭과 독립 **Multi Command** 화면(`Alt+6`). 고정 3×3 그리드는 페이지당 최대 9개 탭을 표시하며 좁은 창에서는 가로로 스크롤합니다. 두 페이지가 필요하면 이전·다음 버튼을 표시합니다. 현재 페이지 선택은 이 페이지의 선택 가능한 세션을 모두 체크합니다. 페이지를 바꾸면 대상 선택을 해제하고 세션별 결과는 유지합니다. 로컬·외부 입력에는 매 실행마다 기본 해제된 별도 승인이 필요합니다. 새 세션은 미선택이며 환경·태그와 무관하게 실행마다 대상·명령을 한 번 확인합니다.
 - 선택형 Workspace 복원은 로컬 탭별 PowerShell/CMD 선택과 불투명 저장 Host ID를 기억합니다. 기존 로컬 항목은 PowerShell로 복원합니다. SSH 재연결은 기본적으로 먼저 확인하며 이전 명령은 저장하거나 재실행하지 않습니다.
 - 실패하거나 끊긴 SSH 세션은 항상 새 Shell을 만드는 명시적 재연결을 제공합니다. 저장 Host는 현재 profile과 선택형 암호화 Vault를 다시 읽고, 일회성 세션은 비밀값 없는 초안을 Quick Connect로 돌려보냅니다. 이전 명령·터미널 입력·transport 객체·이번만 신뢰 결정은 재실행하거나 재사용하지 않습니다. 재연결은 수동으로만 가능합니다. 대상이나 경로가 변경되면 별도로 확인해야 하며 파일 재개와 터널 시작은 각각 직접 선택합니다.
 - 즉시 반영되는 한국어/영어 설정, 원자적 설정 저장과 [앱·터미널 테마 96개](THEMES.md). 어두운 테마 64개와 밝은 테마 32개이며 모두 Sutty 고유의 이름을 씁니다. Plum Pink는 짙은 자주색 배경에 보라색과 분홍색 그라데이션을 사용합니다. 밝은 테마인 Mono Light는 흰색과 짙은 회색을, Warm Ivory는 따뜻한 베이지와 주황색을 조합합니다. **앱 테마에 맞춤**은 선택한 이름의 팔레트와 ANSI 색상까지 반영합니다. 커서·스크롤백·접근성 설정과 선택형 PowerShell 프로필 로딩도 유지합니다.
-- 숫자 설정은 증감 버튼 없이 직접 입력합니다. About의 빨간 설정·SQLite 초기화는 각각 기본 선택 No인 Yes/No 확인 뒤 실행합니다. 설정은 기본값을 원자적으로 적용하며 SQLite는 트랜잭션으로 사용자 행만 삭제하고 스키마·마이그레이션 정보·열린 세션·별도 설정·키 신뢰·금고·복구 파일을 보존합니다.
+- 숫자 설정은 증감 버튼 없이 직접 입력합니다. About의 빨간 설정·SQLite 초기화는 각각 ‘초기화’를 선택해야 실행됩니다. 기본 선택은 ‘취소’입니다. 설정은 기본값을 원자적으로 적용하며 SQLite는 트랜잭션으로 사용자 행만 삭제하고 스키마·마이그레이션 정보·열린 세션·별도 설정·키 신뢰·금고·복구 파일을 보존합니다.
 - Transfers는 선택한 SSH의 Files 또는 PowerShell/CMD 프롬프트가 알린 현재 폴더를 전송 큐 위에 표시합니다. 다른 서버를 임의로 선택하지 않고 외부 탭이나 선택한 셸이 없으면 이 PC의 로컬 파일 목록과 별도 SSH 연결 안내를 표시합니다. 셸 탭을 바꿔도 선택한 보조 패널을 유지합니다.
 - `CONPTY` / `PTY` 크기 표시 옆의 클립보드 아이콘은 활성 터미널에서 지금 보이는 영역을 프롬프트와 입력한 명령까지 일반 텍스트로 복사합니다. 화면 밖 스크롤백은 제외하고, 스크롤을 올렸다면 보고 있는 위치를 복사합니다. Vim·tmux 같은 전체 화면 프로그램도 같습니다. 빈 화면이면 안내만 표시하고 클립보드를 바꾸지 않습니다.
 - SSH와 SFTP가 함께 사용하는 Direct·HTTP CONNECT·SOCKS4·SOCKS5·SSH Jump·외부 ProxyCommand 연결 경로. 엄격 경로 정책에서는 Direct 경로와 조용한 우회를 차단합니다.
@@ -316,7 +316,7 @@ Sutty는 FTP, FTPS, Serial, RDP, VNC, X11 포워딩, 클라우드 계정·동기
 - Windows 11 24H2 이상
 - x64 또는 ARM64
 - `global.json`이 선택하는 .NET SDK 10.0.400. 시스템에 설치하거나 `artifacts/sdk400/dotnet.exe`가 되도록 SDK 압축을 풉니다. 시스템 설치본을 먼저 찾습니다.
-- 프로젝트와 lock file이 고정하는 Windows App SDK 2.3.1과 SSH.NET 2026.0.0
+- 프로젝트와 lock file이 고정하는 Windows App SDK 2.4.0과 SSH.NET 2026.0.0
 - 최초 NuGet 복원을 위한 인터넷 연결
 
 x64 기준 명령입니다.
@@ -357,4 +357,4 @@ dotnet run --project tests/sutty.Sftp.SelfTest/sutty.Sftp.SelfTest.csproj -c Deb
 
 ### 라이선스
 
-Sutty는 [MIT License](../LICENSE)로 배포합니다. 테마 색상 출처는 [서드파티 고지](../THIRD_PARTY_NOTICES.txt)에 있습니다.
+Sutty는 [MIT License](../LICENSE)로 배포합니다. 함께 배포하는 라이브러리와 테마 색상 출처는 [서드파티 고지](../THIRD_PARTY_NOTICES.txt)에 있으며 각자의 라이선스를 따릅니다.

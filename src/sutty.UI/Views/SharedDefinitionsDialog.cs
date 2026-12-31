@@ -88,7 +88,7 @@ public static class SharedDefinitionsDialog
                 check.Unchecked += (_, _) => RefreshSelection();
                 commandSelections.Add((command, check));
                 content.Children.Add(check);
-                content.Children.Add(new TextBox { Text = command.CommandText, IsReadOnly = true, AcceptsReturn = true,
+                content.Children.Add(new TextBox { AcceptsReturn = true, Text = command.CommandText, IsReadOnly = true,
                     TextWrapping = TextWrapping.Wrap, MaxHeight = 120 });
             }
             var result = await dialog.ShowThemedAsync();
@@ -115,7 +115,7 @@ public static class SharedDefinitionsDialog
             review.Children.Add(Paragraph(Loc.T(
                 "이 내용 그대로 저장합니다. 서버 정보와 명령에 비밀정보가 없는지 확인하세요. 외부 공유는 사용자가 선택한 경로로 직접 전달합니다.",
                 "This exact content will be saved. Review server details and commands for sensitive information. You choose how to send the file to others.")));
-            var jsonText = new TextBox { Text = json, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap,
+            var jsonText = new TextBox { AcceptsReturn = true, Text = json, IsReadOnly = true, TextWrapping = TextWrapping.NoWrap,
                 MinHeight = 240, MaxHeight = 430, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas") };
             AutomationProperties.SetName(jsonText, Loc.T("공유 JSON 전체 미리보기", "Complete shared JSON preview"));
             review.Children.Add(jsonText);

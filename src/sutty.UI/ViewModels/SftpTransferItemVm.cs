@@ -127,7 +127,7 @@ public sealed class SftpTransferItemVm : ObservableObject, IDisposable
         get
         {
             if (State == SftpTransferState.Failed && !string.IsNullOrWhiteSpace(_error))
-                return $"{DirectionText} · {_error}";
+                return $"{StateText} · {_error}";
             if (State is SftpTransferState.Completed or SftpTransferState.Cancelled or
                 SftpTransferState.Cancelling or SftpTransferState.Pausing or SftpTransferState.Paused)
                 return $"{DirectionText} · {StateText}";

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Talks to the AI providers. Local ones are always on this Mac, and nothing goes to a cloud
+/// Talks to the AI providers. A self-hosted server is chosen explicitly. Nothing goes to a cloud
 /// provider unless the caller says that the user agreed.
 struct AIClient {
     static let maximumPrompt = 16_000
@@ -17,13 +17,13 @@ struct AIClient {
 
     func ask(
         _ provider: AIProvider, model: String, question: String, key: String, isConfirmed: Bool,
-        effort: AIEffort = .standard, history: [AITurn] = [], files: [AIAttachment] = []
+        effort: AIEffort = .standard, history: [AITurn] = [], files: [AIAttachment] = [], server: VLLMServer = .standard
     ) async throws -> AIReply {
-        let request = try Self.request(provider, model: model, question: question, key: key, isConfirmed: isConfirmed, effort: effort, history: history, files: files)
+        let request = try Self.request(provider, model: model, question: question, key: key, isConfirmed: isConfirmed, effort: effort, history: history, files: files, server: server)
         let data = try await answer(request, seconds: 90, limit: Self.maximumReply)
         guard var reply = try Self.reply(provider, data) else { throw AIFailure.invalidResponse }
         try Task.checkCancellation()
-        if provider.isCloud { reply.text = reply.text.replacingOccurrences(of: key, with: "[redacted]") }
+        if provider.usesKey, !key.isEmpty { reply.text = reply.text.replacingOccurrences(of: key, with: "[redacted]") }
         return reply
     }
 
@@ -42,7 +42,7 @@ struct AIClient {
 
     static func request(
         _ provider: AIProvider, model: String, question: String, key: String, isConfirmed: Bool,
-        effort: AIEffort = .standard, history: [AITurn] = [], files: [AIAttachment] = []
+        effort: AIEffort = .standard, history: [AITurn] = [], files: [AIAttachment] = [], server: VLLMServer = .standard
     ) throws -> URLRequest {
         guard !provider.isCloud || (isConfirmed && !AIProvider.isLocalOnly) else { throw AIFailure.consent }
         guard provider.accepts(model) else { throw AIFailure.invalidInput }
@@ -51,7 +51,7 @@ struct AIClient {
         guard history.count <= maximumTurns, history.reduce(0, { $0 + $1.length }) <= maximumHistory else { throw AIFailure.size }
         guard provider.isCloud || !files.contains(where: { $0.type == "application/pdf" }) else { throw AIFailure.invalidInput }
         do { try AIAttachment.check(files, for: provider) } catch { throw AIFailure.size }
-        if provider.isCloud {
+        if provider.isCloud || (provider == .vllm && !key.isEmpty) {
             // The key belongs in the header. In a message it would stay in the provider's records.
             let texts = [model, question] + history.flatMap { [$0.question, $0.answer] } + files.flatMap { [$0.name, $0.text ?? ""] }
             guard isKey(key), !texts.contains(where: { $0.contains(key) }) else { throw AIFailure.invalidInput }
@@ -96,7 +96,7 @@ struct AIClient {
             body = ["model": model, "messages": messages, provider == .openAI ? "max_completion_tokens" : "max_tokens": limit]
             if provider == .openAI { body["store"] = false }
             if provider != .claude { body["stream"] = false }
-            if effort != .standard {
+            if effort != .standard && provider != .vllm {
                 if provider == .claude { body["output_config"] = ["effort": level] } else { body["reasoning_effort"] = level }
             }
         }
@@ -104,6 +104,7 @@ struct AIClient {
         guard data.count <= 65_536 + (history.isEmpty ? 0 : 196_608) + (files.isEmpty ? 0 : 9 * 1024 * 1024) else { throw AIFailure.size }
 
         let address = switch provider {
+        case .vllm: try server.endpoint("chat/completions")
         case .ollama: "http://127.0.0.1:11434/v1/chat/completions"
         case .lmStudio: isNativeStudio ? "http://127.0.0.1:1234/api/v1/chat" : "http://127.0.0.1:1234/v1/chat/completions"
         case .openAI: "https://api.openai.com/v1/chat/completions"
@@ -122,7 +123,7 @@ struct AIClient {
     private static func isKey(_ key: String) -> Bool { (1...4096).contains(key.utf8.count) && key.utf8.allSatisfy { $0 > 32 && $0 < 127 } }
 
     private static func authenticate(_ request: inout URLRequest, _ provider: AIProvider, _ key: String) throws {
-        guard provider.isCloud else { return }
+        guard provider.usesKey, provider.isCloud || !key.isEmpty else { return }
         guard isKey(key) else { throw AIFailure.invalidInput }
         switch provider {
         case .claude:
@@ -177,13 +178,14 @@ struct AIClient {
 
     // MARK: Finding models
 
-    func models(_ provider: AIProvider, key: String, isConfirmed: Bool) async throws -> [AIModel] {
+    func models(_ provider: AIProvider, key: String, isConfirmed: Bool, server: VLLMServer = .standard) async throws -> [AIModel] {
         guard !provider.isCloud || (isConfirmed && !AIProvider.isLocalOnly) else { throw AIFailure.consent }
         let address = switch provider {
         case .openAI: "https://api.openai.com/v1/models"
         case .claude: "https://api.anthropic.com/v1/models?limit=100"
         case .gemini: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
         case .lmStudio: "http://127.0.0.1:1234/api/v1/models"
+        case .vllm: try server.endpoint("models")
         case .ollama: "http://127.0.0.1:11434/v1/models"
         }
         let end = Date.now.addingTimeInterval(15)
@@ -192,7 +194,8 @@ struct AIClient {
             guard left > 0 else { throw AIFailure.timeout }
             return try await answer(request, seconds: left, limit: 2 * 1024 * 1024)
         }
-        var request = URLRequest(url: URL(string: address)!)
+        guard let url = URL(string: address) else { throw AIFailure.invalidInput }
+        var request = URLRequest(url: url)
         try Self.authenticate(&request, provider, key)
         guard var models = Self.models(provider, try await fetch(request)) else { throw AIFailure.invalidResponse }
         if provider == .ollama {
@@ -209,7 +212,7 @@ struct AIClient {
                 }
             }
         }
-        return models.filter { !provider.isCloud || !$0.id.contains(key) }
+        return models.filter { !provider.usesKey || key.isEmpty || !$0.id.contains(key) }
     }
 
     private static func localEfforts(_ values: [Any]) -> [AIEffort] {

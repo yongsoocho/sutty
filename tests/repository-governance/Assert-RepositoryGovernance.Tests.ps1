@@ -30,7 +30,8 @@ function Get-FreshRulesets {
         ConvertFrom-Json
     $tags = Get-Content -LiteralPath (Join-Path $ContractsDirectory 'release-tags.json') -Raw |
         ConvertFrom-Json
-    return @($main, $tags)
+    $develop = Get-Content (Join-Path $ContractsDirectory 'develop.json') -Raw | ConvertFrom-Json
+    return @($main, $tags, $develop)
 }
 
 function New-Fixture {
@@ -164,6 +165,12 @@ try {
         $parameters | Add-Member -NotePropertyName unknown_default -NotePropertyValue $true
     }
     Assert-Rejected { Invoke-Validation -Path $normalizedUnknown } 'unknown normalized pull-request property'
+
+    $wrongDevelop = New-Fixture 'develop-merge' -Mutate {
+        param($rulesets)
+        (Get-Rule $rulesets[2] pull_request).parameters.allowed_merge_methods = @('merge')
+    }
+    Assert-Rejected { Invoke-Validation -Path $wrongDevelop } 'develop must use squash'
 
     $missingMain = New-Fixture 'missing-main' -Mutate {
         param($rulesets)

@@ -30,6 +30,7 @@ env:
 
 jobs:
   package:
+    if: github.ref == 'refs/heads/main'
     name: Build, sign, and verify ${{ matrix.processor }} MSIX
     runs-on: windows-latest
     strategy:

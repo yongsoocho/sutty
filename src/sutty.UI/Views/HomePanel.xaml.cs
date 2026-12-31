@@ -109,6 +109,7 @@ public sealed partial class HomePanel : UserControl
     public void RefreshLanguage()
     {
         Bindings.Update();
+        UpdateProtocolHint();
         RefreshRouteLabels();
         UpdateProfileOptions();
         RefreshProxyCommandPreview();
@@ -496,6 +497,10 @@ public sealed partial class HomePanel : UserControl
             ?? ForwardingTypeCombo.Items[0];
     }
 
+    private void UpdateProtocolHint() => ProtocolHint.Text = IsTelnet
+        ? Loc.T("연결 후 터미널에서 로그인합니다.", "Sign in at the terminal after connecting.")
+        : Loc.T("SSH와 SFTP를 하나의 작업 공간에서 시작합니다.", "Start SSH and SFTP in one workspace.");
+
     private void UpdateAuthUi()
     {
         StyleAuthButton(AuthPasswordBtn, _authMethod == SshAuthMethod.Password);
@@ -504,6 +509,8 @@ public sealed partial class HomePanel : UserControl
         StyleAuthButton(AuthKeyboardBtn, _authMethod == SshAuthMethod.KeyboardInteractive);
         // Telnet has no sign-in of its own. The server asks in the terminal.
         var ssh = !IsTelnet;
+        UpdateProtocolHint();
+        Grid.SetColumn(PortField, ssh ? 1 : 0);
         UsernameField.Visibility = AuthenticationSection.Visibility = AdvancedExpander.Visibility =
             RememberCredentialCheck.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         PasswordPanel.Visibility = ssh && _authMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive

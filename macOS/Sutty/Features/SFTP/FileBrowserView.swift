@@ -1,100 +1,182 @@
 import SwiftUI
 
-/// This Mac on one side, the server on the other, and what is on its way between them.
+/// The server and this Mac in two lists, and what is on its way between them.
 struct FileBrowserView: View {
     @ObservedObject var browser: FileBrowser
     @ObservedObject var ssh: SSHSession
     /// Opens a terminal in a folder of the server.
     let openTerminal: (String) -> Void
+    /// What the saved host is called now. Without it the name the connection was made with.
+    var name: String?
+    /// The button that closes the panel. On the page of transfers it ends the line of the server.
+    var close: AnyView?
+    /// The queue of all tabs below the lists. The tools of a session have none.
+    var queue: QueueFold?
+    /// What is typed as the folder of the server, and whether its tree shows. The menu in the line of the server needs both.
+    @State private var typed = ""
+    @State private var showsTree = false
     @Environment(\.palette) private var palette
 
-    init(_ browser: FileBrowser, openTerminal: @escaping (String) -> Void) {
-        (self.browser, ssh, self.openTerminal) = (browser, browser.ssh, openTerminal)
+    init(_ browser: FileBrowser, name: String? = nil, close: AnyView? = nil, queue: QueueFold? = nil, openTerminal: @escaping (String) -> Void) {
+        (self.browser, ssh, self.name, self.close, self.queue, self.openTerminal) = (browser, browser.ssh, name, close, queue, openTerminal)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(T("폴더 비교", "Compare folders")) { Task { await browser.compare() } }
-                .buttonStyle(.sutty).disabled(!browser.isReady || browser.isLoading)
-                .help(T("항목을 반대쪽 목록이나 전송 큐로 끌어 복사합니다. 충돌 처리는 전송 전에 확인합니다.",
-                        "Drag items to the other list or to the transfer queue to copy them. Conflicts are reviewed before transfer."))
-            GeometryReader { space in
-                let isWide = space.size.width >= 900
-                ScrollView {
-                    layout(isWide).frame(height: max(isWide ? 320 : 760, space.size.height))
+        GeometryReader { space in
+            let isWide = space.size.width >= 900
+            VStack(spacing: 0) {
+                // Above what scrolls, so that the server is named whatever the lists show.
+                if !isWide { title }
+                FilePage(isShort: space.size.height < 480, needed: isWide ? 360 : 560, least: isWide ? 320 : 560, queue: queue, browser: browser) {
+                    lists(isWide)
+                } below: {
+                    if browser.showsEdits { RemoteEditsView(browser: browser).padding(8) }
+                    if !browser.rows.isEmpty || browser.canResumeRestored { TransferRows(browser: browser) }
+                    if let status = browser.status {
+                        Text(verbatim: status).font(.system(size: 10.5)).foregroundStyle(palette[browser.isNotice ? .textMuted : .statusRed])
+                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 5)
+                    }
                 }
-            }
-            if browser.showsEdits { RemoteEditsView(browser: browser) }
-            if !browser.rows.isEmpty || browser.canResumeRestored { TransferRows(browser: browser) }
-            if let status = browser.status {
-                Text(verbatim: status).font(.system(size: 10.5)).foregroundStyle(palette[browser.isNotice ? .textMuted : .statusRed])
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.horizontal, 4)
             }
         }
     }
 
+    private var title: some View {
+        RemoteTitle(browser: browser, ssh: ssh, name: (name ?? ssh.request.displayName).trimmed, typed: $typed, showsTree: $showsTree, close: close)
+    }
+
     @ViewBuilder
-    private func layout(_ isWide: Bool) -> some View {
-        let local = LocalSide(browser: browser, files: browser.local), remote = RemoteSide(browser: browser, ssh: ssh, openTerminal: openTerminal)
+    private func lists(_ isWide: Bool) -> some View {
+        let local = LocalSide(browser: browser, files: browser.local)
+        let remote = RemoteSide(browser: browser, ssh: ssh, path: $typed, showsTree: $showsTree, openTerminal: openTerminal)
         if isWide {
-            HStack(spacing: 10) {
+            HStack(spacing: 0) {
                 local
-                VStack(spacing: 8) { TransferButtons(browser: browser, local: browser.local) }.frame(width: 112)
-                remote
+                TransferBar(browser: browser, local: browser.local, isColumn: true).frame(width: 170)
+                VStack(spacing: 0) {
+                    title
+                    remote
+                }
             }
         } else {
-            // The server first: its files are why the panel is open, and not both sides fit in a small window.
-            VStack(spacing: 10) {
-                remote
-                HStack(spacing: 8) { TransferButtons(browser: browser, local: browser.local) }
-                local
+            // One above the other, the server is always the upper one (R27 D4) and gets six parts of ten.
+            GeometryReader { space in
+                let rest = max(0, space.size.height - TransferBar.height)
+                VStack(spacing: 0) {
+                    remote.frame(height: rest * 0.6)
+                    TransferBar(browser: browser, local: browser.local, isColumn: false).frame(height: TransferBar.height)
+                    local.frame(height: rest * 0.4)
+                }
             }
         }
     }
 }
 
-private struct TransferButtons: View {
-    @ObservedObject var browser: FileBrowser
-    @ObservedObject var local: LocalFiles
+/// A page of files under its first line: the lists, what belongs to them, and the queue of all tabs where the page has one.
+/// The lists share the height of a tall panel. A short one gives them the height they need and scrolls, so that every file,
+/// the transfer buttons and the queue stay within reach (R27 D1).
+struct FilePage<Lists: View, Below: View>: View {
+    /// The whole page is lower than 480.
+    let isShort: Bool
+    /// The height of the lists on a short page.
+    let needed: CGFloat
+    /// Keep the lists usable even with an expanded queue. At 300 pt the lower list would have
+    /// (300 - 46) × 0.4 - 36 - 36 - 26 = 3.6 pt left for its rows. Scroll the page instead.
+    let least: CGFloat
+    let queue: QueueFold?
+    /// Takes what is dropped on the queue.
+    let browser: FileBrowser?
+    @ViewBuilder let lists: Lists
+    @ViewBuilder let below: Below
 
     var body: some View {
-        Button(T("업로드 →", "Upload →")) {
-            let paths = local.items.map(\.path).filter(local.selection.contains)
-            Task { await browser.upload(paths) }
+        GeometryReader { space in
+            let height = isShort ? needed : least
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        lists.frame(minHeight: height, idealHeight: height, maxHeight: .infinity)
+                        below
+                        if let queue {
+                            // The queue can open below what is on screen.
+                            QueueSection(fold: queue, height: isShort ? 260 : max(200, space.size.height * 0.4), browser: browser) {
+                                withAnimation { scroll.scrollTo("queue", anchor: .bottom) }
+                            }
+                            .id("queue")
+                        }
+                    }
+                    .frame(minHeight: space.size.height)
+                }
+            }
         }
-        .buttonStyle(.sutty(.standard, fills: true)).disabled(!browser.isReady || local.selection.isEmpty)
-        .help(T("원격 현재 폴더로 전송", "Transfer to the current remote folder")).accessibilityLabel(T("선택한 로컬 항목 업로드", "Upload selected local items"))
-        Button(T("← 다운로드", "← Download")) {
-            let items = browser.items.filter { browser.selection.contains($0.path) }
-            Task { await browser.download(items) }
+    }
+}
+
+private extension View {
+    /// A line of a list: its name or its tools.
+    func fileLine(leading: CGFloat = 10) -> some View { padding(.leading, leading).padding(.trailing, 6).frame(height: 36) }
+}
+
+/// The buttons that copy the selection to the other side, and where it goes.
+private struct TransferBar: View {
+    static let height: CGFloat = 46
+
+    @ObservedObject var browser: FileBrowser
+    @ObservedObject var local: LocalFiles
+    /// Between two lists that are side by side. Otherwise it is a line between an upper and a lower list.
+    let isColumn: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let canDownload = browser.isReady && !browser.selection.isEmpty && !local.path.isEmpty
+        let canUpload = browser.isReady && !local.selection.isEmpty
+        let layout = isColumn ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        let places = destinations(downloads: canDownload ? browser.selection.count : 0, uploads: canUpload ? local.selection.count : 0)
+        VStack(spacing: 0) {
+            Line(role: .divider)
+            layout {
+                // Only the side that has a selection is lit.
+                Button {
+                    let items = browser.items.filter { browser.selection.contains($0.path) }
+                    Task { await browser.download(items) }
+                } label: { label("arrow.down.to.line", T("받기", "Download")) }
+                    .buttonStyle(.sutty(canDownload ? .accent : .standard)).disabled(!canDownload)
+                    .help(T("로컬 현재 폴더로 전송", "Transfer to the current local folder")).accessibilityLabel(T("선택한 원격 항목 다운로드", "Download selected remote items"))
+                Button {
+                    let paths = local.items.map(\.path).filter(local.selection.contains)
+                    Task { await browser.upload(paths) }
+                } label: { label("arrow.up.to.line", T("올리기", "Upload")) }
+                    .buttonStyle(.sutty(canUpload ? .accent : .standard)).disabled(!canUpload)
+                    .help(T("원격 현재 폴더로 전송", "Transfer to the current remote folder")).accessibilityLabel(T("선택한 로컬 항목 업로드", "Upload selected local items"))
+                Text(verbatim: places.isEmpty ? T("파일을 선택하세요", "Select files") : places.joined(separator: " · "))
+                    .font(.system(size: 11)).foregroundStyle(palette[.textMuted]).lineLimit(isColumn ? 4 : 1).truncationMode(.middle)
+                    .help(places.joined(separator: "\n"))
+                if !isColumn { Spacer(minLength: 0) }
+            }
+            .padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: isColumn ? nil : .infinity, alignment: .leading).padding(.vertical, isColumn ? 10 : 0)
+            Line(role: .divider)
         }
-        .buttonStyle(.sutty(.standard, fills: true)).disabled(!browser.isReady || browser.selection.isEmpty || local.path.isEmpty)
-        .help(T("로컬 현재 폴더로 전송", "Transfer to the current local folder")).accessibilityLabel(T("선택한 원격 항목 다운로드", "Download selected remote items"))
-        Button(T("편집본 (\(browser.edits.count))", "Edits (\(browser.edits.count))")) { browser.showsEdits.toggle() }
-            .buttonStyle(.sutty(browser.showsEdits ? .selected : .standard, fills: true))
-            .accessibilityLabel(T("원격 파일 편집본 관리", "Manage remote file edits"))
+        .frame(maxHeight: .infinity)
+    }
+
+    private func label(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .medium))
+            Text(verbatim: text)
+        }
+    }
+
+    /// Both lists can have a selection. Then both places are named, as each button has its own.
+    private func destinations(downloads: Int, uploads: Int) -> [String] {
+        var places: [String] = []
+        if downloads > 0 { places.append(T("\(downloads)개 → \(local.path)", "\(downloads) → \(local.path)")) }
+        if uploads > 0 { places.append(T("\(uploads)개 → \(browser.path)", "\(uploads) → \(browser.path)")) }
+        return places
     }
 }
 
 // MARK: The two sides
-
-private struct SideHeader: View {
-    let symbol: String
-    let role: Palette.Role
-    let title: String
-    let count: Int
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(palette[role])
-            Text(verbatim: title).font(.system(size: 11, weight: .semibold)).foregroundStyle(palette[.textPrimary]).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 6)
-            Text(verbatim: count == 0 ? T("선택 없음", "No selection") : T("\(count)개 선택", "\(count) selected"))
-                .font(.system(size: 10)).foregroundStyle(palette[.textMuted]).lineLimit(1)
-        }
-    }
-}
 
 /// The words for what a drop would do, over the list it would go to.
 private struct DropHint: ViewModifier {
@@ -112,18 +194,59 @@ private struct DropHint: ViewModifier {
     }
 }
 
-private struct SortControls<Extra: View>: View {
-    @Binding var sort: FileSort
-    @Binding var isDescending: Bool
-    let sortName: String
-    let orderName: String
-    @ViewBuilder let extra: Extra
+/// The folder of a list. Return opens what was typed.
+private struct PathField: View {
+    let name: String
+    var prompt = ""
+    @Binding var text: String
+    let open: () -> Void
+    @Environment(\.palette) private var palette
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        Choice(selection: $sort, options: FileSort.allCases.map { ($0, $0.title) }, label: sortName, isSmall: true).frame(width: 96)
-        IconButton("arrow.down", orderName, size: 28, fontSize: 11, isOn: isDescending) { isDescending.toggle() }
-            .accessibilityAddTraits(isDescending ? .isSelected : [])
-        extra
+        TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundColor(palette[.textPlaceholder]))
+            .textFieldStyle(.plain).labelsHidden()
+            .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(palette[.textPrimary])
+            .focused($isFocused).onSubmit(open)
+            // Pasted text can bring line breaks, which the one line cannot show.
+            .onChange(of: text) { if $1.contains(where: \.isNewline) { text = String($1.filter { !$0.isNewline }) } }
+            .padding(.horizontal, 8).frame(height: 30)
+            .background(palette[.inputBg], in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(palette[isFocused ? .accentBlue : .inputBorder]))
+            .contentShape(Rectangle()).onTapGesture { isFocused = true }
+            .accessibilityLabel(name)
+    }
+}
+
+/// The titles above a list. A click sorts by that column, and a second one turns the order around.
+private struct ColumnTitles: View {
+    @Binding var sort: FileSort
+    @Binding var isDescending: Bool
+    let showsDate: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: FileColumns.gap) {
+            title(.name).frame(maxWidth: .infinity, alignment: .leading)
+            title(.size).frame(width: FileColumns.size, alignment: .trailing)
+            if showsDate { title(.modified).frame(width: FileColumns.date, alignment: .trailing) }
+        }
+        .padding(.horizontal, FileColumns.edge).frame(height: 26)
+        .overlay(alignment: .bottom) { Line(role: .divider) }
+    }
+
+    private func title(_ column: FileSort) -> some View {
+        let isSorted = sort == column
+        let order = isDescending ? T("내림차순", "descending") : T("오름차순", "ascending")
+        return Button {
+            let turns = isSorted && !isDescending
+            sort = column
+            isDescending = turns
+        } label: {
+            Text(verbatim: isSorted ? "\(column.title) \(isDescending ? "↓" : "↑")" : column.title)
+                .font(.system(size: 10.5)).foregroundStyle(palette[.textMuted]).lineLimit(1).frame(height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(isSorted ? "\(column.title), \(order)" : column.title)
     }
 }
 
@@ -141,9 +264,9 @@ private struct FavoritesMenu: View {
     }
 
     var body: some View {
-        IconMenu(symbol: "star", name: name, size: 28) {
+        IconMenu(symbol: "star", name: name, size: 30, kind: .iconPlain) {
             let paths = Result { try favorites.paths(host) }
-            if let showInFinder { Button(T("Finder에서 열기", "Open in Finder"), action: showInFinder) }
+            if let showInFinder { Button(T("Finder에서 보기", "Show in Finder"), action: showInFinder) }
             switch paths {
             case .success(let paths):
                 let isFavorite = paths.contains(path)
@@ -169,40 +292,52 @@ private struct LocalSide: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SideHeader(symbol: "folder.fill", role: .accentBlue, title: T("로컬", "LOCAL"), count: files.selection.count)
-            Field("", text: $path, size: 14) { open(path) }.accessibilityLabel(T("로컬 폴더 경로", "Local folder path"))
-            HStack(spacing: 4) {
-                IconButton("arrow.left", T("로컬 뒤로", "Local back")) { run { await files.back() } }.disabled(files.history.back == nil)
-                IconButton("arrow.right", T("로컬 앞으로", "Local forward")) { run { await files.forward() } }.disabled(files.history.forward == nil)
-                IconButton("arrow.up", T("로컬 상위 폴더", "Local parent folder")) { run { await files.openParent() } }.disabled(!files.canGoUp)
-                IconButton("arrow.clockwise", T("로컬 새로 고침", "Refresh local folder")) { run { await files.refresh() } }
-                IconButton("macwindow", T("Finder에서 열기", "Open in Finder")) { files.showInFinder() }.disabled(files.path.isEmpty)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "laptopcomputer").font(.system(size: 12)).foregroundStyle(palette[.accentBlue])
+                Text(verbatim: T("이 Mac", "This Mac")).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette[.textPrimary]).lineLimit(1)
+                Spacer(minLength: 4)
+                // What is not needed for every file: the same functions as before, out of the way of the list.
+                IconMenu(symbol: "ellipsis", name: T("로컬 더 보기", "Local more actions"), size: 30, kind: .iconPlain) {
+                    Button(T("입력한 경로 열기", "Open the typed path")) { open(path) }
+                    Button(T("폴더 선택…", "Choose folder…")) { choose() }
+                    Button(T("Finder에서 보기", "Show in Finder")) { files.showInFinder() }.disabled(files.path.isEmpty)
+                    Divider()
+                    Toggle(isOn: $showsTree) { Text(verbatim: T("로컬 폴더 트리", "Local folder tree")) }
+                }
             }
-            FlowLayout(spacing: 3, rowSpacing: 3) {
-                IconButton("arrow.right.to.line", T("입력한 경로 열기", "Open the typed path"), size: 28, fontSize: 11) { open(path) }
-                IconButton("folder", T("폴더 선택…", "Choose folder…"), size: 28) { choose() }
+            .fileLine()
+            HStack(spacing: 2) {
+                IconButton("arrow.left", T("로컬 뒤로", "Local back"), isPlain: true) { run { await files.back() } }.disabled(files.history.back == nil)
+                IconButton("arrow.right", T("로컬 앞으로", "Local forward"), isPlain: true) { run { await files.forward() } }.disabled(files.history.forward == nil)
+                IconButton("arrow.up", T("로컬 상위 폴더", "Local parent folder"), isPlain: true) { run { await files.openParent() } }.disabled(!files.canGoUp)
+                PathField(name: T("로컬 폴더 경로", "Local folder path"), text: $path) { open(path) }.padding(.horizontal, 4)
+                IconButton("arrow.clockwise", T("로컬 새로 고침", "Refresh local folder"), isPlain: true) { run { await files.refresh() } }
                 FavoritesMenu(host: nil, path: files.path, name: T("로컬 즐겨찾기", "Local favorites"), showInFinder: files.showInFinder, open: open, fail: fail)
-                SortControls(sort: $files.sort, isDescending: $files.isDescending, sortName: T("로컬 정렬 기준", "Local sort by"),
-                             orderName: T("로컬 내림차순", "Local descending order")) {}
             }
-            Expander(T("로컬 폴더 트리", "Local folder tree"), isOpen: $showsTree) {
-                FolderTreeView(tree: browser.localTree, current: files.path, open: open)
+            .fileLine(leading: 6)
+            if showsTree { FolderTreeView(tree: browser.localTree, current: files.path, open: open).padding(.horizontal, 8).padding(.bottom, 4) }
+            GeometryReader { space in
+                let showsDate = space.size.width >= FileColumns.dateFrom
+                VStack(spacing: 0) {
+                    ColumnTitles(sort: $files.sort, isDescending: $files.isDescending, showsDate: showsDate)
+                    list(showsDate)
+                }
             }
-            list
             if let error = files.error {
                 Text(verbatim: error).font(.system(size: 10)).foregroundStyle(palette[.statusRed]).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
             }
         }
-        .card(padding: 8, radius: 8)
         .onAppear { path = files.path }
         .onChange(of: files.path) { path = files.path }
         .onChange(of: showsTree) { if showsTree, browser.localTree.expanded.isEmpty { browser.localTree.toggle("/") } }
     }
 
-    private var list: some View {
+    private func list(_ showsDate: Bool) -> some View {
         FileTable(
-            entries: files.items, selection: $files.selection, label: T("로컬 파일 목록", "Local file list"), isEnabled: !files.isLoading, showsKind: true,
+            entries: files.items, selection: $files.selection, label: T("로컬 파일 목록", "Local file list"), isEnabled: !files.isLoading,
+            showsColumns: true, showsDate: showsDate,
             open: { item in
                 if item.isFolder { open(item.path) } else if !NSWorkspace.shared.open(URL(fileURLWithPath: item.path)) {
                     files.error = T("파일을 열 수 없습니다.", "Could not open the file.")
@@ -247,48 +382,85 @@ private struct LocalSide: View {
     }
 }
 
+/// The one line that names the server: what the user calls it, then who is signed in where. Nothing else on the page repeats it.
+private struct RemoteTitle: View {
+    @ObservedObject var browser: FileBrowser
+    @ObservedObject var ssh: SSHSession
+    let name: String
+    @Binding var typed: String
+    @Binding var showsTree: Bool
+    let close: AnyView?
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let identity = ssh.request.identity
+        let isNamed = !name.isEmpty && name != ssh.request.target.login.endpoint.host && !identity.hasPrefix(name)
+        // A connection that had worked and is gone. One that is being made is not lost.
+        let isLost = !ssh.isConnected && ssh.state != .connecting && ssh.connected != nil
+        // The state comes before the address, so that a narrow panel cuts the address.
+        let words = Text(verbatim: isNamed ? name : identity).font(.system(size: 12, weight: .semibold)).foregroundColor(palette[.textPrimary])
+            + Text(verbatim: isLost ? "  " + T("연결 끊김", "disconnected") : "").font(.system(size: 11)).foregroundColor(palette[.statusRed])
+            + Text(verbatim: isNamed ? "  " + identity : "").font(.system(size: 11)).foregroundColor(palette[.textMuted])
+        HStack(spacing: 6) {
+            Image(systemName: "server.rack").font(.system(size: 12)).foregroundStyle(palette[.accentTeal])
+            words.lineLimit(1).truncationMode(.tail)
+                .help("SFTP · \(identity)\n\n" + T(
+                    "터미널 안에서 실행한 ssh는 Files 대상을 바꾸지 않습니다. 다른 서버의 파일은 새 연결에서 목적지 서버를 입력한 뒤, 고급 연결 옵션 → 연결 경로 → SSH Jump에 현재 서버를 경유 서버로 지정하세요.",
+                    "Running ssh inside the terminal does not change the Files target. For another server's files, enter that destination in a new connection, then choose Advanced connection options → Connection route → SSH Jump and use the current server as the relay."))
+            Spacer(minLength: 4)
+            IconMenu(symbol: "ellipsis", name: T("원격 더 보기", "Remote more actions"), size: 30, kind: .iconPlain) {
+                Button(T("입력한 경로 열기", "Open the typed path")) { run { await browser.open(typed) } }.disabled(browser.sftp == nil)
+                Button(T("현재 폴더에 새 폴더…", "New folder here…")) { run { await browser.makeFolder() } }.disabled(browser.sftp == nil)
+                Divider()
+                Button(T("폴더 비교…", "Compare folders…")) { run { await browser.compare() } }.disabled(!browser.isReady || browser.isLoading)
+                Toggle(isOn: $browser.showsEdits) {
+                    Text(verbatim: browser.edits.isEmpty ? T("편집본", "Edits") : T("편집본 (\(browser.edits.count))", "Edits (\(browser.edits.count))"))
+                }
+                Divider()
+                Toggle(isOn: $showsTree) { Text(verbatim: T("원격 폴더 트리", "Remote folder tree")) }.disabled(browser.sftp == nil)
+            }
+            if let close { close }
+        }
+        .fileLine()
+    }
+
+    private func run(_ body: @escaping () async -> Void) { Task { await body() } }
+}
+
 private struct RemoteSide: View {
     @ObservedObject var browser: FileBrowser
     @ObservedObject var ssh: SSHSession
+    @Binding var path: String
+    @Binding var showsTree: Bool
     let openTerminal: (String) -> Void
-    @State private var path = ""
-    @State private var showsTree = false
     @State private var hint: String?
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SideHeader(symbol: "globe", role: .accentTeal, title: ssh.isConnected ? "SFTP · \(ssh.request.identity)" : T("원격", "REMOTE"), count: browser.selection.count)
-                .help(ssh.isConnected ? "SFTP · \(ssh.request.identity)\n\n" + T(
-                    "터미널 안에서 실행한 ssh는 Files 대상을 바꾸지 않습니다. 다른 서버의 파일은 새 연결에서 목적지 서버를 입력한 뒤, 고급 연결 옵션 → 연결 경로 → SSH Jump에 현재 서버를 경유 서버로 지정하세요.",
-                    "Running ssh inside the terminal does not change the Files target. For another server's files, enter that destination in a new connection, then choose Advanced connection options → Connection route → SSH Jump and use the current server as the relay.") : "")
-            Field("/var/www", text: $path, size: 14) { open(path) }.accessibilityLabel(T("원격 폴더 경로", "Remote folder path"))
-            FlowLayout(spacing: 5, rowSpacing: 5) {
-                IconButton("arrow.up", T("상위 폴더", "Parent folder")) { open(RemotePath.parent(browser.path)) }.disabled(browser.path == "/")
-                IconButton("arrow.right", T("경로 열기", "Open path")) { open(path) }
-                IconButton("arrow.clockwise", T("새로 고침", "Refresh")) { run { await browser.refresh() } }
-                IconButton("folder.badge.plus", T("현재 폴더에 새 폴더", "New folder here")) { run { await browser.makeFolder() } }
-                IconButton("magnifyingglass", T("현재 폴더 아래에서 파일명 검색", "Search filenames below the current folder")) { run { await browser.search() } }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                IconButton("arrow.left", T("원격 뒤로", "Remote back"), isPlain: true) { run { await browser.back() } }.disabled(browser.history.back == nil)
+                IconButton("arrow.right", T("원격 앞으로", "Remote forward"), isPlain: true) { run { await browser.forward() } }.disabled(browser.history.forward == nil)
+                IconButton("arrow.up", T("원격 상위 폴더", "Remote parent folder"), isPlain: true) { open(RemotePath.parent(browser.path)) }.disabled(browser.path == "/")
+                PathField(name: T("원격 폴더 경로", "Remote folder path"), prompt: "/var/www", text: $path) { open(path) }.padding(.horizontal, 4)
+                IconButton("arrow.clockwise", T("원격 새로 고침", "Refresh remote folder"), isPlain: true) { run { await browser.refresh() } }
+                FavoritesMenu(host: favoritesKey, path: browser.isReady ? browser.path : "", name: T("이 호스트의 즐겨찾는 폴더", "Favorite folders for this host"), open: open) {
+                    browser.status = T("즐겨찾기를 읽거나 저장할 수 없습니다", "Favorites cannot be read or saved") + ": " + $0.localizedDescription
+                }
+                IconButton("magnifyingglass", T("현재 폴더 아래에서 파일명 검색", "Search filenames below the current folder"), isPlain: true) { run { await browser.search() } }
             }
-            .disabled(browser.sftp == nil)
-            FlowLayout(spacing: 3, rowSpacing: 3) {
-                IconButton("arrow.left", T("뒤로", "Back"), size: 28, fontSize: 11) { run { await browser.back() } }.disabled(browser.history.back == nil)
-                IconButton("arrow.right", T("앞으로", "Forward"), size: 28, fontSize: 11) { run { await browser.forward() } }.disabled(browser.history.forward == nil)
-                SortControls(sort: $browser.sort, isDescending: $browser.isDescending, sortName: T("원격 정렬 기준", "Remote sort by"),
-                             orderName: T("원격 내림차순", "Remote descending order")) {
-                    FavoritesMenu(host: favoritesKey, path: browser.isReady ? browser.path : "", name: T("이 호스트의 즐겨찾는 폴더", "Favorite folders for this host"), open: open) {
-                        browser.status = T("즐겨찾기를 읽거나 저장할 수 없습니다", "Favorites cannot be read or saved") + ": " + $0.localizedDescription
-                    }
+            .fileLine(leading: 6).disabled(browser.sftp == nil)
+            if showsTree {
+                FolderTreeView(tree: browser.remoteTree, current: browser.path, open: open).padding(.horizontal, 8).padding(.bottom, 4).disabled(browser.sftp == nil)
+            }
+            GeometryReader { space in
+                let showsDate = space.size.width >= FileColumns.dateFrom
+                VStack(spacing: 0) {
+                    ColumnTitles(sort: $browser.sort, isDescending: $browser.isDescending, showsDate: showsDate)
+                    list(showsDate)
                 }
             }
-            .disabled(browser.sftp == nil)
-            Expander(T("원격 폴더 트리", "Remote folder tree"), isOpen: $showsTree) {
-                FolderTreeView(tree: browser.remoteTree, current: browser.path, open: open)
-            }
-            .disabled(browser.sftp == nil)
-            list
         }
-        .card(padding: 8, radius: 8)
         .onAppear { path = browser.path }
         .onChange(of: browser.path) { path = browser.path }
         .onChange(of: showsTree) { if showsTree, browser.sftp != nil, browser.remoteTree.expanded.isEmpty { browser.remoteTree.toggle("/") } }
@@ -298,9 +470,10 @@ private struct RemoteSide: View {
         ssh.request.hostID.map { "profile:\($0)" } ?? "endpoint:\(ssh.request.identity.lowercased())"
     }
 
-    private var list: some View {
+    private func list(_ showsDate: Bool) -> some View {
         FileTable(
             entries: browser.items, selection: $browser.selection, label: T("원격 파일 목록", "Remote file list"), isEnabled: !browser.isLoading && browser.isReady,
+            showsColumns: true, showsDate: showsDate,
             open: { item in if item.isFolder { open(item.path) } else { run { await browser.edit(item) } } },
             actions: actions,
             drag: { $0.map(browser.dragged) },
@@ -465,6 +638,7 @@ private struct TransferRows: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
+            Line(role: .divider).padding(.horizontal, -8)
             HStack(spacing: 6) {
                 Text(verbatim: T("전송", "TRANSFERS")).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(palette[.textMuted])
                 Spacer()
@@ -479,7 +653,7 @@ private struct TransferRows: View {
             }
             .frame(height: min(100, CGFloat(browser.rows.count) * 34))
         }
-        .card(padding: 8, radius: 7)
+        .padding(.horizontal, 8).padding(.bottom, 8)
         .fileDrop(hint: browser.queueHint, drop: browser.dropOnQueue)
     }
 }

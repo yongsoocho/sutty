@@ -14,6 +14,22 @@
 
 확인은 macOS 15.8 Apple Silicon에서 Swift 6.1 명령줄 도구와 Xcode 26.3으로 했습니다. **`SuttyUITests`는 Not Tested입니다.** 지원 대상은 M1 이상이며 Intel Mac은 제외합니다.
 
+## Windows v0.8.1에 맞춘 것
+
+v0.7.1을 옮긴 뒤의 공통 기획(R07, R13, R15, R24~R27)과 Windows v0.8.1(`27569e9`)의 화면을 따라 맞춘 항목입니다. 화면 기준은 [Windows 기준과 macOS 작업 지침](../docs/ui/figma.md)과 화면별 명세입니다. 여기의 상태는 이 절의 항목에만 해당하고, 아래 표들은 v0.7.1 기준 그대로입니다.
+
+| Windows v0.8.1 | macOS |
+|---|---|
+| 직접 운영 서버의 모델 조회·대화, 선택적 인증과 주소별 키·대화 분리 (#254, R07) | Swift 요청·응답 모의 테스트 통과. macOS 화면과 실제 서버는 Not Tested |
+| AI 답변의 제목·목록·굵은 글씨·인라인 코드·표·인용·구분선 표시, 코드 블록별 복사, 첨부 이름 분리, 보낼 내용이 없으면 전송 끔 (R24) | Swift 서식 테스트 통과. macOS 화면은 Not Tested. macOS Specific: 글자 선택은 문단 단위다 |
+| 화면 복사·선택 복사·붙여넣기 한도 초과 안내를 같은 그라데이션 말풍선으로 (R25) | Not Tested. macOS Specific: 말풍선은 창 위에 뜨는 별도 창이고 페이드만 한다 |
+| Hosts 블록형·목록형 보기 전환과 선택 저장, Home 인증 버튼 폭 (R26) | Not Tested |
+| 전송과 세션 Files의 A안 배치, 받기·올리기와 받을 위치, 접히는 전송 큐, 서버가 위인 위아래 배치 (R15, R27 D1·D4) | Not Tested |
+| 저장한 크기가 없으면 1920 × 1080으로 열고 화면 안에 맞춤, 넓은 창의 패널 기본 폭 420 (R27 D2·D5) | Not Tested. macOS Specific: 창의 위치와 크기는 macOS가 기억한 것이 있으면 그것이 먼저다 |
+| 설정을 열어도 탭 줄 유지, SSH 헤더의 순서(상태 → 기록 중 → PTY → 인코딩 → 재연결 → 복사), 레일·헤더 아이콘 (R13, R27) | Not Tested |
+| 다중 명령은 같은 계정·호스트·포트·경로의 SSH 탭에 한 번만 실행 | Not Tested |
+| 저장 호스트를 지운 뒤의 직접 접속 기록, 설정의 스크롤백·인코딩 배치, 터널 카드의 글자와 포커스 | 해당 없음. macOS에는 같은 결함이 없었다 |
+
 ## 창과 화면
 
 | Windows v0.7.1 | macOS |
@@ -24,7 +40,7 @@
 | 앱·터미널 테마 96종, 앱 테마에 맞추기, 대비 보정 | Implemented. 256색과 TrueColor는 보정하지 않는다 |
 | 한국어·영어를 앱 안에서 전환 | Drawn. Windows와 같은 문구다 |
 | 확인창 | Drawn. 창 안에서 테마에 맞춰 표시한다. 입력칸과 체크박스가 모두 나오는지는 자동 테스트가 통과했다 |
-| 창 크기, 패널 너비 저장 | Not Tested |
+| 창 크기, 패널 너비 저장 | Not Tested. 정하지 않은 크기는 설정에 0으로 남고 `자동`으로 표시한다 |
 | 창 하나, 다시 실행하면 기존 창에 새 탭 | Implemented |
 | 작업공간 복원(최대 16개 탭, SSH는 먼저 확인) | Implemented |
 | 메뉴 막대, 신호등 버튼, Dock | macOS Specific. 창을 닫으면 앱을 끝낸다 |
@@ -114,7 +130,7 @@ Command만 앱 단축키로 씁니다. Control 조합은 모두 셸로 가므로
 | 비밀번호 보관(DPAPI) | macOS Specific. 키체인에 저장하며 이 Mac 밖으로 옮겨지지 않는다. Windows의 암호화 데이터는 옮길 수 없다 |
 | 공유 JSON(schemaVersion 1, 비밀정보 제외), OpenSSH config 가져오기 | Implemented |
 | 명령 라이브러리와 팩, `$1` 값, 제안 | Implemented |
-| Multi Command 3×3, 대상 확인, PROD 경고, 결과 | 명령 전달과 결과 읽기, 카드의 선택과 결과 표시는 Implemented, 나머지 화면은 Drawn. 이 화면이 열린 동안 터미널은 키보드 입력을 받지 않는다 |
+| Multi Command 3×3, 대상 확인, 결과 | 명령 전달과 결과 읽기, 카드의 선택과 결과 표시는 Implemented, 나머지 화면은 Drawn. 이 화면이 열린 동안 터미널은 키보드 입력을 받지 않는다 |
 | 설정 전체, 설정 초기화, SQLite 초기화 | 값과 저장은 Implemented, 화면은 Drawn. 다른 Sutty 프로세스가 저장한 값은 유지하고, 시작할 때 읽지 못한 설정 파일은 초기화하기 전까지 덮어쓰지 않는다. 내용이 손상된 파일은 `.damaged`로 보관한 뒤 새로 쓴다 |
 | 지원 ZIP(호스트·계정 이름 제외) | Implemented. `macOSBuild` 항목이 추가된다 |
 

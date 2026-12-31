@@ -1,11 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using sutty.Command;
 using sutty.Core.Commands;
 using sutty.Core.Sessions;
 using sutty.Core.Sftp;
-using sutty.Core.Terminal;
 using sutty.UI.Helpers;
 using sutty.UI.Views;
 using System;
@@ -90,42 +87,14 @@ public sealed class MultiSlotVm : ObservableObject
         ? $"{View.Session.Info.Username}@{View.Session.Info.Host}:{View.Session.Info.Port}"
         : LocalView?.ConnectionIdentity ?? "";
 
-    public string StateText => View is not null
-        ? View.Session.State switch
-        {
-            SessionState.Connecting => Loc.T("연결 중…", "connecting…"),
-            SessionState.Connected => Loc.T("연결됨", "connected"),
-            SessionState.Disconnecting => Loc.T("연결 종료 중…", "disconnecting…"),
-            SessionState.Disconnected => Loc.T("연결 끊김", "disconnected"),
-            SessionState.Failed => Loc.T("실패", "failed"),
-            _ => Loc.T("준비", "ready"),
-        }
-        : LocalView?.Terminal.TerminalState switch
-        {
-            TerminalState.Opening => Loc.T("시작 중…", "starting…"),
-            TerminalState.Open => Loc.T("로컬 · 실행 중", "local · running"),
-            TerminalState.Failed => Loc.T("로컬 · 실패", "local · failed"),
-            TerminalState.Closed => Loc.T("로컬 · 닫힘", "local · closed"),
-            _ => "",
-        };
+    public string StateText => View?.GetStatus(View.Session.State).Label
+        ?? LocalView?.GetStatus(LocalView.Terminal.TerminalState).Label ?? "";
 
-    public Brush? StateBrush => IsEmpty
-        ? null
-        : (Brush)Application.Current.Resources[View is not null
-            ? View.Session.State switch
-            {
-                SessionState.Connected => "StatusGreen",
-                SessionState.Connecting or SessionState.Disconnecting => "StatusAmber",
-                SessionState.Failed => "StatusRed",
-                _ => "StatusIdle",
-            }
-            : LocalView!.Terminal.TerminalState switch
-            {
-                TerminalState.Open => "StatusGreen",
-                TerminalState.Opening => "StatusAmber",
-                TerminalState.Failed => "StatusRed",
-                _ => "StatusIdle",
-            }];
+    public Brush? StateBrush => View is not null
+        ? ThemeResources.Brush(View, View.GetStatus(View.Session.State).ResourceKey)
+        : LocalView is not null
+            ? ThemeResources.Brush(LocalView, LocalView.GetStatus(LocalView.Terminal.TerminalState).ResourceKey)
+            : null;
 
     public object? SessionKey => (object?)View ?? LocalView;
 
@@ -180,25 +149,4 @@ public sealed class MultiSlotVm : ObservableObject
                     new InvalidOperationException("Terminal input requires explicit approval."))
         : Task.FromException<CommandExecutionResult>(
             new InvalidOperationException("Broadcast requires a connected SSH session or running terminal."));
-
-    /// <summary>Also true when the saved host was marked as production after this tab was opened.</summary>
-    public bool IsProduction
-    {
-        get
-        {
-            if (View?.Session.Info is not { } info) return false;
-            if (HostEnvironments.IsProduction(info.Environment, info.Tags)) return true;
-            if (string.IsNullOrWhiteSpace(info.SavedHostId)) return false;
-            try
-            {
-                return HostProfileStore.GetById(info.SavedHostId) is { } saved &&
-                    HostEnvironments.IsProduction(saved.Environment, saved.Tags);
-            }
-            catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or
-                System.IO.IOException or UnauthorizedAccessException)
-            {
-                return false;
-            }
-        }
-    }
 }

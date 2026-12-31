@@ -123,7 +123,8 @@ final class TerminalSurface: TerminalView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil { onEnterWindow() }
+        // A bubble about this terminal does not stay behind when its tab closes.
+        if window != nil { onEnterWindow() } else { CopyBubble.close(of: self) }
     }
 
     /// Sends the text an input method is still composing, before the keyboard goes elsewhere.
@@ -232,11 +233,11 @@ final class TerminalSurface: TerminalView {
         if isDraggingBlock {
             isDraggingBlock = false
             scrolling?.invalidate()
-            if let text = selectedText { copyText(text) } else { block = nil }
+            if let text = selectedText { copyText(text, at: released(at: event.locationInWindow)) } else { block = nil }
             return
         }
         super.mouseUp(with: event)
-        if isDragging || event.clickCount > 1, let text = selectedText { copyText(text) }
+        if isDragging || event.clickCount > 1, let text = selectedText { copyText(text, at: released(at: event.locationInWindow)) }
         isDragging = false
     }
 
@@ -245,16 +246,49 @@ final class TerminalSurface: TerminalView {
     }
 
     override func copy(_ sender: Any) {
-        if let text = selectedText { copyText(text) }
+        // From the keyboard or the menu the bubble shows where the pointer was left, which is where the selection was made.
+        if let text = selectedText { copyText(text, at: anchor(at: window?.mouseLocationOutsideOfEventStream)) }
     }
 
-    private func copyText(_ text: String) {
+    /// A copy that failed is not announced.
+    private func copyText(_ text: String, at anchor: NSRect) {
         guard text.utf16.count <= PastePolicy.maximumLength else {
-            return Notices.shared.show(T("복사할 수 있는 크기를 초과했습니다. 선택 범위를 줄여 주세요.",
-                                         "Selection too large to copy. Select less text."))
+            return say(T("복사할 수 있는 크기를 초과했습니다. 선택 범위를 줄여 주세요.",
+                         "Selection too large to copy. Select less text."), at: anchor, seconds: 3)
         }
-        Clipboard.copy(text)
-        Notices.shared.show(T("복사되었습니다.", "Copied."), seconds: 1)
+        if Clipboard.put(text) { say(T("복사되었습니다.", "Copied."), at: anchor, seconds: 1) }
+    }
+
+    // MARK: Bubbles
+
+    /// A bubble over a place in this terminal, or under it where there is no room above.
+    private func say(_ message: String, at anchor: NSRect, seconds: Double) {
+        guard let window else { return }
+        CopyBubble.show(message, at: anchor, .above, gap: 6, seconds: seconds, in: window, owner: self)
+    }
+
+    /// A point of the window as something a bubble can point at. Outside the terminal, or unknown, it is the middle of the terminal.
+    private func anchor(at point: NSPoint?) -> NSRect {
+        let area = convert(bounds, to: nil)
+        guard let point, area.contains(point) else { return NSRect(x: area.midX, y: area.midY, width: 0, height: 0) }
+        return NSRect(origin: point, size: .zero)
+    }
+
+    /// Where a selection ended. A drag that left the terminal ended at its edge.
+    private func released(at point: NSPoint) -> NSRect {
+        let area = convert(bounds, to: nil)
+        return NSRect(x: min(max(point.x, area.minX), area.maxX), y: min(max(point.y, area.minY), area.maxY), width: 0, height: 0)
+    }
+
+    /// The cell of the text cursor, where a paste would have gone. A cursor that is scrolled away stays at the edge.
+    private var cursorAnchor: NSRect {
+        let area = convert(bounds, to: nil)
+        guard let window else { return area }
+        // What an input method is told, too.
+        let caret = window.convertFromScreen(firstRect(forCharacterRange: NSRange(location: 0, length: 0), actualRange: nil))
+        let shown = caret.intersection(area)
+        if !shown.isEmpty { return NSRect(x: shown.midX, y: shown.minY, width: 0, height: shown.height) }
+        return NSRect(x: min(max(caret.midX, area.minX), area.maxX), y: min(max(caret.midY, area.minY), area.maxY), width: 0, height: 0)
     }
 
     // MARK: Paste
@@ -275,8 +309,8 @@ final class TerminalSurface: TerminalView {
         // The syllable that is still being composed was typed first.
         commitComposition()
         guard text.utf16.count <= PastePolicy.maximumLength else {
-            return Notices.shared.show(T("붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.",
-                                         "Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent."), seconds: 4)
+            return say(T("붙여넣기 한도(UTF-16 4,194,304자)를 초과했습니다. 전송하지 않았습니다.",
+                         "Paste exceeds 4,194,304 UTF-16 code units. Nothing was sent."), at: cursorAnchor, seconds: 4)
         }
         guard PastePolicy.needsConfirmation(text, settings: SettingsStore.shared.current) else { return insertPaste(text) }
         isAsking = true
@@ -328,9 +362,12 @@ private struct PastePreview: SwiftUI.View {
 }
 
 enum Clipboard {
-    static func copy(_ text: String) {
+    static func copy(_ text: String) { _ = put(text) }
+
+    /// False if the clipboard did not take the text.
+    static func put(_ text: String) -> Bool {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        return NSPasteboard.general.setString(text, forType: .string)
     }
 
     /// Stays on this Mac and out of the lists of clipboard managers that follow the usual mark for it.
@@ -341,7 +378,7 @@ enum Clipboard {
     }
 }
 
-/// A short message near the bottom of the window. It goes away by itself.
+/// A short message near the bottom of the window. It goes away by itself. What a copy or a paste has to say is a `CopyBubble`.
 @MainActor
 final class Notices: ObservableObject {
     static let shared = Notices()

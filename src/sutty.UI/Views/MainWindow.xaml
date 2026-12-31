@@ -300,6 +300,15 @@
                             </Button>
                         </StackPanel>
                     </Grid>
+                    <TextBlock
+                        x:Name="PanelTitle"
+                        Margin="16,0,52,0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.HeadingLevel="Level2"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource TextPrimary}"
+                        TextTrimming="CharacterEllipsis" />
                     <!--  Above the page, which can use the same row (Transfers).  -->
                     <Button
                         Canvas.ZIndex="1"

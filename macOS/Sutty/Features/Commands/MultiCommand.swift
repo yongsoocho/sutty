@@ -39,14 +39,35 @@ final class MultiCommand: ObservableObject {
         return session.ssh.map(\.isConnected) ?? (session.state == .open)
     }
 
-    static func isProduction(_ session: TerminalSession) -> Bool {
-        session.ssh?.request.environment == .production || session.ssh?.request.tags.contains { tag in
-            let tag = tag.trimmed.lowercased()
-            return tag == "prod" || tag == "production" || tag.hasPrefix("prod-") || tag.hasPrefix("prod_")
-        } == true
+    static func identity(_ session: TerminalSession) -> String { session.endpoint }
+
+    /// Where an SSH exec arrives: the account on the server and the way there.
+    private struct Place: Hashable {
+        var server: Endpoint, user: String, route: HostRoute.Kind
+        var gate = "", gateUser = "", command = "", proxyResolves = false
+
+        init(_ target: SSHTarget) {
+            (server, user, route) = (target.login.endpoint, target.login.user, target.route.kind)
+            switch target.route {
+            case .direct: break
+            case .http(let proxy), .socks4(let proxy), .socks5(let proxy):
+                // The same name can be another server when the proxy looks it up instead of this Mac.
+                (gate, gateUser, proxyResolves) = ("\(proxy.host.trimmed.lowercased()):\(proxy.port)", proxy.user, proxy.resolvesNames)
+            case .jump(let login): (gate, gateUser) = (login.endpoint.description, login.user)
+            case .command(let text): command = text
+            }
+        }
     }
 
-    static func identity(_ session: TerminalSession) -> String { session.endpoint }
+    /// Several SSH tabs with the same account on the same server by the same way would each run the command there, so only the
+    /// first of them does. What a terminal gets typed belongs to the program in front of each tab, also when two tabs look alike.
+    static func once(_ sessions: [TerminalSession]) -> [TerminalSession] {
+        var seen = Set<Place>()
+        return sessions.filter { session in
+            guard let target = session.ssh?.request.target else { return true }
+            return seen.insert(Place(target)).inserted
+        }
+    }
 
     /// Two tabs that look alike get the number of their place.
     func suffix(_ session: TerminalSession) -> String {
@@ -101,8 +122,9 @@ final class MultiCommand: ObservableObject {
         }
         (isRunning, isStopped, status) = (true, false, T("대상과 명령 확인 중…", "Reviewing targets and command…"))
         defer { (isRunning, canStop) = (false, false) }
-        guard let (targets, encodings) = await approve(command) else { return false }
+        guard let (targets, encodings, skipped) = await approve(command) else { return false }
         if fromDraft, Self.normalized(draft) == command { draft = "" }
+        for target in skipped { results[target.id] = Result(text: T("중복 SSH · 실행 제외", "Duplicate SSH · skipped")) }
         canStop = true
         status = T("승인한 대상 \(targets.count)개 실행 중 · 끝나거나 취소할 때까지 대기", "Running on \(targets.count) approved targets · waiting until they end or you cancel")
         for target in targets { results[target.id] = Result(text: T("대기", "waiting"), output: header(target, command)) }
@@ -211,9 +233,11 @@ final class MultiCommand: ObservableObject {
 
     // MARK: Approval
 
-    private func approve(_ command: String) async -> ([TerminalSession], [TerminalEncoding])? {
+    /// - Returns: Where the command runs, what each of those reads and writes, and the checked tabs that another one stands for.
+    private func approve(_ command: String) async -> ([TerminalSession], [TerminalEncoding], [TerminalSession])? {
         status = T("실행하지 않았습니다. 초안을 유지합니다.", "Not executed. Draft retained.")
-        let targets = targets
+        let checked = self.targets, targets = Self.once(checked)
+        let skipped = checked.filter { tab in !targets.contains { $0 === tab } }
         guard !command.trimmed.isEmpty, !command.contains("\0") else {
             status = T("명령이 비어 있거나 NUL 문자를 포함합니다. 초안을 확인하세요.", "The command is empty or contains NUL. Check the retained draft.")
             return nil
@@ -224,7 +248,7 @@ final class MultiCommand: ObservableObject {
             return nil
         }
         let connections = targets.map { $0.ssh?.connection }, encodings = targets.map { $0.isRemote ? $0.encoding : .utf8 }
-        let lines = targets.map { "\(Self.isProduction($0) ? "[PROD] " : "")[\($0.isRemote ? "SSH exec" : T("터미널 입력", "Terminal input"))] \(title($0)) · \(Self.identity($0))" }
+        let lines = targets.map { "[\($0.isRemote ? "SSH exec" : T("터미널 입력", "Terminal input"))] \(title($0)) · \(Self.identity($0))" }
         let typed = targets.count { !$0.isRemote }
         let consent = Box(typed == 0)
         let answer = await DialogCenter.shared.ask(T("일괄 실행 대상·명령 확인", "Review broadcast targets and command"),
@@ -233,6 +257,11 @@ final class MultiCommand: ObservableObject {
                 DialogText(T("현재 페이지에서 선택한 대상 \(targets.count)개\nSSH exec \(targets.count - typed)개 · 터미널 입력 \(typed)개",
                              "\(targets.count) targets selected on this page\nSSH exec \(targets.count - typed) · terminal input \(typed)"))
                 DialogText(lines.joined(separator: "\n"))
+                if !skipped.isEmpty {
+                    Note(T("같은 계정·호스트·포트·경로의 SSH 탭은 첫 번째 탭에서 한 번만 실행합니다. 제외한 탭 \(skipped.count)개",
+                           "SSH runs once per user, host, port and route using the first selected tab. Skipped \(skipped.count) duplicate tab(s)."),
+                         .statusAmber, size: 13)
+                }
                 DialogText(T("SSH exec 대상은 서버의 기본 작업 폴더에서 독립 실행하며 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 명령이 끝나거나 취소할 때까지 기다리며, 취소·연결 끊김이 작업 종료를 보장하지 않습니다.",
                              "SSH exec targets run independently in the server's default directory without sharing terminal cd, environment, or sudo state. Waits until the command ends or you cancel; cancellation or a lost connection does not guarantee termination."))
                 MonoBlock(command)
@@ -246,19 +275,6 @@ final class MultiCommand: ObservableObject {
             }
         }
         guard answer == .primary, consent.value else { return nil }
-        let production = targets.filter(Self.isProduction)
-        if !production.isEmpty {
-            let names = production.map { "\(title($0)) · \(Self.identity($0))" }.joined(separator: "\n")
-            let answer = await DialogCenter.shared.ask(T("PROD 브로드캐스트 확인", "Confirm PROD broadcast"),
-                                                       primary: T("\(targets.count)개 세션에서 실행", "Run on \(targets.count) sessions"), width: 520) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Note(T("PROD 태그가 있는 \(production.count)개 세션이 포함되어 있습니다.", "This broadcast includes \(production.count) session(s) tagged PROD."), .statusRed, size: 13).fontWeight(.semibold)
-                    Note(names, size: 13)
-                    MonoBlock(command)
-                }
-            }
-            guard answer == .primary else { return nil }
-        }
         // The user read about these very connections. A tab that reconnected meanwhile may be another shell.
         guard zip(targets, connections).allSatisfy({ target, connection in
             workspace.sessions[target.id] === target && Self.canRun(target) && target.ssh?.connection === connection
@@ -267,7 +283,7 @@ final class MultiCommand: ObservableObject {
                        "A target closed or its connection changed. Nothing was executed. Draft retained.")
             return nil
         }
-        return (targets, encodings)
+        return (targets, encodings, skipped)
     }
 }
 
@@ -475,7 +491,7 @@ struct MultiCommandView: View {
             Note(T("Sutty SSH는 독립 exec로 실행합니다. 로컬·외부 터미널 입력은 실행 전 별도 승인이 필요합니다. 명령이 끝나거나 취소할 때까지 기다립니다.",
                    "Sutty SSH runs independent exec. Local/external terminal input requires separate approval before execution. Waits until the command ends or you cancel."))
             Button(T("대상·명령 확인 후 실행", "Review targets and command")) { multi.runDraft() }.buttonStyle(.sutty(.accent, fills: true)).disabled(multi.isRunning)
-                .help(T("체크한 모든 세션에서 실행", "Run on all checked sessions"))
+                .help(T("동일 SSH 계정·호스트·포트·경로당 한 번 실행", "Run once per SSH user, host, port and route"))
             if multi.isRunning {
                 Button(T("취소 요청 · 대기 종료", "Request cancellation · stop waiting")) { multi.stop() }.buttonStyle(.sutty(.standard, fills: true)).disabled(!multi.canStop)
                     .help(T("작업 종료는 보장되지 않습니다. 대상 서버·터미널에서 결과를 확인하세요. 자동 재실행하지 않습니다.",
