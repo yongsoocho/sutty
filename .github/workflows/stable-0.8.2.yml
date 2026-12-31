@@ -4,10 +4,6 @@ name: Publish Sutty 0.8.2 for Windows
 # macOS has its own tag and release (#383): releases here are immutable, so neither platform can add
 # its file to the release of the other one later.
 on:
-  workflow_run:
-    workflows: [Platform CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       withdraw_v0_8_1:
@@ -32,7 +28,7 @@ env:
 
 jobs:
   publish:
-    if: (github.event_name == 'workflow_dispatch' && !inputs.withdraw_v0_8_1) || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)
+    if: github.event_name == 'workflow_dispatch' && !inputs.withdraw_v0_8_1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
