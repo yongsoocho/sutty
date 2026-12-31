@@ -18,6 +18,20 @@ internal static class AiAssistantSelfTests
             catch (InvalidDataException) { return; }
             throw new InvalidOperationException("AI assistant accepted invalid input.");
         }
+        foreach (var (status, body, expected) in new[]
+        {
+            (401, "api_key_expired", AssistantFailure.ExpiredKey),
+            (401, "invalid_api_key", AssistantFailure.Unauthorized),
+            (400, "context_length_exceeded", AssistantFailure.ContextLimit),
+            (429, "insufficient_quota", AssistantFailure.Quota),
+            (429, "rate_limit_exceeded", AssistantFailure.RateLimit),
+            (503, "unavailable", AssistantFailure.Server)
+        })
+        {
+            using var mock = new HttpResponseMessage((System.Net.HttpStatusCode)status)
+                { Content = new StringContent(body) };
+            Check(await AiAssistantClient.ClassifyFailureAsync(mock, CancellationToken.None) == expected);
+        }
         var fixtures = new[]
         {
             (AiProvider.Ollama, "127.0.0.1", 11434, """{"choices":[{"message":{"content":"ok"}}]}"""),

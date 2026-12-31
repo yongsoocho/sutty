@@ -847,10 +847,8 @@ namespace sutty.UI.Views
                 else
                 {
                     var available = Math.Max(1, Root.ActualWidth - 48);
-                    var minimum = _isMultiView ? Math.Min(280, available * 0.45) : 300;
-                    var maximum = _isMultiView
-                        ? Math.Min(600, Math.Max(minimum, available * 0.4))
-                        : Math.Min(800, Math.Max(minimum, available - 520));
+                    var minimum = Math.Min(400, available * 0.55);
+                    var maximum = Math.Min(800, Math.Max(minimum, available - 520));
                     RightPanelColumn.MaxWidth = maximum;
                     RightPanelColumn.MinWidth = minimum;
                     RightPanelColumn.Width = new GridLength(_detailsPaneWidth.ApplyLayout(
@@ -920,6 +918,8 @@ namespace sutty.UI.Views
         private void ApplyTheme(string theme)
         {
             Helpers.ThemeManager.Apply(theme, Root);
+            if (_globalPages.TryGetValue(AppGlobalPage.Assistant, out var assistant) && assistant is ChatWorkspace workspace)
+                workspace.SelectedChat?.RefreshMascot();
             var preset = Helpers.ThemeManager.Find(theme);
             // Refresh the visible title-bar logo even when RequestedTheme stays the same.
             RailLogo.Fill = new LinearGradientBrush
@@ -4953,6 +4953,10 @@ namespace sutty.UI.Views
                 foreach (var hosts in _hostPanels)
                     hosts.RefreshFromStore();
             }
+
+            if (changes.HasFlag(SettingChangeKind.Chats) &&
+                _globalPages.TryGetValue(AppGlobalPage.Assistant, out var savedPage) && savedPage is ChatWorkspace savedChats)
+                savedChats.ClearSavedChats();
 
             if (changes.HasFlag(SettingChangeKind.Database))
             {

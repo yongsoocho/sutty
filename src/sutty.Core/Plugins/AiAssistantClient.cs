@@ -14,7 +14,7 @@ public sealed record AiReply(string Text, int? InputTokens, int? OutputTokens)
     public AiTurn? HistoryTurn(string question) => Limit is null ? new(question, Text) : null;
 }
 
-public enum AssistantFailure { InvalidInput, Consent, Unauthorized, RateLimit, Server, Offline, Timeout, InvalidResponse, Size, IncompatibleModel, ContentFilter }
+public enum AssistantFailure { InvalidInput, Consent, Unauthorized, ExpiredKey, ContextLimit, Quota, RateLimit, Server, Offline, Timeout, InvalidResponse, Size, IncompatibleModel, ContentFilter }
 public sealed class AssistantException(AssistantFailure failure) : Exception(failure.ToString())
 {
     public AssistantFailure Failure { get; } = failure;
@@ -228,12 +228,7 @@ public static partial class AiAssistantClient
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
                 deadline.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                throw new AssistantException(response.StatusCode switch
-                {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AssistantFailure.Unauthorized,
-                    HttpStatusCode.TooManyRequests => AssistantFailure.RateLimit,
-                    _ => AssistantFailure.Server
-                });
+                throw new AssistantException(await ClassifyFailureAsync(response, deadline.Token).ConfigureAwait(false));
             if (response.Content.Headers.ContentLength > MaxResponseBytes)
                 throw new AssistantException(AssistantFailure.Size);
             await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
@@ -331,4 +326,33 @@ public static partial class AiAssistantClient
     private static JsonElement First(JsonElement root, string name) =>
         root.TryGetProperty(name, out var items) && items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0
             ? items[0] : default;
+    // Only return a known category. Never display or log a provider error body.
+    internal static async Task<AssistantFailure> ClassifyFailureAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        var fallback = response.StatusCode switch
+        {
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AssistantFailure.Unauthorized,
+            HttpStatusCode.TooManyRequests => AssistantFailure.RateLimit,
+            HttpStatusCode.RequestEntityTooLarge => AssistantFailure.Size,
+            _ => AssistantFailure.Server
+        };
+        if ((int)response.StatusCode is not (400 or 401 or 403 or 422 or 429)) return fallback;
+        try
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            var bytes = new byte[8192];
+            var count = await stream.ReadAtLeastAsync(bytes, bytes.Length, false, token).ConfigureAwait(false);
+            var body = System.Text.Encoding.UTF8.GetString(bytes, 0, count).ToLowerInvariant();
+            if (body.Contains("context_length_exceeded") || body.Contains("maximum context length") ||
+                body.Contains("too many input tokens") || body.Contains("exceeds the maximum number of tokens") ||
+                body.Contains("prompt is too long")) return AssistantFailure.ContextLimit;
+            if (body.Contains("insufficient_quota") || body.Contains("billing_hard_limit_reached"))
+                return AssistantFailure.Quota;
+            if (body.Contains("api_key_expired") || body.Contains("expired_api_key") ||
+                body.Contains("api key expired") || body.Contains("api key has expired"))
+                return AssistantFailure.ExpiredKey;
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException) { }
+        return fallback;
+    }
 }

@@ -28,7 +28,11 @@ There is no bug bounty or guaranteed response time at the Alpha stage.
 
 Sutty is a local-first Windows desktop client. It has no account, cloud synchronization, team service, or telemetry backend. Its process directly handles untrusted network data from SSH/SFTP servers and user-selected local files.
 
-Optional [AI Chat](docs/AI_ASSISTANT.md) immediately sends the question, recent chat text and explicitly attached files and screenshots when you press Enter or click Send. Check files and unredacted captures for secrets first. Cloud API charges may apply. Use Alt+Enter for a new line. A model refresh authenticates without sending the conversation. Sutty holds the API key in chat memory only. Hiding the pane retains open chats. Delete the chat tab to clear it. Revoke exposed keys and review provider retention policies.
+Optional [AI Chat](docs/AI_ASSISTANT.md) immediately sends the question, recent chat text and explicitly attached files and screenshots when you press Enter or click Send. Check files and unredacted captures for secrets first. Cloud API charges may apply. Use Alt+Enter for a new line. A model refresh authenticates without sending the conversation. Revoke exposed keys and review provider retention policies.
+
+In the [Windows chat history implementation](docs/PRODUCT_SPEC.md#9-ai-채팅--ai-chat), submitted questions, replies and sent images are stored locally, including questions that may never receive a reply. Windows protects their contents with [current-user DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Unsent drafts stay in memory. API keys default to memory and are shared within a provider scope until exit. Selecting **Save locally** stores a protected key in SQLite. For a custom server, the key is scoped to the normalized endpoint. HTTP does not protect data in transit.
+
+Treat processes running as your user and copies of the database as sensitive. Local protection cannot guarantee secrecy from software running as you. Deleting conversations keeps saved keys. Switch a key back to **Keep in memory** to remove its saved entry. A full local data reset also removes saved keys. Neither action revokes keys at the provider or erases existing backups. Earlier releases and other platforms may differ.
 
 Current controls are intended to reduce:
 
@@ -120,7 +124,11 @@ Alpha 단계에는 bug bounty와 보장된 응답 시간이 없습니다.
 
 Sutty는 로컬 우선 Windows 데스크톱 클라이언트입니다. 계정, 클라우드 동기화, 팀 서비스, telemetry backend가 없습니다. 프로세스는 SSH/SFTP 서버의 신뢰하지 않는 네트워크 데이터와 사용자가 선택한 로컬 파일을 직접 처리합니다.
 
-선택형 [AI 채팅](docs/AI_ASSISTANT.md)에서 Enter 또는 전송 버튼을 누르면 질문, 최근 대화 텍스트와 직접 첨부한 파일 및 화면을 즉시 전송합니다. 줄바꿈은 Alt+Enter입니다. 클라우드 API 요금이 발생할 수 있습니다. 파일과 캡처의 비밀 정보는 전송 전에 직접 확인하세요. 모델 목록 조회는 인증만 하고 대화를 보내지 않습니다. 키는 대화 메모리에만 보관하며 패널을 숨겨도 유지됩니다. 키를 지우려면 해당 대화 탭을 삭제하세요. 노출된 키는 즉시 폐기하고 공급자의 보관 정책을 확인하세요.
+선택형 [AI 채팅](docs/AI_ASSISTANT.md)에서 Enter 또는 전송 버튼을 누르면 질문, 최근 대화 텍스트와 직접 첨부한 파일 및 화면을 즉시 전송합니다. 줄바꿈은 Alt+Enter입니다. 클라우드 API 요금이 발생할 수 있습니다. 파일과 캡처의 비밀 정보는 전송 전에 직접 확인하세요. 모델 목록 조회는 인증만 하고 대화를 보내지 않습니다. 노출된 키는 즉시 폐기하고 공급자의 보관 정책을 확인하세요.
+
+[Windows 대화 기록 구현](docs/PRODUCT_SPEC.md#9-ai-채팅--ai-chat)에서는 전송한 질문·답변·사진을 로컬에 저장하며 답변을 받지 못한 질문도 남을 수 있습니다. 내용은 [현재 사용자 범위 DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)로 보호합니다. 미전송 초안은 메모리에만 남습니다. 기본적으로 API 키는 앱 종료까지 같은 공급자 범위에서 메모리로 공유합니다. **로컬 저장소에 저장**을 선택하면 보호한 키를 SQLite에 저장합니다. 직접 지정한 서버는 정규화한 주소별로 키를 구분합니다. HTTP로 전송하는 내용은 암호화되지 않습니다.
+
+같은 사용자 권한으로 실행되는 프로그램에 키가 노출될 가능성이 있으므로 실행하는 프로그램과 DB 사본을 주의해서 관리하세요. 대화 삭제 후에도 저장한 키는 남습니다. **메모리에 저장**으로 바꾸면 해당 저장 키를 지우며 로컬 데이터 전체 초기화는 모든 저장 키를 지웁니다. 기존 백업과 공급자 측 키는 별도로 관리해야 합니다. 이전 배포판이나 다른 플랫폼에서는 동작이 다를 수 있습니다.
 
 현재 제어는 다음 위험을 줄이기 위한 것입니다.
 

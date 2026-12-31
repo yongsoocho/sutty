@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using sutty.Command;
+using sutty.Core.Plugins;
 
 internal static class DatabaseResetSelfTests
 {
@@ -78,6 +79,68 @@ internal static class DatabaseResetSelfTests
             CommandStore.Changed -= commandChanged;
             CommandLauncherStore.Changed -= launcherChanged;
         }
+        var categories = new[]
+        {
+            (LocalDataCategory.Hosts, new[] { "host_profiles", "host_pins", "personal_host_routes", "command_launcher_favorites" }),
+            (LocalDataCategory.History, new[] { "connection_log" }),
+            (LocalDataCategory.Commands, new[] { "commands", "linux_command_preferences" }),
+            (LocalDataCategory.Launcher, new[] { "command_launcher_history" })
+        };
+        foreach (var (category, tables) in categories)
+        {
+            HostProfileStore.Save(new HostProfileDraft { DisplayName = "Fixture", Host = "fixture.example" });
+            HostHistoryStore.Append("Fixture", "fixture.example");
+            CommandStore.Add("Fixture", "echo fixture");
+            Execute("INSERT INTO command_launcher_history(display_name,command_text,launch_kind,launched_at_utc,outcome) VALUES ('fixture','fixture','local','2026-01-01','ok')");
+            var expected = Counts();
+            assert(expected[tables[0]] > 0, "category fixture has data");
+            foreach (var table in tables)
+                if (expected.ContainsKey(table)) expected[table] = 0;
+            LocalDatabaseMaintenance.DeleteCategory(category);
+            assert(SameCounts(expected, Counts()) && migrationMarkers.SequenceEqual(MigrationMarkers()),
+                $"only {category} rows deleted");
+            LocalDatabaseMaintenance.Reset();
+        }
+        var header = new ChatHeader("one", "첫 질문", AiProvider.Ollama, "");
+        var image = new AiAttachment("capture.png", [137,80,78,71,13,10,26,10,1]);
+        var id = ChatStore.Append(header, true, header.Title, "local", [image]);
+        ChatStore.Answer(id, new AiReply("답변", 3, 4));
+        ChatStore.Append(header, false, "다음 질문", "local", []);
+        var turns = ChatStore.Load(header.Id);
+        assert(ChatStore.List().Single() == header && turns.Count == 2 && turns[0].Reply?.Text == "답변" &&
+               turns[1].Reply == null && ChatStore.Image(id, 0).SequenceEqual(image.Bytes.ToArray()),
+               "chat title, turns, interrupted request and image round trip");
+        assert(DatabaseUsage.Read().Chats > 0, "chat storage counted");
+        ChatStore.Append(header with { Id = "two" }, true, "second", "local", []);
+        ChatStore.Delete(header.Id);
+        assert(ChatStore.List().Single().Id == "two" && Counts()["ai_images"] == 0, "chat deletion isolated");
+        LocalDatabaseMaintenance.DeleteCategory(LocalDataCategory.Chats);
+        assert(ChatStore.List().Count == 0 && Counts()["ai_turns"] == 0, "chat category cleared");
+        LocalDatabaseMaintenance.Reset();
+        var scope = AssistantKeys.Scope(AiProvider.OpenAi, "");
+        var marker = Guid.NewGuid().ToString("N");
+        AssistantKeys.Set(scope, marker, false);
+        assert(AssistantKeys.Get(scope) == (marker, false) &&
+            AssistantKeys.Get(AssistantKeys.Scope(AiProvider.Claude, "")).Key == "", "keys separated across providers");
+        assert(AssistantKeys.Scope(AiProvider.Vllm, "localhost:8000") !=
+            AssistantKeys.Scope(AiProvider.Vllm, "localhost:8001"), "vLLM scopes include endpoint");
+        AssistantKeys.Forget();
+        assert(AssistantKeys.Get(scope).Key == "", "memory keys do not survive cache clearing");
+        AssistantKeys.Set(scope, marker, true);
+        AssistantKeys.Forget();
+        assert(AssistantKeys.Get(scope) == (marker, true), "protected local key round trip");
+        using (var connection = Db.Open())
+        using (var query = connection.CreateCommand())
+        {
+            query.CommandText = "SELECT secret FROM ai_keys";
+            var stored = (byte[])query.ExecuteScalar()!;
+            assert(stored.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(marker)) < 0, "no plaintext key in blob");
+        }
+        AssistantKeys.Set(scope, marker, false);
+        assert(Counts()["ai_keys"] == 0 && AssistantKeys.Get(scope).Key == marker, "memory switch removes saved copy");
+        AssistantKeys.Set(scope, marker, true);
+        LocalDatabaseMaintenance.Reset();
+        assert(AssistantKeys.Get(scope).Key == "", "reset clears key cache and disk");
         Console.WriteLine("Temporary SQLite reset, rollback, schema preservation, and observer tests passed.");
     }
 

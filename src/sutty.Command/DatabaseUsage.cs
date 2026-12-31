@@ -2,16 +2,16 @@ using System.Runtime.InteropServices;
 
 namespace sutty.Command;
 
-public sealed record DatabaseUsage(long Total, long Hosts, long History, long Commands, long Launcher, long Free)
+public sealed record DatabaseUsage(long Total, long Hosts, long History, long Commands, long Launcher, long Chats, long Free)
 {
-    public long Other => Total - Hosts - History - Commands - Launcher - Free;
+    public long Other => Total - Hosts - History - Commands - Launcher - Chats - Free;
 
     // Windows SQLite provides dbstat, which the bundled e_sqlite3 build omits.
     // Keep this read-only connection independent of the application's SQLite provider.
     public static DatabaseUsage Read()
     {
         var path = Db.DbPath;
-        if (!File.Exists(path)) return new(0, 0, 0, 0, 0, 0);
+        if (!File.Exists(path)) return new(0, 0, 0, 0, 0, 0, 0);
 
         const string sql = """
             WITH allocation AS (
@@ -25,6 +25,7 @@ public sealed record DatabaseUsage(long Total, long Hosts, long History, long Co
                 coalesce(sum(bytes) FILTER (WHERE feature = 'connection_log'), 0),
                 coalesce(sum(bytes) FILTER (WHERE feature IN ('commands','linux_command_preferences')), 0),
                 coalesce(sum(bytes) FILTER (WHERE feature = 'command_launcher_history'), 0),
+                coalesce(sum(bytes) FILTER (WHERE feature IN ('ai_chats','ai_turns','ai_images')), 0),
                 freelist_count * page_size
             FROM pragma_page_count, pragma_page_size, pragma_freelist_count
             LEFT JOIN allocation ON 1
@@ -39,7 +40,7 @@ public sealed record DatabaseUsage(long Total, long Hosts, long History, long Co
                 throw new InvalidOperationException("SQLite page statistics unavailable.");
 
             long Bytes(int column) => sqlite3_column_int64(statement, column);
-            return new(Bytes(0), Bytes(1), Bytes(2), Bytes(3), Bytes(4), Bytes(5));
+            return new(Bytes(0), Bytes(1), Bytes(2), Bytes(3), Bytes(4), Bytes(5), Bytes(6));
         }
         finally
         {

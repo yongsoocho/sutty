@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using sutty.Core.Plugins;
 using sutty.Setting;
+using sutty.Command;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,6 +33,8 @@ public sealed partial class AssistantPanel : UserControl
     {
         _capture = capture;
         InitializeComponent();
+        Unloaded += (_, _) => SaveKey();
+        Loaded += (_, _) => LoadKey();
         SizeChanged += (_, args) =>
         {
             Composer.MaxHeight = Math.Max(90, args.NewSize.Height * 0.65);
@@ -52,6 +55,7 @@ public sealed partial class AssistantPanel : UserControl
         Model.RegisterPropertyChangedCallback(ComboBox.TextProperty, (_, _) => UpdateLevels());
         Effort.SelectionChanged += (_, _) => UpdateLabels();
         Provider.SelectedIndex = previous?.Provider.SelectedIndex ?? 0;
+        if (previous == null) RestoreLastModel();
         if (previous != null)
         {
             SetModels(previous._models, previous.Model.Text);
@@ -118,6 +122,7 @@ public sealed partial class AssistantPanel : UserControl
     internal void RefreshLanguage()
     {
         Bindings.Update();
+        ReplyError.Refresh();
         // Replacing the localized labels must not trigger a change of provider.
         var provider = Provider.SelectedIndex;
         var effort = Effort.SelectedIndex;
@@ -135,42 +140,52 @@ public sealed partial class AssistantPanel : UserControl
         UpdateLabels();
     }
 
+    internal void RefreshMascot()
+    {
+        WelcomeMascot.Refresh();
+        ReplyLogo.Refresh();
+        ReplyError.Refresh();
+    }
+
     /// <summary>The start of the first question. The workspace lists the chat under it.</summary>
     internal string? Topic { get; private set; }
-    internal string ModelName => ModelLabel.Text;
+    internal string HeaderTitle => string.IsNullOrWhiteSpace(Model.Text) ? _providerName : ModelLabel.Text;
 
-    private void SetTopic(string? question)
+    private static string? MakeTopic(string? question)
     {
         const int longest = 60;
         var words = string.Join(' ', (question ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         // Whole text elements, so that a cut never splits an emoji or a combined letter.
         var text = new System.Globalization.StringInfo(words);
-        Topic = words.Length == 0 ? null
+        return words.Length == 0 ? null
             : text.LengthInTextElements > longest ? text.SubstringByTextElements(0, longest) + "…" : words;
-        HeaderChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Where this chat's messages go. The workspace shows it under the model.</summary>
-    internal string Destination { get; private set; } = "";
+    private string _providerName = "";
+    private string _address = "";
+    internal string Destination => string.IsNullOrWhiteSpace(Model.Text)
+        ? _address
+        : _address.Length == 0 ? _providerName : $"{_providerName} · {_address}";
     internal event EventHandler? HeaderChanged;
 
     private void ShowProviderTexts()
     {
         var cloud = AiAssistantClient.IsCloud(Selected);
         Key.Header = Selected == AiProvider.Vllm
-            ? T("API 키 (서버가 요구할 때만) · 메모리에만 유지", "API key (only if your server requires one) · in memory only")
-            : T("API 키 · 메모리에만 유지", "API key · in memory only");
+            ? T("API 키 (서버가 요구할 때만)", "API key (only if your server requires one)")
+            : T("API 키", "API key");
         Refresh.Content = cloud ? T("API 키로 모델 목록 가져오기", "Fetch models with API key")
                                 : T("로컬 서버에서 모델 찾기", "Find models on local server");
         Question.PlaceholderText = cloud
             ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
                 "Ask about your terminal\nAPI charges may apply.")
             : T("터미널에 대해 질문하세요", "Ask about your terminal");
-        Destination = Provider.SelectedItem + Selected switch
+        _providerName = ProviderName(Selected);
+        _address = Selected switch
         {
-            AiProvider.Ollama => " · 127.0.0.1:11434",
-            AiProvider.LmStudio => " · 127.0.0.1:1234",
-            AiProvider.Vllm => " · " + new Uri(_server).Authority,
+            AiProvider.Ollama => "127.0.0.1:11434",
+            AiProvider.LmStudio => "127.0.0.1:1234",
+            AiProvider.Vllm => new Uri(_server).Authority,
             _ => ""
         };
         HeaderChanged?.Invoke(this, EventArgs.Empty);
@@ -181,11 +196,13 @@ public sealed partial class AssistantPanel : UserControl
         string draft = Question.Text;
         ClearConversation();
         Question.Text = draft;
-        Key.Password = "";
+        SaveKey();
+        _editedKey = false;
+        LoadKey();
         bool cloud = AiAssistantClient.IsCloud(Selected);
         bool vllm = Selected == AiProvider.Vllm;
-        KeyWarning.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
-        Key.Visibility = cloud || vllm ? Visibility.Visible : Visibility.Collapsed;
+        KeyWarning.Visibility = cloud || vllm ? Visibility.Visible : Visibility.Collapsed;
+        LocalKey.Visibility = Key.Visibility = cloud || vllm ? Visibility.Visible : Visibility.Collapsed;
         Server.Visibility = ServerHint.Visibility = vllm ? Visibility.Visible : Visibility.Collapsed;
         Server.Text = _server;
         KeyWarning.IsExpanded = false;
@@ -219,14 +236,33 @@ public sealed partial class AssistantPanel : UserControl
     }
 
     // The address and the model come back after a restart. The key does not.
-    private void RememberVllm()
+    private void RestoreLastModel()
     {
-        if (Selected != AiProvider.Vllm) return;
-        var (settings, model) = (SettingsService.Current, Model.Text.Trim());
-        if (settings.VllmServer == _server && settings.VllmModel == model) return;
-        (settings.VllmServer, settings.VllmModel) = (_server, model);
+        var settings = SettingsService.Current;
+        if (!Enum.TryParse<AiProvider>(settings.LastAiProvider, out var provider) ||
+            Array.IndexOf(_providers, provider) < 0 || string.IsNullOrWhiteSpace(settings.LastAiModel)) return;
+        Provider.SelectedIndex = Array.IndexOf(_providers, provider);
+        Model.Text = settings.LastAiModel;
+        UpdateLevels();
+        if (Enum.TryParse<AiEffort>(settings.LastAiEffort, out var effort))
+            Effort.SelectedIndex = Math.Max(0, Array.IndexOf(_levels, effort));
+    }
+
+    private void RememberModel()
+    {
+        var settings = SettingsService.Current;
+        string model = Model.Text.Trim();
+        string provider = Selected.ToString();
+        string effort = CurrentEffort.ToString();
+        bool vllm = Selected == AiProvider.Vllm;
+        if (model.Length == 0 && !vllm) return;
+        if (settings.LastAiProvider == provider && settings.LastAiModel == model &&
+            settings.LastAiEffort == effort && (!vllm || settings.VllmServer == _server)) return;
+        if (vllm) (settings.VllmServer, settings.VllmModel) = (_server, model);
+        if (model.Length != 0)
+            (settings.LastAiProvider, settings.LastAiModel, settings.LastAiEffort) = (provider, model, effort);
         if (!SettingsService.Save().Succeeded)
-            ShowStatus(T("vLLM 서버 설정을 저장하지 못했습니다.", "The vLLM server settings could not be saved."), true);
+            ShowStatus(T("모델 설정을 저장하지 못했습니다.", "Could not save model settings."), true);
     }
 
     private void SetModels(AiModel[] models, string preferred)
@@ -301,7 +337,8 @@ public sealed partial class AssistantPanel : UserControl
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        if (_closed || _active != null || !ApplyServer()) return;
+        if (_closed || _active != null || !ApplyServer() || !SaveKey()) return;
+        LoadKey();
         if (AiAssistantClient.IsCloud(Selected) && string.IsNullOrWhiteSpace(Key.Password))
         {
             ShowCatalogStatus(T("API 키를 입력하세요.", "Enter an API key."), true);
@@ -342,7 +379,7 @@ public sealed partial class AssistantPanel : UserControl
         foreach (var choice in _models)
         {
             var item = new ToggleMenuFlyoutItem { Text = DisplayModel(choice.Id), IsChecked = choice.Id == Model.Text };
-            item.Click += (_, _) => { Model.SelectedItem = choice.Id; Model.Text = choice.Id; };
+            item.Click += (_, _) => { Model.SelectedItem = choice.Id; Model.Text = choice.Id; RememberModel(); };
             models.Items.Add(item);
         }
         var other = new MenuFlyoutItem { Text = T("모델 검색 및 직접 입력…", "Discover or enter ID…") };
@@ -354,7 +391,7 @@ public sealed partial class AssistantPanel : UserControl
         foreach (var level in _levels)
         {
             var item = new ToggleMenuFlyoutItem { Text = LevelLabel(level), IsChecked = level == CurrentEffort };
-            item.Click += (_, _) => Effort.SelectedIndex = Array.IndexOf(_levels, level);
+            item.Click += (_, _) => { Effort.SelectedIndex = Array.IndexOf(_levels, level); RememberModel(); };
             menu.Items.Add(item);
         }
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -366,14 +403,24 @@ public sealed partial class AssistantPanel : UserControl
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ToggleSettings();
 
-    internal void ToggleSettings()
+    internal bool IsSettingsOpen => Options.Visibility == Visibility.Visible;
+
+    internal void ToggleSettings(bool back = false)
     {
-        if (_closed || _active != null || Review.Visibility == Visibility.Visible) return;
-        bool open = Options.Visibility != Visibility.Visible;
+        if (_closed || Review.Visibility == Visibility.Visible) return;
+        if (back && IsSettingsOpen && (_active != null ||
+            (Selected == AiProvider.Vllm && AiAssistantClient.NormalizeServer(Server.Text) is null)))
+        {
+            Server.Text = _server;
+            ShowOptions(false);
+            return;
+        }
+        if (_active != null) return;
+        bool open = !IsSettingsOpen;
         if (!open)
         {
-            if (!ApplyServer()) return;
-            RememberVllm();
+            if (!ApplyServer() || !SaveKey()) return;
+            RememberModel();
         }
         ShowOptions(open);
     }
@@ -385,11 +432,13 @@ public sealed partial class AssistantPanel : UserControl
     {
         Conversation.Visibility = Composer.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         Options.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        HeaderChanged?.Invoke(this, EventArgs.Empty);
         if (!open) FocusQuestion();
     }
 
     internal void Close()
     {
+        SaveKey();
         _closed = true;
         CancelQuestionFocus();
         _active?.Cancel();
@@ -401,11 +450,13 @@ public sealed partial class AssistantPanel : UserControl
     private void ClearConversation()
     {
         _history.Clear();
-        SetTopic(null);
+        Topic = null;
         ReplyLogo.IsActive = false;
         Typing.Visibility = Visibility.Collapsed;
         Messages.Children.Clear();
         Welcome.Visibility = Visibility.Visible;
+        WelcomeMascot.Visibility = Welcome.Visibility;
+        WelcomeMascot.Refresh();
         Question.Text = "";
         ShowStatus("");
         ClearAttachments();
@@ -425,6 +476,7 @@ public sealed partial class AssistantPanel : UserControl
 
     private void ShowStatus(string text, bool error = false)
     {
+        ReplyError.Hide();
         Status.Style = (Style)Resources[error ? "StatusError" : "StatusInfo"];
         StatusIcon.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = text;
@@ -466,8 +518,9 @@ public sealed partial class AssistantPanel : UserControl
         bool ready = operation == null;
         SettingsDone.IsEnabled = ready;
         Refresh.IsEnabled = ModelPicker.IsEnabled = Provider.IsEnabled = Model.IsEnabled =
-            Effort.IsEnabled = Server.IsEnabled = Key.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
+            Effort.IsEnabled = Server.IsEnabled = LocalKey.IsEnabled = Key.IsEnabled = Attach.IsEnabled = Attachment.IsEnabled = ready;
         SetCaptureAvailable(_captureAvailable);
+        Provider.IsEnabled = Server.IsEnabled = ready && Topic == null;
         Question.IsReadOnly = !ready;
         UpdateSend();
         Send.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
@@ -592,17 +645,55 @@ public sealed partial class AssistantPanel : UserControl
 
     private void PreviewFile(AiAttachment file)
     {
-        if (_active != null || _closed) return;
-        ReviewTitle.Text = file.Name;
+        if (_closed) return;
+        OpenPreview(file.Name, FileContent(file));
+    }
+
+    private void OpenPreview(string name, FrameworkElement content)
+    {
+        ReviewTitle.Text = name;
         ReviewContent.ZoomMode = ZoomMode.Enabled;
         ReviewContent.MaxZoomFactor = 8;
-        ReviewContent.HorizontalScrollMode = file.IsImage ? ScrollMode.Enabled : ScrollMode.Disabled;
-        ReviewContent.Content = FileContent(file);
+        ReviewContent.HorizontalScrollMode = content is Image ? ScrollMode.Enabled : ScrollMode.Disabled;
+        ReviewContent.HorizontalScrollBarVisibility = content is Image ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        if (content is Image image)
+        {
+            image.Width = Math.Max(1, ActualWidth - 32);
+            image.Height = Math.Max(1, ActualHeight - 80);
+            image.PointerWheelChanged += PreviewWheel;
+        }
+        ReviewContent.Content = content;
         Review.Visibility = Visibility.Visible;
         Back.Focus(FocusState.Programmatic);
     }
 
-    private void Back_Click(object sender, RoutedEventArgs e) => ClosePreview();
+    private void PreviewWheel(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(ReviewContent);
+        if (point.Properties.IsHorizontalMouseWheel) return;
+        e.Handled = true;
+        var zoom = Math.Clamp(ReviewContent.ZoomFactor * Math.Pow(1.2, point.Properties.MouseWheelDelta / 120d), 0.25, 8);
+        var scale = zoom / ReviewContent.ZoomFactor;
+        var x = point.Position.X;
+        var y = point.Position.Y;
+        ReviewContent.ChangeView(Math.Max(0, (ReviewContent.HorizontalOffset + x) * scale - x),
+            Math.Max(0, (ReviewContent.VerticalOffset + y) * scale - y), (float)zoom, true);
+    }
+
+    private void Review_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape) return;
+        e.Handled = true;
+        ReturnToChat();
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e) => ReturnToChat();
+
+    private void ReturnToChat()
+    {
+        ClosePreview();
+        FocusQuestion();
+    }
 
     private void ClosePreview()
     {
@@ -628,12 +719,15 @@ public sealed partial class AssistantPanel : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch
     };
 
-    private void ShowPending(StackPanel block, string question)
+    private void ShowPending(StackPanel block, string question, long turn)
     {
         Welcome.Visibility = Attachment.Visibility = Visibility.Collapsed;
+        WelcomeMascot.Visibility = Welcome.Visibility;
+        WelcomeMascot.Refresh();
         Question.Text = "";
         ShowStatus("");
-        foreach (var file in _files) block.Children.Add(SentFile(file));
+        foreach (var file in _files.Where(f => !f.IsImage)) block.Children.Add(SentFile(file));
+        AddSavedImages(block, turn, _files.Where(f => f.IsImage).Select(f => f.Name).ToArray());
         block.Children.Add(Bubble("PromptTemplate", question));
         Typing.Visibility = Visibility.Visible;
         ReplyLogo.IsActive = true;
@@ -655,7 +749,7 @@ public sealed partial class AssistantPanel : UserControl
         answer.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
     }
 
-    private void CompleteTurn(StackPanel block, string question, string model, AiReply reply)
+    private void CompleteTurn(StackPanel block, string question, string model, AiReply reply, bool reveal = true)
     {
         string details = DisplayModel(model);
         if (reply.InputTokens is int input && reply.OutputTokens is int output)
@@ -670,9 +764,9 @@ public sealed partial class AssistantPanel : UserControl
         foreach (var segment in AiReplyText.Split(reply.Text))
             AddReplySegment(answer, segment);
         answer.Children.Add(Bubble("ReplyFooterTemplate", new ChatReply(reply.Text, details)));
-        answer.Loaded += RevealAnswer;
+        if (reveal) answer.Loaded += RevealAnswer;
         block.Children.Add(answer);
-        if (Messages.Children.Count > 60) Messages.Children.RemoveAt(0);
+
 
         if (reply.HistoryTurn(question) is { } turn) _history.Add(turn);
         while (_history.Count > AiAssistantClient.MaxTurns ||
@@ -706,6 +800,8 @@ public sealed partial class AssistantPanel : UserControl
     {
         if (_active != null || _closed || Review.Visibility == Visibility.Visible || Options.Visibility == Visibility.Visible) return;
         if (string.IsNullOrWhiteSpace(Question.Text) && _files.Count == 0) return;
+        if (!SaveKey()) return;
+        LoadKey();
         string draft = Question.Text;
         StackPanel? pendingTurn = null;
         using var pending = new CancellationTokenSource();
@@ -726,21 +822,35 @@ public sealed partial class AssistantPanel : UserControl
                 ShowCatalogStatus(T("모델 ID와 API 키를 확인하세요.", "Check model ID and API key."), true);
                 throw new AssistantException(AssistantFailure.InvalidInput);
             }
+            RememberModel();
+            ReplyError.Hide();
             var history = _history.ToArray();
             var files = _files.ToArray();
             var effort = CurrentEffort;
+            var header = new ChatHeader(ChatId, Topic ?? MakeTopic(question)!, provider, _server);
+            var first = Topic == null;
+            long turn;
+            try { turn = await Task.Run(() => ChatStore.Append(header, first, question, model, files)); }
+            catch { if (!_closed) StorageError(); return; }
+            if (_closed) return;
+            Topic = header.Title;
+            HeaderChanged?.Invoke(this, EventArgs.Empty);
             pendingTurn = new StackPanel { Spacing = 10 };
-            ShowPending(pendingTurn, question);
-            if (Topic is null) SetTopic(question);
+            ShowPending(pendingTurn, question, turn);
+            pending.Token.ThrowIfCancellationRequested();
             var reply = await AiAssistantClient.AskAsync(provider, model, question, Key.Password,
                 cloudConfirmed: cloud, pending.Token, effort, history, files, _server);
             pending.Token.ThrowIfCancellationRequested();
+            bool saved = true;
+            try { await Task.Run(() => ChatStore.Answer(turn, reply)); }
+            catch { saved = false; }
+            if (_closed) return;
             CompleteTurn(pendingTurn, question, model, reply);
             pendingTurn = null;
             ClearAttachments();
             ShowStatus(T($"다음 요청에 최근 대화 {_history.Count}개 포함 · 첨부 제외",
                          $"Next request includes {_history.Count} recent turns · text only"));
-            RememberVllm();
+            if (!saved) StorageError();
         }
         catch (OperationCanceledException)
         {
@@ -748,26 +858,11 @@ public sealed partial class AssistantPanel : UserControl
         }
         catch (AssistantException error)
         {
-            if (!_closed) ShowStatus(error.Failure switch
-            {
-                AssistantFailure.IncompatibleModel => T("이 모델은 Chat Completions를 지원하지 않습니다. 다른 모델을 선택하세요.",
-                    "This model does not support Chat Completions. Select another model."),
-                AssistantFailure.ContentFilter => T("콘텐츠 필터로 인해 응답이 제한되었습니다.",
-                    "The response was restricted by the content filter."),
-                AssistantFailure.InvalidInput => T("질문, 모델 ID와 API 키를 확인하세요.", "Check the question, model ID and API key."),
-                AssistantFailure.Consent => LocalOnlyText,
-                AssistantFailure.Unauthorized => T("API 인증 또는 접근 권한을 확인하세요.", "Check API credentials and permissions."),
-                AssistantFailure.RateLimit => T("요청 한도에 도달했습니다.", "Request limit reached."),
-                AssistantFailure.Timeout => T("90초 안에 응답하지 않았습니다.", "Request timed out after 90 seconds."),
-                AssistantFailure.Offline => T("네트워크 또는 로컬 서버를 확인하세요.", "Check the network or local server."),
-                AssistantFailure.Size => T("요청 또는 답변이 너무 큽니다.", "Request or response is too large."),
-                AssistantFailure.InvalidResponse => T("텍스트 답변을 읽을 수 없습니다.", "Unable to read a text answer."),
-                _ => T("모델 ID와 이미지·추론 강도 지원 여부를 확인하세요.", "Check the model ID and its vision and reasoning support.")
-            }, true);
+            if (!_closed) ReplyError.Show(error.Failure);
         }
         catch (Exception)
         {
-            if (!_closed) ShowStatus(T("요청을 완료하지 못했습니다.", "Could not complete the request."), true);
+            if (!_closed) ReplyError.Show(AssistantFailure.Server);
         }
         finally
         {
@@ -775,12 +870,7 @@ public sealed partial class AssistantPanel : UserControl
             Typing.Visibility = Visibility.Collapsed;
             if (!_closed && pendingTurn != null)
             {
-                Messages.Children.Remove(pendingTurn);
-                if (Messages.Children.Count == 0)
-                {
-                    Welcome.Visibility = Visibility.Visible;
-                    SetTopic(null);
-                }
+                pendingTurn.Children.Add(Wrapped(T("저장된 답변 없음", "No saved reply")));
                 if (_files.Count > 0) Attachment.Visibility = Visibility.Visible;
                 Question.Text = draft;
                 Question.Select(draft.Length, 0);

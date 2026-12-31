@@ -211,7 +211,7 @@ Scope status **In scope** means approved product direction, not an implemented o
 | Serial, RDP, VNC | Drop | Outside product scope.<br>제품 범위 밖. |
 | X11 forwarding / X11 포워딩 | Drop | Windows X-server dependency and low core value; dormant planned UI must not be treated as support.<br>Windows X server 의존과 낮은 핵심 가치 때문에 제외하며 비활성 계획 UI를 지원 기능으로 보면 안 됩니다. |
 | Built-in IDE / 내장 IDE | Drop | External editors remain the integration boundary.<br>외부 editor를 연동 경계로 유지합니다. |
-| Optional AI Chat / 선택형 AI 채팅 | In scope | Existing chat, capture and providers; user-selected send only. No automatic command execution.<br>기존 대화·캡처·공급자 유지, 사용자가 선택해 전송. AI 자동 명령 실행은 제외. |
+| Optional AI Chat / 선택형 AI 채팅 | In scope | User-initiated chat and capture, protected local history, in-memory keys by default and optional protected key storage. No automatic command execution. See [§9](PRODUCT_SPEC.md#9-ai-채팅--ai-chat) for Windows-first scope.<br>사용자 전송과 캡처, 보호된 로컬 대화 기록, 메모리 기본·선택형 보호 키 저장을 포함한다. AI 자동 명령 실행은 제외한다. Windows 선행 범위는 §9 참조. |
 | Declarative extension SDK and GitHub catalog / 선언형 확장 SDK와 GitHub 카탈로그 | Planned | After core stabilization, verify command-pack and theme lifecycles under #49 and #50. Executable plugins and paid distribution remain unsupported.<br>핵심 기능 안정화 뒤 #49와 #50에서 명령 팩과 테마의 수명주기를 검증합니다. 실행형 플러그인과 유료 유통은 미지원입니다. |
 | FIPS certification claim / FIPS 인증 주장 | Drop | No certification claim without formal validation.<br>공식 검증 없이 인증을 주장하지 않습니다. |
 | Remote full-text search / 원격 전체 텍스트 검색 | Planned | Post-GA candidate.<br>GA 이후 후보입니다. |

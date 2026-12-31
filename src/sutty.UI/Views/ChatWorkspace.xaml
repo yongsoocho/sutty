@@ -37,26 +37,33 @@
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('새 대화', 'New chat')}">
                 <FontIcon FontSize="14" Foreground="{ThemeResource AccentTeal}" Glyph="&#xE710;" />
             </Button>
-            <Button Grid.Column="3" Width="32" Height="32" Padding="0" CornerRadius="6" VerticalAlignment="Center"
-                    Style="{StaticResource SubtleButtonStyle}" Click="Settings_Click"
-                    AutomationProperties.Name="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}"
-                    ToolTipService.ToolTip="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}">
-                <FontIcon FontSize="14" Foreground="{ThemeResource TextMuted}" Glyph="&#xE713;" />
+            <Button x:Name="ChatSettingsButton" Grid.Column="3" Width="32" Height="32" Padding="0" CornerRadius="6" VerticalAlignment="Center"
+                    Style="{StaticResource SubtleButtonStyle}" Click="Settings_Click">
+                <FontIcon x:Name="ChatSettingsIcon" FontSize="14" Foreground="{ThemeResource TextMuted}" Glyph="&#xE713;" />
             </Button>
         </Grid>
         <ContentControl x:Name="Body" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-        <!--  Over the chat, like a side bar. In a wide panel a click beside it closes it.  -->
-        <Grid x:Name="ListLayer" Grid.Row="1" Visibility="Collapsed" SizeChanged="ListLayer_SizeChanged">
-            <Border Background="Transparent" Tapped="Beside_Tapped" />
-            <Border x:Name="ListFrame" HorizontalAlignment="Left" Padding="4,0,4,8"
-                    Background="{ThemeResource SidePanelBg}" BorderBrush="{ThemeResource ShellBorder}">
+        <Grid x:Name="ListLayer" Grid.RowSpan="2" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="48" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="8*" MaxWidth="336" />
+                <ColumnDefinition Width="2*" />
+            </Grid.ColumnDefinitions>
+            <Border IsHitTestVisible="False" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource Divider}" />
+            <Border Grid.Row="1" Grid.Column="1" Background="Transparent" Tapped="Beside_Tapped" />
+            <Border Grid.Row="1" Padding="4,6,4,8" BorderThickness="0,0,1,0"
+                    Background="{ThemeResource CardBg}" BorderBrush="{ThemeResource Divider}">
                 <ListView x:Name="ChatList" SelectionMode="Single" IsItemClickEnabled="True"
                           ItemClick="ChatList_ItemClick" KeyDown="ChatList_KeyDown"
                           AutomationProperties.Name="{x:Bind h:Loc.T('대화 목록', 'Chats')}">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                            <Setter Property="MinHeight" Value="36" />
+                            <Setter Property="MinHeight" Value="34" />
+                            <Setter Property="CornerRadius" Value="6" />
                             <Setter Property="Padding" Value="12,0,4,0" />
                         </Style>
                     </ListView.ItemContainerStyle>
@@ -81,6 +88,10 @@
                     </ListView.ItemTemplate>
                 </ListView>
             </Border>
+            <TextBlock x:Name="EmptyChats" Grid.Row="1" VerticalAlignment="Center" Margin="14,0"
+                       Visibility="Collapsed" TextAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextMuted}"
+                       Text="{x:Bind h:Loc.T('아직 대화가 없습니다.', 'No conversations yet.')}" />
         </Grid>
     </Grid>
 </UserControl>
