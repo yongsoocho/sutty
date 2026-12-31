@@ -44,7 +44,12 @@
             <Border Grid.Row="2" Background="Transparent" BorderBrush="{ThemeResource Divider}"
                     AllowDrop="True" DragOver="Queue_DragOver" Drop="Queue_Drop"
                     BorderThickness="0,1,0,0">
-                <Grid>
+                <Grid x:Name="QueueHeader">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <!-- The active browser lends its Resume restored button while expanded. -->
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -67,7 +72,7 @@
                                        Foreground="{ThemeResource TextMuted}" TextTrimming="CharacterEllipsis" />
                         </Grid>
                     </Button>
-                    <local:TransferCenterPanel x:Name="TransferQueue" Grid.Row="1" Visibility="Collapsed" />
+                    <local:TransferCenterPanel x:Name="TransferQueue" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed" />
                 </Grid>
             </Border>
         </Grid>

@@ -330,8 +330,8 @@ public sealed partial class MainWindow
             var confirm = new TextBox { Header = Loc.T("확인하려면 호스트 이름 입력", "Type the host name to confirm") };
             var content = new StackPanel { Spacing = 10 };
             content.Children.Add(new TextBlock { Text = $"{info.Username}@{info.Host}:{info.Port}", TextWrapping = TextWrapping.Wrap });
-            content.Children.Add(new TextBox { Text = command, IsReadOnly = true,
-                AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 260 });
+            content.Children.Add(new TextBox { AcceptsReturn = true, Text = command, IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap, MaxHeight = 260 });
             content.Children.Add(confirm);
             var dialog = new ContentDialog
             {

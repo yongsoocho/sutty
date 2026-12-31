@@ -191,6 +191,7 @@ public sealed partial class SessionWorkspaceView : UserControl
         if (ReferenceEquals(host.Content, FilesPanel))
             host.Content = null;
         _externalFilesHost = null;
+        FilesPanel.SetExpandedQueueHeader(null);
         FilesPanel.HeaderEndSpace = 0;
         if (!_detached)
             FilesPanelHost.Content = FilesPanel;

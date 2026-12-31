@@ -274,8 +274,9 @@ public sealed partial class HostListPanel : UserControl
             if (original is null || original.IsExternalCommand) return;
             var name = new TextBox { Header = Helpers.Loc.T("이름", "Name"), Text = original.DisplayName, MaxLength = 128 };
             var group = new TextBox { Header = Helpers.Loc.T("그룹", "Group"), Text = original.GroupName, MaxLength = 64 };
+            // WinUI truncates Text at the first newline if AcceptsReturn is still false.
             var tags = new TextBox { Header = Helpers.Loc.T("태그 (줄마다 하나, 최대 16개)", "Tags (one per line, up to 16)"),
-                Text = string.Join(Environment.NewLine, original.Tags), AcceptsReturn = true, MaxHeight = 120 };
+                AcceptsReturn = true, Text = string.Join(Environment.NewLine, original.Tags), MaxHeight = 120 };
             var environments = new[] { HostEnvironments.Unclassified, HostEnvironments.Development,
                 HostEnvironments.Staging, HostEnvironments.Production };
             var environment = new ComboBox { Header = Helpers.Loc.T("환경", "Environment"),
