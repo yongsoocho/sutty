@@ -2,10 +2,6 @@ name: Publish Sutty 0.8.2 for macOS
 
 # Owner-approved one-time stable promotion; only the exact successful manual native CI artifact.
 on:
-  workflow_run:
-    workflows: [macOS CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +19,7 @@ env:
 
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
