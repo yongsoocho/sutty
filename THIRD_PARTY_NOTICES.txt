@@ -22,11 +22,21 @@ Sutty의 테마에는 다른 회사, 제품, 프로젝트의 이름을 쓰지 �
 각 이름과 상표는 해당 소유자의 것이며, Sutty는 그 소유자와 제휴하거나 후원 또는
 보증을 받지 않았습니다.
 
+SUTTY
+
+Copyright (c) 2026 yongsoocho
+MIT License: LICENSE.txt
+
 LIBRARIES UNDER THE MIT LICENSE
 
 SSH.NET
   https://github.com/sshnet/SSH.NET
   Copyright (c) Renci, Oleg Kapeljushnik, Gert Driesen and contributors
+
+SshNet.Agent (source included in sutty.SshAgent.dll, with changes)
+  https://github.com/darinkes/SshNet.Agent
+  Copyright (c) 2021 Stefan Rinkes
+  License text: Licenses/SshNetAgent-LICENSE.txt
 
 Bouncy Castle for .NET
   https://github.com/bcgit/bc-csharp
@@ -54,9 +64,15 @@ Microsoft.Data.Sqlite
 .NET runtime and Microsoft.Extensions libraries
   https://github.com/dotnet/dotnet
   Copyright (c) .NET Foundation and Contributors
+  License text: Licenses/dotnet-LICENSE.txt
   Third-party notices: Licenses/dotnet-ThirdPartyNotices.txt
-  Microsoft provides some files of the Windows runtime under the Microsoft .NET
-  Library terms instead: Licenses/dotnet-LICENSE.txt
+  Microsoft provides coreclr.dll for Windows, also when it is part of a single-file
+  program, under the Microsoft .NET Library terms instead:
+  Licenses/dotnet-Library-LICENSE.txt
+
+C#/WinRT (WinRT.Runtime.dll)
+  https://github.com/microsoft/CsWinRT
+  Copyright (c) Microsoft Corporation.
 
 The MIT License text is the one printed below for the theme palettes.
 
@@ -89,6 +105,12 @@ Windows App SDK and WinUI
   the Windows App SDK and WinUI files.
   Sutty Windows판을 사용하면 Windows App SDK와 WinUI 파일에 대한 위 Microsoft 조건에
   동의하는 것으로 봅니다.
+
+Windows SDK projection for .NET (Microsoft.Windows.SDK.NET.dll)
+  https://www.nuget.org/packages/Microsoft.Windows.SDK.NET.Ref
+  Copyright (c) Microsoft Corporation. All rights reserved.
+  Not covered by the Sutty MIT License. The Windows SDK license terms apply. The
+  package contains no license file and refers to: https://aka.ms/WinSDKLicenseURL
 
 Microsoft Edge WebView2 SDK
   https://www.nuget.org/packages/Microsoft.Web.WebView2

@@ -37,12 +37,24 @@
     <Content Include="Assets\sutty.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- License and trademark notices ship in the ZIP, single-file and MSIX builds. -->
     <Content Include="..\..\THIRD_PARTY_NOTICES.txt" Link="THIRD_PARTY_NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Microsoft's own terms and notices, unchanged. A missing file fails the build. -->
+    <Content Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Original terms and notices, unchanged. A missing file fails the build. -->
+    <Content Include="..\sutty.SshAgent\LICENSE" Link="Licenses\SshNetAgent-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(PkgMicrosoft_WindowsAppSDK)\license.txt" Link="Licenses\WindowsAppSDK-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(PkgMicrosoft_WindowsAppSDK)\NOTICE.txt" Link="Licenses\WindowsAppSDK-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(NetCoreRoot)\LICENSE.txt" Link="Licenses\dotnet-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(NetCoreRoot)\ThirdPartyNotices.txt" Link="Licenses\dotnet-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Microsoft licenses coreclr.dll under these terms and the rest of the runtime under MIT. -->
+    <Content Include="$(NetCoreRoot)\LICENSE.txt" Link="Licenses\dotnet-Library-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- The runtime's own license and notices come from the runtime pack that ships with the app,
+       because the .NET SDK folder holds different documents. -->
+  <Target Name="AddRuntimeNotices" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveFrameworkReferences">
+    <ItemGroup>
+      <_RuntimeNoticePack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <Content Include="%(_RuntimeNoticePack.PackageDirectory)\LICENSE.TXT" Link="Licenses\dotnet-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+      <Content Include="%(_RuntimeNoticePack.PackageDirectory)\THIRD-PARTY-NOTICES.TXT" Link="Licenses\dotnet-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
@@ -65,14 +77,15 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.2.251219" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7463" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.3.1" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.4.0" GeneratePathProperty="true" />
   </ItemGroup>
-  <!-- Sutty has no Windows ML, Windows AI or Widgets feature. Leaving these parts of the
+  <!-- Sutty has no Windows ML, Windows AI, Search or Widgets feature. Leaving these parts of the
        Windows App SDK out removes onnxruntime.dll and DirectML.dll from every package (#86).
        Keep each version equal to the one Microsoft.WindowsAppSDK resolves in packages.lock.json. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.3.4" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.4.4" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.1.74" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.4.4" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.0.5" ExcludeAssets="all" />
     <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.1.74" ExcludeAssets="all" />
     <PackageReference Include="System.Numerics.Tensors" Version="9.0.0" ExcludeAssets="all" />
