@@ -19,7 +19,7 @@ public sealed partial class SettingsPanel
             if (!await ConfirmResetAsync(
                     Loc.T("설정을 초기화할까요?", "Reset settings?"),
                     Loc.T(
-                        "테마·언어·터미널·연결 기본값·창 설정 등 모든 앱 설정을 기본값으로 되돌립니다. 저장 Host와 SQLite 데이터는 유지됩니다. 계속할까요?",
+                        "테마·언어·터미널·연결·창 등 모든 앱 설정을 기본값으로 되돌립니다. 저장 호스트와 SQLite 데이터는 유지됩니다.",
                         "Restore all app preferences, including themes, language, terminal, connection defaults, and window settings. Saved hosts and SQLite data are kept. Continue?")))
                 return;
 
@@ -41,10 +41,7 @@ public sealed partial class SettingsPanel
 
             LoadSettingsControls(SettingsService.Current);
             _loading = false;
-            Bindings.Update();
-            KnownHostsPanel.RefreshLanguage();
-            ConnectionLogsPanel.RefreshLanguage();
-            SupportBundlePanel.RefreshLanguage();
+            RefreshLanguage();
             ThemeChanged?.Invoke(this, SettingsService.Current.Theme);
             SettingsChanged?.Invoke(this, new SettingsChangedEventArgs(SettingChangeKind.All));
             Saved?.Invoke(this, EventArgs.Empty);
@@ -72,7 +69,7 @@ public sealed partial class SettingsPanel
             if (!await ConfirmResetAsync(
                     Loc.T("SQLite 데이터를 초기화할까요?", "Reset SQLite data?"),
                     Loc.T(
-                        "저장 Host, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·암호화 금고·전송 복구 파일과 열린 세션은 유지됩니다. 계속할까요?",
+                        "저장 호스트, 접속 기록, 명령 템플릿, 연결 즐겨찾기와 최근 기록 등 sutty.db의 모든 사용자 데이터를 삭제합니다. 이 작업은 되돌릴 수 없습니다. 앱 설정·키 신뢰·암호화 금고·전송 복구 파일과 열린 세션은 유지됩니다.",
                         "Delete all user data in sutty.db, including saved hosts, connection history, command templates, launcher favorites, and launcher history. This cannot be undone. App settings, trusted keys, encrypted vault, transfer recovery files, and open sessions are kept. Continue?")))
                 return;
 
@@ -102,9 +99,9 @@ public sealed partial class SettingsPanel
             RequestedTheme = ActualTheme,
             Title = title,
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = Loc.T("예", "Yes"),
+            PrimaryButtonText = Loc.T("초기화", "Reset"),
             PrimaryButtonStyle = (Style)Resources["SettingsDangerConfirmationButton"],
-            CloseButtonText = Loc.T("아니오", "No"),
+            CloseButtonText = Loc.T("취소", "Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;

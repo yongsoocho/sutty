@@ -784,10 +784,23 @@ namespace sutty.UI.Views
         private void ShowDetailsPane()
         {
             RightPanelHost.Visibility = Visibility.Visible;
+            UpdatePanelTitle();
             ChatActions.Visibility = RightPanel.Content is ChatWorkspace ? Visibility.Visible : Visibility.Collapsed;
             UpdateDetailsPaneWidth();
             _navigation.SetDetailsPaneOpen(true);
             QueueRightPanelState();
+        }
+
+        private void UpdatePanelTitle()
+        {
+            PanelTitle.Text = RightPanel.Content switch
+            {
+                HomeDashboardPanel => Helpers.Loc.T("홈", "Home"),
+                Border { Child: HostListPanel } => Helpers.Loc.T("호스트", "Hosts"),
+                CommandsDashboardPanel => Helpers.Loc.T("명령 모음집", "Command library"),
+                _ => "",
+            };
+            PanelTitle.Visibility = PanelTitle.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void UpdateDetailsPaneWidth()
@@ -1114,7 +1127,7 @@ namespace sutty.UI.Views
 
         private static FrameworkElement WrapGlobalPage(FrameworkElement content) => new Border
         {
-            Padding = new Thickness(16),
+            Padding = new Thickness(16, 8, 16, 16),
             Child = content,
         };
 
@@ -4868,6 +4881,7 @@ namespace sutty.UI.Views
                 foreach (var handle in PaneArea.Children.OfType<PaneBoundaryHandle>())
                     handle.RefreshLanguage();
                 MultiGrid.RefreshLanguage();
+                UpdatePanelTitle();
                 _homeDashboard?.RefreshLanguage();
                 foreach (var hosts in _hostPanels)
                     hosts.RefreshLanguage();

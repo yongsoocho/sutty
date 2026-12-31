@@ -13,6 +13,11 @@
     mc:Ignorable="d">
 
     <UserControl.Resources>
+        <Style x:Key="TransferButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="10,4" />
+        </Style>
         <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
@@ -112,7 +117,7 @@
                                 AutomationProperties.Name="{x:Bind h:Loc.T('로컬 상위 폴더', 'Local parent folder')}"
                                 ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 상위 폴더', 'Local parent folder')}"><FontIcon FontSize="13" Glyph="&#xE74A;" /></Button>
                         </StackPanel>
-                        <TextBox x:Name="LocalPathBox" Grid.Column="1" MinHeight="30" Padding="8,4" VerticalAlignment="Center"
+                        <TextBox x:Name="LocalPathBox" Grid.Column="1" MinHeight="30" Padding="8,6,8,5" VerticalAlignment="Center"
                                  AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}"
                                  FontFamily="Cascadia Mono, Consolas" FontSize="12"
                                  KeyDown="LocalPathBox_KeyDown" />
@@ -228,7 +233,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <controls:WrapPanel Spacing="6">
-                        <Button x:Name="DownloadSelectedButton" Style="{StaticResource AccentButtonStyle}" Click="DownloadSelected_Click" IsEnabled="False"
+                        <Button x:Name="DownloadSelectedButton" Style="{StaticResource TransferButton}" Click="DownloadSelected_Click" IsEnabled="False"
                                 AutomationProperties.Name="{x:Bind h:Loc.T('선택한 원격 항목 다운로드', 'Download selected remote items')}"
                                 ToolTipService.ToolTip="{x:Bind h:Loc.T('로컬 현재 폴더로 전송', 'Transfer to the current local folder')}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -236,7 +241,7 @@
                                 <TextBlock Text="{x:Bind h:Loc.T('받기', 'Download')}" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="UploadSelectedButton" Style="{StaticResource AccentButtonStyle}" Click="UploadSelected_Click" IsEnabled="False"
+                        <Button x:Name="UploadSelectedButton" Style="{StaticResource TransferButton}" Click="UploadSelected_Click" IsEnabled="False"
                                 AutomationProperties.Name="{x:Bind h:Loc.T('선택한 로컬 항목 업로드', 'Upload selected local items')}"
                                 ToolTipService.ToolTip="{x:Bind h:Loc.T('원격 현재 폴더로 전송', 'Transfer to the current remote folder')}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -306,7 +311,7 @@
                                 AutomationProperties.Name="{x:Bind h:Loc.T('원격 상위 폴더', 'Remote parent folder')}"
                                 ToolTipService.ToolTip="{x:Bind h:Loc.T('원격 상위 폴더', 'Remote parent folder')}"><FontIcon FontSize="13" Glyph="&#xE74A;" /></Button>
                         </StackPanel>
-                        <TextBox x:Name="PathBox" Grid.Column="1" MinHeight="30" Padding="8,4" VerticalAlignment="Center"
+                        <TextBox x:Name="PathBox" Grid.Column="1" MinHeight="30" Padding="8,6,8,5" VerticalAlignment="Center"
                                  AutomationProperties.Name="{x:Bind h:Loc.T('원격 폴더 경로', 'Remote folder path')}"
                                  FontFamily="Cascadia Mono, Consolas" FontSize="12"
                                  KeyDown="PathBox_KeyDown" PlaceholderText="/var/www" />
@@ -529,7 +534,7 @@
                                     <Grid Grid.Row="1" Grid.Column="1" ColumnSpacing="6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="56" />
-                                            <ColumnDefinition Width="38" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <ProgressBar Width="56" VerticalAlignment="Center" Maximum="1"
@@ -541,7 +546,8 @@
                                         <TextBlock Grid.Column="2" VerticalAlignment="Center"
                                                    FontFamily="Cascadia Mono, Consolas" FontSize="9.5"
                                                    Foreground="{ThemeResource TextFaint}"
-                                                   Text="{x:Bind DetailText, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                                   Text="{x:Bind DetailText, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{x:Bind DetailText, Mode=OneWay}" />
                                     </Grid>
                                 </Grid>
                             </DataTemplate>

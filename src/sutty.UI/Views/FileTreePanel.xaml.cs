@@ -1858,7 +1858,14 @@ public sealed partial class FileTreePanel : UserControl
             if (targetLease is not null)
                 UpdateQueuedTransfer(job, SftpQueueTargetState.Failed, error.Message);
             if (ReferenceEquals(_sftp, sftp) && sessionVersion == _sessionVersion)
-                ShowOperationError(Loc.T("전송 실패", "Transfer failed"), error);
+            {
+                // A queue filter may hide the failed item. Keep its identity in the live
+                // notice and the full diagnostic on the row and in the notice tooltip.
+                var action = transfer.Direction == UiSftpTransferDirection.Download
+                    ? Loc.T("받기 실패", "Download failed")
+                    : Loc.T("올리기 실패", "Upload failed");
+                ShowStatus($"{action} · {transfer.Name}", detail: error.Message);
+            }
         }
         finally
         {
@@ -2469,9 +2476,11 @@ public sealed partial class FileTreePanel : UserControl
     private void ShowOperationError(string action, Exception error)
         => ShowStatus($"{action}: {error.Message}");
 
-    private void ShowStatus(string? message, bool failed = true)
+    private void ShowStatus(string? message, bool failed = true, string? detail = null)
     {
         StatusText.Text = message ?? "";
+        ToolTipService.SetToolTip(StatusText, detail);
+        AutomationProperties.SetHelpText(StatusText, detail ?? "");
         StatusText.Foreground = ThemeResources.Brush(this, failed ? "StatusRed" : "TextMuted");
         StatusText.Visibility = string.IsNullOrWhiteSpace(message)
             ? Visibility.Collapsed

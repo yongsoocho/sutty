@@ -45,7 +45,7 @@
                 FontSize="11"
                 Foreground="{ThemeResource TextMuted}"
                 TextWrapping="Wrap"
-                Text="{x:Bind h:Loc.T('· SSH exec / 터미널 입력 방식 확인 후 실행', '· review SSH exec / terminal input modes before execution')}" />
+                Text="{x:Bind h:Loc.T('실행 전에 대상과 명령을 확인합니다.', 'Review targets and command before running.')}" />
         </controls:WrapPanel>
 
         <StackPanel Grid.Row="1" Spacing="6">
@@ -95,7 +95,7 @@
         <ItemsRepeater
             x:Name="CellsRepeater"
             Width="586"
-            Height="646"
+            Height="616"
             HorizontalAlignment="Left"
             VerticalAlignment="Top">
             <ItemsRepeater.Layout>
@@ -185,16 +185,12 @@
                                 <controls:WrapPanel
                                     Grid.Row="3"
                                     Spacing="6">
-                                    <Ellipse
-                                        Width="7"
-                                        Height="7"
-                                        VerticalAlignment="Center"
-                                        Fill="{x:Bind StateBrush, Mode=OneWay}" />
-                                    <TextBlock
-                                        FontSize="10.5"
-                                        Foreground="{ThemeResource TextMuted}"
-                                        TextWrapping="Wrap"
-                                        Text="{x:Bind StateText, Mode=OneWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="7" Height="7" VerticalAlignment="Center"
+                                            Fill="{x:Bind StateBrush, Mode=OneWay}" />
+                                        <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}"
+                                            Text="{x:Bind StateText, Mode=OneWay}" />
+                                    </StackPanel>
                                     <TextBlock
                                         FontFamily="Cascadia Mono, Consolas"
                                         FontSize="10"

@@ -9,7 +9,7 @@ internal readonly record struct MultiSessionGridGeometry(double CellWidth, doubl
     public const int Slots = 9;
     public const double Spacing = 8;
     public const double MinimumCellWidth = 190;
-    public const double MinimumCellHeight = 210;
+    public const double MinimumCellHeight = 200;
     public double Width => Columns * CellWidth + (Columns - 1) * Spacing;
     public double Height => Columns * CellHeight + (Columns - 1) * Spacing;
 

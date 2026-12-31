@@ -288,10 +288,11 @@ public sealed partial class HostListPanel : UserControl
             fields.Children.Add(group);
             fields.Children.Add(tags);
             fields.Children.Add(environment);
-            var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = original.DisplayName,
+            var dialog = new ContentDialog { XamlRoot = XamlRoot,
+                Title = Helpers.Loc.T("이름·그룹·태그 편집", "Edit name, group and tags"),
                 Content = new ScrollViewer { Content = fields, MaxHeight = 440 },
                 PrimaryButtonText = Helpers.Loc.T("저장", "Save"), CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
-                DefaultButton = ContentDialogButton.Close };
+                DefaultButton = ContentDialogButton.Primary };
             if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary) return;
             if (!HostProfileStore.UpdateOrganization(original, name.Text, group.Text,
                     tags.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries), environments[environment.SelectedIndex]))

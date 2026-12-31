@@ -4,6 +4,7 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+- **2026-12-31 KST · Standard · Windows/macOS 공통 · 버전 미정 · [§10 R27](PRODUCT_SPEC.md#10-디자인설정배포-ux--appearance-and-settings)** — 소유자가 [#407](https://github.com/yongsoocho/sutty/pull/407)의 6·10·11번을 [#410](https://github.com/yongsoocho/sutty/pull/410) 구현안으로 확정했다. P01은 빈 행을 없애 목록 공간을 확보한다. P02는 1280×800에서 마지막 행이 잘리지 않도록 최소 높이를 210에서 200 DIP로 줄인다. P03은 자동 저장과 상시 수동 저장 버튼이 함께 보여 생기는 혼란을 줄인다. 최초 도안의 버튼 완전 삭제 대신 파일 잠금 해제 후 설정을 바꾸지 않고 다시 저장할 수 있게 한다. Windows 선행, macOS 후속이며 [Windows 검증 기록](ui/reviews/2026-12-31-windows/README.md)과 소유자 실기 QA·기준 이미지 승인·출시는 별개다.
 - **2026-12-31 KST · Standard Windows · 다음 공개판부터(정식 목표 v0.8.3) · [§2](PRODUCT_SPEC.md#2-플랫폼패키징--platform-and-packaging)** · [#395](https://github.com/yongsoocho/sutty/issues/395)에서 보류했던 SDK 약관 3.b.ii 안내 방식을 소유자가 확정했다. 다운로드 전 안내와 오프라인 원문을 함께 제공해 앱 시작 시 별도 동의 절차를 추가하지 않는다. 기존 공개판은 보존한다. [SDK 갱신](https://github.com/yongsoocho/sutty/pull/396)과 [원문 동봉](https://github.com/yongsoocho/sutty/pull/392)은 병합됐다. [정식판 안내](https://github.com/yongsoocho/sutty/pull/394)와 시험판 안내의 실제 공개는 별도 확인 대상이다. 이번 결정은 법적 충족 여부에 대한 판단이나 출시 승인을 포함하지 않는다.
 
 - **2026-12-31 KST · 전 에디션 · Windows/macOS · [§1 제품 방향](PRODUCT_SPEC.md#1-제품-정의와-우선순위--product-direction)** · 소유자 결정으로 모든 기능의 기획·구현·리뷰에서 범용 환경과 일상 작업에 집중한다. 기존 경량·단순성 원칙을 구체화해 드문 구성에 맞춘 전용 설정과 예외가 쌓이는 것을 막는다. 기존 지원과 필수 보호는 유지한다. 특정 배포 버전에 한정하지 않는다.

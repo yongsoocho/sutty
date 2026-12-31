@@ -17,6 +17,8 @@ namespace sutty.UI.Views
     /// </summary>
     public sealed partial class CommandPanel : UserControl
     {
+        public Visibility HeaderVisibility { get; set; } = Visibility.Visible;
+
         public void RefreshLanguage()
         {
             Bindings.Update();

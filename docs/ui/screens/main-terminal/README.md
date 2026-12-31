@@ -99,7 +99,7 @@ mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 
 | [S02-1](situations/S02-1.png) | 연결 중 | 노란 점과 STARTING. PTY 자리는 '터미널 닫힘' |
 | [S02-2](situations/S02-2.png) | Telnet 세션 | 헤더 아래 줄에 Telnet 표시. 상태 RUNNING |
 | [S02-3](situations/S02-3.png) | 헤더 오른쪽 클릭 메뉴 | 연결 정보 → 기록 시작/중지/저장/선택 저장/삭제. 할 수 없는 항목은 비활성 |
-| [S02-4](situations/S02-4.png) | SSH 연결 정보 | 폭 420, 고정폭 10.5, 복사 버튼. Windows 결함: 창 배경이 앱 테마가 아닌 기본 회색이다. CardBg로 맞춘다 |
+| [S02-4](situations/S02-4.png) | SSH 연결 정보 | 폭 420, 고정폭 10.5, 복사 버튼. 기존 캡처의 기본 회색 배경(W3)을 앱 테마의 CardBg와 CardBorder로 변경 |
 | [S02-5](situations/S02-5.png) | 인코딩 메뉴 | UTF-8 기본값 · EUC-KR · CP949 · ISO-8859-1. 이 세션에만 적용 |
 | [S02-6](situations/S02-6.png) | 출력 검색 | 터미널 오른쪽 위에 검색칸 · 위 · 아래 · 닫기 |
 | [S02-7](situations/S02-7.png) | 화면 복사 안내 | 복사 버튼 아래 그라데이션 말풍선, 약 1초 |

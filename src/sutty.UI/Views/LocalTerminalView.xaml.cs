@@ -703,14 +703,10 @@ public sealed partial class LocalTerminalView : UserControl
             : Loc.T("서버에 연결하지 못했습니다. 주소와 포트, 서버의 Telnet 서비스를 확인하세요.",
                 "Could not connect to the server. Check the address, the port and its Telnet service.");
 
-    private void UpdateTerminalStatus(TerminalState state)
+    internal (string Label, string Detail, string ResourceKey) GetStatus(TerminalState state)
     {
-        if (Volatile.Read(ref _closed) != 0) return;
-        ReconnectButton.Visibility = CanReconnect ? Visibility.Visible : Visibility.Collapsed;
-        if (state != TerminalState.Open) ShowTerminalPath("");
-        else if (!IsTelnet) ShowTerminalPath(WorkingDirectory);
         var transport = IsTelnet ? "TELNET" : "CONPTY";
-        var (pillLabel, statusLabel, resourceKey) = state switch
+        return state switch
         {
             TerminalState.Opening =>
                 ("STARTING", Loc.T($"{transport} · 시작 중", $"{transport} · starting"), "StatusAmber"),
@@ -723,7 +719,15 @@ public sealed partial class LocalTerminalView : UserControl
             _ =>
                 ("CLOSED", Loc.T($"{transport} · 닫힘", $"{transport} · closed"), "StatusIdle"),
         };
+    }
 
+    private void UpdateTerminalStatus(TerminalState state)
+    {
+        if (Volatile.Read(ref _closed) != 0) return;
+        ReconnectButton.Visibility = CanReconnect ? Visibility.Visible : Visibility.Collapsed;
+        if (state != TerminalState.Open) ShowTerminalPath("");
+        else if (!IsTelnet) ShowTerminalPath(WorkingDirectory);
+        var (pillLabel, statusLabel, resourceKey) = GetStatus(state);
         var foreground = ThemeResources.Brush(this, resourceKey);
 
         StatusPillText.Text = pillLabel;
