@@ -4,6 +4,8 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+- **2026-12-31 KST · Standard Windows · 다음 공개판부터(정식 목표 v0.8.3) · [§2](PRODUCT_SPEC.md#2-플랫폼패키징--platform-and-packaging)** · [#395](https://github.com/yongsoocho/sutty/issues/395)에서 보류했던 SDK 약관 3.b.ii 안내 방식을 소유자가 확정했다. 다운로드 전 안내와 오프라인 원문을 함께 제공해 앱 시작 시 별도 동의 절차를 추가하지 않는다. 기존 공개판은 보존한다. [SDK 갱신](https://github.com/yongsoocho/sutty/pull/396)과 [원문 동봉](https://github.com/yongsoocho/sutty/pull/392)은 병합됐다. [정식판 안내](https://github.com/yongsoocho/sutty/pull/394)와 시험판 안내의 실제 공개는 별도 확인 대상이다. 이번 결정은 법적 충족 여부에 대한 판단이나 출시 승인을 포함하지 않는다.
+
 - **2026-12-31 KST · 전 에디션 · Windows/macOS · [§1 제품 방향](PRODUCT_SPEC.md#1-제품-정의와-우선순위--product-direction)** · 소유자 결정으로 모든 기능의 기획·구현·리뷰에서 범용 환경과 일상 작업에 집중한다. 기존 경량·단순성 원칙을 구체화해 드문 구성에 맞춘 전용 설정과 예외가 쌓이는 것을 막는다. 기존 지원과 필수 보호는 유지한다. 특정 배포 버전에 한정하지 않는다.
 - **2026-12-31 KST · Standard 1.0.0 이후(버전 미정) · Windows/macOS · [R17](PRODUCT_SPEC.md#r17--standard-100-터미널-인라인-자동완성) · TERM-011** · 소유자가 [#401](https://github.com/yongsoocho/sutty/pull/401)을 부분 채택해 [#388](https://github.com/yongsoocho/sutty/issues/388)의 미정 범위를 확정했다. 시간·분기 표시를 추가하고 짧은 셸 이름은 검증 뒤 선별한다. 반복 관찰로는 일반 프로그램을 구별하기 어렵고 전체 문자열을 등록하면 경로가 바뀔 때마다 다시 지정해야 하므로 두 방식 모두 제외한다. [#389](https://github.com/yongsoocho/sutty/issues/389)의 1.0.0 범위는 유지한다. 후속 구현·실기 QA·배포는 미완료다.
 

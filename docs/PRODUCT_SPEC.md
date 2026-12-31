@@ -32,6 +32,7 @@
 | 일반 배포 | **x64 Single ZIP (단일 sutty.exe)** 우선, 용량 최소화. 기존 MSIX/서명 경로는 별도 배포 과제이며 ZIP과 혼동하지 않음 | arm64 자체 포함 Sutty.app ZIP. 개발용 ad hoc 시험판과 정식 Developer ID/공증 배포를 구분 |
 | OS 통합 | 기존 SSH 클라이언트 실행 파일 대체/실행 인자·등록 정보, Windows Agent 등의 전용 연동 | Cmd/Option 단축키, 메뉴 막대·Dock·Finder·Retina, 키체인, macOS CLI/URI; Windows 전용 API는 적용하지 않음 |
 
+- **Windows 배포본의 사용 조건 고지 (2026-12-31 확정, Standard, 다음 공개판부터)** — 정식판과 공개 시험판 모두 다운로드 전에 릴리스 본문에서 Windows App SDK와 WinUI의 별도 사용 조건 및 Windows판 사용 시 동의한다는 점을 안내하고 해당 태그의 `THIRD_PARTY_NOTICES.txt`로 연결한다. 배포본에는 이 고지와 `Licenses/WindowsAppSDK-LICENSE.txt` 및 `Licenses/WindowsAppSDK-NOTICE.txt` 원문을 포함한다. 시작 팝업이나 강제 동의 화면은 추가하지 않는다. Sutty의 MIT 정책과 기존 태그·배포본은 유지한다. [#395](https://github.com/yongsoocho/sutty/issues/395)
 - **M02 · macOS 최소 지원 버전 및 구현 범위 (확정, 2026-12-29):** M 시리즈 arm64 전용이며 최소 지원 OS는 macOS 14, macOS 13 이하는 지원·빌드·테스트 대상에서 제외한다. M 칩 세대별 별도 구현이나 무분별한 OS 버전 분기/호환 계층을 추가하지 않는다. 실제 호환성 결함이 확인될 때만 필요한 최소 OS별 대응을 적용한다. 실제 검증한 버전·환경은 별도 기록하고 전체 OS 버전·M 칩 세대의 자동 CI 매트릭스는 추가하지 않는다(R08). 향후 최소 지원 버전 변경은 별도 사용자 결정 사항이며 현재 네이티브 구현과 Windows 독립 원칙은 유지한다. #287.
 - Repository/main/제품 버전/제품 기획은 하나. 두 앱은 코드·빌드·런타임 의존성·테스트·배포가 사실상 다른 저장소처럼 독립적이며 상호 참조 금지. 한쪽을 위한 공통화/리팩터링으로 다른 쪽을 수정하지 않는다. 공통 문서와 브랜드만 관리하며 승인된 공통 변경의 영향을 양쪽에서 확인한다.
 - 플랫폼별 독립 Release 정책(2026-12-30, #382/#383): 동일 제품 버전의 검증된 플랫폼별 자산을 각각의 별도 태그 및 Release로 공개한다. Windows `v0.8.2`는 Latest, macOS `macos-v0.8.2`는 별도 정식 Release. 한 플랫폼 개발·빌드 실패는 다른 플랫폼의 배포를 막지 않는다. 기존 태그/배포 자산 변경 금지. v0.8.1 철회 조건 및 서명 예외는 §13 참조.
