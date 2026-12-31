@@ -357,7 +357,7 @@ try {
     Assert-Result ($candidateWorkflow -match 'tests\\release-candidate\\Assert-AlphaCandidate\.Tests\.ps1') 'candidate workflow runs candidate-manifest fixtures'
     Assert-Result ($candidateWorkflow -match 'tests\\repository-governance\\Assert-RepositoryGovernance\.Tests\.ps1') 'candidate workflow runs repository-governance fixtures'
     Assert-Result ($candidateWorkflow -match 'Assert-RepositoryGovernance\.ps1\s+-QueryGitHub\s+-Repository\s+\$env:GITHUB_REPOSITORY\s+-AllowOmittedBypassActors') 'candidate workflow checks observable active ruleset semantics with the documented token limitation'
-    Assert-Result ($candidateWorkflow -match "GITHUB_REF\s+-cne\s+'refs/heads/main'") 'candidate workflow accepts source only from main'
+    Assert-Result ($candidateWorkflow -match "GITHUB_REF\s+-cne\s+'refs/heads/develop'") 'candidate workflow accepts source only from develop'
     Assert-Result ($candidateWorkflow -match 'Tag already exists') 'candidate workflow rejects an existing tag before building'
     Assert-Result ($candidateWorkflow -match 'Release already exists') 'candidate workflow rejects an existing release before building'
     Assert-Result ($candidateWorkflow.IndexOf('Tag already exists', [StringComparison]::Ordinal) -lt
@@ -365,7 +365,7 @@ try {
 
     Assert-Result ($workflow -match '(?m)^\s*workflow_dispatch:\s*$') 'promotion workflow is manual-only'
     Assert-Result ($workflow -notmatch '(?m)^\s*push:\s*$') 'promotion workflow cannot publish from a tag push'
-    Assert-Result ($workflow -match "GITHUB_REF\s+-cne\s+'refs/heads/main'") 'promotion workflow itself must be dispatched from main'
+    Assert-Result ($workflow -match "GITHUB_REF\s+-cne\s+'refs/heads/develop'") 'promotion workflow itself must be dispatched from develop'
     Assert-Result ($workflow -notmatch '(?i)dotnet\s+(?:restore|build|publish)') 'promotion workflow never rebuilds candidate bytes'
     Assert-Result ($workflow -notmatch '(?i)Compress-Archive') 'promotion workflow never repackages candidate bytes'
     Assert-Result ($workflow -notmatch '(?i)--clobber') 'promotion workflow never uses asset clobbering'
