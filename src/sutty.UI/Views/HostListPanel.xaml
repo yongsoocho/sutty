@@ -14,12 +14,6 @@
         <ScrollViewer AutomationProperties.AutomationId="Sutty.Hosts.List" Margin="0,0,-12,0"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Padding="0,0,12,12" Spacing="12">
-                <TextBlock
-                    FontSize="15"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource TextPrimary}"
-                    Text="{x:Bind h:Loc.T('호스트', 'Hosts')}" />
-
                 <AutoSuggestBox
                     x:Name="SearchBox"
                     MinHeight="36"
@@ -28,7 +22,11 @@
                     PlaceholderText="{x:Bind h:Loc.T('호스트 검색...', 'Search hosts...')}"
                     QueryIcon="Find"
                     QuerySubmitted="SearchBox_QuerySubmitted"
-                    TextChanged="SearchBox_TextChanged" />
+                    TextChanged="SearchBox_TextChanged">
+                    <AutoSuggestBox.Resources>
+                        <Thickness x:Key="TextControlThemePadding">10,8,6,7</Thickness>
+                    </AutoSuggestBox.Resources>
+                </AutoSuggestBox>
 
                 <Grid x:Name="TopHeader">
                     <TextBlock

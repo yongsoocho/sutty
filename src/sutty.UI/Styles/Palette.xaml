@@ -546,7 +546,7 @@
 
     <Style x:Key="DarkInput" TargetType="TextBox">
         <Setter Property="CornerRadius" Value="7" />
-        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Padding" Value="10,7,10,6" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="MinHeight" Value="34" />
     </Style>

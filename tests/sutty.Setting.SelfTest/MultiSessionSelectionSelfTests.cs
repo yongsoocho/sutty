@@ -181,8 +181,11 @@ internal static class MultiSessionSelectionSelfTests
     {
         var minimumWidth = 3 * MultiSessionGridGeometry.MinimumCellWidth + 2 * MultiSessionGridGeometry.Spacing;
         var minimumHeight = 3 * MultiSessionGridGeometry.MinimumCellHeight + 2 * MultiSessionGridGeometry.Spacing;
+        Assert(MultiSessionGridGeometry.FromViewport(884, 643.3).Height <= 643.3 &&
+               MultiSessionGridGeometry.FromViewport(884, 616).CellHeight == 200,
+            "the standard 1280×800 viewport fits three rows while smaller windows retain readable cards");
         foreach (var width in new[] { 0d, 1d, 585d, 586d, 587d, 923.5d, 1000d, double.NaN, double.PositiveInfinity })
-        foreach (var height in new[] { 0d, 400d, 646d, 801.75d, double.PositiveInfinity })
+        foreach (var height in new[] { 0d, 400d, 615d, 616d, 643.3d, 646d, 801.75d, double.PositiveInfinity })
         {
             var geometry = MultiSessionGridGeometry.FromViewport(width, height);
             var positions = Enumerable.Range(0, 9).Select(geometry.Position).ToArray();

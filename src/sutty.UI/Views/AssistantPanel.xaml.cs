@@ -43,20 +43,11 @@ public sealed partial class AssistantPanel : UserControl
         Question.MaxLength = AiAssistantClient.MaxPromptChars;
         Question.TextCompositionStarted += (_, _) => _composing = true;
         Question.TextCompositionEnded += (_, _) => _composing = false;
-        var providers = new (AiProvider Id, string Name)[]
-        {
-            (AiProvider.Ollama, T("로컬 · Ollama", "Local · Ollama")),
-            (AiProvider.LmStudio, T("로컬 · LM Studio", "Local · LM Studio")),
-            (AiProvider.Vllm, T("로컬 · vLLM", "Local · vLLM")),
-            (AiProvider.OpenAi, T("클라우드 · OpenAI GPT", "Cloud · OpenAI GPT")),
-            (AiProvider.Claude, T("클라우드 · Anthropic Claude", "Cloud · Anthropic Claude")),
-            (AiProvider.Gemini, T("클라우드 · Google Gemini", "Cloud · Google Gemini"))
-        };
-        if (AiAssistantClient.LocalOnly) providers = [.. providers.Where(p => !AiAssistantClient.IsCloud(p.Id))];
-        _providers = [.. providers.Select(p => p.Id)];
+        _providers = [AiProvider.Ollama, AiProvider.LmStudio, AiProvider.Vllm, AiProvider.OpenAi, AiProvider.Claude, AiProvider.Gemini];
+        if (AiAssistantClient.LocalOnly) _providers = [.. _providers.Where(p => !AiAssistantClient.IsCloud(p))];
         _server = previous?._server ?? AiAssistantClient.NormalizeServer(SettingsService.Current.VllmServer) ?? _server;
-        Provider.ItemsSource = providers.Select(p => p.Name).ToArray();
-        Provider.SelectionChanged += (_, _) => ChangeProvider();
+        Provider.ItemsSource = _providers.Select(ProviderName).ToArray();
+        Provider.SelectionChanged += Provider_SelectionChanged;
         Model.SelectionChanged += (_, _) =>
         {
             if (Model.SelectedItem is string id && Model.Text != id) Model.Text = id;
@@ -113,11 +104,37 @@ public sealed partial class AssistantPanel : UserControl
     private AiEffort CurrentEffort => Effort.SelectedIndex >= 0 && Effort.SelectedIndex < _levels.Length
         ? _levels[Effort.SelectedIndex] : AiEffort.Default;
 
+    private static string ProviderName(AiProvider provider) => provider switch
+    {
+        AiProvider.Ollama => T("로컬 · Ollama", "Local · Ollama"),
+        AiProvider.LmStudio => T("로컬 · LM Studio", "Local · LM Studio"),
+        AiProvider.Vllm => T("로컬 · vLLM", "Local · vLLM"),
+        AiProvider.OpenAi => T("클라우드 · OpenAI GPT", "Cloud · OpenAI GPT"),
+        AiProvider.Claude => T("클라우드 · Anthropic Claude", "Cloud · Anthropic Claude"),
+        AiProvider.Gemini => T("클라우드 · Google Gemini", "Cloud · Google Gemini"),
+        _ => provider.ToString(),
+    };
+
+    private void Provider_SelectionChanged(object sender, SelectionChangedEventArgs e) => ChangeProvider();
+
     /// <summary>Follows the display language. The conversation, the provider and its key stay.</summary>
     internal void RefreshLanguage()
     {
         Bindings.Update();
+        // Replacing the localized labels must not trigger a change of provider.
+        var provider = Provider.SelectedIndex;
+        var effort = Effort.SelectedIndex;
+        Provider.SelectionChanged -= Provider_SelectionChanged;
+        try
+        {
+            Provider.ItemsSource = _providers.Select(ProviderName).ToArray();
+            Provider.SelectedIndex = provider;
+        }
+        finally { Provider.SelectionChanged += Provider_SelectionChanged; }
+        Effort.ItemsSource = _levels.Select(LevelLabel).ToArray();
+        Effort.SelectedIndex = effort;
         ShowProviderTexts();
+        if (_showingCatalogHint) ShowCatalogStatus();
         UpdateLabels();
     }
 
@@ -133,6 +150,13 @@ public sealed partial class AssistantPanel : UserControl
             ? T("터미널에 대해 질문하세요\nAPI 요금이 부과될 수 있습니다.",
                 "Ask about your terminal\nAPI charges may apply.")
             : T("터미널에 대해 질문하세요", "Ask about your terminal");
+        Notice.Text = Provider.SelectedItem + Selected switch
+        {
+            AiProvider.Ollama => " · 127.0.0.1:11434",
+            AiProvider.LmStudio => " · 127.0.0.1:1234",
+            AiProvider.Vllm => " · " + new Uri(_server).Authority,
+            _ => ""
+        };
     }
 
     private void ChangeProvider()
@@ -150,18 +174,7 @@ public sealed partial class AssistantPanel : UserControl
         KeyWarning.IsExpanded = false;
         EffortHint.Visibility = cloud ? Visibility.Collapsed : Visibility.Visible;
         ShowProviderTexts();
-        ShowCatalogStatus(cloud
-            ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.",
-                "Discovery uses your key only. No messages or files are sent.")
-            : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.",
-                "Start your server and fetch models or enter an installed model ID."));
-        Notice.Text = Provider.SelectedItem + Selected switch
-        {
-            AiProvider.Ollama => " · 127.0.0.1:11434",
-            AiProvider.LmStudio => " · 127.0.0.1:1234",
-            AiProvider.Vllm => " · " + new Uri(_server).Authority,
-            _ => ""
-        };
+        ShowCatalogStatus();
         var known = vllm && SettingsService.Current.VllmModel is { Length: > 0 } last ? [last] : AiModel.Presets(Selected);
         SetModels(known.Select(id => new AiModel(id, AiModel.Levels(Selected, id))).ToArray(), "");
     }
@@ -242,6 +255,10 @@ public sealed partial class AssistantPanel : UserControl
     {
         ModelLabel.Text = DisplayModel(Model.Text ?? "");
         EffortLabel.Text = LevelLabel(CurrentEffort);
+        EffortLabel.Visibility = _levels is [AiEffort.Default] ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(ModelPicker, string.IsNullOrWhiteSpace(Model.Text)
+            ? T("모델과 추론 강도 선택", "Choose model and effort")
+            : $"{Model.Text} · {EffortLabel.Text}");
     }
 
     private async Task<bool> ConfirmCloudAsync(AiProvider provider, string scope, CancellationToken token)
@@ -394,10 +411,17 @@ public sealed partial class AssistantPanel : UserControl
         Status.Text = text;
     }
 
-    private void ShowCatalogStatus(string text, bool error = false)
+    private bool _showingCatalogHint;
+
+    private void ShowCatalogStatus(string? text = null, bool error = false)
     {
+        _showingCatalogHint = text is null;
         CatalogStatus.Style = (Style)Resources[error ? "StatusError" : "StatusInfo"];
-        CatalogStatus.Text = text;
+        CatalogStatus.Text = text ?? (AiAssistantClient.IsCloud(Selected)
+            ? T("목록 조회에는 인증 키만 사용합니다. 질문과 첨부는 보내지 않습니다.",
+                "Discovery uses your key only. No messages or files are sent.")
+            : T("서버를 시작한 후 목록을 가져오거나 설치한 모델 ID를 입력하세요.",
+                "Start your server and fetch models or enter an installed model ID."));
     }
 
     private void Question_FocusChanged(object sender, RoutedEventArgs e) =>

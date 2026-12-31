@@ -48,6 +48,8 @@ namespace sutty.UI.Views
             UpdateTabNumbers();
             foreach (var slot in _selection.AllSlots)
                 slot.RefreshSessionDetails();
+            // Rebind the one-time empty labels inside the template without changing targets or results.
+            CellsRepeater.ItemsSource = Slots.ToArray();
             UpdateSummary();
         }
 
@@ -162,17 +164,20 @@ namespace sutty.UI.Views
             var available = _selection.EligibleCount;
             CountText.Text = Helpers.Loc.T(
                 $"현재 페이지 {selected} / {available}개 선택 · 열린 탭 {total}개",
-                $"{selected} / {available} selected on this page · {total} open tabs");
+                $"{selected} / {available} selected on this page · {total} open {(total == 1 ? "tab" : "tabs")}");
             var localCount = Slots.Count(slot => slot.LocalView is not null && slot.CanBroadcast);
             var sshCount = Slots.Count(slot => slot.View is not null && slot.CanBroadcast);
-            var disconnectedCount = Slots.Count(slot => slot.HasSession && !slot.CanBroadcast);
-            SelectionNoticeText.Text = Helpers.Loc.T(
-                $"선택 가능: Sutty SSH {sshCount}개 · 로컬/외부 터미널 {localCount}개. 터미널 입력은 실행 전 별도 승인이 필요합니다. 미연결 {disconnectedCount}개는 제외됩니다.",
-                $"Available: {sshCount} Sutty SSH · {localCount} local/external terminals. Terminal input needs separate approval before execution. Excludes {disconnectedCount} disconnected tabs.");
+            var excludedCount = Slots.Count(slot => slot.HasSession && !slot.CanBroadcast);
+            var notices = new List<string>();
+            if (sshCount > 0)
+                notices.Add(Helpers.Loc.T($"SSH 실행 {sshCount}개", $"SSH exec: {sshCount}"));
+            if (localCount > 0)
+                notices.Add(Helpers.Loc.T($"터미널 입력 {localCount}개 (별도 승인 필요)", $"Terminal input: {localCount} (separate approval required)"));
+            if (excludedCount > 0)
+                notices.Add(Helpers.Loc.T($"선택 불가 {excludedCount}개", $"Unavailable: {excludedCount}"));
             if (_selection.PageCount > 1)
-                SelectionNoticeText.Text += "\n" + Helpers.Loc.T(
-                    "페이지를 바꾸면 대상 선택이 해제됩니다.",
-                    "Changing pages clears the target selection.");
+                notices.Add(Helpers.Loc.T("페이지를 바꾸면 선택이 해제됩니다.", "Changing pages clears the selection."));
+            SelectionNoticeText.Text = string.Join(" · ", notices);
             PageText.Text = Helpers.Loc.T(
                 $"{_selection.PageIndex + 1} / {_selection.PageCount} 페이지",
                 $"Page {_selection.PageIndex + 1} / {_selection.PageCount}");

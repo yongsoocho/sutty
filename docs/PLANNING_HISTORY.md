@@ -4,6 +4,8 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+- **2026-12-31 KST · Standard · Windows 선행, macOS 후속 · 버전 미정 · [§10 R27](PRODUCT_SPEC.md#10-디자인설정배포-ux--appearance-and-settings)**. [화면 점검 #407](https://github.com/yongsoocho/sutty/pull/407)에 따라 패널 위의 빈 줄을 없애고 1280×800에서 다중 명령의 마지막 행까지 보이게 한다. 초기화 동작을 명시하고, 항상 강조하던 저장 버튼은 일시적인 저장 실패 때만 표시한다. 태그 보존은 [#408](https://github.com/yongsoocho/sutty/pull/408)과 같은 수정이다. [항목별 판단과 Windows 검증](ui/reviews/2026-12-31-windows/README.md)을 기록했다. 병합·실사용 승인·기준 이미지 갱신·배포는 별도다.
+
 - **2026-12-31 KST · 전 에디션 · Windows/macOS · [§1 제품 방향](PRODUCT_SPEC.md#1-제품-정의와-우선순위--product-direction)** · 소유자 결정으로 모든 기능의 기획·구현·리뷰에서 범용 환경과 일상 작업에 집중한다. 기존 경량·단순성 원칙을 구체화해 드문 구성에 맞춘 전용 설정과 예외가 쌓이는 것을 막는다. 기존 지원과 필수 보호는 유지한다. 특정 배포 버전에 한정하지 않는다.
 - **2026-12-31 KST · Standard 1.0.0 이후(버전 미정) · Windows/macOS · [R17](PRODUCT_SPEC.md#r17--standard-100-터미널-인라인-자동완성) · TERM-011** · 소유자가 [#401](https://github.com/yongsoocho/sutty/pull/401)을 부분 채택해 [#388](https://github.com/yongsoocho/sutty/issues/388)의 미정 범위를 확정했다. 시간·분기 표시를 추가하고 짧은 셸 이름은 검증 뒤 선별한다. 반복 관찰로는 일반 프로그램을 구별하기 어렵고 전체 문자열을 등록하면 경로가 바뀔 때마다 다시 지정해야 하므로 두 방식 모두 제외한다. [#389](https://github.com/yongsoocho/sutty/issues/389)의 1.0.0 범위는 유지한다. 후속 구현·실기 QA·배포는 미완료다.
 

@@ -20,7 +20,7 @@
             </Grid.ColumnDefinitions>
             <TextBox
                 x:Name="CommandLauncherBox"
-                MinHeight="36" Padding="10,5" CornerRadius="7" FontSize="12.5"
+                MinHeight="36" Padding="10,8,10,7" CornerRadius="7" FontSize="12.5"
                 Background="{ThemeResource InputBg}" BorderBrush="{ThemeResource InputBorder}"
                 Foreground="{ThemeResource TextPrimary}"
                 FontFamily="Cascadia Mono, Consolas" MaxLength="2048"
