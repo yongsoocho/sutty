@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="sutty.UI.Views.ChatWorkspace"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:sutty.UI.Views"
+    xmlns:h="using:sutty.UI.Helpers"
+    HorizontalContentAlignment="Stretch"
+    VerticalContentAlignment="Stretch">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!--  One row: the chat list, the model with where its messages go, new chat, settings.
+              The side panel's close button is at the end of this row.  -->
+        <Grid MinHeight="48" Margin="8,0,40,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ToggleButton x:Name="ListToggle" Width="32" Height="32" MinWidth="0" Padding="0" CornerRadius="6" VerticalAlignment="Center"
+                          Background="Transparent" BorderThickness="0" Checked="ListToggle_Changed" Unchecked="ListToggle_Changed"
+                          AutomationProperties.AutomationId="Sutty.Chat.List">
+                <FontIcon FontSize="15" Foreground="{ThemeResource TextMuted}" Glyph="&#xE90C;" />
+            </ToggleButton>
+            <StackPanel x:Name="Heading" Grid.Column="1" Margin="4,0" VerticalAlignment="Center">
+                <TextBlock x:Name="ModelName" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimary}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="Destination" FontSize="11" Foreground="{ThemeResource TextMuted}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="2" Width="32" Height="32" Padding="0" CornerRadius="6" VerticalAlignment="Center"
+                    Style="{StaticResource SubtleButtonStyle}" Click="NewChat_Click"
+                    AutomationProperties.Name="{x:Bind h:Loc.T('새 대화', 'New chat')}"
+                    ToolTipService.ToolTip="{x:Bind h:Loc.T('새 대화', 'New chat')}">
+                <FontIcon FontSize="14" Foreground="{ThemeResource AccentTeal}" Glyph="&#xE710;" />
+            </Button>
+            <Button Grid.Column="3" Width="32" Height="32" Padding="0" CornerRadius="6" VerticalAlignment="Center"
+                    Style="{StaticResource SubtleButtonStyle}" Click="Settings_Click"
+                    AutomationProperties.Name="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}"
+                    ToolTipService.ToolTip="{x:Bind h:Loc.T('모델과 API 설정', 'Model and API settings')}">
+                <FontIcon FontSize="14" Foreground="{ThemeResource TextMuted}" Glyph="&#xE713;" />
+            </Button>
+        </Grid>
+        <ContentControl x:Name="Body" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        <!--  Over the chat, like a side bar. In a wide panel a click beside it closes it.  -->
+        <Grid x:Name="ListLayer" Grid.Row="1" Visibility="Collapsed" SizeChanged="ListLayer_SizeChanged">
+            <Border Background="Transparent" Tapped="Beside_Tapped" />
+            <Border x:Name="ListFrame" HorizontalAlignment="Left" Padding="4,0,4,8"
+                    Background="{ThemeResource SidePanelBg}" BorderBrush="{ThemeResource ShellBorder}">
+                <ListView x:Name="ChatList" SelectionMode="Single" IsItemClickEnabled="True"
+                          ItemClick="ChatList_ItemClick" KeyDown="ChatList_KeyDown"
+                          AutomationProperties.Name="{x:Bind h:Loc.T('대화 목록', 'Chats')}">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="MinHeight" Value="36" />
+                            <Setter Property="Padding" Value="12,0,4,0" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:ChatEntry">
+                            <Grid ColumnSpacing="4" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" FontSize="13" Text="{x:Bind Title, Mode=OneWay}"
+                                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                           ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
+                                <Button Grid.Column="1" Width="28" Height="28" Padding="0" CornerRadius="6" Click="DeleteChat_Click"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        AutomationProperties.Name="{x:Bind DeleteLabel, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind DeleteLabel, Mode=OneWay}">
+                                    <FontIcon FontSize="10" Foreground="{ThemeResource TextMuted}" Glyph="&#xE711;" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -4,6 +4,8 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+- 2026-12-31 KST · 목표 TBD · Windows 전 에디션 · [설정 S14](ui/screens/settings/README.md) 소유자 확정. 탭 제목 중복을 없애고 초기화 전 SQLite 사용량을 파악하도록 기능별 용량을 표시한다. 기존 삭제 정책은 유지한다. [#419](https://github.com/yongsoocho/sutty/pull/419) Windows 구현, 화면 QA 및 배포 대기.
+
 - 2026-12-31 KST · 목표 버전 TBD · 전 에디션 Windows/macOS 해당 기능 · [공통 로딩 표시](PRODUCT_SPEC.md#공통-로딩-표시) · 소유자 확정. 첫 접속 중심의 로고와 AI 점 표시를 공통 방향 애니메이션으로 통합한다. 빠른 작업의 깜빡임과 강제 대기를 피하도록 앱 300ms, SFTP 500ms를 적용하고 터미널과 AI는 즉시 표시한다. Windows 로컬 구현, macOS 적용 및 실환경 QA 대기. 이슈·PR 미지정, 병합·태그·배포 미진행.
 
 - **2026-12-31 KST · Standard Windows x64 · v1.0.0-pre.1** — 소유자 요청으로 [#410](https://github.com/yongsoocho/sutty/pull/410)까지 병합된 기능을 단일 EXE ZIP으로 시험 배포한다. [§2](PRODUCT_SPEC.md#2-플랫폼패키징--platform-and-packaging)의 통합 정식 배포 정책과 기존 Latest, macOS 버전은 유지한다. R17은 [내장 사전과 접두어 검색](https://github.com/yongsoocho/sutty/pull/397)까지 포함하며 터미널 추천 표시와 수락은 후속 작업이다. 실제 공개와 검증 결과는 해당 시험판의 릴리스 기록에서 구분한다.

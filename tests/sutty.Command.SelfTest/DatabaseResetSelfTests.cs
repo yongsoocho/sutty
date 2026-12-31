@@ -20,6 +20,15 @@ internal static class DatabaseResetSelfTests
                 BEGIN SELECT RAISE(ABORT, 'fixture reset failure'); END;
             """);
 
+        var usage = DatabaseUsage.Read();
+        Execute("UPDATE commands SET command_text = hex(zeroblob(32768)) WHERE name = 'Before reset'");
+        CommandLauncherStore.EnsureInitialized();
+        var initialized = DatabaseUsage.Read();
+        assert(initialized.Launcher > 0 && initialized.Commands > usage.Commands &&
+               initialized.Hosts == usage.Hosts, "command growth and launcher pages counted separately from hosts");
+        assert(initialized.Total == new FileInfo(Db.PathOverride!).Length && usage.Hosts > 0 &&
+               usage.History > 0 && usage.Commands > 0 && usage.Other > 0,
+               "SQLite pages include each feature and database overhead");
         var beforeFailure = Counts();
         var migrationMarkers = MigrationMarkers();
         assert(migrationMarkers.Count > 0, "reset fixture includes completed migration metadata");
@@ -41,6 +50,9 @@ internal static class DatabaseResetSelfTests
             var beforeSchema = Schema();
 
             LocalDatabaseMaintenance.Reset();
+            var cleared = DatabaseUsage.Read();
+            assert(cleared.Commands < initialized.Commands && cleared.Free > initialized.Free,
+                "reset releases command overflow pages for reuse");
             assert(Counts().All(entry => entry.Value == 0), "database reset empties every user-data table");
             assert(migrationMarkers.SequenceEqual(MigrationMarkers()), "database reset preserves completed migration markers");
             assert(beforeSchema.SequenceEqual(Schema()), "database reset preserves schema and indexes");

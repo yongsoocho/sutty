@@ -41,6 +41,7 @@ public sealed partial class HomeDashboardPanel : UserControl
 
     public void RefreshLanguage()
     {
+        Bindings.Update();
         QuickConnect.RefreshLanguage();
         OneLineConnection.RefreshLanguage();
     }

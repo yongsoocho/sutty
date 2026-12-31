@@ -19,6 +19,13 @@ namespace sutty.UI.Views
     {
         public Visibility HeaderVisibility { get; set; } = Visibility.Visible;
 
+        /// <summary>Room after the search row for the side panel's close button.</summary>
+        public double HeaderEndSpace
+        {
+            get => SearchRow.Margin.Right;
+            set => SearchRow.Margin = new Thickness(0, 0, value, 8);
+        }
+
         public void RefreshLanguage()
         {
             Bindings.Update();
@@ -185,7 +192,16 @@ namespace sutty.UI.Views
 
             NewNameBox.Text = "";
             NewTextBox.Text = "";
-            AddExpander.IsExpanded = false;
+            AddToggle.IsChecked = false;
+        }
+
+        private void AddToggle_Changed(object sender, RoutedEventArgs e)
+        {
+            var open = AddToggle.IsChecked == true;
+            AddForm.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            if (!open) return;
+            AddForm.UpdateLayout();
+            NewNameBox.Focus(FocusState.Programmatic);
         }
 
         private async void Delete_Click(object sender, RoutedEventArgs e)
