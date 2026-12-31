@@ -23,34 +23,54 @@ const slots = /^\{[a-z][a-z0-9-]*\}( \{[a-z][a-z0-9-]*\})*$/;
 // The same characters the page drops at load. "|" alone is allowed and checked per segment.
 const joining = /[;&<>`\\'"]|\$[({]|\|\|/;
 
-// Never registered, in any group, whatever follows (R17: 무조건 제외).
+// R17 as approved on 2026-12-31: everyday operation commands are offered, lookups first. Only what
+// can take down or wipe a whole system, or forces or widens a destructive action, is kept out.
+// These are plain authoring rules. They do not judge risk and they block nothing the user types.
 const never = new Set([
-  'rm', 'rmdir', 'dd', 'kill', 'pkill', 'killall', 'shutdown', 'reboot', 'halt', 'poweroff', 'init',
-  'fdisk', 'parted', 'wipefs', 'shred', 'truncate', 'mkswap',
+  'shutdown', 'reboot', 'poweroff', 'halt', 'init', 'telinit', 'dd', 'wipefs', 'shred', 'fdisk', 'parted',
+  'sgdisk', 'mkswap', 'killall', 'pkill', 'truncate',
   'del', 'erase', 'rd', 'format', 'taskkill', 'diskpart'
 ]);
 const neverStarts = ['mkfs', 'remove-', 'stop-', 'restart-', 'clear-', 'set-', 'new-', 'invoke-', 'start-'];
 const neverPairs = new Set([
-  'kubectl delete', 'oc delete', 'systemctl restart', 'systemctl stop', 'systemctl start', 'systemctl reboot',
-  'systemctl poweroff', 'systemctl halt', 'systemctl kill', 'systemctl disable', 'systemctl enable',
-  'systemctl mask', 'systemctl isolate'
+  'systemctl reboot', 'systemctl poweroff', 'systemctl halt', 'systemctl kexec', 'systemctl isolate',
+  'systemctl emergency', 'systemctl rescue', 'systemctl hibernate', 'systemctl suspend',
+  'kubeadm reset', 'nft flush', 'ufw reset', 'ufw disable', 'ceph osd purge', 'ceph osd destroy'
 ]);
+// Forms that force, skip confirmation or widen a destructive action to everything.
+const neverForms = [
+  /(^| )--force(-[a-z-]+)?( |=|$)/, /(^| )--no-preserve-root/, /\bdestroy\b/, /(^| )--?auto-approve/,
+  /(^| )(-y|--yes|--assumeyes|--assume-yes)( |$)/,
+  /\b(delete|rm|rmi|remove|kill|stop|uninstall|purge|restart)\b.* (--all|-A|--all-namespaces)( |$)/,
+  /^rm (?!-i( |$))/, /^kill .*-(9|KILL|SIGKILL)\b/, /^chmod .*\b777\b/, /^crontab -r/,
+  /^(docker|podman|nerdctl|buildah|crictl) .*\b(prune|reset)\b/, /^(docker|podman|nerdctl) (rm|rmi) .*-f\b/,
+  /^(docker|podman) compose down .*(-v|--volumes)\b/,
+  /^git (push .*(-f\b|--force)|reset --hard|clean\b|branch -D\b)/,
+  /^(kubectl|oc) delete (ns|namespace|namespaces|node|nodes|pv|crd|all)\b/, /^(kubectl|oc) delete .*--grace-period=0/,
+  /^(iptables|ip6tables) .*(-F|--flush|-X)\b/, /^ceph osd pool (delete|rm)\b/, /^(hdfs|hadoop) .*-rm\b/,
+  /^(terraform|tofu) state rm\b/, /^aws .*\b(terminate-instances|delete-[a-z-]+|rb)\b/, /^(rsync) .*--delete/
+];
 
-// Tools whose first words choose what they do. In a lookup group the words before the first
-// option must be one of these, exactly; "*" stands for one or more object names. An option
-// before the verb ("kubectl -n qa delete") is refused, since nothing here follows it.
+// Lookup groups are searched first, so what is in one must really only read. For tools whose
+// first words choose what they do, the words before the first option must be one of these,
+// exactly; "*" stands for one or more object names. Anything else belongs in a change group.
 const readVerbs = {
-  systemctl: ['status', 'status *', 'show', 'cat', 'list-units', 'list-unit-files', 'list-timers', 'is-active',
-    'is-enabled', 'is-failed'],
-  kubectl: ['get *', 'describe *', 'logs', 'top *', 'version', 'explain', 'api-resources', 'cluster-info',
-    'config get-contexts', 'config current-context', 'config view'],
-  docker: ['ps', 'images', 'logs', 'inspect', 'version', 'info', 'port', 'stats', 'top', 'compose ps',
-    'compose logs', 'network ls', 'volume ls', 'system df'],
-  crictl: ['ps', 'pods', 'images', 'logs', 'inspect', 'version', 'info', 'stats'],
-  helm: ['list', 'status', 'history', 'version'],
-  git: ['status', 'log', 'diff', 'show', 'branch', 'remote'],
+  systemctl: ['status', 'status *', 'show', 'cat', 'list-units', 'list-unit-files', 'list-timers', 'list-sockets',
+    'list-dependencies', 'is-active', 'is-enabled', 'is-failed', 'get-default'],
+  kubectl: ['get *', 'describe *', 'logs', 'top *', 'version', 'explain', 'api-resources', 'api-versions',
+    'cluster-info', 'config get-contexts', 'config current-context', 'config view', 'config get-clusters',
+    'rollout status *', 'rollout history *', 'auth can-i', 'diff', 'kustomize'],
+  docker: ['ps', 'images', 'logs', 'inspect', 'version', 'info', 'port', 'stats', 'top', 'history', 'diff',
+    'events', 'search', 'compose ps', 'compose logs', 'compose config', 'compose images', 'compose top',
+    'network ls', 'network inspect', 'volume ls', 'volume inspect', 'system df', 'image ls', 'container ls',
+    'context ls', 'buildx ls'],
+  crictl: ['ps', 'pods', 'images', 'logs', 'inspect', 'inspectp', 'version', 'info', 'stats', 'imagefsinfo'],
+  helm: ['list', 'status', 'history', 'version', 'get values', 'get manifest', 'get all', 'repo list',
+    'search repo', 'show values', 'show chart', 'template', 'lint', 'env', 'dependency list'],
+  git: ['status', 'log', 'diff', 'show', 'branch', 'remote', 'stash list', 'tag', 'describe', 'blame', 'reflog',
+    'config', 'rev-parse', 'ls-files', 'shortlog'],
   ip: ['addr', 'route', 'link', 'neigh'],
-  openstack: ['* list', '* show'],
+  openstack: ['* list', '* show', 'token issue'],
   dnf: ['list installed', 'list available', 'repolist', 'history', 'info', 'search', 'check-update', 'provides'],
   apt: ['list', 'show', 'search', 'policy'],
   'apt-cache': ['policy', 'show', 'search'],
@@ -60,11 +80,15 @@ const readVerbs = {
   resolvectl: ['status'],
   timedatectl: ['status', 'show'],
   hostnamectl: ['status'],
+  terraform: ['version', 'validate', 'plan', 'show', 'show *', 'output', 'state list', 'state show', 'providers',
+    'workspace list', 'workspace show', 'graph'],
   sc: ['query', 'queryex', 'qc']
 };
-readVerbs.oc = readVerbs.kubectl;
-readVerbs.podman = readVerbs.nerdctl = readVerbs.docker;
+readVerbs.oc = readVerbs.kubectl.concat(['status', 'whoami', 'project', 'projects', 'adm top *']);
+readVerbs.podman = readVerbs.docker.concat(['pod ps', 'pod ls', 'machine list']);
+readVerbs.nerdctl = readVerbs.docker;
 readVerbs.yum = readVerbs.dnf;
+readVerbs.tofu = readVerbs.terraform;
 
 // A reading command with an argument that writes, deletes or runs something.
 const writingArguments = {
@@ -72,7 +96,8 @@ const writingArguments = {
   journalctl: /^--(vacuum|rotate|flush|sync|relinquish|setup-keys|update-catalog)/,
   dmesg: /^(-[a-zA-Z]*[cCDEn]|--(clear|read-clear|console-))/,
   sort: /^(-o|--output)/,
-  git: /^(-[dDmMcC]|--(delete|move|copy|set-upstream|unset-upstream|edit-description))/
+  sed: /^(-i|--in-place)/,
+  git: /^(-[dDmMcC]|--(delete|move|copy|set-upstream|unset-upstream|edit-description|global|add|unset))/
 };
 // A command that reads only in a few forms: every fixed argument must match.
 const onlyArguments = {
@@ -100,15 +125,15 @@ const filters = {
   cmd: new Set(['findstr', 'find', 'more', 'sort'])
 };
 const readCmdlets = /^(get|test|resolve|select|measure|format|sort)-/;
-// A change entry needs its name here as well as in the source. Adding one is a second,
-// deliberate step: each was checked to fail without the argument it ends before.
-const changeCommands = new Set(['tar', 'cp', 'mkdir', 'chmod', 'chown', 'ln', 'scp', 'rsync', 'gunzip', 'gzip',
-  'chgrp', 'touch', 'wget']);
+// Commands that exist to change something. They go in a change group, whatever their arguments.
+const writers = new Set(['cp', 'mv', 'mkdir', 'rmdir', 'rm', 'chmod', 'chown', 'chgrp', 'ln', 'scp', 'rsync', 'gzip',
+  'gunzip', 'touch', 'wget', 'kill', 'useradd', 'usermod', 'passwd', 'umount', 'make']);
 
 function isNever(words) {
   const name = words[0].toLowerCase();
   return never.has(name) || neverStarts.some(start => name.startsWith(start)) ||
-    (words.length > 1 && neverPairs.has(name + ' ' + words[1]));
+    (words.length > 1 && neverPairs.has(name + ' ' + words[1])) ||
+    (words.length > 2 && neverPairs.has(name + ' ' + words[1] + ' ' + words[2]));
 }
 
 function verbsAllowed(allowed, words) {
@@ -149,16 +174,15 @@ function checkEntry(family, kind, cmd, entry) {
   if (segments.some(part => part === '')) return 'has an empty side of a pipe';
   const parts = segments.map(part => part.split(' '));
   if (parts.some(isNever)) return 'names a command that is never registered';
+  if (neverForms.some(form => form.test(text) || form.test(text.trim()))) return 'forces or widens a destructive action';
   const name = cmd.toLowerCase();
   const fixed = parts[0].slice(1);
 
-  if (kind === 'change') {
-    if (!changeCommands.has(name)) return 'is not a command allowed in a change group';
-    if (!entry.slot) return 'changes something and does not end before a required argument';
-    if (segments.length > 1) return 'pipes from a change entry';
-    return null;
-  }
-  if (changeCommands.has(name) && !onlyArguments[name]) return 'belongs in a change group';
+  // A change entry may run as it stands (make, git pull). When it needs a target, the author
+  // ends it before the target with a {slot}; no check can know which commands need one.
+  if (kind === 'change') return segments.length > 1 ? 'pipes from a change entry' : null;
+
+  if (writers.has(name)) return 'belongs in a change group';
   if (family === 'powershell' && name.includes('-') && !readCmdlets.test(name)) return 'is not a reading cmdlet';
   if (readVerbs[name] && !verbsAllowed(readVerbs[name], fixed)) return 'uses a verb that is not known to only read';
   if (writingArguments[name] && fixed.some(word => writingArguments[name].test(word))) {
@@ -263,7 +287,9 @@ function report(data) {
         previous = search.suggest(index, text.slice(0, length), previous);
         if (previous && previous.entry === text) shownAt = length;
       }
-      rows.push({ family, text, shownAt, saved: shownAt ? text.length - shownAt - 1 : 0 });
+      // A bare "name " is there to end the name, not to be shown.
+      const guard = text.endsWith(' ') && !text.slice(0, -1).includes(' ');
+      rows.push({ family, text, shownAt, guard, saved: shownAt ? text.length - shownAt - 1 : 0 });
     }
   }
   return rows;
@@ -289,11 +315,13 @@ if (require.main === module) {
   if (mode === '--report') {
     const rows = report(data);
     for (const row of rows) {
-      const where = row.shownAt ? `shown at ${JSON.stringify(row.text.slice(0, row.shownAt))}` : 'never shown';
+      const where = row.shownAt ? `shown at ${JSON.stringify(row.text.slice(0, row.shownAt))}`
+        : row.guard ? 'name guard' : 'never shown';
       console.log(`${row.family}\t${JSON.stringify(row.text)}\t${where}\tsaves ${row.saved}`);
     }
     const shown = rows.filter(row => row.shownAt);
-    console.log(`${rows.length} entries, ${shown.length} shown, ${rows.length - shown.length} never shown, ` +
+    const guards = rows.filter(row => !row.shownAt && row.guard).length;
+    console.log(`${rows.length} entries, ${shown.length} shown, ${guards} name guards, ${rows.length - shown.length - guards} never shown, ` +
       `${shown.filter(row => row.saved >= 2).length} save two keys or more`);
   } else if (mode === '--out' && process.argv[3]) {
     fs.mkdirSync(path.dirname(path.resolve(process.argv[3])), { recursive: true });

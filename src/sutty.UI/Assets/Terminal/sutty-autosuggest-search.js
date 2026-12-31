@@ -44,7 +44,8 @@
     // Lookups are searched to the end before any change entry is considered, so a text that
     // changes something is never the answer while a lookup also continues the input.
     const lists = [list(set && set.lookup), list(set && set.change)];
-    return { ignoreCase, fold, known, lists, sudo: !!set && set.sudo === true };
+    const names = new Set(lists.flat().map(row => row.name));
+    return { ignoreCase, fold, known, lists, names, sudo: !!set && set.sudo === true };
   }
 
   // input: what is on the input line after the prompt, exactly as shown.
@@ -72,6 +73,10 @@
         return { entry: kept.text, suffix: rest(kept.text), change: previous.change === true };
       }
     }
+    // The input is a registered command's whole name and that command has nothing more to offer
+    // ("vi", "cd"): say nothing, rather than run the finished name on into another command.
+    if (index.names && index.names.has(key) &&
+        !index.lists.some(list => list.some(row => row.name === key && continues(row)))) return null;
     for (let at = 0; at < index.lists.length; at += 1) {
       let found = null;
       for (const row of index.lists[at]) {

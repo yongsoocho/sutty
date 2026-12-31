@@ -102,10 +102,16 @@ test('a slot ends the offered text and fixed text after it is refused', () => {
   }
 });
 
-test('never-registered commands and joining syntax are refused in every group', () => {
+test('catastrophic commands, forced or widened forms and joining syntax are refused in every group', () => {
   const cases = [
-    ['rm', '-rf {path}'], ['dd', 'if={file}'], ['mkfs.ext4', '{device}'], ['kill', '-9 {pid}'],
-    ['shutdown', '-h now'], ['reboot', ''], ['kubectl', 'delete pod {name}'], ['systemctl', 'restart {unit}'],
+    ['rm', '-rf {path}'], ['rm', '{file}'], ['dd', 'if={file}'], ['mkfs.ext4', '{device}'], ['kill', '-9 {pid}'],
+    ['shutdown', '-h now'], ['reboot', ''], ['poweroff', ''], ['systemctl', 'reboot'], ['systemctl', 'poweroff'],
+    ['killall', '{name}'], ['kubeadm', 'reset'], ['kubectl', 'delete ns {name}'], ['kubectl', 'delete pods --all'],
+    ['kubectl', 'delete pod --grace-period=0 {name}'], ['docker', 'system prune'], ['docker', 'rm -f {container}'],
+    ['docker', 'compose down -v'], ['git', 'push --force'], ['git', 'push -f'], ['git', 'reset --hard'], ['git', 'clean -fd'],
+    ['terraform', 'destroy'], ['terraform', 'apply -auto-approve'], ['virsh', 'destroy {domain}'], ['apt', 'install -y {package}'],
+    ['chmod', '-R 777 {path}'], ['crontab', '-r'], ['iptables', '-F'], ['rsync', '-avz --delete {source} {target}'],
+    ['aws', 'ec2 terminate-instances --instance-ids {ids}'], ['aws', 's3 rb s3://{bucket}'], ['ceph', 'osd pool delete {pool}'],
     ['ls', '-al; reboot'], ['ls', '-al && reboot'], ['ls', '-al || reboot'], ['cat', 'a > b'], ['cat', '< a'],
     ['echo', '$(reboot)'], ['echo', '`reboot`'], ['echo', '${HOME}'], ['ls', "'a'"], ['ls', '"a"'], ['ls', 'a\\b'],
     ['ls', '-al\nreboot'], ['ls', '-al\treboot'], ['ls', '-al\x1b[A'], ['ls', '한글'], ['ls', '-al  -h'],
@@ -116,7 +122,6 @@ test('never-registered commands and joining syntax are refused in every group', 
     assert.ok(refused(name, tail, 'change'), `change: ${name} ${JSON.stringify(tail)}`);
   }
 });
-
 test('lookup groups refuse the writing forms of known tools', () => {
   const cases = [
     ['kubectl', 'apply -f {file}'], ['kubectl', '-n qa get pods'], ['kubectl', 'config use-context {name}'],
@@ -148,19 +153,22 @@ test('a pipe is allowed only from a lookup into a known filter', () => {
   assert.equal(build.compile(windows).problems.length, 1);
 });
 
-test('a change entry needs an allowed command and must end before a required argument', () => {
-  assert.ok(!refused('tar', '-xzvf {archive}', 'change'));
-  assert.ok(refused('tar', '-xzvf', 'change'));
-  assert.ok(refused('systemctl', 'daemon-reload', 'change'));
-  assert.ok(refused('yum', 'update {package}', 'change'));
-  assert.ok(refused('sed', '-i {script} {file}', 'change'));
+test('everyday operations go in a change group, with or without a target to wait for', () => {
+  const allowed = [['tar', '-xzvf {archive}'], ['systemctl', 'restart {unit}'], ['systemctl', 'daemon-reload'], ['make', ''],
+    ['make', 'clean'], ['git', 'pull'], ['kubectl', 'delete pod {name}'], ['kubectl', 'apply -f {file}'], ['kill', '{pid}'],
+    ['rm', '-i {file}'], ['dnf', 'install {package}'], ['terraform', 'apply'], ['docker', 'compose up -d'], ['sed', '-i {script} {file}']];
+  for (const [name, tail] of allowed) {
+    assert.ok(!refused(name, tail, 'change'), `${name} ${JSON.stringify(tail)}`);
+    // The same text is not a lookup: it would outrank real lookups there.
+    if (name !== 'tar') assert.ok(refused(name, tail), `lookup: ${name} ${JSON.stringify(tail)}`);
+  }
+  assert.ok(refused('ps', '-ef | grep {pattern}', 'change'));
   assert.equal(problemsOf([
     { group: 'change', kind: 'change', commands: [{ cmd: 'mkdir', tails: ['-p {directory}'] }] },
     { group: 'late', commands: [{ cmd: 'df', tails: ['-h'] }] }
   ]).length, 1);
   assert.equal(problemsOf([{ group: 'x', kind: 'write', commands: [{ cmd: 'df', tails: ['-h'] }] }]).length, 1);
 });
-
 test('a change entry is never shown while a lookup continues the same input', () => {
   assert.deepEqual(search.suggest(unix, 'tar'), { entry: 'tar -tzvf ', suffix: ' -tzvf ', change: false });
   assert.deepEqual(search.suggest(unix, 'tar -x'), { entry: 'tar -xzvf ', suffix: 'zvf ', change: true });
@@ -169,11 +177,11 @@ test('a change entry is never shown while a lookup continues the same input', ()
   const lookups = { sets: { unix: { lookup: packaged.sets.unix.lookup, change: [] } } };
   const lookupOnly = search.createIndex(lookups, 'unix');
   for (const text of packaged.sets.unix.change) {
-    assert.ok(text.endsWith(' '), text);
     for (let length = search.minimumInput; length <= text.length; length += 1) {
       const input = text.slice(0, length);
       const found = search.suggest(unix, input);
-      if (search.suggest(lookupOnly, input)) assert.equal(found.change, false, input);
+      // Nothing at all is also fine: a finished name whose own entries have nothing to show.
+      if (found && search.suggest(lookupOnly, input)) assert.equal(found.change, false, input);
     }
   }
   // Even when the change entry is the typed name's own and the lookup belongs to a longer name.
@@ -195,10 +203,59 @@ test('sudo before a command is passed over, and nothing else is', () => {
 
 test('every packaged entry is offered text only, and all but the documented one can be reached', () => {
   const rows = build.report(packaged);
-  assert.deepEqual(rows.filter(row => !row.shownAt).map(row => row.text), ['df -g']);
+  assert.deepEqual(rows.filter(row => !row.shownAt && !row.guard).map(row => row.text), ['df -g']);
   for (const set of Object.values(packaged.sets)) {
     for (const text of set.lookup.concat(set.change)) assert.ok(search.isUsableEntry(text), text);
   }
+});
+
+test('a finished command name with nothing more to offer is not run on into another command', () => {
+  for (const input of ['vi', 'vim', 'cd', 'mv', 'sudo vi']) assert.equal(suffix(unix, input), null, input);
+  assert.equal(search.suggest(unix, 'vir').entry, 'virsh list --all');
+  assert.equal(search.suggest(unix, 'mvn').entry, 'mvn -v');
+  // A name that has its own entries is continued by them, lookups of any command first.
+  assert.equal(search.suggest(unix, 'make').entry, 'make -j ');
+});
+
+test('everyday commands outrank nothing but are reachable: lookups first, then operations', () => {
+  const expected = {
+    'systemctl s': 'systemctl status ', 'systemctl r': 'systemctl restart ', 'sudo systemctl r': 'systemctl restart ',
+    'git s': 'git status', 'git c': 'git commit -m ', 'git p': 'git push', 'docker r': 'docker run -it --rm ',
+    'kubectl a': 'kubectl api-resources', 'kubectl app': 'kubectl apply -f ', 'terraform p': 'terraform plan',
+    'terraform a': 'terraform apply', 'pip i': 'pip install ', 'npm r': 'npm run ', 'aws s3 ': 'aws s3 ls',
+    'aws s3 c': 'aws s3 cp ', 'ansible-playbook --c': 'ansible-playbook --check --diff ', 'helm i': 'helm install '
+  };
+  for (const [input, entry] of Object.entries(expected)) assert.equal(search.suggest(unix, input)?.entry, entry, input);
+  assert.equal(search.suggest(unix, 'terraform d'), null);
+});
+
+test('database clients are offered as shell commands only', () => {
+  assert.equal(search.suggest(unix, 'psq').entry, 'psql -h ');
+  assert.equal(search.suggest(unix, 'my').entry, 'mysql -u root -p');
+  assert.equal(search.suggest(unix, 'sqlplus').entry, 'sqlplus / as sysdba');
+  // Nothing that is typed inside a client is in the dictionary.
+  for (const input of ['SELECT', 'select * f', 'show da', 'SHOW TA', 'db.', '\\d']) assert.equal(suffix(unix, input), null, input);
+  const texts = packaged.sets.unix.lookup.concat(packaged.sets.unix.change);
+  assert.equal(texts.filter(text => /^(select|insert|update|delete|create|drop|alter|use) /i.test(text)).length, 0);
+});
+
+test('every tool named for the practical coverage reaches a suffix of its own', () => {
+  const tools = ['ls', 'find', 'grep', 'sed', 'cut', 'sort', 'uniq', 'cat', 'head', 'tail', 'less', 'wc', 'diff', 'stat', 'du', 'df', 'ln',
+    'cp', 'mkdir', 'touch', 'chmod', 'chown', 'chgrp', 'tar', 'gzip', 'unzip', 'jq', 'env', 'which', 'command', 'ps', 'top', 'htop',
+    'free', 'vmstat', 'iostat', 'sar', 'mpstat', 'pidstat', 'lsof', 'strace', 'dmesg', 'journalctl', 'systemctl', 'crontab', 'ulimit',
+    'sysctl', 'lsblk', 'blkid', 'findmnt', 'mount', 'lvs', 'vgs', 'pvs', 'multipath', 'mdadm', 'smartctl', 'nvidia-smi', 'ip', 'ss',
+    'netstat', 'ping', 'traceroute', 'mtr', 'dig', 'nslookup', 'ethtool', 'tcpdump', 'curl', 'wget', 'nc', 'openssl', 'ssh', 'scp',
+    'sftp', 'rsync', 'ssh-keygen', 'ssh-add', 'tmux', 'screen', 'firewall-cmd', 'ufw', 'nft', 'iptables', 'getenforce', 'sestatus',
+    'semanage', 'rpm', 'dnf', 'yum', 'nmcli', 'apt', 'apt-cache', 'dpkg', 'snap', 'oslevel', 'lsvg', 'lspv', 'lsfs', 'lsdev', 'lsattr',
+    'lslpp', 'lssrc', 'errpt', 'svmon', 'entstat', 'lparstat', 'kubectl', 'helm', 'kustomize', 'oc', 'argocd', 'flux', 'kubeadm',
+    'docker', 'podman', 'buildah', 'skopeo', 'nerdctl', 'ctr', 'crictl', 'openstack', 'virsh', 'qemu-img', 'ceph', 'rbd', 'rados',
+    'aws', 'az', 'gcloud', 'gsutil', 'oci', 'ansible', 'ansible-playbook', 'ansible-inventory', 'ansible-galaxy', 'ansible-config',
+    'ansible-doc', 'ansible-vault', 'terraform', 'tofu', 'packer', 'pulumi', 'vagrant', 'git', 'gh', 'make', 'cmake', 'ninja', 'mvn',
+    'gradle', 'dotnet', 'msbuild', 'npm', 'pnpm', 'yarn', 'pip', 'uv', 'poetry', 'python', 'go', 'cargo', 'pre-commit', 'pytest',
+    'shellcheck', 'promtool', 'amtool', 'fluent-bit', 'logrotate', 'etcdctl', 'psql', 'mysql', 'redis-cli', 'mongosh', 'sqlplus',
+    'sqlite3', 'pg_dump', 'mysqldump', 'kafka-topics', 'kafka-consumer-groups', 'hdfs', 'spark-submit', 'ollama', 'ray', 'mlflow'];
+  const shown = new Set(build.report(packaged).filter(row => row.family === 'unix' && row.shownAt).map(row => row.text.split(' ')[0]));
+  assert.deepEqual(tools.filter(tool => !shown.has(tool)), []);
 });
 
 test('damaged data never throws and never offers a bad row', () => {
