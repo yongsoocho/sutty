@@ -746,10 +746,16 @@ test('the paste limit bubble points at the cursor and follows the theme and text
   try {
     const toast = f.page.locator('#copy-toast');
     const theme = { background: '#ffffff', foreground: '#000000', cursor: '#0451a5' };
+    const cases = [
+      { language: 'ko', fontSize: 13, expectedSize: '9px', text: /붙여넣기 한도.*전송하지 않았습니다/,
+        gradientStart: 'rgb(30, 60, 120)', gradientEnd: 'rgb(10, 90, 80)', accentForeground: 'rgb(255, 255, 255)' },
+      { language: 'en', fontSize: 20, expectedSize: '16px', text: /Nothing was sent/,
+        gradientStart: 'rgb(180, 220, 255)', gradientEnd: 'rgb(150, 240, 220)', accentForeground: 'rgb(20, 30, 40)' }
+    ];
     const inputs = () => f.page.evaluate(() =>
       window.__suttyTest.messages.filter(m => ['input', 'copy'].includes(m.type)).length);
-    for (const [language, fontSize, text] of [['ko', 13, /붙여넣기 한도.*전송하지 않았습니다/], ['en', 20, /Nothing was sent/]]) {
-      await f.send({ type: 'options', language, fontSize, theme });
+    for (const { expectedSize, text, ...options } of cases) {
+      await f.send({ type: 'options', theme, ...options });
       await f.write('\x1bc' + '\r\n'.repeat(8) + 'x'.repeat(30));
       const before = await inputs();
       await f.send({ type: 'pasteTooLarge' });
@@ -763,14 +769,14 @@ test('the paste limit bubble points at the cursor and follows the theme and text
         const box = element.getBoundingClientRect();
         const screen = document.querySelector('.xterm-screen').getBoundingClientRect();
         const cell = { width: screen.width / terminal.cols, height: screen.height / terminal.rows };
-        return { fontSize: style.fontSize, background: style.backgroundColor, color: style.color, bottom: box.bottom,
+        return { fontSize: style.fontSize, background: style.backgroundImage, color: style.color, bottom: box.bottom,
           tail: box.left + parseFloat(style.getPropertyValue('--tail-x')),
           cursorX: screen.left + (terminal.buffer.active.cursorX + 0.5) * cell.width,
           cursorTop: screen.top + terminal.buffer.active.cursorY * cell.height };
       });
-      assert.equal(state.fontSize, fontSize - 2 + 'px');
-      assert.equal(state.background, 'rgb(4, 81, 165)');
-      assert.equal(state.color, 'rgb(255, 255, 255)');
+      assert.equal(state.fontSize, expectedSize);
+      assert.equal(state.background, `linear-gradient(to right, ${options.gradientStart}, ${options.gradientEnd})`);
+      assert.equal(state.color, options.accentForeground);
       assert.ok(Math.abs(state.tail - state.cursorX) <= 2, JSON.stringify(state));
       assert.ok(state.bottom < state.cursorTop, 'the cursor row stays visible');
       assert.equal(await inputs(), before, 'nothing is sent');
