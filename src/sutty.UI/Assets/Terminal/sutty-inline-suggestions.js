@@ -26,6 +26,7 @@
     const indexes = new Map();
     let shell, index, fixed, shortcut, revision, active, held;
     let pending, shown;
+    let waitingForPrompt = false;
 
     function hide() {
       const old = shown;
@@ -34,12 +35,16 @@
     }
 
     function cancel() {
+      // After an interrupted edit, an old echo can reach the exact column expected
+      // by the next keys. Only output can establish an empty prompt again.
+      if (pending) waitingForPrompt = true;
       pending = null;
       hide();
     }
 
     function reset() {
       cancel();
+      waitingForPrompt = false;
       fixed = null;
     }
 
@@ -94,7 +99,7 @@
     // Count outstanding one-cell edits, never their text. A partial SSH write must not
     // offer the shorter prefix while the cursor is still behind the user's last key.
     function typed(delta) {
-      if (!active) return;
+      if (!active || waitingForPrompt) return;
       const line = current();
       const previous = shown?.match || pending?.previous;
       hide();
@@ -124,10 +129,13 @@
     }
 
     function written() {
-      if (!active || (!pending && fixed)) return;
+      if (!active || (!pending && fixed && !waitingForPrompt)) return;
       const line = current();
+      if (pending && !samePrompt(line, pending)) cancel();
+      if (waitingForPrompt && line && !line.input && !line.occupied && !term._core?.coreService?.isCursorHidden) {
+        waitingForPrompt = false;
+      }
       if (!pending) return;
-      if (!samePrompt(line, pending)) return cancel();
       // Local shells may hide the cursor, erase their own prediction and redraw in
       // separate writes. Only the final, visible row can have space for our suffix.
       if (term._core?.coreService?.isCursorHidden) return;

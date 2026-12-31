@@ -156,6 +156,53 @@ test('inline suggestions only accept a visible suffix once and preserve Enter or
   } finally { await f.close(); }
 });
 
+for (const [edit, typed, echo] of [
+  ['Backspace', 'sb', '\b \bsb'],
+  ['Control+u', 'df', '\r\x1b[Kuser@host:~$ df']
+]) {
+  test(`inline suggestions ignore delayed output after ${edit} until the next prompt`, { skip: !chromium }, async () => {
+    const f = await fixture();
+    try {
+      const keys = f.page.keyboard;
+      const ghost = f.page.locator('.sutty-ghost');
+      const frames = () => f.page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      const accepts = () => f.page.evaluate(() => window.__suttyTest.messages
+        .filter(m => m.type === 'acceptSuggestion').map(m => m.data));
+      await f.send({ type: 'suggestions', id: 7, text: 'unix', number: 1, action: 'Ctrl+Semicolon' });
+      await f.send({ type: 'focus' });
+      await f.page.evaluate(() => {
+        window.passed = 0;
+        window.__suttyTest.terminal.textarea.addEventListener('keydown', e => {
+          if (e.code === 'Semicolon' && e.ctrlKey) window.passed++;
+        }, true);
+      });
+      await f.write('user@host:~$ ');
+      await keys.type('ls');
+      await keys.press(edit);
+      await keys.type(typed);
+      await f.write('ls');
+      await frames();
+      const stale = await ghost.allTextContents();
+      await keys.press('Control+Semicolon');
+      assert.deepEqual({ stale, accepted: await accepts(), passed: await f.page.evaluate(() => window.passed) },
+        { stale: [], accepted: [], passed: 1 });
+      await f.write(echo);
+      await frames();
+      assert.equal(await ghost.count(), 0);
+
+      await keys.press('Enter');
+      await f.write('\r\nuser@host:/tmp$ ');
+      await keys.type('df');
+      await f.write('df');
+      await frames();
+      assert.deepEqual(await ghost.allTextContents(), [' -h']);
+      await keys.press('Control+Semicolon');
+      assert.deepEqual(await accepts(), [' -h']);
+    } finally { await f.close(); }
+  });
+}
+
 test('inline suggestions respect prompt identity, local shells and visible space', { skip: !chromium }, async () => {
   const f = await fixture();
   try {
