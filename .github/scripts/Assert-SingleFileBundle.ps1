@@ -9,6 +9,8 @@ param(
         'Licenses/WindowsAppSDK-LICENSE.txt', 'Licenses/WindowsAppSDK-NOTICE.txt',
         'Licenses/SshNetAgent-LICENSE.txt', 'Licenses/dotnet-Library-LICENSE.txt',
         'Licenses/dotnet-LICENSE.txt', 'Licenses/dotnet-ThirdPartyNotices.txt', 'Assets/sutty.ico', 'Assets/Terminal/index.html',
+        'Assets/Terminal/sutty-autosuggest-data.js', 'Assets/Terminal/sutty-autosuggest-search.js',
+        'Assets/Terminal/sutty-inline-suggestions.js', 'Assets/Terminal/sutty-terminal.css',
         'Assets/Terminal/xterm-6.0.0.js', 'Assets/Terminal/sutty-terminal.js', 'System.Private.CoreLib.dll')
 )
 $ErrorActionPreference = 'Stop'

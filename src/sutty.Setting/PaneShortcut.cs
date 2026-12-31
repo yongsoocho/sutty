@@ -10,6 +10,7 @@ public readonly record struct PaneShortcut(string Key, bool Ctrl, bool Alt, bool
     public const string DefaultSplit = "Alt+Backslash";
     public const string DefaultSplitDown = "Alt+Shift+Backslash";
     public const string DefaultMerge = "Ctrl+Shift+Backslash";
+    public const string DefaultAcceptSuggestion = "Ctrl+Semicolon";
 
     // Win32 virtual keys. The Korean won key and the English backslash key are both VK_OEM_5.
     // VK_OEM_102 is the extra backslash key of ISO keyboards.
@@ -56,6 +57,15 @@ public readonly record struct PaneShortcut(string Key, bool Ctrl, bool Alt, bool
             "KeyT" or "KeyF" or "Comma",
         { Ctrl: true, Shift: true } => Key is "KeyC" or "KeyV" or "KeyF",
         _ => Key is "F4",
+    });
+
+    // Keep existing pane bindings intact. New acceptance keys must also leave shell history,
+    // app tab actions and the Windows close/window-menu shortcuts alone.
+    public bool CanAcceptSuggestion => IsAllowed && !(this switch
+    {
+        { Ctrl: true, Shift: false } => Key is "KeyR" or "KeyN" or "KeyW" or "KeyH" or "KeyI" or "KeyJ" or "KeyM" or "BracketLeft" or "F4",
+        { Ctrl: true, Shift: true } => Key is "KeyN" or "KeyW" or "KeyR",
+        _ => false,
     });
 
     /// <summary>Keeps an empty value, which turns the shortcut off, and replaces an invalid one.</summary>

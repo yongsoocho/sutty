@@ -23,6 +23,12 @@ Settings → Terminal의 **터미널 글꼴**은 Consolas, Cascadia Mono, Cascad
 
 오른쪽은 기존 **명령 모음집**을 재사용하므로 검색·추가·삭제·`$1`, `$2` 값 입력을 그대로 사용할 수 있습니다. 위쪽에 직접 입력한 명령과 저장 명령 모두 **체크한 세션에만** 실행합니다. Sutty SSH는 구조화된 exec를 사용합니다. 로컬·외부 탭은 매 실행마다 기본 해제된 고급 입력 확인을 별도로 승인해야 합니다. 이 입력은 현재 전경 프로그램에 전송되므로 편집기·인증 대기 화면에서도 명령으로 해석된다고 보장하지 않습니다. 종료 코드를 알 수 없으면 완료·종료 코드 미확인으로 표시합니다. 실행 전 전체 대상 수·정확한 대상과 명령을 확인하며 취소해도 초안을 유지합니다. SSH exec는 현재 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 명령은 시간 제한 없이 끝날 때까지 실행하며, 대기 취소가 원격 작업의 종료를 보장하지는 않습니다. **현재 페이지 선택**은 이 페이지의 실행 중인 로컬·외부 탭과 연결된 Sutty SSH를 모두 체크합니다. 미연결 탭의 수는 페이지별로 표시합니다. 페이지를 바꾸거나 Multi Command에 진입하면 선택을 해제하며, 새로 연 세션은 처음에 선택 해제 상태입니다. 같은 열린 세션의 마지막 결과·진행 상태는 유지합니다. 취소한 저장 명령은 매개변수 입력과 사용 횟수를 유지합니다. 각 칸에서 세션 상태와 마지막 결과를 확인하고 최대 16,384자의 출력 미리보기를 스크롤해 읽을 수 있습니다. 환경·태그와 무관하게 모든 대상이 같은 확인을 한 번 거칩니다(R11, [#372](https://github.com/yongsoocho/sutty/issues/372)). PROD 전용 추가 확인은 Windows에서 제거했으며([#374](https://github.com/yongsoocho/sutty/issues/374)) 이 변경 이전 빌드에는 남아 있습니다.
 
+### 터미널 명령어 자동완성 (Windows 개발 빌드)
+
+CMD에서 `ip`를 직접 입력하면 뒤에 `config`가 흐리게 표시됩니다. 일반 SSH 셸에서는 `df` 뒤에 ` -h`가 표시됩니다. **Ctrl+;** 를 누르면 보이는 부분만 채웁니다. 실행은 **Enter**로 합니다. 추천을 무시하고 Enter를 누르면 직접 입력한 내용만 실행됩니다.
+
+설정 → 터미널에서 **터미널 명령어 자동완성**을 끄거나 수락 단축키를 바꿀 수 있습니다. 기본값은 켬입니다. PowerShell 자체 추천처럼 커서 오른쪽에 글자가 있거나, 남은 칸이 부족하거나, 프롬프트를 인식하지 못하면 추천을 생략합니다. Telnet과 화면 읽기 프로그램 모드에서도 표시하지 않습니다. 이 기능은 공개된 `v1.0.0-pre.1` 이후에 추가됐습니다.
+
 ## 접속과 파일 탐색
 
 Transfers나 `Alt+9`의 파일 탐색은 현재 선택한 셸을 따릅니다. SSH에서는 같은 세션의 Local/Remote Files를, PowerShell/CMD에서는 프롬프트가 알린 현재 작업 폴더를 표시합니다. 다른 서버를 대신 선택하지 않으며 외부 탭이나 선택한 셸이 없으면 이 PC의 로컬 홈 폴더를 표시하고 별도 SSH 연결을 안내합니다. 로컬 탐색기의 폴더 이동은 셸의 디렉터리를 바꾸지 않고 **현재 셸 폴더**로 다시 따라갈 수 있습니다. 직접 실행한 SSH/Multipass는 터미널 전용이며 원격 Files·Tunnels를 통합하지 않습니다. 호스트 가져오기 또는 저장 호스트 연결로 통합 도구를 사용하세요.
@@ -123,6 +129,12 @@ Transfers and `Alt+9` follow the selected shell: the same SSH session's Local/Re
 Folders remain browsable during a transfer. The star button of **This PC** manages PC bookmarks. Select a column heading to sort, and select it again to turn the order around. The folder tree, new folder, edits and Explorer are in the `⋯` menu of each list. **Compare folders** in the menu of the server list compares visible names, sizes and modification times to the second. Select a result in the panes and choose the transfer direction. The comparison is shallow. The folder tree expands in groups of 256. Enter a subfolder path directly for directories exceeding 100,000 entries.
 
 SFTP transfers preserve the source file's modification time to the second. When you overwrite a remote file or save an external edit, Sutty verifies the original Unix mode, owner and group on the staged file before replacing the destination. If the server declines the attributes, the transfer reports an error and keeps the existing file.
+
+### Inline command suggestions (Windows development build)
+
+Type `ip` in CMD or `df` at a supported SSH prompt. **Ctrl+;** inserts the dimmed suffix (`config` or ` -h`) once. Press **Enter** to run the command. Pressing Enter without accepting runs only what you typed.
+
+Settings → Terminal lets you turn off **Inline command suggestions** or change the shortcut. Suggestions start enabled. They stay hidden if the shell has its own prediction on the line, the suffix will not fit, the prompt is unrecognized, or the session uses Telnet or screen reader mode. This feature was added after `v1.0.0-pre.1`.
 
 ### Keeping and reattaching tmux sessions
 

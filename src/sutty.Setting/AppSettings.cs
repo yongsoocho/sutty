@@ -47,6 +47,10 @@ public sealed class AppSettings
     /// <summary>Joins the newest split. Empty turns the shortcut off.</summary>
     public string MergePaneShortcut { get; set; } = PaneShortcut.DefaultMerge;
 
+    // Interactive terminals only. The Commands panel and REPL keep their own preferences.
+    public bool TerminalInlineSuggestions { get; set; } = true;
+    public string AcceptInlineSuggestionShortcut { get; set; } = PaneShortcut.DefaultAcceptSuggestion;
+
     /// <summary>Ask before pasting long text into a terminal.</summary>
     public bool TerminalConfirmLongPaste { get; set; } = true;
 
