@@ -188,7 +188,16 @@ internal static class FolderJobTests
                 var next = new Queue<SftpConflictAnswer?>(answers);
                 return new SftpConflictAnswers((conflict, _) =>
                 {
-                    asked.Add(conflict.IsDirectory ? "folder" : Path.GetFileName(conflict.DestinationPath));
+                    Check(conflict.Direction == (upload ? SftpTransferDirection.Upload : SftpTransferDirection.Download),
+                        $"the conflict identifies the receiving side ({id})");
+                    if (!conflict.IsDirectory)
+                    {
+                        var modified = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+                        Check(conflict.Source == new SftpConflictFile(5, modified) &&
+                              conflict.Destination == new SftpConflictFile(3, modified),
+                            $"the dialog receives the source and existing file sizes and timestamps ({id})");
+                    }
+                    asked.Add(conflict.IsDirectory ? "folder" : conflict.Name);
                     return Task.FromResult(next.Dequeue());
                 });
             }

@@ -142,7 +142,7 @@ public sealed partial class FileTreePanel : UserControl
             to.Children.Insert(0, RemoteHeader);
             _remoteHeaderPinned = pinned;
         }
-        RemoteHeader.Margin = new Thickness(0, 0, pinned ? _headerEndSpace : 0, 0);
+        RemoteHeader.Margin = new Thickness(0, 0, _headerEndSpace, 0);
     }
 
     public FileTreePanel()

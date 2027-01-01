@@ -39,12 +39,22 @@ public sealed class MultiSlotVm : ObservableObject
         set => SetProperty(ref _lastOutput, value);
     }
 
-    private string _resultText = "";
-    /// <summary>Last command outcome, for example "exit 0" or "failed".</summary>
-    public string ResultText
+    private BroadcastCommandOutcome? _outcome;
+    public string ResultText { get; private set; } = "";
+    public Brush? ResultBrush => SessionKey is Microsoft.UI.Xaml.FrameworkElement owner
+        ? ThemeResources.Brush(owner, _outcome switch
+        {
+            BroadcastCommandOutcome.Completed => "StatusGreen",
+            BroadcastCommandOutcome.Failed => "StatusRed",
+            _ => "TextMuted",
+        }) : null;
+
+    internal void SetResult(string text, BroadcastCommandOutcome? outcome = null)
     {
-        get => _resultText;
-        set => SetProperty(ref _resultText, value);
+        ResultText = text;
+        _outcome = outcome;
+        OnPropertyChanged(nameof(ResultText));
+        OnPropertyChanged(nameof(ResultBrush));
     }
 
     public bool HasSession => View is not null || LocalView is not null;
@@ -107,6 +117,7 @@ public sealed class MultiSlotVm : ObservableObject
         OnPropertyChanged(nameof(HostText));
         OnPropertyChanged(nameof(StateText));
         OnPropertyChanged(nameof(StateBrush));
+        OnPropertyChanged(nameof(ResultBrush));
         OnPropertyChanged(nameof(CanBroadcast));
         OnPropertyChanged(nameof(ExecutionModeText));
         OnPropertyChanged(nameof(ExecutionMode));

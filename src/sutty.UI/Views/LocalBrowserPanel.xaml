@@ -6,23 +6,30 @@
     xmlns:controls="using:sutty.UI.Controls"
     xmlns:h="using:sutty.UI.Helpers"
     xmlns:vm="using:sutty.UI.ViewModels">
+    <UserControl.Resources>
+        <Style x:Key="ColumnButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="0,2" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+    </UserControl.Resources>
     <Grid Padding="12,8,12,12" RowSpacing="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <TextBox x:Name="PathBox" MinHeight="32" CornerRadius="7" Padding="10,7,10,6" FontFamily="Cascadia Mono, Consolas"
                  FontSize="12" KeyDown="PathBox_KeyDown"
                  AutomationProperties.Name="{x:Bind h:Loc.T('로컬 폴더 경로', 'Local folder path')}" />
-        <!--  One row, never wrapped: back, forward, parent, refresh, Explorer, shell folder, SSH.  -->
-        <Grid Grid.Row="1" SizeChanged="Tools_SizeChanged">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <StackPanel Orientation="Horizontal">
+        <StackPanel Grid.Row="1" Orientation="Horizontal">
             <Button x:Name="BackButton" Width="30" Height="30" Padding="0" Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" VerticalAlignment="Center" Click="Back_Click"
                     ToolTipService.ToolTip="{x:Bind h:Loc.T('뒤로', 'Back')}"
                     AutomationProperties.Name="{x:Bind h:Loc.T('뒤로', 'Back')}">
@@ -54,22 +61,20 @@
                 <FontIcon FontSize="12" Glyph="&#xE756;" />
             </Button>
         </StackPanel>
-        <Button x:Name="ConnectSshButton" Grid.Column="1" Height="30" Padding="8,0" HorizontalAlignment="Right"
-                Style="{StaticResource SubtleButtonStyle}" CornerRadius="6" Click="ConnectSsh_Click" Visibility="Collapsed"
-                AutomationProperties.Name="{x:Bind h:Loc.T('SSH 연결…', 'Connect SSH…')}"
-                ToolTipService.ToolTip="{x:Bind h:Loc.T('원격 파일과 전송은 SSH 연결에서 사용할 수 있습니다.', 'Remote files and transfers need an SSH connection.')}">
-            <Grid ColumnSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <FontIcon x:Name="ConnectSshIcon" FontSize="12" Foreground="{ThemeResource AccentTeal}" Glyph="&#xE968;" />
-                <TextBlock Grid.Column="1" FontSize="12.5" Foreground="{ThemeResource AccentTeal}" TextTrimming="CharacterEllipsis"
-                           Text="{x:Bind h:Loc.T('SSH 연결…', 'Connect SSH…')}" />
-            </Grid>
-        </Button>
+        <Grid Grid.Row="2" Padding="4,0" ColumnSpacing="8" BorderBrush="{ThemeResource Divider}" BorderThickness="0,0,0,1"
+              SizeChanged="LocalColumns_SizeChanged">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="LocalNameHeader" Style="{StaticResource ColumnButton}" Click="LocalSort_Click" Tag="0" />
+            <Button x:Name="LocalSizeHeader" Grid.Column="1" Width="64" HorizontalContentAlignment="Right"
+                    Style="{StaticResource ColumnButton}" Click="LocalSort_Click" Tag="1" />
+            <Button x:Name="LocalDateHeader" Grid.Column="2" Width="108" HorizontalContentAlignment="Right"
+                    Style="{StaticResource ColumnButton}" Click="LocalSort_Click" Tag="2" />
         </Grid>
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
             <ListView x:Name="FileList" ItemsSource="{x:Bind Browser.Items}"
                       SelectionMode="Extended" CanDragItems="True" CanReorderItems="False"
                       DragItemsStarting="FileList_DragItemsStarting"
@@ -80,31 +85,36 @@
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="4,5" />
+                        <Setter Property="Padding" Value="4,2" />
+                        <Setter Property="MinHeight" Value="30" />
                     </Style>
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:LocalFileItemViewModel">
-                        <Grid ColumnSpacing="8" RowSpacing="3">
+                        <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="20" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <FontIcon FontSize="15" Glyph="&#xE8B7;" Foreground="{ThemeResource StatusAmber}"
-                                      Visibility="{x:Bind IsDirectory}" AutomationProperties.Name="{x:Bind h:Loc.T('폴더', 'Folder')}" />
-                            <FontIcon FontSize="14" Glyph="&#xE8A5;" Foreground="{ThemeResource AccentBlue}"
-                                      Visibility="{x:Bind IsFile}" AutomationProperties.Name="{x:Bind h:Loc.T('파일', 'File')}" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="12"
+                            <Grid>
+                                <FontIcon FontSize="15" Foreground="{ThemeResource StatusAmber}"
+                                          AutomationProperties.Name="{x:Bind h:Loc.T('폴더', 'Folder')}"
+                                          Glyph="&#xE8B7;" Visibility="{x:Bind IsDirectory}" />
+                                <FontIcon FontSize="14" Foreground="{ThemeResource AccentTeal}"
+                                          AutomationProperties.Name="{x:Bind h:Loc.T('파일', 'File')}"
+                                          Glyph="&#xE8A5;" Visibility="{x:Bind IsFile}" />
+                            </Grid>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12.5"
+                                       Foreground="{ThemeResource TextPrimary}" Text="{x:Bind Name}"
                                        TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FullPath}" />
-                            <controls:WrapPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                                <TextBlock FontSize="10" Foreground="{ThemeResource TextFaint}" Text="{x:Bind TypeText}" />
-                                <TextBlock FontSize="10" Foreground="{ThemeResource TextFaint}" Text="{x:Bind SizeText}" />
-                                <TextBlock FontSize="10" Foreground="{ThemeResource TextFaint}" Text="{x:Bind ModifiedText}" />
-                            </controls:WrapPanel>
+                            <TextBlock Grid.Column="2" Width="64" VerticalAlignment="Center" FontSize="11"
+                                       Foreground="{ThemeResource TextMuted}" Text="{x:Bind SizeText}" TextAlignment="Right" />
+                            <!--  The column goes with its heading when the panel is narrow.  -->
+                            <TextBlock Grid.Column="3" Width="108" VerticalAlignment="Center" FontSize="11"
+                                       Foreground="{ThemeResource TextMuted}" Text="{x:Bind ModifiedText}" TextAlignment="Right"
+                                       Visibility="{Binding Visibility, ElementName=LocalDateHeader}" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -113,7 +123,25 @@
             <TextBlock x:Name="EmptyText" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextMuted}" Text="{x:Bind h:Loc.T('이 폴더가 비어 있습니다.', 'This folder is empty.')}" />
         </Grid>
-        <TextBlock x:Name="StatusText" Grid.Row="3" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource StatusRed}"
+        <TextBlock x:Name="StatusText" Grid.Row="4" TextWrapping="Wrap" FontSize="11" Foreground="{ThemeResource StatusRed}"
                    AutomationProperties.LiveSetting="Polite" />
+        <Grid x:Name="ConnectSshHint" Grid.Row="5" ColumnSpacing="10" Padding="12" CornerRadius="9"
+              Background="{ThemeResource CardBg}" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"
+              Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <FontIcon FontSize="16" Foreground="{ThemeResource AccentTeal}" Glyph="&#xE968;" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                           Text="{x:Bind h:Loc.T('서버와 파일을 주고받으려면', 'Transfer files with a server')}" />
+                <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                           Text="{x:Bind h:Loc.T('SSH 탭을 열면 이 자리에 서버 목록이 함께 나옵니다.', 'Open an SSH tab to see the server’s files alongside yours.')}" />
+            </StackPanel>
+            <Button Grid.Column="2" VerticalAlignment="Center" Padding="10,4" CornerRadius="6" Click="ConnectSsh_Click"
+                    Content="{x:Bind h:Loc.T('SSH 연결…', 'Connect SSH…')}" />
+        </Grid>
     </Grid>
 </UserControl>

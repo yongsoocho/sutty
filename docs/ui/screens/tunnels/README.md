@@ -2,6 +2,7 @@
 
 - 상태: **Pending** — Windows 기준 후보를 등록했고 소유자의 화면별 승인을 기다린다
 - 관련 명세: [PRODUCT_SPEC](../../../PRODUCT_SPEC.md) §3, §6 · R13; §10 R23
+- 2027-01-01 [#432](https://github.com/yongsoocho/sutty/pull/432) 변경안 승인 · [시안 1-tunnel](https://github.com/yongsoocho/sutty/blob/6a400a46bd07fbebeff4274df1a27ac2e4449d79/docs/ui/proposals/2027-01-01-ui-improvements/i1-tunnel-b.webp). 아래 기존 캡처는 변경 전 자료로 실기 확인 후 갱신한다.
 - 기준 후보: Windows 1.0.0-pre.1 이후 · 소스 330f1b1 · Windows 11 · 배율 150% · 어두운 테마 · 한국어 · 데모 데이터 (2027-01-01)
 - 작업 순서: Windows 먼저, macOS 후속 ([R27](../../../PRODUCT_SPEC.md))
 - QA: 격리한 시험 빌드에서 화면만 확인. 실제 서버 사용과 macOS 비교는 미검증
@@ -16,7 +17,7 @@
 
 ### 배치와 치수
 
-- 세션 도구 패널: 닫기(위 여백 6, 오른쪽 12) → 제목 18 → 설명 → 터널 추가… → 터널 목록
+- 첫 줄은 세션 터널 → 터널 추가… → 닫기(32×32, 평소 배경 없음). 아래에 설명과 목록을 둔다.
 - 본문 최대 폭 840, 여백 12, 간격 14
 
 ### 동작 규칙

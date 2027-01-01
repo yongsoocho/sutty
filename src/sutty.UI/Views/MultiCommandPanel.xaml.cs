@@ -59,6 +59,7 @@ namespace sutty.UI.Views
         public void SetBroadcastRunning(bool isRunning, string? status = null)
         {
             _isBroadcastRunning = isRunning;
+            if (isRunning) BroadcastCounts.Visibility = Visibility.Collapsed;
             BroadcastBox.IsEnabled = !isRunning;
             RunBroadcastButton.IsEnabled = !isRunning;
             CommandLibrary.IsEnabled = !isRunning;
@@ -72,6 +73,22 @@ namespace sutty.UI.Views
             BroadcastStatusPanel.Visibility = string.IsNullOrWhiteSpace(BroadcastStatusText.Text)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
+        }
+
+        public void ShowBroadcastCounts(int succeeded, int failed, int notStarted, int unknown, int skipped)
+        {
+            BroadcastHeading.Text = unknown + notStarted == 0
+                ? Helpers.Loc.T("실행 끝남", "Finished") : Helpers.Loc.T("대기 끝남", "Finished waiting");
+            BroadcastSuccess.Text = Helpers.Loc.T($"성공 {succeeded}", $"Succeeded {succeeded}");
+            BroadcastFailure.Text = Helpers.Loc.T($"실패 {failed}", $"Failed {failed}");
+            BroadcastFailure.Foreground = Helpers.ThemeResources.Brush(this, failed > 0 ? "StatusRed" : "TextMuted");
+            var other = new System.Collections.Generic.List<string>();
+            if (unknown > 0) other.Add(Helpers.Loc.T($"결과 미확인 {unknown}", $"Unconfirmed {unknown}"));
+            if (notStarted > 0) other.Add(Helpers.Loc.T($"미실행 {notStarted}", $"Not started {notStarted}"));
+            if (skipped > 0) other.Add(Helpers.Loc.T($"중복 제외 {skipped}", $"Duplicates skipped {skipped}"));
+            BroadcastOther.Text = string.Join(" · ", other);
+            BroadcastOther.Visibility = other.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            BroadcastCounts.Visibility = Visibility.Visible;
         }
 
         public void ShowBroadcastStatus(string status)

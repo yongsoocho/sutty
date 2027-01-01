@@ -182,22 +182,22 @@
                                         TextWrapping="Wrap" />
                                 </ScrollViewer>
 
-                                <controls:WrapPanel
-                                    Grid.Row="3"
-                                    Spacing="6">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Grid Grid.Row="3" ColumnSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <Ellipse Width="7" Height="7" VerticalAlignment="Center"
                                             Fill="{x:Bind StateBrush, Mode=OneWay}" />
                                         <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}"
                                             Text="{x:Bind StateText, Mode=OneWay}" />
                                     </StackPanel>
-                                    <TextBlock
-                                        FontFamily="Cascadia Mono, Consolas"
-                                        FontSize="10"
-                                        Foreground="{ThemeResource TextMuted}"
-                                        TextWrapping="Wrap"
+                                    <TextBlock Grid.Column="1" FontSize="11" FontWeight="SemiBold"
+                                        Foreground="{x:Bind ResultBrush, Mode=OneWay}" TextAlignment="Right"
+                                        AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"
                                         Text="{x:Bind ResultText, Mode=OneWay}" />
-                                </controls:WrapPanel>
+                                </Grid>
                             </Grid>
                         </Border>
                     </Grid>

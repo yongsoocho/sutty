@@ -24,16 +24,22 @@
         Tapped="Card_Tapped">
 
         <Border.ContextFlyout>
-            <MenuFlyout>
-                <MenuFlyoutItem x:Name="RouteMenuItem" Click="RouteMenuItem_Click" />
-                <MenuFlyoutItem x:Name="EditMenuItem" Click="EditMenuItem_Click" />
-                <MenuFlyoutItem x:Name="OrganizeMenuItem" Click="OrganizeMenuItem_Click" Icon="Edit" />
+            <MenuFlyout x:Name="HostMenu">
+                <MenuFlyoutItem x:Name="ConnectMenuItem" Click="ConnectMenuItem_Click" Icon="Play"
+                                FontWeight="SemiBold" KeyboardAcceleratorTextOverride="Enter" />
+                <MenuFlyoutItem x:Name="RouteMenuItem" Click="RouteMenuItem_Click" Icon="List" />
+                <MenuFlyoutSeparator x:Name="EditSeparator" />
+                <MenuFlyoutItem x:Name="EditMenuItem" Click="EditMenuItem_Click" Icon="Edit" />
+                <MenuFlyoutItem x:Name="OrganizeMenuItem" Click="OrganizeMenuItem_Click" Icon="Tag" />
                 <MenuFlyoutItem x:Name="DuplicateMenuItem" Click="DuplicateMenuItem_Click" Icon="Copy" />
-                <MenuFlyoutItem x:Name="AuthenticationAliasMenuItem" Click="AuthenticationAliasMenuItem_Click" />
-                <MenuFlyoutItem
-                    x:Name="DeleteMenuItem"
-                    Click="DeleteMenuItem_Click"
-                    Icon="Delete" />
+                <MenuFlyoutItem x:Name="AuthenticationAliasMenuItem" Click="AuthenticationAliasMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE72E;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutSeparator x:Name="DeleteSeparator" />
+                <MenuFlyoutItem x:Name="DeleteMenuItem" Click="DeleteMenuItem_Click"
+                                Foreground="{ThemeResource StatusRed}" Icon="Delete" />
             </MenuFlyout>
         </Border.ContextFlyout>
 
@@ -80,19 +86,19 @@
                         Background="Transparent"
                         BorderThickness="0"
                         Click="PrimaryActionButton_Click"
-                        Tapped="PrimaryActionButton_Tapped">
+                        Tapped="ActionButton_Tapped">
                         <FontIcon
                             x:Name="PrimaryActionIcon"
                             FontSize="14"
                             Glyph="&#xE734;" />
                     </Button>
                     <Button
-                        x:Name="DeleteButton"
+                        x:Name="MenuButton"
                         Width="26" Height="26" MinWidth="0" MinHeight="0" Padding="0"
                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                         Background="Transparent" BorderThickness="0"
-                        Click="DeleteMenuItem_Click" Tapped="DeleteButton_Tapped">
-                        <FontIcon FontSize="11" Glyph="&#xE711;" Foreground="{ThemeResource TextFaint}" />
+                        Click="MenuButton_Click" Tapped="ActionButton_Tapped">
+                        <FontIcon FontSize="13" Glyph="&#xE712;" Foreground="{ThemeResource TextMuted}" />
                     </Button>
                 </StackPanel>
             </Grid>
