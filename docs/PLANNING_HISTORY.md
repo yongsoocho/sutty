@@ -4,6 +4,17 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+### 2027-01-01 KST · 터미널 입력과 명령어 추천 · [#434](https://github.com/yongsoocho/sutty/pull/434)
+
+Standard, Windows/macOS 공통, 목표 버전 미정. 소유자가 아래 네 가지를 확정했다. 구현·실기 검증·배포 기록이 아니다. 원인과 선택지는 [제안 문서](proposals/2027-01-01-terminal-input.md)에 있다.
+
+| 정책 | 결정 | 이유와 대체 관계 |
+| --- | --- | --- |
+| R17 §3 · TERM-011 · [#422](https://github.com/yongsoocho/sutty/issues/422) | 칸 수를 알 수 없는 입력을 보낸 줄에서는 다음 빈 프롬프트까지 추천을 쉰다. 수락한 접미사는 세어 이어서 추천한다 | 늦게 온 옛 출력에 맞춘 접미사가 서버로 갈 수 있다. Tab 뒤 “다음 직접 입력부터 판단”을 대체한다 |
+| R05 · TERM-003 · [#424](https://github.com/yongsoocho/sutty/issues/424) | 처음 여는 탭이 준비되기 전의 인쇄 문자를 보관했다가 한 번 전달한다. Enter와 제어 키는 제외한다 | 첫 글자가 사라진다. 기존 R05를 보충한다. 원인은 Windows에서 확인했고 macOS는 재현부터 확인한다 |
+| R06 · [#428](https://github.com/yongsoocho/sutty/issues/428) | 새 셸은 이전 셸의 커서 숨김과 색 변경을 물려받지 않는다 | 새 프롬프트에서 커서와 추천이 사라진다. 기존 R06을 보충한다 |
+| R17 §5 · TERM-011 · [#423](https://github.com/yongsoocho/sutty/issues/423) | 하위 명령 도구의 사전 행은 옵션으로 시작하지 않는다 | 서버 중단 형태가 사전 검사를 통과한다. 배포된 사전에는 해당 행이 없다 |
+
 ### 2027-01-01 KST · 모델별 API 키 · [#421](https://github.com/yongsoocho/sutty/pull/421)
 
 소유자 확정. 전 에디션 공통 [§9.4](PRODUCT_SPEC.md#94-모델과-api-키의-수명), 목표 버전 TBD. Windows 선행, macOS 구현과 실기 QA는 후속이다. 아래 #419 후속의 공급자 단위 키 공유를 대체한다. 같은 공급자의 서로 다른 모델에 다른 인증 정보를 쓸 수 있도록 모델 ID별 한 개만 보관한다. 직접 지정한 서버는 주소와 경로도 구분한다. 메모리가 기본이며 선택한 경우만 Windows DPAPI로 보호해 SQLite에 저장한다. 저장 옵션 옆에 작게 안내하고 모델을 복원하면 키도 자동으로 채운다.

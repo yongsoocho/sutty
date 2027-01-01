@@ -16,6 +16,7 @@
 | [DEVELOPMENT_PLAYBOOK.md](DEVELOPMENT_PLAYBOOK.md) · [RELEASE_GOVERNANCE.md](RELEASE_GOVERNANCE.md) · [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md) | 기술·안전·배포 검사 참고. 최신 최소 CI/QA 운영은 통합 기획 §11 및 실제 규칙/워크플로가 우선 |
 | [adr/](adr/) · [evidence/](evidence/) · [releases/](releases/) | 당시 결정의 기술 배경·검증/배포 이력. 과거 사실을 임의 수정하지 않음 |
 | [PRO_EMBEDDED_LLM_DESIGN.md](PRO_EMBEDDED_LLM_DESIGN.md) | Pro v2.0.0 내장 LLM 설계 초안(R18, [#299](https://github.com/yongsoocho/sutty/issues/299)). 착수 전 검토용 보조 자료이며 확정 기획·구현 승인 아님 |
+| [proposals/2027-01-01-terminal-input.md](proposals/2027-01-01-terminal-input.md) | 터미널 입력·명령어 추천 이슈 6건(#422~#426, #428)의 원인과 기획 제안 7건. **1~4번 승인, 5~7번 보류**, 구현 전 |
 
 ## 과거 기획과 신규 작업
 
