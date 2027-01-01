@@ -120,18 +120,20 @@ struct AIReply: Equatable {
 enum AIFailure: Error, Equatable {
     case invalidInput, consent, unauthorized, rateLimit, server, offline, timeout, invalidResponse, size, incompatibleModel, contentFilter
 
-    @MainActor var text: String {
+    @MainActor var text: String { reason.text }
+
+    var reason: Bilingual {
         switch self {
-        case .incompatibleModel: T("이 모델은 Chat Completions를 지원하지 않습니다. 다른 모델을 선택하세요.", "This model does not support Chat Completions. Select another model.")
-        case .contentFilter: T("콘텐츠 필터로 인해 응답이 제한되었습니다.", "The response was restricted by the content filter.")
-        case .invalidInput: T("질문, 모델 ID와 API 키를 확인하세요.", "Check the question, model ID and API key.")
-        case .unauthorized: T("API 인증 또는 접근 권한을 확인하세요.", "Check API credentials and permissions.")
-        case .rateLimit: T("요청 한도에 도달했습니다.", "Request limit reached.")
-        case .timeout: T("90초 안에 응답하지 않았습니다.", "Request timed out after 90 seconds.")
-        case .offline: T("네트워크 또는 로컬 서버를 확인하세요.", "Check the network or local server.")
-        case .size: T("요청 또는 답변이 너무 큽니다.", "Request or response is too large.")
-        case .invalidResponse: T("텍스트 답변을 읽을 수 없습니다.", "Unable to read a text answer.")
-        case .server, .consent: T("모델 ID와 이미지·추론 강도 지원 여부를 확인하세요.", "Check the model ID and its vision and reasoning support.")
+        case .incompatibleModel: Bilingual("이 모델은 Chat Completions를 지원하지 않습니다. 다른 모델을 선택하세요.", "This model does not support Chat Completions. Select another model.")
+        case .contentFilter: Bilingual("콘텐츠 필터로 인해 응답이 제한되었습니다.", "The response was restricted by the content filter.")
+        case .invalidInput: Bilingual("질문, 모델 ID와 API 키를 확인하세요.", "Check the question, model ID and API key.")
+        case .unauthorized: Bilingual("API 인증 또는 접근 권한을 확인하세요.", "Check API credentials and permissions.")
+        case .rateLimit: Bilingual("요청 한도에 도달했습니다.", "Request limit reached.")
+        case .timeout: Bilingual("90초 안에 응답하지 않았습니다.", "Request timed out after 90 seconds.")
+        case .offline: Bilingual("네트워크 또는 로컬 서버를 확인하세요.", "Check the network or local server.")
+        case .size: Bilingual("요청 또는 답변이 너무 큽니다.", "Request or response is too large.")
+        case .invalidResponse: Bilingual("텍스트 답변을 읽을 수 없습니다.", "Unable to read a text answer.")
+        case .server, .consent: Bilingual("모델 ID와 이미지·추론 강도 지원 여부를 확인하세요.", "Check the model ID and its vision and reasoning support.")
         }
     }
 }

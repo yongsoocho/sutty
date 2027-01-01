@@ -296,15 +296,27 @@ struct MultiSessionGrid: View {
     @Environment(\.palette) private var palette
 
     private static let spacing: CGFloat = 8
+    /// Nine of these fit in a window of 1280 × 800 (R27 P02).
+    static let least = CGSize(width: 190, height: 200)
+
+    /// What can be chosen on this page and how. What there is none of is not mentioned.
+    static func notice(ssh: Int, terminals: Int, excluded: Int, pages: Int) -> String {
+        var parts: [String] = []
+        if ssh > 0 { parts.append(T("SSH 실행 \(ssh)개", "SSH exec: \(ssh)")) }
+        if terminals > 0 { parts.append(T("터미널 입력 \(terminals)개 (별도 승인 필요)", "Terminal input: \(terminals) (separate approval required)")) }
+        if excluded > 0 { parts.append(T("선택 불가 \(excluded)개", "Unavailable: \(excluded)")) }
+        if pages > 1 { parts.append(T("페이지를 바꾸면 선택이 해제됩니다.", "Changing pages clears the selection.")) }
+        return parts.joined(separator: " · ")
+    }
 
     var body: some View {
         let shown = multi.shown, able = shown.filter(MultiCommand.canRun), selected = multi.targets.count
         VStack(alignment: .leading, spacing: 10) {
             FlowLayout(spacing: 10) {
                 Title(T("다중 명령", "Multi command"), size: 15)
-                Pill(T("현재 페이지 \(selected) / \(able.count)개 선택 · 열린 탭 \(multi.sessions.count)개", "\(selected) / \(able.count) selected on this page · \(multi.sessions.count) open tabs"),
+                Pill(T("현재 페이지 \(selected) / \(able.count)개 선택 · 열린 탭 \(multi.sessions.count)개", "\(selected) / \(able.count) selected on this page · \(multi.sessions.count) open \(multi.sessions.count == 1 ? "tab" : "tabs")"),
                      .selection, size: 11)
-                Note(T("· SSH exec / 터미널 입력 방식 확인 후 실행", "· review SSH exec / terminal input modes before execution"))
+                Note(T("실행 전에 대상과 명령을 확인합니다.", "Review targets and command before running."))
             }
             VStack(alignment: .leading, spacing: 6) {
                 FlowLayout(spacing: 8) {
@@ -322,12 +334,11 @@ struct MultiSessionGrid: View {
                 }
                 .buttonStyle(.sutty)
                 let local = able.count { !$0.isRemote }
-                Note(T("선택 가능: Sutty SSH \(able.count - local)개 · 로컬/외부 터미널 \(local)개. 터미널 입력은 실행 전 별도 승인이 필요합니다. 미연결 \(shown.count - able.count)개는 제외됩니다.",
-                       "Available: \(able.count - local) Sutty SSH · \(local) local/external terminals. Terminal input needs separate approval before execution. Excludes \(shown.count - able.count) disconnected tabs.")
-                    + (multi.pages > 1 ? "\n" + T("페이지를 바꾸면 대상 선택이 해제됩니다.", "Changing pages clears the target selection.") : ""))
+                let notice = Self.notice(ssh: able.count - local, terminals: local, excluded: shown.count - able.count, pages: multi.pages)
+                if !notice.isEmpty { Note(notice) }
             }
             GeometryReader { space in
-                let cell = CGSize(width: max(190, ((space.size.width - 2 * Self.spacing) / 3).rounded(.down)), height: max(210, ((space.size.height - 2 * Self.spacing) / 3).rounded(.down)))
+                let cell = CGSize(width: max(Self.least.width, ((space.size.width - 2 * Self.spacing) / 3).rounded(.down)), height: max(Self.least.height, ((space.size.height - 2 * Self.spacing) / 3).rounded(.down)))
                 ScrollView([.horizontal, .vertical]) {
                     Grid(horizontalSpacing: Self.spacing, verticalSpacing: Self.spacing) {
                         ForEach(0..<3) { row in
@@ -360,17 +371,7 @@ private struct MultiCell: View {
     @ObservedObject var multi: MultiCommand
 
     var body: some View {
-        if let ssh = session.ssh { Remote(session: session, ssh: ssh, multi: multi) } else { MultiCellContent(session: session, multi: multi, state: local) }
-    }
-
-    private var local: (String, Palette.Role) {
-        switch session.state {
-        case .opening: (T("시작 중…", "starting…"), .statusAmber)
-        case .open: (T("로컬 · 실행 중", "local · running"), .statusGreen)
-        case .failed: (T("로컬 · 실패", "local · failed"), .statusRed)
-        case .disconnected: (T("연결 끊김", "disconnected"), .statusRed)
-        case .closed: (T("로컬 · 닫힘", "local · closed"), .statusIdle)
-        }
+        if let ssh = session.ssh { Remote(session: session, ssh: ssh, multi: multi) } else { MultiCellContent(session: session, multi: multi, state: LocalSessionView.state(of: session)) }
     }
 
     private struct Remote: View {
@@ -378,17 +379,10 @@ private struct MultiCell: View {
         @ObservedObject var ssh: SSHSession
         @ObservedObject var multi: MultiCommand
 
-        private var state: (String, Palette.Role) {
-            switch ssh.state {
-            case .connecting: (T("연결 중…", "connecting…"), .statusAmber)
-            case .connected: (T("연결됨", "connected"), .statusGreen)
-            case .disconnecting: (T("연결 종료 중…", "disconnecting…"), .statusAmber)
-            case .disconnected: (T("연결 끊김", "disconnected"), .statusIdle)
-            case .failed: (T("실패", "failed"), .statusRed)
-            }
+        var body: some View {
+            let state = SSHSessionView.state(of: session, ssh)
+            MultiCellContent(session: session, multi: multi, state: (state.label, state.tone))
         }
-
-        var body: some View { MultiCellContent(session: session, multi: multi, state: state) }
     }
 }
 
@@ -396,7 +390,8 @@ private struct MultiCellContent: View {
     let session: TerminalSession
     /// Observed here too: what this view is given stays the same when the selection or a result changes.
     @ObservedObject var multi: MultiCommand
-    let state: (String, Palette.Role)
+    /// In the words of the line above the terminal (R27 P02). What came of a command is beside it.
+    let state: (label: String, tone: Pill.Tone)
     @Environment(\.palette) private var palette
 
     private var help: String {
@@ -430,8 +425,8 @@ private struct MultiCellContent: View {
             }
             FlowLayout(spacing: 6) {
                 HStack(spacing: 6) {
-                    Circle().fill(palette[state.1]).frame(width: 7, height: 7)
-                    Text(verbatim: state.0).font(.system(size: 10.5))
+                    Circle().fill(palette[state.tone.role]).frame(width: 7, height: 7)
+                    Text(verbatim: state.label).font(.system(size: 10.5))
                 }
                 if let text = result?.text, !text.isEmpty { Text(verbatim: text).font(.system(size: 10)) }
             }

@@ -24,17 +24,18 @@ struct ConnectionFormView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Title(T("새 연결", "New connection"))
-                Note(T("SSH와 SFTP를 하나의 작업 공간에서 시작합니다.", "Start SSH and SFTP in one workspace."))
+                Note(form.isTelnet ? T("연결 후 터미널에서 로그인합니다.", "Sign in at the terminal after connecting.")
+                        : T("SSH와 SFTP를 하나의 작업 공간에서 시작합니다.", "Start SSH and SFTP in one workspace."))
             }
             Labeled(T("연결 방식", "PROTOCOL")) {
                 Choice(selection: $form.isTelnet, options: [(false, "SSH"), (true, T("Telnet (암호화 안 됨)", "Telnet (not encrypted)"))], label: T("연결 방식", "Protocol"))
                     .disabled(form.isConnecting).accessibilityIdentifier("form.protocol")
             }
-            Labeled(T("주소", "ADDRESS")) { input(.host, "hostname or IP", $form.host, T("서버 주소", "Server address")) }
+            Labeled(T("주소", "ADDRESS")) { input(.host, T("호스트 이름 또는 IP", "Hostname or IP"), $form.host, T("서버 주소", "Server address")) }
             HStack(spacing: 8) {
                 // The server of a Telnet connection asks for a sign-in itself, in the terminal.
                 if !form.isTelnet { Labeled(T("사용자", "USERNAME")) { input(.user, "root", $form.user, T("사용자 이름", "User name")) } }
-                Labeled(T("포트", "PORT")) { input(.port, form.isTelnet ? "23" : "22", $form.port, T("포트", "Port")) }.frame(width: 90)
+                Labeled(T("포트", "PORT")) { input(.port, form.isTelnet ? "23" : "22", $form.port, T("포트", "Port")) }.frame(width: 88)
             }
             if !form.isTelnet {
                 Labeled(T("인증", "AUTHENTICATION")) { methods }

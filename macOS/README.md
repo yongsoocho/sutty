@@ -2,9 +2,9 @@
 
 > 제품 기획은 [docs/PRODUCT_SPEC.md](../docs/PRODUCT_SPEC.md) (Windows/macOS 공통). 이 문서는 macOS 빌드 및 구현 정보만 다룬다.
 
-Windows용 Sutty를 Swift, SwiftUI, AppKit으로 옮긴 네이티브 앱입니다. v0.7.1을 옮긴 뒤 공통 기획에 따라 Windows의 화면과 동작을 따라가며, 소스의 현재 버전은 Windows v0.8.2에 맞춘 0.8.2입니다. SSH, SFTP, 터널, Telnet, 로컬 셸, 분할 화면, 명령, Multi Command, AI 채팅을 같은 화면 구성과 문구로 제공합니다. **배포한 빌드는 [v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1)이며 서명·공증하지 않은 시험판입니다.** 항목별 상태와 확인하지 못한 것은 [기능 비교](FEATURE_PARITY.md)에 있습니다.
+Windows용 Sutty를 Swift, SwiftUI, AppKit으로 옮긴 네이티브 앱입니다. v0.7.1을 옮긴 뒤 공통 기획에 따라 Windows의 화면과 동작을 따라가며, 소스의 현재 버전은 Windows v1.0.0-pre.1에 맞춘 시험판 1.0.0-pre.1입니다. SSH, SFTP, 터널, Telnet, 로컬 셸, 분할 화면, 명령, Multi Command, AI 채팅을 같은 화면 구성과 문구로 제공합니다. **배포한 정식 빌드는 [0.8.2](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2)이며 Developer ID 서명과 공증은 없습니다.** 항목별 상태와 확인하지 못한 것은 [기능 비교](FEATURE_PARITY.md)에 있습니다.
 
-Sutty for Windows, ported to a native app in Swift, SwiftUI and AppKit. It started as a port of v0.7.1 and follows the screens and behavior of Windows since; the source is now 0.8.2, matching Windows v0.8.2. **The published build is [v0.7.1](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.7.1), a test build that is not signed with a Developer ID or notarized.** The [feature comparison](FEATURE_PARITY.md) lists the state of each feature and what has not been tested.
+Sutty for Windows, ported to a native app in Swift, SwiftUI and AppKit. It started as a port of v0.7.1 and follows the screens and behavior of Windows since; the source is now the test version 1.0.0-pre.1, matching Windows v1.0.0-pre.1. **The published stable build is [0.8.2](https://github.com/yongsoocho/sutty/releases/tag/macos-v0.8.2). It is not signed with a Developer ID or notarized.** The [feature comparison](FEATURE_PARITY.md) lists the state of each feature and what has not been tested.
 
 AI 채팅에서 직접 운영하는 서버를 쓰려면 설정에서 **로컬 · vLLM**을 선택하세요. 기본 주소는 `http://127.0.0.1:8000`입니다. 주소와 모델 ID만 설정에 저장하며, 서버를 바꾸면 이 대화의 기록과 키를 지웁니다. 다른 컴퓨터의 `http` 주소도 쓸 수 있지만 질문과 키가 암호화되지 않으므로 HTTPS나 SSH 터널을 사용하세요. `SUTTY_AI_LOCAL_ONLY=1`에서는 이 Mac의 루프백 주소만 허용합니다. [사용 방법](../docs/AI_ASSISTANT.md)
 
@@ -27,6 +27,8 @@ Scripts/check-isolation.sh  # Windows 쪽과 서로 참조하지 않는지 확�
 비밀번호와 OTP 로그인 테스트에는 asyncssh가 있는 Python이 필요합니다. 경로를 `TEST_RUNNER_SUTTY_TEST_PYTHON`에 지정하며, 없으면 그 테스트만 건너뜁니다. CI는 이 값을 지정합니다.
 
 UI 테스트는 화면을 직접 조작하고 클립보드의 텍스트를 바꿉니다. 데이터는 임시 폴더를 씁니다.
+
+시험판 번호는 프로젝트의 `MARKETING_VERSION`(숫자만)과 `SUTTY_PRERELEASE`(예: `pre.1`)로 나눠 적고, 앱은 둘을 이어 표시합니다. 정식판에서는 `SUTTY_PRERELEASE`를 비웁니다.
 
 `SUTTY_DATA=폴더`로 실행하면 평소 데이터와 섞이지 않는 별도의 앱처럼 동작합니다.
 

@@ -237,7 +237,7 @@ private struct JobCard: View {
             return T("파일 > 편집본에서 원격 변경을 확인한 뒤 다시 반영하세요. 로컬 편집본은 보관됩니다.",
                      "Review remote changes in Files > Edits before uploading again. The local working copy is retained.")
         }
-        return job.targets.lazy.compactMap(\.error).first { !$0.trimmed.isEmpty } ?? ""
+        return job.targets.lazy.compactMap { $0.failure?.text }.first { !$0.trimmed.isEmpty } ?? ""
     }
 
     private func openFolder() {
@@ -265,14 +265,19 @@ final class QueueFold: ObservableObject {
     static let shared = QueueFold()
 
     @Published var isOpen = false
+    private var known: Set<TransferJob.ID>?
     private var active = Set<TransferJob.ID>()
     private var hadNews = false
 
     func follow(_ center: TransferCenter) {
-        // A completion and the next start can arrive in the same refresh, with no change in count.
+        // A quick job can already be over by the first refresh. Ignore history on first appearance.
+        let ids = Set(center.jobs.map(\.id))
+        let added = known.map { !ids.isSubset(of: $0) } ?? false
+        known = ids
+        // Resuming a known job can also start a transfer.
         let now = Set(center.jobs.lazy.filter { $0.state == .pending || $0.state == .running }.map(\.id))
         let hasNews = center.error != nil || center.damaged != nil
-        if !now.isSubset(of: active) || hasNews && !hadNews { isOpen = true }
+        if added || !now.isSubset(of: active) || hasNews && !hadNews { isOpen = true }
         (active, hadNews) = (now, hasNews)
     }
 }
@@ -294,21 +299,25 @@ struct QueueSection: View {
         let words = Self.summary(center.jobs)
         VStack(spacing: 0) {
             Line(role: .divider)
-            Button {
-                wasPressed = true
-                fold.isOpen.toggle()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: fold.isOpen ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette[.textPrimary])
-                    Text(verbatim: T("전송 큐", "Transfer queue")).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette[.textPrimary]).fixedSize()
-                    Text(verbatim: words).font(.system(size: 11)).foregroundStyle(palette[.textMuted]).lineLimit(1)
-                    Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                Button {
+                    wasPressed = true
+                    fold.isOpen.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: fold.isOpen ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette[.textPrimary])
+                        Text(verbatim: T("전송 큐", "Transfer queue")).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette[.textPrimary]).fixedSize()
+                        Text(verbatim: words).font(.system(size: 11)).foregroundStyle(palette[.textMuted]).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12).frame(height: 30).contentShape(Rectangle())
                 }
-                .padding(.horizontal, 12).frame(height: 30).contentShape(Rectangle())
+                .buttonStyle(.plain).help(T("모든 탭의 전송을 표시합니다.", "Shows the transfers of all tabs."))
+                .accessibilityLabel("\(T("전송 큐", "Transfer queue")), \(words), " + (fold.isOpen ? T("접기", "collapse") : T("펼치기", "expand")))
+                .accessibilityIdentifier("transferQueue")
+                // Its other place is above the transfers of the tab, which an open queue hides.
+                if fold.isOpen, let browser { ResumeRestored(browser: browser).padding(.trailing, 12) }
             }
-            .buttonStyle(.plain).help(T("모든 탭의 전송을 표시합니다.", "Shows the transfers of all tabs."))
-            .accessibilityLabel("\(T("전송 큐", "Transfer queue")), \(words), " + (fold.isOpen ? T("접기", "collapse") : T("펼치기", "expand")))
-            .accessibilityIdentifier("transferQueue")
             if fold.isOpen { TransferCenterView(isCompact: true).frame(height: height) }
         }
         .fileDrop(hint: { browser?.queueHint($0) }, drop: { browser?.dropOnQueue($0) })
@@ -347,7 +356,7 @@ struct LocalBrowserView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Field("", text: $path, size: 14) { open(path) }.accessibilityLabel(T("로컬 폴더 경로", "Local folder path"))
+            PathField(name: T("로컬 폴더 경로", "Local folder path"), text: $path) { open(path) }
             HStack(spacing: 4) {
                 IconButton("arrow.left", T("뒤로", "Back")) { go { await files.back() } }.disabled(files.history.back == nil)
                 IconButton("arrow.right", T("앞으로", "Forward")) { go { await files.forward() } }.disabled(files.history.forward == nil)

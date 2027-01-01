@@ -273,7 +273,7 @@ struct HostListView: View {
 
     /// Keep the S04 column count stable with either overlay or permanent scrollbars.
     nonisolated static func columns(panelWidth: CGFloat) -> Int {
-        let available = panelWidth - 2 * 12 - 16
+        let available = panelWidth - 2 * 16 - 16
         return max(1, Int((available + 6) / (136 + 6)))
     }
     @Environment(\.palette) private var palette
@@ -285,7 +285,6 @@ struct HostListView: View {
         let first = !favorites.isEmpty ? 0 : !saved.isEmpty ? 1 : 2
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Title(T("호스트", "Hosts"), size: 15)
                 Field(T("호스트 검색...", "Search hosts..."), text: $list.query).focused($isSearching).accessibilityIdentifier("hosts.search")
                 section(T("즐겨찾기", "FAVORITES"), favorites, asRows: asRows, hasSwitch: first == 0)
                 section(T("저장 호스트", "SAVED HOSTS"), saved, asRows: asRows, hasSwitch: first == 1)
@@ -297,7 +296,7 @@ struct HostListView: View {
                                 : T("검색 결과가 없습니다", "No matching hosts"), .textMuted)
                 }
             }
-            .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
         }
         .onGeometryChange(for: Int.self) { Self.columns(panelWidth: $0.size.width) } action: { cardColumns = $0 }
         .onChange(of: list.searchCount) { isSearching = true }

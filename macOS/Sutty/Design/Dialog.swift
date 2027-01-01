@@ -18,6 +18,8 @@ final class DialogCenter: ObservableObject {
         let standard: Answer
         let isPrimaryEnabled: () -> Bool
         let width: CGFloat
+        /// The main button deletes something, so it is red.
+        let isDangerous: Bool
         fileprivate let answer: (Answer) -> Void
     }
 
@@ -31,7 +33,7 @@ final class DialogCenter: ObservableObject {
     /// - Parameter standard: The button that Return presses. Risky questions keep it on close.
     func ask(
         _ title: String, primary: String? = nil, secondary: String? = nil, close: String? = nil, standard: Answer = .close,
-        width: CGFloat = 440, isPrimaryEnabled: @escaping () -> Bool = { true }, @ViewBuilder content: () -> some View
+        width: CGFloat = 440, isDangerous: Bool = false, isPrimaryEnabled: @escaping () -> Bool = { true }, @ViewBuilder content: () -> some View
     ) async -> Answer {
         let view = AnyView(content())
         let id = UUID()
@@ -47,7 +49,7 @@ final class DialogCenter: ObservableObject {
             target?.makeFirstResponder(nil)
             requests.append(Request(id: id, title: title, content: view, primary: primary, secondary: secondary,
                                     close: close ?? (primary == nil ? "OK" : T("취소", "Cancel")), standard: standard,
-                                    isPrimaryEnabled: isPrimaryEnabled, width: width) { continuation.resume(returning: $0) })
+                                    isPrimaryEnabled: isPrimaryEnabled, width: width, isDangerous: isDangerous) { continuation.resume(returning: $0) })
             }
         } onCancel: { Task { @MainActor in self.withdraw(id) } }
     }
@@ -70,8 +72,8 @@ final class DialogCenter: ObservableObject {
     }
 
     func ask(_ title: String, _ message: String, primary: String? = nil, secondary: String? = nil, close: String? = nil,
-             standard: Answer = .close) async -> Answer {
-        await ask(title, primary: primary, secondary: secondary, close: close, standard: standard) { DialogText(message) }
+             standard: Answer = .close, isDangerous: Bool = false) async -> Answer {
+        await ask(title, primary: primary, secondary: secondary, close: close, standard: standard, isDangerous: isDangerous) { DialogText(message) }
     }
 
     func tell(_ title: String, _ message: String) async { _ = await ask(title, message) }
@@ -165,7 +167,7 @@ private struct DialogCard: View {
     private func button(_ title: String, _ answer: DialogCenter.Answer) -> some View {
         let isStandard = request.standard == answer
         let button = Button(title) { dialogs.reply(answer) }
-            .buttonStyle(.sutty(isStandard ? .accent : .standard, fills: true))
+            .buttonStyle(.sutty(isStandard ? .accent : answer == .primary && request.isDangerous ? .danger : .standard, fills: true))
             .accessibilityIdentifier("dialog.\(answer)")
         if isStandard, answer == .close {
             // One button takes one key, so Escape is on a button nobody sees.

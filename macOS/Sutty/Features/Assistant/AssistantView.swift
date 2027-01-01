@@ -237,12 +237,15 @@ private struct ChatView: View {
         } label: {
             HStack(spacing: 6) {
                 Text(verbatim: AIModel.title(chat.model)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(verbatim: chat.effort.name).font(.system(size: 12)).foregroundStyle(palette[.textMuted]).fixedSize()
+                // The default alone is no choice, and the name of the model needs the room.
+                if chat.efforts != [.standard] { Text(verbatim: chat.effort.name).font(.system(size: 12)).foregroundStyle(palette[.textMuted]).fixedSize() }
                 Image(systemName: "chevron.down").font(.system(size: 9))
             }
         }
-        .menuStyle(.button).buttonStyle(.sutty(.subtle, height: 32)).menuIndicator(.hidden).disabled(chat.isBusy)
-        .named(T("모델과 추론 강도 선택", "Choose model and effort")).accessibilityIdentifier("chat.model")
+        // In a panel of 316 the words of both buttons have to fit beside each other, also in English.
+        .menuStyle(.button).buttonStyle(.sutty(.subtle, height: 32, inset: 4)).menuIndicator(.hidden).disabled(chat.isBusy)
+        .help(chat.model.trimmed.isEmpty ? T("모델과 추론 강도 선택", "Choose model and effort") : "\(chat.model) · \(chat.effort.name)")
+        .accessibilityLabel(T("모델과 추론 강도 선택", "Choose model and effort")).accessibilityIdentifier("chat.model")
     }
 
     // MARK: Settings
@@ -291,7 +294,7 @@ private struct ChatView: View {
                         Title(T("2. 모델", "2. Model"), size: 13.5)
                         Button(chat.provider.isCloud ? T("API 키로 모델 목록 가져오기", "Fetch models with API key") : T("로컬 서버에서 모델 찾기", "Find models on local server")) { chat.findModels() }
                             .buttonStyle(.sutty(.standard, fills: true)).accessibilityIdentifier("chat.findModels")
-                        StatusLine(status: chat.catalogStatus, showsIcon: false)
+                        StatusLine(status: chat.catalogStatus ?? chat.catalogHint, showsIcon: false)
                         labeled(T("모델 선택 또는 ID 입력", "Choose a model or type its ID")) {
                             HStack(spacing: 6) {
                                 Field(T("모델 ID", "Model ID"), text: $chat.model).accessibilityIdentifier("chat.modelID")
@@ -383,7 +386,7 @@ private struct CaptureButton: View {
                 Text(verbatim: T("캡처", "Capture")).font(.system(size: 13))
             }
         }
-        .buttonStyle(.sutty(.subtle, height: 32)).disabled(!isEnabled).help(T("현재 터미널 화면 첨부", "Attach current terminal screenshot")).accessibilityIdentifier("chat.capture")
+        .buttonStyle(.sutty(.subtle, height: 32, inset: 4)).disabled(!isEnabled).help(T("현재 터미널 화면 첨부", "Attach current terminal screenshot")).accessibilityIdentifier("chat.capture")
     }
 }
 

@@ -238,7 +238,7 @@ struct LocalSessionView: View {
     private func content(_ width: CGFloat) -> some View {
         VStack(spacing: 0) {
             SessionRow(session: session, width: width, symbol: session.isTelnet ? "network" : "terminal", subtitle: subtitle, explanation: explanation,
-                       state: state, status: status, failure: failure) {
+                       state: Self.state(of: session), status: status, failure: failure) {
                 if model.canReconnect(session) || session.isReconnecting {
                     Button(session.isReconnecting ? T("재연결 중…", "Reconnecting…") : T("재연결", "Reconnect")) { Task { await model.reconnect(session) } }
                         .buttonStyle(.sutty(.standard, height: 26)).disabled(session.isReconnecting).help(T("새 Telnet 연결로 재연결", "Reconnect with a new Telnet connection"))
@@ -286,7 +286,8 @@ struct LocalSessionView: View {
         }
     }
 
-    private var state: (String, Pill.Tone) {
+    /// Also the state of the tab in Multi Command.
+    static func state(of session: TerminalSession) -> (label: String, tone: Pill.Tone) {
         switch session.state {
         case .opening: ("STARTING", .amber)
         case .open: ("RUNNING", .green)
@@ -331,7 +332,7 @@ struct SSHSessionView: View {
 
     /// The same line as above a terminal of this Mac. What else can be seen and done is in its context menu.
     private func row(_ width: CGFloat) -> some View {
-        let state = state
+        let state = Self.state(of: session, ssh)
         return SessionRow(session: session, width: width, symbol: "terminal", subtitle: "", explanation: session.headerTitle,
                           state: (state.label, state.tone), status: state.status, failure: state.failure, copies: ssh.request.mode != .filesOnly) {
             if model.canReconnect(session) || session.isReconnecting {
@@ -351,8 +352,8 @@ struct SSHSessionView: View {
         .popover(isPresented: $showsInformation, arrowEdge: .bottom) { ConnectionInformation(ssh: ssh).environment(\.palette, palette) }
     }
 
-    /// The connection first, then the terminal on it.
-    private var state: (label: String, tone: Pill.Tone, status: String, failure: String?) {
+    /// The connection first, then the terminal on it. Also the state of the tab in Multi Command.
+    static func state(of session: TerminalSession, _ ssh: SSHSession) -> (label: String, tone: Pill.Tone, status: String, failure: String?) {
         let transport = ssh.request.mode == .filesOnly ? "SFTP" : "PTY"
         let starting = ("STARTING", Pill.Tone.amber, T("\(transport) · 시작 중", "\(transport) · starting"), nil as String?)
         let closed = ("CLOSED", Pill.Tone.idle, T("\(transport) · 닫힘", "\(transport) · closed"), nil as String?)
@@ -462,7 +463,7 @@ private struct ConnectionInformation: View {
                 .buttonStyle(.sutty(.standard, height: 28)).disabled(ssh.agreement == nil || !ssh.isConnected)
             }
         }
-        .padding(16).frame(width: 452).background(palette[.panelBg])
+        .padding(16).frame(width: 452).background(palette[.cardBg])
     }
 
     private var lines: String {

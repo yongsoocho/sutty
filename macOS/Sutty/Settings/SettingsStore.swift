@@ -71,6 +71,8 @@ final class SettingsStore: ObservableObject {
 
     enum Status: Equatable {
         case unchanged, saving, saved
+        /// The original file could not be read at startup. Only a later successful read or explicit reset can replace it.
+        case unreadable
         /// True if the user may not write the file.
         case failed(isDenied: Bool)
     }
@@ -84,7 +86,7 @@ final class SettingsStore: ObservableObject {
     private var unchanged: AppSettings
     /// The file was there at the start but could not be read. It may be sound, so the defaults do not replace it:
     /// every save tries to read it first, and fails as long as that is not possible.
-    private(set) var isUnread = false
+    var isUnread: Bool { status == .unreadable }
     /// The copy of a damaged file that this process has replaced.
     @Published private(set) var damaged: URL?
 
@@ -94,8 +96,7 @@ final class SettingsStore: ObservableObject {
         let loaded = Self.load(file, isUnread: &isUnread)
         current = loaded
         unchanged = loaded
-        self.isUnread = isUnread
-        if isUnread { status = .failed(isDenied: true) }
+        if isUnread { status = .unreadable }
     }
 
     /// A missing or damaged file gives the defaults. A file that cannot be read does too, but is reported.
@@ -114,7 +115,11 @@ final class SettingsStore: ObservableObject {
         changed = changed.normalized
         guard changed != current else { return }
         current = changed
-        status = .saving
+        // A failure stays on show until the changes are saved.
+        switch status {
+        case .unreadable, .failed: break
+        default: status = .saving
+        }
         save(after: 0.4)
     }
 
@@ -133,12 +138,13 @@ final class SettingsStore: ObservableObject {
     private func save(replacesUnread: Bool) -> Bool {
         pending?.cancel()
         pending = nil
+        var stillUnread = isUnread
         do {
             let lock = try AppFolder.lock(file)
             defer { AppFolder.unlock(lock) }
             let merged = try replacesUnread ? current : keepingOtherChanges()
+            if !replacesUnread { stillUnread = false }
             try AppFolder.write(AppSettings.encoder.encode(merged), to: file)
-            isUnread = false
             unchanged = merged
             if merged != current { current = merged }
             status = .saved
@@ -146,7 +152,7 @@ final class SettingsStore: ObservableObject {
         } catch {
             let codes: [CocoaError.Code] = [.fileWriteNoPermission, .fileReadNoPermission]
             let code = (error as? CocoaError)?.code
-            status = .failed(isDenied: code.map { codes.contains($0) } ?? false)
+            status = stillUnread ? .unreadable : .failed(isDenied: code.map { codes.contains($0) } ?? false)
             // The changes stay here until the other Sutty lets go of the file.
             if code == .fileLocking { save(after: 2) }
             return false

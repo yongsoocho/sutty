@@ -3,7 +3,10 @@ import Combine
 import SwiftUI
 
 enum AppInfo {
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.1"
+    /// With the name of a test build, such as 1.0.0-pre.1. macOS itself knows only the number.
+    static let version = name(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0",
+                              prerelease: Bundle.main.object(forInfoDictionaryKey: "SuttyPrerelease") as? String ?? "")
+    static func name(_ number: String, prerelease: String) -> String { prerelease.isEmpty ? number : "\(number)-\(prerelease)" }
     static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
     static let system: String = {
         let system = ProcessInfo.processInfo.operatingSystemVersion
@@ -209,7 +212,12 @@ final class AppModel: ObservableObject {
             guard workspace.activeSession != nil else { return }
             show(nil)
         case 9:
-            if workspace.activeSession?.isRemote == true { show(.files) } else if page != .transfers { open(.transfers) }
+            if workspace.activeSession?.isRemote == true {
+                // The field of a page that closes would keep the keyboard. One of the files themselves does keep it.
+                let comesFromPage = page != nil
+                show(.files)
+                if comesFromPage { workspace.focusActive() }
+            } else if page != .transfers { open(.transfers) }
         default: if let page = Page(rawValue: number) { toggle(page) }
         }
     }

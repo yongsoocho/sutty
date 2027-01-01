@@ -18,7 +18,7 @@ final class TransferRow: ObservableObject, Identifiable {
     @Published private(set) var state = State.queued
     @Published private(set) var fraction = 0.0
     @Published private var phase: TransferPhase?
-    private(set) var error: String?
+    private var error: Bilingual?
     private var result: TransferResult?
     /// The latest report, and the first one with data. A resumed transfer starts with what it already had.
     private var progress = TransferProgress(phase: .preparing)
@@ -57,7 +57,7 @@ final class TransferRow: ObservableObject, Identifiable {
     }
 
     func complete(_ result: TransferResult) { (self.result, fraction, state) = (result, 1, .completed) }
-    func stop(_ state: State, error: String? = nil) { (self.error, self.state) = (error, state) }
+    func stop(_ state: State, error: Bilingual? = nil) { (self.error, self.state) = (error, state) }
 
     func cancel(byUser: Bool = true) {
         guard canStop else { return }
@@ -98,7 +98,7 @@ final class TransferRow: ObservableObject, Identifiable {
 
     func details(at now: Date) -> String {
         let direction = job.direction == .upload ? T("업로드", "Upload") : T("다운로드", "Download")
-        if state == .failed, let error { return "\(direction) · \(error)" }
+        if state == .failed, let error { return "\(stateText) · \(error.text)" }
         guard state == .running, progress.phase == .transferring, let first else { return "\(direction) · \(stateText)" }
         let seconds = now.timeIntervalSince(first.date), rate = Double(progress.bytes - first.bytes) / seconds
         // Without a size or any progress there is nothing to estimate from.
@@ -229,9 +229,21 @@ final class FileBrowser: ObservableObject, TransferWorker {
     @Published var sort = FileSort.name { didSet { order() } }
     @Published var isDescending = false { didSet { order() } }
     @Published var selection: Set<String> = []
-    @Published var status: String? { didSet { isNotice = false } }
-    /// The status only tells what goes on. Anything else is a problem.
-    private(set) var isNotice = false
+
+    /// Refreshing after an upload must keep the title, detail and language choices together.
+    private struct Message {
+        let title: Bilingual
+        var detail: Bilingual?
+        var isNotice = false
+    }
+    @Published private var message: Message?
+    var status: String? {
+        get { message?.title.text }
+        set { message = newValue.map { Message(title: Bilingual($0)) } }
+    }
+    var statusDetail: String { message?.detail?.text ?? "" }
+    var isNotice: Bool { message?.isNotice == true }
+
     @Published private(set) var rows: [TransferRow] = []
     @Published private(set) var canResumeRestored = false
     @Published var edits: [RemoteEdit] = []
@@ -311,12 +323,23 @@ final class FileBrowser: ObservableObject, TransferWorker {
 
     var hasActiveTransfers: Bool { rows.contains(where: \.isActive) }
 
-    func report(_ action: String, _ error: Error) {
+    private func report(_ action: Bilingual, _ error: Error) {
         guard !(error is CancellationError), (error as? ConnectionFailure)?.isCancelled != true else { return }
-        status = "\(action): \(error.localizedDescription)"
+        let reason = Bilingual(transferError: error)
+        message = Message(title: Bilingual("\(action.korean): \(reason.korean)", "\(action.english): \(reason.english)"))
     }
 
-    private func notice(_ text: String) { (status, isNotice) = (text, true) }
+    /// A filter of the queue can hide the transfer, so this names it. The reason is on its row and in the tooltip.
+    private func fail(_ job: TransferJob, _ error: Error, reason: Bilingual) {
+        guard !(error is CancellationError), (error as? ConnectionFailure)?.isCancelled != true else { return }
+        let text = job.direction == .download
+            ? Bilingual("받기 실패 · \(job.name)", "Download failed · \(job.name)")
+            : Bilingual("올리기 실패 · \(job.name)", "Upload failed · \(job.name)")
+        message = Message(title: text, detail: reason)
+    }
+
+    private func problem(_ text: Bilingual) { message = Message(title: text) }
+    private func notice(_ text: Bilingual) { message = Message(title: text, isNotice: true) }
 
     // MARK: Folders of the server
 
@@ -343,7 +366,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
             order()
         } catch {
             guard mine == navigation else { return }
-            report(T("폴더를 열 수 없습니다", "Could not open folder"), error)
+            report(Bilingual("폴더를 열 수 없습니다", "Could not open folder"), error)
         }
         isLoading = false
     }
@@ -358,7 +381,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
     }
 
     /// Runs a change on the server and then shows the folder again.
-    private func change(_ failure: String, _ body: @escaping @Sendable (SFTPSession) throws -> Void) async {
+    private func change(_ failure: Bilingual, _ body: @escaping @Sendable (SFTPSession) throws -> Void) async {
         guard let sftp else { return }
         let mine = version
         do {
@@ -378,7 +401,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         status = nil
         let names: [String]
         do { names = try await sftp.perform { try $0.list(folder).map(\.name) } } catch {
-            if mine == version { report(T("대상 폴더를 열 수 없습니다", "Could not open target folder"), error) }
+            if mine == version { report(Bilingual("대상 폴더를 열 수 없습니다", "Could not open target folder"), error) }
             return
         }
         var jobs: [TransferJob] = []
@@ -387,15 +410,15 @@ final class FileBrowser: ObservableObject, TransferWorker {
             guard mine == version else { return }
             let name = RemoteNames.name((path as NSString).lastPathComponent, among: names)
             guard let item = try? LocalItem(URL(fileURLWithPath: path)), FileManager.default.fileExists(atPath: path) else {
-                status = T("'\(name)'을(를) 찾을 수 없습니다.", "'\(name)' no longer exists.")
+                problem(Bilingual("'\(name)'을(를) 찾을 수 없습니다.", "'\(name)' no longer exists."))
                 continue
             }
             if item.isLink, !item.isFolder {
-                status = T("'\(name)'은(는) 심볼릭 링크이므로 업로드하지 않습니다.", "'\(name)' is a symbolic link and was not uploaded.")
+                problem(Bilingual("'\(name)'은(는) 심볼릭 링크이므로 업로드하지 않습니다.", "'\(name)' is a symbolic link and was not uploaded."))
                 continue
             }
             if item.isLink {
-                status = T("'\(name)'은(는) 연결된 폴더이므로 직접 업로드하지 않습니다.", "'\(name)' is a linked folder and was not uploaded directly.")
+                problem(Bilingual("'\(name)'은(는) 연결된 폴더이므로 직접 업로드하지 않습니다.", "'\(name)' is a linked folder and was not uploaded directly."))
                 continue
             }
             let destination = RemotePath.join(folder, name)
@@ -412,7 +435,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         var jobs: [TransferJob] = []
         for item in chosen {
             guard TransferEngine.isSafe(item.name) else {
-                status = T("'\(item.name)'은(는) Mac 파일명으로 안전하게 저장할 수 없습니다.", "'\(item.name)' cannot be stored safely as a Mac filename.")
+                problem(Bilingual("'\(item.name)'은(는) Mac 파일명으로 안전하게 저장할 수 없습니다.", "'\(item.name)' cannot be stored safely as a Mac filename."))
                 continue
             }
             let destination = (folder as NSString).appendingPathComponent(item.name)
@@ -452,21 +475,21 @@ final class FileBrowser: ObservableObject, TransferWorker {
     private func enqueue(_ jobs: [TransferJob], _ mine: Int) async {
         guard !jobs.isEmpty, mine == version else { return }
         do { try queue.add(jobs) } catch {
-            return report(T("선택한 전송을 큐에 저장하지 못했습니다", "Could not queue this selection"), error)
+            return report(Bilingual("선택한 전송을 큐에 저장하지 못했습니다", "Could not queue this selection"), error)
         }
         let questions = TransferQuestions()
         let started = jobs.compactMap { start($0, questions, pendingOnly: true) }
         // What was left out of the selection stays on show.
-        if status == nil || isNotice { notice(T("\(jobs.count.formatted())개 전송을 큐에 저장했습니다.", "Queued \(jobs.count.formatted()) transfers.")) }
+        if status == nil || isNotice { notice(Bilingual("\(jobs.count.formatted())개 전송을 큐에 저장했습니다.", "Queued \(jobs.count.formatted()) transfers.")) }
         for row in started { await row.task?.value }
         guard mine == version else { return }
         // A folder that the user opens meanwhile, or a search, goes on.
         if jobs[0].direction == .upload {
             guard !isLoading else { return }
             // Reading the folder again must not take the reason of a failure away.
-            let problem = isNotice ? nil : status
+            let problem = isNotice ? nil : message
             await refresh()
-            if let problem, status == nil { status = problem }
+            if let problem, message == nil { message = problem }
         } else if !local.path.isEmpty { await local.refresh() }
     }
 
@@ -528,9 +551,10 @@ final class FileBrowser: ObservableObject, TransferWorker {
                 row.stop(.interrupted)
                 queue.update(job.id, target, .interrupted, finished: finished?.files)
             } else {
-                row.stop(.failed, error: error.localizedDescription)
-                queue.update(job.id, target, .failed, error: error.localizedDescription, finished: finished?.files)
-                report(T("전송 실패", "Transfer failed"), error)
+                let reason = Bilingual(transferError: error)
+                row.stop(.failed, error: reason)
+                queue.update(job.id, target, .failed, error: reason, finished: finished?.files)
+                fail(job, error, reason: reason)
             }
             throw error
         }
@@ -563,7 +587,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         guard let identity else { return [] }
         // What another tab of the same account is copying belongs to that tab.
         do { return try queue.unfinished().filter { $0.mode == .single && $0.targets.first?.id == identity && (live.contains($0.id) || !queue.isClaimed($0.id, identity)) } } catch {
-            report(T("전송 큐를 복원할 수 없습니다", "Could not restore the transfer queue"), error)
+            report(Bilingual("전송 큐를 복원할 수 없습니다", "Could not restore the transfer queue"), error)
             return []
         }
     }
@@ -576,12 +600,12 @@ final class FileBrowser: ObservableObject, TransferWorker {
             let row = TransferRow(job, fraction: job.percent / 100), target = job.targets[0]
             switch target.state {
             case .paused: row.stop(.paused)
-            case .failed: row.stop(.failed, error: target.error)
+            case .failed: row.stop(.failed, error: target.failure)
             default: row.stop(.interrupted)
             }
             if job.needsEditReview {
-                row.stop(.failed, error: T("편집본과 현재 원격 파일을 확인하고 다시 반영하세요. 보관 폴더에서 편집본을 복구할 수 있습니다.",
-                                           "Review the working copy and current remote file before uploading again. Copies are available in the recovery folder."))
+                row.stop(.failed, error: Bilingual("편집본과 현재 원격 파일을 확인하고 다시 반영하세요. 보관 폴더에서 편집본을 복구할 수 있습니다.",
+                                                   "Review the working copy and current remote file before uploading again. Copies are available in the recovery folder."))
             }
             rows.append(row)
         }
@@ -603,7 +627,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         for job in unfinished() where !job.needsEditReview && !live.contains(job.id) {
             if start(job, questions) == nil { isBusy = true }
         }
-        if isBusy { status = T("일부 전송은 이미 실행 중이거나 완료되었습니다.", "Some transfers are already running or finished.") }
+        if isBusy { problem(Bilingual("일부 전송은 이미 실행 중이거나 완료되었습니다.", "Some transfers are already running or finished.")) }
         canResumeRestored = false
     }
 
@@ -614,7 +638,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         // Its record may have been removed in the list of all transfers.
         guard (try? queue.job(row.job.id)) != nil else { return rows.removeAll { $0 === row } }
         guard queue.cancelUnclaimed(row.job.id, row.job.targets[0].id) else {
-            return status = T("이 전송은 이미 실행 중이거나 완료되었습니다.", "This transfer is already running or finished.")
+            return problem(Bilingual("이 전송은 이미 실행 중이거나 완료되었습니다.", "This transfer is already running or finished."))
         }
         row.stop(.cancelled)
         restore()
@@ -622,10 +646,10 @@ final class FileBrowser: ObservableObject, TransferWorker {
 
     func resume(_ row: TransferRow) {
         guard row.canResume, sftp != nil, let job = try? queue.job(row.job.id) else {
-            return status = T("재개할 전송 정보를 찾을 수 없습니다.", "The paused transfer could not be found.")
+            return problem(Bilingual("재개할 전송 정보를 찾을 수 없습니다.", "The paused transfer could not be found."))
         }
         if start(job, TransferQuestions()) == nil {
-            status = T("이 전송은 이미 실행 중이거나 완료되었습니다.", "This transfer is already running or finished.")
+            problem(Bilingual("이 전송은 이미 실행 중이거나 완료되었습니다.", "This transfer is already running or finished."))
         }
     }
 
@@ -684,13 +708,13 @@ final class FileBrowser: ObservableObject, TransferWorker {
         guard isReady else { return }
         let mine = version, folder = folder ?? path
         guard let name = await askName(T("새 폴더", "New folder"), "", T("만들기", "Create")), mine == version else { return }
-        await change(T("폴더 만들기 실패", "Could not create folder")) { try $0.makeDirectory(RemotePath.join(folder, name)) }
+        await change(Bilingual("폴더 만들기 실패", "Could not create folder")) { try $0.makeDirectory(RemotePath.join(folder, name)) }
     }
 
     func rename(_ item: RemoteItem) async {
         let mine = version
         guard let name = await askName(T("이름 바꾸기", "Rename"), item.name, T("변경", "Rename")), name != item.name, mine == version else { return }
-        await change(T("이름 변경 실패", "Rename failed")) { try $0.rename(item.path, to: RemotePath.join(RemotePath.parent(item.path), name)) }
+        await change(Bilingual("이름 변경 실패", "Rename failed")) { try $0.rename(item.path, to: RemotePath.join(RemotePath.parent(item.path), name)) }
     }
 
     func move(_ item: RemoteItem) async {
@@ -703,7 +727,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         }
         let destination = RemotePath.normalized(target.value)
         guard answer == .primary, destination != item.path, mine == version else { return }
-        await change(T("원격 이동 실패", "Remote move failed")) { try $0.rename(item.path, to: destination) }
+        await change(Bilingual("원격 이동 실패", "Remote move failed")) { try $0.rename(item.path, to: destination) }
     }
 
     func changePermissions(_ item: RemoteItem) async {
@@ -720,7 +744,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         }
         guard answer == .primary, let bits = Self.mode(mode.value), mine == version else { return }
         let all = isRecursive.value
-        await change(T("권한 변경 실패", "Permission change failed")) { sftp in
+        await change(Bilingual("권한 변경 실패", "Permission change failed")) { sftp in
             let below = all && item.attributes.isDirectory ? try TransferEngine.tree(item.path, sftp) : []
             try sftp.setPermissions(bits, of: item.path)
             for entry in below where !entry.item.attributes.isLink {
@@ -750,11 +774,11 @@ final class FileBrowser: ObservableObject, TransferWorker {
                                                        T("파일 '\(item.name)'을(를) 삭제할까요? 이 작업은 되돌릴 수 없습니다.", "Delete '\(item.name)'? This cannot be undone."),
                                                        primary: T("삭제", "Delete"))
             guard answer == .primary, mine == version else { return }
-            return await change(T("삭제 실패", "Delete failed")) { try $0.removeFile(item.path) }
+            return await change(Bilingual("삭제 실패", "Delete failed")) { try $0.removeFile(item.path) }
         }
         let tree: [TransferEngine.Entry]
         do { tree = try await sftp.perform { try TransferEngine.tree(item.path, $0) } } catch {
-            if mine == version { report(T("삭제 실패", "Delete failed"), error) }
+            if mine == version { report(Bilingual("삭제 실패", "Delete failed"), error) }
             return
         }
         guard mine == version else { return }
@@ -783,7 +807,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         } catch {
             guard mine == version else { return }
             await refresh()
-            report(T("삭제 실패", "Delete failed"), error)
+            report(Bilingual("삭제 실패", "Delete failed"), error)
         }
     }
 
@@ -802,7 +826,7 @@ final class FileBrowser: ObservableObject, TransferWorker {
         navigation += 1
         let turn = navigation
         isLoading = true
-        notice(T("'\(text)' 파일명을 검색하는 중…", "Searching filenames for '\(text)'…"))
+        notice(Bilingual("'\(text)' 파일명을 검색하는 중…", "Searching filenames for '\(text)'…"))
         let found: [TransferEngine.Entry]
         let task = Task {
             try await sftp.perform { Array(try TransferEngine.tree(folder, $0, skipsDenied: true).filter { $0.item.name.localizedCaseInsensitiveContains(text) }.prefix(500)) }
@@ -811,12 +835,12 @@ final class FileBrowser: ObservableObject, TransferWorker {
         do { found = try await task.value } catch {
             guard turn == navigation else { return }
             isLoading = false
-            return report(T("원격 검색 실패", "Remote search failed"), error)
+            return report(Bilingual("원격 검색 실패", "Remote search failed"), error)
         }
         guard turn == navigation else { return }
         isLoading = false
         guard !found.isEmpty else {
-            return notice(T("'\(text)'과(와) 일치하는 파일명이 없습니다.", "No filenames match '\(text)'."))
+            return notice(Bilingual("'\(text)'과(와) 일치하는 파일명이 없습니다.", "No filenames match '\(text)'."))
         }
         status = nil
         let choice = Box<String?>(nil)

@@ -21,6 +21,8 @@ struct CommandPanel: View {
     var isBroadcast = false
     /// The tab that the commands go to, unless they go to the checked sessions.
     var target: TerminalSession?
+    /// The page of commands has the title in the line of its close button.
+    var showsTitle = true
     /// Returns true when the command was accepted.
     let run: (SavedCommand, String) async -> Bool
 
@@ -37,8 +39,8 @@ struct CommandPanel: View {
     init(isBroadcast: Bool = false, review: @escaping (SavedCommand, String) async -> Bool) { (self.isBroadcast, run) = (isBroadcast, review) }
 
     /// Runs right away in this tab, and in no other that takes its place meanwhile. The command counts as used.
-    init(target: TerminalSession?, model: AppModel) {
-        self.target = target
+    init(target: TerminalSession?, model: AppModel, showsTitle: Bool = true) {
+        (self.target, self.showsTitle) = (target, showsTitle)
         run = { command, text in
             try? CommandLibrary.shared.countUse(command.id)
             Task { await model.run(text, in: target) }
@@ -53,10 +55,12 @@ struct CommandPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                Title(T("명령 모음집", "Command library"), size: 15)
-                if isBroadcast { Note(T("저장 명령도 체크한 세션에만 전송합니다.", "Saved commands also run only on checked sessions.")) }
-                if let target { CommandTarget(session: target) }
+            if showsTitle || target != nil {
+                VStack(alignment: .leading, spacing: 5) {
+                    if showsTitle { Title(T("명령 모음집", "Command library"), size: 15) }
+                    if isBroadcast { Note(T("저장 명령도 체크한 세션에만 전송합니다.", "Saved commands also run only on checked sessions.")) }
+                    if let target { CommandTarget(session: target) }
+                }
             }
             Field(T("명령어 검색...", "Search commands..."), text: $query)
             Expander(T("+ 새 명령", "+ New command"), isOpen: $isAdding) {
@@ -95,7 +99,7 @@ struct CommandPanel: View {
     private func card(_ command: SavedCommand) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                Text(verbatim: command.name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(palette[.textPrimary]).lineLimit(1)
+                Text(verbatim: command.name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(palette[.textPrimary]).lineLimit(1).help(command.name)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 IconButton("play.fill", T("명령 실행", "Run command"), size: 22, fontSize: 10, role: .accentBlue) {
                     if command.parameters.isEmpty { submit(command) } else { open = open == command.id ? nil : command.id }

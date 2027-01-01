@@ -8,6 +8,8 @@ struct SuttyButton: ButtonStyle {
     var kind = Kind.standard
     var height: CGFloat? = 32
     var fills = false
+    /// Between the words and each end.
+    var inset: CGFloat = 11
     @Environment(\.palette) private var palette
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -17,7 +19,7 @@ struct SuttyButton: ButtonStyle {
             .font(.system(size: 12, weight: kind == .accent ? .semibold : .regular))
             .lineLimit(1)
             .foregroundStyle(foreground)
-            .padding(.horizontal, isIcon ? 0 : 11)
+            .padding(.horizontal, isIcon ? 0 : inset)
             .frame(maxWidth: fills ? .infinity : nil)
             .frame(width: isIcon ? height : nil, height: height)
             .background(background(configuration.isPressed), in: RoundedRectangle(cornerRadius: 7))
@@ -58,8 +60,8 @@ struct SuttyButton: ButtonStyle {
 
 extension ButtonStyle where Self == SuttyButton {
     static var sutty: SuttyButton { SuttyButton() }
-    static func sutty(_ kind: SuttyButton.Kind, height: CGFloat? = 32, fills: Bool = false) -> SuttyButton {
-        SuttyButton(kind: kind, height: height, fills: fills)
+    static func sutty(_ kind: SuttyButton.Kind, height: CGFloat? = 32, fills: Bool = false, inset: CGFloat = 11) -> SuttyButton {
+        SuttyButton(kind: kind, height: height, fills: fills, inset: inset)
     }
 }
 
