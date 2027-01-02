@@ -205,10 +205,15 @@ try
     CommandStore.IncrementUsage(commandTemplate.Id);
     Assert(commandChanges == 2 && CommandStore.GetAll().Single().UsageCount == 1,
         "command usage reorder notifies all command views");
-    CommandStore.Delete(commandTemplate.Id);
+    var undoCommand = CommandStore.DeleteWithUndo(commandTemplate.Id);
     Assert(commandChanges == 3 && CommandStore.GetAll().Count == 0,
         "deleting a command notifies all command views");
     CommandStore.Changed -= commandChanged;
+    undoCommand();
+    var restoredCommand = CommandStore.GetAll().Single();
+    Assert(restoredCommand.Id == commandTemplate.Id && restoredCommand.CommandText == "uptime" &&
+        restoredCommand.UsageCount == 1 && restoredCommand.LastUsedAt.HasValue, "undo restores the deleted row and usage");
+    CommandStore.Delete(restoredCommand.Id);
     var library = CommandStore.GetLibrary();
     Assert(library.Count >= 20 && library.All(item => item.Id < 0) &&
         library.Select(item => item.Id).Distinct().Count() == library.Count && CommandStore.GetAll().Count == 0,
@@ -222,8 +227,12 @@ try
         createText == "lvcreate -n 'data' -L '10G' 'vg0'", "volume creation requires all three arguments");
     CommandStore.IncrementUsage(grep.Id);
     Assert(CommandStore.GetLibrary().First().UsageCount == 1, "built-in usage is tracked separately");
-    CommandStore.Delete(grep.Id);
+    var undoBuiltin = CommandStore.DeleteWithUndo(grep.Id);
     Assert(!CommandStore.GetLibrary().Any(item => item.Id == grep.Id), "removed defaults stay dismissed");
+    undoBuiltin();
+    Assert(CommandStore.GetLibrary().Single(item => item.Id == grep.Id).UsageCount == 1 &&
+        CommandStore.GetAll().Count == 0, "undo restores a default without creating a user template");
+    CommandStore.Delete(grep.Id);
     var personal = CommandStore.Add("Personal uptime", "uptime");
     Assert(CommandStore.GetLibrary().Single(item => item.CommandText == "uptime").Id == personal.Id,
         "personal templates take precedence over defaults");

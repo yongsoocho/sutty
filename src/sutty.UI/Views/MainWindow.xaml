@@ -173,7 +173,7 @@
                         Content="Home"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Home"
-                        ToolTipService.ToolTip="Alt+1 · Home">
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Alt+1 · 홈', 'Alt+1 · Home')}">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE80F;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
@@ -185,7 +185,7 @@
                         Content="Hosts"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Hosts"
-                        ToolTipService.ToolTip="Alt+2 · Hosts">
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Alt+2 · 호스트', 'Alt+2 · Hosts')}">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE968;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
@@ -196,7 +196,7 @@
                         Content="Transfers"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Transfers"
-                        ToolTipService.ToolTip="Alt+3 · Transfers">
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Alt+3 · 전송', 'Alt+3 · Transfers')}">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE898;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
@@ -207,7 +207,7 @@
                         Content="Commands"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Commands"
-                        ToolTipService.ToolTip="Alt+4 · Commands">
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Alt+4 · 명령', 'Alt+4 · Commands')}">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE945;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
@@ -229,7 +229,7 @@
                         Content="Multi Command"
                         Style="{StaticResource CompactRailItem}"
                         Tag="MultiCommand"
-                        ToolTipService.ToolTip="Alt+6 · Multi Command">
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Alt+6 · 다중 명령', 'Alt+6 · Multi Command')}">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE8F1;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>
@@ -240,7 +240,7 @@
                         Content="Settings"
                         Style="{StaticResource CompactRailItem}"
                         Tag="Settings"
-                        ToolTipService.ToolTip="Alt+7 · Settings">
+                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Alt+7 · 설정', 'Alt+7 · Settings')}">
                         <NavigationViewItem.Icon>
                             <FontIcon Glyph="&#xE713;" Style="{StaticResource CompactRailIcon}" />
                         </NavigationViewItem.Icon>

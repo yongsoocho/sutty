@@ -209,12 +209,16 @@
                                                     <TextBox
                                                         Margin="0,0,0,6"
                                                         MinHeight="32"
+                                                        Padding="10,8,10,5"
                                                         CornerRadius="6"
                                                         FontFamily="Cascadia Mono, Consolas"
                                                         FontSize="11.5"
                                                         AutomationProperties.Name="{x:Bind Label, Mode=OneWay}"
                                                         PlaceholderText="{x:Bind Label, Mode=OneWay}"
-                                                        Text="{x:Bind Value, Mode=TwoWay}" />
+                                                        TextCompositionStarted="Argument_CompositionStarted"
+                                                        TextCompositionEnded="Argument_CompositionEnded"
+                                                        KeyDown="Argument_KeyDown"
+                                                        Text="{x:Bind Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
@@ -224,6 +228,7 @@
                                             Background="{ThemeResource AccentGradient}"
                                             BorderThickness="0"
                                             Click="Execute_Click"
+                                            IsEnabled="{x:Bind HasAllArguments, Mode=OneWay}"
                                             Content="{x:Bind h:Loc.T('실행', 'Run')}"
                                             CornerRadius="6"
                                             FontSize="11.5"
@@ -256,5 +261,16 @@
         </ScrollViewer>
     </Grid>
     </ScrollViewer>
+    <Border x:Name="UndoBar" Grid.Row="2" Margin="0,0,0,6" Padding="10,6" VerticalAlignment="Bottom"
+        Background="{ThemeResource CardBgHover}" BorderBrush="{ThemeResource InputBorder}" BorderThickness="1"
+        CornerRadius="8" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <FontIcon Glyph="&#xE74D;" FontSize="13" Foreground="{ThemeResource TextMuted}" />
+            <TextBlock x:Name="DeletedLabel" Grid.Column="1" FontSize="12" VerticalAlignment="Center"
+                Foreground="{ThemeResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="2" Content="{x:Bind h:Loc.T('되돌리기', 'Undo')}" Foreground="{ThemeResource AccentTeal}"
+                Background="Transparent" BorderThickness="0" FontWeight="SemiBold" Click="Undo_Click" />
+        </Grid>
+    </Border>
     </Grid>
 </UserControl>

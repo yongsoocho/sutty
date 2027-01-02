@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using sutty.Core.Plugins;
+using sutty.Core.Diagnostics;
 using sutty.Core.Commands;
 using sutty.Core.Models;
 using sutty.Core.Routing;
@@ -72,7 +73,7 @@ namespace sutty.UI.Views
         /// The state to show. A server can end the shell, for example after an idle limit, and leave the
         /// SSH connection open. For the user this tab is disconnected then.
         /// </summary>
-        internal SessionState ShownState => Session.State == SessionState.Connected && _shellLifetime.HasEnded
+        internal SessionState ShownState => _connectionCancelled || (Session.State == SessionState.Connected && _shellLifetime.HasEnded)
             ? SessionState.Disconnected : Session.State;
 
         /// <summary>Set by the tab owner. Call it after the connection got a saved name.</summary>
@@ -235,6 +236,7 @@ namespace sutty.UI.Views
             UpdateTerminalStatus(Session.TerminalState);
             UpdateConnectionInfo(Session.State);
             UpdateTranscriptItems();
+            if (ConnectionIssue.Visibility == Visibility.Visible) UpdateIssueText();
             SetReconnectPending(_reconnectPending);
         }
 
@@ -429,7 +431,22 @@ namespace sutty.UI.Views
             ConnectionInfoPanel.Width = Math.Clamp(availableWidth - 48, 120, 420);
         }
 
-        private void SessionLayout_SizeChanged(object sender, SizeChangedEventArgs e) => FitHeader(e.NewSize.Width);
+        private void SessionLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            FitHeader(e.NewSize.Width);
+            FitConnectionIssue();
+        }
+
+        private void FitConnectionIssue()
+        {
+            if (ConnectionIssue.Visibility != Visibility.Visible) return;
+            // The compact bottom panel leaves just 240 DIP for the reason and actions.
+            var compact = !_connectionCancelled && SessionLayout.ActualHeight - SessionHeader.ActualHeight < 320;
+            ConnectionIssue.Padding = compact ? new Thickness(18, 4, 18, 4) : new Thickness(18);
+            IssueContent.Spacing = compact ? 5 : 12;
+            IssueChecks.Padding = compact ? new Thickness(10, 6, 10, 6) : new Thickness(14);
+            IssueChecks.Margin = compact ? new Thickness(0) : new Thickness(0, 9, 0, 4);
+        }
 
         /// <summary>
         /// A narrow split keeps the address, the encoding and the buttons, and the tab's dot shows that all is well.
@@ -443,7 +460,7 @@ namespace sutty.UI.Views
             var lost = ShownState is SessionState.Disconnected or SessionState.Failed;
             StatusPill.Visibility = When(lost || width >= 460);
             StatusPill.MaxWidth = width >= 360 ? 180 : 84;
-            TerminalStatusText.Visibility = When(width >= (lost ? 460 : 360));
+            TerminalStatusText.Visibility = When(!_connectionCancelled && width >= (lost ? 460 : 360));
             EncodingButton.Visibility = When(!lost || width >= 400);
             HeaderIcon.Visibility = When(!lost || width >= 360);
         }
@@ -533,10 +550,94 @@ namespace sutty.UI.Views
             }
         }
 
+        private bool _connectionCancelled;
+        private bool _declinedKey;
+        internal event Action? EditConnectionRequested;
+        internal event Action? CloseRequested;
+        internal event Action? OpenDiagnostics;
+        internal Func<string>? SafeSummary { get; set; }
+
+        internal void ShowConnectionIssue(bool cancelled, bool declinedKey)
+        {
+            if (IsDetached || HadShell) return;
+            _connectionCancelled = cancelled;
+            _declinedKey = declinedKey;
+            TerminalSurface.Visibility = Visibility.Collapsed;
+            ConnectionIssue.Visibility = Visibility.Visible;
+            FitHeader(ActualWidth);
+            FitConnectionIssue();
+            UpdateStatusPill(ShownState);
+            UpdateReconnectAction(ShownState);
+            UpdateIssueText();
+        }
+
+        private void UpdateIssueText()
+        {
+            var cancelled = _connectionCancelled;
+            var details = cancelled ? Visibility.Collapsed : Visibility.Visible;
+            var alignment = cancelled ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            CancelIcon.Visibility = IssueClose.Visibility = cancelled ? Visibility.Visible : Visibility.Collapsed;
+            IssueTarget.Visibility = IssueChecks.Visibility = IssueLinks.Visibility = FailureIcon.Visibility = details;
+            IssueEdit.Visibility = cancelled ? Visibility.Collapsed : IssueRetry.Visibility;
+            IssueReason.TextAlignment = IssueTitle.TextAlignment = cancelled ? TextAlignment.Center : TextAlignment.Left;
+            IssueActions.HorizontalAlignment = alignment;
+            IssueLinks.Margin = IssueActions.Margin = IssueBody.Margin = new Thickness(cancelled ? 0 : 32, 0, 0, 0);
+            if (cancelled)
+            {
+                IssueTitle.Text = Loc.T("연결을 취소했습니다", "Connection cancelled");
+                IssueReason.Text = _declinedKey
+                    ? Loc.T("서버 키를 신뢰하지 않아 접속하지 않았습니다.\n관리자에게 지문을 확인한 뒤 재연결하세요.",
+                        "The server key was not trusted.\nVerify the fingerprint with the administrator before reconnecting.")
+                    : Loc.T("필요할 때 다시 연결할 수 있습니다.", "You can reconnect when ready.");
+                return;
+            }
+
+            var info = Session.Info;
+            var diagnostic = Session.LastDiagnostic;
+            IssueTitle.Text = string.IsNullOrWhiteSpace(info.DisplayName)
+                ? Loc.T("서버에 연결하지 못했습니다", "Could not connect to the server")
+                : Loc.T($"{info.Title}에 연결하지 못했습니다", $"Could not connect to {info.Title}");
+            IssueTarget.Text = $"{info.Username}@{SshRouteDisplay.FormatEndpoint(info.Host, info.Port)}";
+            IssueReason.Text = diagnostic?.ErrorCode switch
+            {
+                ConnectionDiagnosticErrorCodes.TcpConnectionRefused => Loc.T("서버가 연결을 거부했습니다.", "The server refused the connection."),
+                ConnectionDiagnosticErrorCodes.DnsLookupFailed => Loc.T("서버 주소를 찾지 못했습니다.", "The server address could not be resolved."),
+                ConnectionDiagnosticErrorCodes.TcpTimedOut => Loc.T("서버 응답 시간이 초과됐습니다.", "The connection timed out."),
+                ConnectionDiagnosticErrorCodes.TcpUnreachable => Loc.T("서버에 도달할 수 없습니다.", "The server is unreachable."),
+                ConnectionDiagnosticErrorCodes.AuthenticationFailed => Loc.T("SSH 인증에 실패했습니다.", "SSH authentication failed."),
+                ConnectionDiagnosticErrorCodes.HostKeyChanged => Loc.T("서버의 호스트 키가 변경되었습니다.", "The server host key has changed."),
+                ConnectionDiagnosticErrorCodes.HostKeyRejected => Loc.T("호스트 키를 검증하지 못했습니다.", "Host key verification failed."),
+                ConnectionDiagnosticErrorCodes.AuthenticationKeyFileMissing => Loc.T("개인 키 파일을 찾지 못했습니다.", "The private key file could not be found."),
+                ConnectionDiagnosticErrorCodes.AuthenticationKeyFileDenied => Loc.T("개인 키 파일을 읽을 권한이 없습니다.", "Access to the private key file was denied."),
+                _ => diagnostic is null ? Loc.T("원인을 확인할 수 없습니다.", "The cause is unknown.")
+                    : Loc.T($"{MainWindow.LocalizeDiagnosticStage(diagnostic.Stage)} 단계에서 실패했습니다.",
+                        $"Failed at the {MainWindow.LocalizeDiagnosticStage(diagnostic.Stage)} stage."),
+            };
+            IssueAdvice.Text = diagnostic?.ErrorCode == ConnectionDiagnosticErrorCodes.TcpConnectionRefused
+                ? Loc.T($"1. 포트 번호가 {info.Port}인가요?\n2. 서버에서 SSH 서비스가 켜져 있나요?\n3. 방화벽이나 VPN이 막고 있지 않나요?",
+                    $"1. Is port {info.Port} correct?\n2. Is SSH running on the server?\n3. Is a firewall or VPN blocking access?")
+                : diagnostic is null ? Loc.T("주소와 포트, 상세 로그를 확인하세요.", "Check the address, port and detailed logs.")
+                    : Loc.T(diagnostic.UserActionKo, diagnostic.UserActionEn);
+        }
+
+        private void IssueEdit_Click(object sender, RoutedEventArgs e) => EditConnectionRequested?.Invoke();
+        private void IssueClose_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+        private void IssueLogs_Click(object sender, RoutedEventArgs e) => OpenDiagnostics?.Invoke();
+        private async void IssueCopy_Click(object sender, RoutedEventArgs e)
+        {
+            if (SafeSummary is null || !IssueCopy.IsEnabled) return;
+            IssueCopy.IsEnabled = false;
+            IssueCopy.Content = ClipboardHelper.CopyText(SafeSummary())
+                ? Loc.T("복사됨", "Copied") : Loc.T("복사 실패", "Copy failed");
+            await Task.Delay(1500);
+            IssueCopy.Content = Loc.T("개인정보를 뺀 요약 복사", "Copy safe summary");
+            IssueCopy.IsEnabled = true;
+        }
+
         public void SetReconnectPending(bool pending)
         {
             _reconnectPending = pending;
-            ReconnectButton.Content = pending
+            IssueRetry.Content = ReconnectButton.Content = pending
                 ? Loc.T("재연결 중…", "Reconnecting…")
                 : Loc.T("재연결", "Reconnect");
             UpdateReconnectAction(ShownState);
@@ -547,7 +648,8 @@ namespace sutty.UI.Views
             var available = ReconnectPolicy.GetDisposition(state, Session.Info) !=
                             ReconnectDisposition.Unavailable;
             ReconnectButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
-            ReconnectButton.IsEnabled = available && !_reconnectPending;
+            ReconnectButton.IsEnabled = IssueRetry.IsEnabled = available && !_reconnectPending;
+            IssueRetry.Visibility = ReconnectButton.Visibility;
         }
 
         private void ReconnectButton_Click(object sender, RoutedEventArgs e) => RequestReconnect();
@@ -574,12 +676,16 @@ namespace sutty.UI.Views
             ScrollToBottom();
         }
 
-        /// <summary>
-        /// Command/Multi 패널 등 외부에서 이 세션에 명령을 실행할 때 사용.
-        /// 실행 결과(출력)를 돌려주므로 Multi 그리드가 셀에 미리보기를 띄울 수 있다.
-        /// </summary>
-        public async Task<string> RunExternalCommandAsync(string command)
-            => (await RunCommandCoreAsync(command)).CombinedOutput;
+        internal async Task SendCommandLineAsync(string command, CancellationToken cancellationToken)
+        {
+            if (IsDetached || ShownState != SessionState.Connected || !HasOpenInteractiveTerminal)
+                throw new InvalidOperationException(Loc.T(
+                    "연결이 열려 있지 않아 명령을 보내지 않았습니다.",
+                    "The connection is not open, so the command was not sent."));
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeToken, cancellationToken);
+            var bytes = TerminalCommandLine.Encode(command, _textEncoding);
+            await Session.SendTerminalInputAsync(bytes, linked.Token);
+        }
 
         /// <summary>Structured result used by Multi so exit failures cannot look successful.</summary>
         public Task<CommandExecutionResult> RunExternalCommandDetailedAsync(

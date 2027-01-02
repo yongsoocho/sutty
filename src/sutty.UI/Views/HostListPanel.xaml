@@ -105,6 +105,18 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
 
+                <StackPanel x:Name="FirstHost" Visibility="Collapsed" HorizontalAlignment="Center"
+                    MaxWidth="310" Margin="8,42,8,16" Spacing="10">
+                    <FontIcon Glyph="&#xE968;" FontSize="32" Foreground="{ThemeResource TextMuted}" Margin="0,0,0,5" />
+                    <TextBlock Text="{x:Bind h:Loc.T('아직 저장한 서버가 없습니다', 'No saved servers yet')}"
+                        FontWeight="SemiBold" FontSize="16" TextAlignment="Center" TextWrapping="Wrap"
+                        Foreground="{ThemeResource TextPrimary}" />
+                    <TextBlock Text="{x:Bind h:Loc.T('한 번 연결하면 최근 접속에 남고, 저장하면 여기서 바로 다시 연결합니다.', 'Connections appear in Recents. Save a server to reconnect from here.')}"
+                        FontSize="13" Foreground="{ThemeResource TextMuted}" TextAlignment="Center" TextWrapping="Wrap" />
+                    <Button Content="{x:Bind h:Loc.T('새 SSH 연결', 'New SSH connection')}" Click="NewSsh_Click"
+                        Height="36" Margin="0,10,0,0" HorizontalAlignment="Stretch" Background="{ThemeResource AccentGradient}"
+                        Foreground="{ThemeResource AccentForeground}" BorderThickness="0" CornerRadius="7" />
+                </StackPanel>
                 <TextBlock
                     x:Name="EmptyState"
                     Margin="0,32,0,0"

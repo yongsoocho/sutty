@@ -1,6 +1,7 @@
 using sutty.Setting;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Globalization;
 
 if (args.Length > 0 && args[0] == "--export-theme-palettes")
 {
@@ -39,6 +40,23 @@ WorkspaceStateStore.PathOverride = Path.Combine(scratch, "workspace.json");
 
 try
 {
+    var originalUiCulture = CultureInfo.CurrentUICulture;
+    try
+    {
+        foreach (var (locale, expected) in new[] { ("ko-KR", "ko"), ("en-US", "en"), ("ja-JP", "en"), ("", "en") })
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(locale);
+            File.Delete(SettingsService.SettingsPath);
+            Assert(SettingsService.Load().Language == expected, "first run language follows the OS display language");
+            File.WriteAllText(SettingsService.SettingsPath, "{}");
+            Assert(SettingsService.Load().Language == expected, "missing language follows the OS display language");
+            var savedLanguage = expected == "ko" ? "en" : "ko";
+            File.WriteAllText(SettingsService.SettingsPath, JsonSerializer.Serialize(new { Language = savedLanguage }));
+            Assert(SettingsService.Load().Language == savedLanguage, "explicit language survives a different display language");
+        }
+    }
+    finally { CultureInfo.CurrentUICulture = originalUiCulture; }
+
     Assert(new AppSettings().TerminalMode == "Terminal", "fresh terminal default");
     Assert(new AppSettings().AutoCloseDisconnectedTabs, "ended shell tabs close by default");
     Assert(!new AppSettings().CloseApplicationWithLastSession, "Sutty stays open after its last session by default");

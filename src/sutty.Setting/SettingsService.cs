@@ -260,7 +260,7 @@ public static class SettingsService
             : ThemeCatalog.MigrateApplicationName(settings.Theme.Trim());
         settings.Language = string.Equals(settings.Language, "en", StringComparison.OrdinalIgnoreCase)
             ? "en"
-            : "ko";
+            : string.Equals(settings.Language, "ko", StringComparison.OrdinalIgnoreCase) ? "ko" : AppSettings.DefaultLanguage;
         settings.TerminalFontFamily = string.IsNullOrWhiteSpace(settings.TerminalFontFamily)
             ? "Cascadia Mono"
             : settings.TerminalFontFamily.Trim()[..Math.Min(settings.TerminalFontFamily.Trim().Length, 128)];

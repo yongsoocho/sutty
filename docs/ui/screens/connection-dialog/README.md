@@ -3,12 +3,14 @@
 - 상태: **Pending** — 승인된 기준 이미지 없음
 - 관련 명세: [PRODUCT_SPEC](../../../PRODUCT_SPEC.md) §6 · R14; §10 R23
 - 캡처 후보 범위: 기존 SSH/Telnet 연결 양식; 실제 필요한 인증 및 호스트 신원 확인 화면. 별도 새 양식이나 대화상자 추가를 뜻하지 않음.
-- 기준 후보(R27): 연결 양식은 [Home S03](../home/README.md), 처음 보는 호스트 [T22](../../states/T22.png), 연결 실패 [T27](../../states/T27.png). OTP는 D-1, 키 변경은 D-2. 비밀번호 입력창은 미등록
+- 기준 후보(R27): 연결 양식은 [Home S03](../home/README.md), 처음 보는 호스트 [T22](../../states/T22.png), [확인 취소](situations/T22-cancelled.png) 및 [연결 실패](situations/T27-failed.png). [이전 T27](../../states/T27.png)은 변경 전 기록이다. OTP는 D-1, 키 변경은 D-2. 비밀번호 입력창은 미등록
 - 기준 앱 버전/커밋·플랫폼·OS·테마·언어·창/배율: 미확정 (v0.8.0 실기 QA 후 기록)
 - 공통 구성·동작 및 플랫폼 예외: 명세 우선, 화면의 세부 기준은 소유자 승인 후 기록
 - QA/승인: 실기 캡처 및 승인 대기
 
 ## 상황별 화면
+
+[#433 변경 후 Windows 검토용 캡처 · 취소와 실패](../../first-use-2027-01-01.md#취소와-실패). 아래의 이전 캡처와 동작이 다르면 최신 공통 기획을 따른다.
 
 mock 서버와 데모 데이터로 만든 상황이다. 1280×800 기준이며, 좁은 창과 FHD 최대화가 필요한 상황은 [Figma 묶음](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-16)에 함께 있다.
 

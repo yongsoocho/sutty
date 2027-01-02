@@ -37,7 +37,7 @@ public sealed partial class SettingsPanel
         static string Size(long bytes) => bytes < 1_000_000
             ? $"{bytes / 1_000d:0.##} KB"
             : $"{bytes / 1_000_000d:0.##} MB";
-        UsageTotal.Text = $"{Loc.T("로컬 데이터 전체", "Total local data")}   {Size(usage.Total)}";
+        UsageTotal.Text = Size(usage.Total);
         (string Label, long Bytes, int Color, LocalDataCategory? Category)[] items =
         {
             (Loc.T("저장 호스트·즐겨찾기", "Hosts & favorites"), usage.Hosts, 0x14B8A6, LocalDataCategory.Hosts),
@@ -60,35 +60,55 @@ public sealed partial class SettingsPanel
                 UsageBar.Children.Add(segment);
             }
 
-            var entry = new Grid();
+            var entry = new Grid
+            {
+                ColumnSpacing = 12, MinHeight = 36, Padding = new Thickness(0, 3, 0, 3),
+                BorderBrush = ThemeResources.Brush(this, "CardBorder"),
+                BorderThickness = new Thickness(0, 0, 0, 1)
+            };
+            entry.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            entry.ColumnDefinitions.Add(new ColumnDefinition());
+            entry.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            entry.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
             entry.Children.Add(new Border
             {
-                Width = 9, Height = 9, CornerRadius = new CornerRadius(3),
-                HorizontalAlignment = HorizontalAlignment.Left, Background = brush
+                Width = 10, Height = 10, CornerRadius = new CornerRadius(3),
+                VerticalAlignment = VerticalAlignment.Center, Background = brush
             });
-            entry.Children.Add(new TextBlock
+            void Add(FrameworkElement child, int column)
             {
-                Margin = new Thickness(16, 0, 0, 0), FontSize = 11,
-                TextWrapping = TextWrapping.Wrap, Text = $"{label}   {Size(bytes)}"
-            });
-            FrameworkElement item = entry;
-            if (category is { } target)
+                Grid.SetColumn(child, column);
+                child.VerticalAlignment = VerticalAlignment.Center;
+                entry.Children.Add(child);
+            }
+            Add(new TextBlock { Text = label, FontSize = 13, TextWrapping = TextWrapping.Wrap }, 1);
+            var muted = ThemeResources.Brush(this, "TextMuted");
+            Add(new TextBlock { Text = Size(bytes), FontSize = 12, Foreground = muted }, 2);
+            if (category is { } target && bytes > 0)
             {
+                var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+                content.Children.Add(new FontIcon { Glyph = "\uE74D", FontSize = 11 });
+                content.Children.Add(new TextBlock { Text = Loc.T("지우기", "Clear"), FontSize = 12 });
                 var button = new Button
                 {
-                    Content = entry, HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Padding = new Thickness(8, 5, 8, 5)
+                    Content = content, HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(6, 3, 6, 3), MinHeight = 26
                 };
-                var action = Loc.T($"{label} 삭제", $"Delete {label}");
+                var action = Loc.T($"{label} 지우기", $"Clear {label}");
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{action} · {Size(bytes)}");
                 ToolTipService.SetToolTip(button, action);
                 button.Click += async (_, _) => await DeleteCategoryAsync(target, label);
-                item = button;
+                Add(button, 3);
             }
-            Grid.SetColumn(item, i % 2);
-            Grid.SetRow(item, i / 2);
-            UsageLegend.Children.Add(item);
+            else
+            {
+                Add(new TextBlock
+                {
+                    HorizontalAlignment = HorizontalAlignment.Right, FontSize = 12, Foreground = muted,
+                    Text = category is null ? Loc.T("조회만", "Read only") : Loc.T("비어 있음", "Empty")
+                }, 3);
+            }
+            UsageLegend.Children.Add(entry);
         }
     }
 }

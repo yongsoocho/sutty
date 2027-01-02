@@ -480,16 +480,9 @@ public sealed partial class LocalTerminalView : UserControl
             throw new InvalidOperationException(Loc.T(
                 "연결이 열려 있지 않아 명령을 보내지 않았습니다.",
                 "The connection is not open, so the command was not sent."));
-        var line = ClipboardHelper.NormalizeTerminalPaste(command).TrimEnd('\r') + "\r";
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
             _lifetimeCancellation.Token, cancellationToken);
-        byte[] bytes;
-        if (_textEncoding is not { } encoding)
-            bytes = Encoding.UTF8.GetBytes(line);
-        else if (!encoding.TryEncode(line, out bytes))
-            throw new InvalidOperationException(Loc.T(
-                $"{encoding.Name} 인코딩으로 쓸 수 없는 문자가 있어 명령을 보내지 않았습니다.",
-                $"The command was not sent: it has characters that {encoding.Name} cannot write."));
+        var bytes = TerminalCommandLine.Encode(command, _textEncoding);
         await Terminal.SendTerminalInputAsync(bytes, linked.Token);
     }
 
@@ -523,7 +516,7 @@ public sealed partial class LocalTerminalView : UserControl
             lock (_broadcastCaptureGate)
                 _broadcastCapture = capture;
 
-            var normalizedCommand = ClipboardHelper.NormalizeTerminalPaste(command).TrimEnd('\r');
+            var normalizedCommand = TerminalCommandLine.Normalize(command);
             var wireInput = $"echo {beginMarker}\r{normalizedCommand}\recho {endMarker}\r";
 
             try

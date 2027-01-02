@@ -33,6 +33,14 @@ public sealed partial class HomePanel : UserControl
     private bool _savedSecretsLoaded;
     // The user chose to edit that host, so a new address changes it instead of making another host.
     private bool _editingSaved;
+    private string _editTitle = "";
+    private string? _savedSignIn;
+    internal bool IsEditing => _editingSaved;
+    internal bool CanSaveEdit => _editingSaved && _oneTimeBastionBaseline is null;
+    internal bool Submitting => _connectInFlight;
+    internal Func<SshConnectionInfo, Task<bool>>? SaveEdit { get; set; }
+    internal event Action? EditorChanged;
+    internal event Action? SavedWithoutConnecting;
     // The form edits the first tunnel of a saved host. The others stay as they are.
     private SshPortForwardingRule[] _otherForwardings = [];
     private bool _connectInFlight;
@@ -58,6 +66,9 @@ public sealed partial class HomePanel : UserControl
     {
         InitializeComponent();
         RefreshRouteLabels();
+        GroupBox.TextChanged += (_, _) => UpdateOrganizationHeader();
+        EnvironmentCombo.SelectionChanged += (_, _) => UpdateOrganizationHeader();
+        UpdateOrganizationHeader();
 
         var settings = SettingsService.Current;
         ApplyConnectionDefaults();
@@ -109,7 +120,7 @@ public sealed partial class HomePanel : UserControl
     public void RefreshLanguage()
     {
         Bindings.Update();
-        UpdateProtocolHint();
+        UpdateOrganizationHeader();
         RefreshRouteLabels();
         UpdateProfileOptions();
         RefreshProxyCommandPreview();
@@ -121,6 +132,8 @@ public sealed partial class HomePanel : UserControl
     public void ApplyConnectionDraft(SshConnectionInfo draft, bool editSaved = false)
     {
         EndOneTimeBastion();
+        ClearFormStatus();
+        AdvancedExpander.IsExpanded = false;
         _submitted = null; // A connection that is still being made belongs to what the form held before.
         _reconnected = draft.TerminalEncoding is { } encoding
             ? (draft.Host?.Trim() ?? "", draft.Port, draft.Username.Trim(), encoding) : null;
@@ -184,10 +197,14 @@ public sealed partial class HomePanel : UserControl
         _saved = SavedHostBinding.Create(draft.SavedHostId, draft.CredentialId,
             draft.Host, draft.Port is >= 1 and <= 65535 ? draft.Port : 22, draft.Username)
             is { } binding ? binding with { IsTelnet = draft.IsTelnet } : null;
-        _savedSecretsLoaded = _saved is not null;
+        _savedSecretsLoaded = _saved?.CredentialId is not null ||
+            PasswordBox.Password.Length + PassphraseBox.Password.Length + ProxyPasswordBox.Password.Length + JumpPassphraseBox.Password.Length > 0;
+        _savedSignIn = _saved?.CredentialId is not null && draft.Route is { } savedRoute
+            ? TypedKey(savedRoute, _authMethod, KeyPathBox.Text) : null;
+        _editTitle = draft.Title;
         _editingSaved = editSaved && _saved is not null;
         // Connecting changes a saved host only when the user asked to edit it or checks this box.
-        SaveProfileCheck.IsChecked = draft.SaveProfile;
+        SaveProfileCheck.IsChecked = _editingSaved || draft.SaveProfile;
         RememberCredentialCheck.IsChecked = draft.RememberCredential && _saved?.CredentialId is not null;
         GroupBox.Text = draft.GroupName?.Trim() ?? "";
         FavoriteCheck.IsChecked = draft.IsFavorite;
@@ -213,18 +230,18 @@ public sealed partial class HomePanel : UserControl
             Tags.Add(tag);
         }
 
-        OrganizationExpander.IsExpanded = draft.SaveProfile ||
+        OrganizationExpander.IsExpanded = !_editingSaved && (draft.SaveProfile ||
             _saved is not null ||
             !string.IsNullOrWhiteSpace(draft.DisplayName) ||
             !string.IsNullOrWhiteSpace(draft.GroupName) ||
             Tags.Count > 0 ||
-            draft.IsFavorite;
+            draft.IsFavorite);
         AddTagButton.IsEnabled = Tags.Count < MaxConnectionTags;
         UpdateAuthUi();
 
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (IsTelnet)
+            if (IsTelnet || _editingSaved || string.IsNullOrWhiteSpace(HostBox.Text))
                 HostBox.Focus(FocusState.Programmatic);
             else if (string.IsNullOrWhiteSpace(UsernameBox.Text))
                 UsernameBox.Focus(FocusState.Programmatic);
@@ -497,7 +514,9 @@ public sealed partial class HomePanel : UserControl
             ?? ForwardingTypeCombo.Items[0];
     }
 
-    private void UpdateProtocolHint() => ProtocolHint.Text = IsTelnet
+    private void UpdateProtocolHint() => ProtocolHint.Text = _editingSaved
+        ? Loc.T($"{_editTitle} · 저장하기 전에는 바뀌지 않습니다.", $"{_editTitle} · Changes apply when you save.")
+        : IsTelnet
         ? Loc.T("연결 후 터미널에서 로그인합니다.", "Sign in at the terminal after connecting.")
         : Loc.T("SSH와 SFTP를 하나의 작업 공간에서 시작합니다.", "Start SSH and SFTP in one workspace.");
 
@@ -511,8 +530,7 @@ public sealed partial class HomePanel : UserControl
         var ssh = !IsTelnet;
         UpdateProtocolHint();
         Grid.SetColumn(PortField, ssh ? 1 : 0);
-        UsernameField.Visibility = AuthenticationSection.Visibility = AdvancedExpander.Visibility =
-            RememberCredentialCheck.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
+        UsernameField.Visibility = AuthenticationSection.Visibility = AdvancedExpander.Visibility = ssh ? Visibility.Visible : Visibility.Collapsed;
         PasswordPanel.Visibility = ssh && _authMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -534,15 +552,31 @@ public sealed partial class HomePanel : UserControl
         button.Foreground = ThemeResources.Brush(this, selected ? "TextPrimary" : "TextMuted");
     }
 
+    private void UpdateOrganizationHeader()
+    {
+        var label = Loc.T("이름·그룹·태그", "Name, group and tags");
+        var group = GroupBox.Text.Trim();
+        if (group.Length > 0) label += " · " + group;
+        if (EnvironmentCombo.SelectedItem is ComboBoxItem { Tag: not "Unclassified" } environment)
+            label += " · " + environment.Content;
+        OrganizationHeader.Text = label;
+    }
+
     private void SaveProfileCheck_Changed(object sender, RoutedEventArgs e) => UpdateProfileOptions();
 
     private void UpdateProfileOptions()
     {
+        SaveProfileRow.Visibility = _editingSaved ? Visibility.Collapsed : Visibility.Visible;
+        SaveProfileHint.Visibility = _saved is null ? Visibility.Visible : Visibility.Collapsed;
+        ConnectButton.Visibility = CanSaveEdit ? Visibility.Collapsed : Visibility.Visible;
+        UpdateProtocolHint();
+        EditorChanged?.Invoke();
         SaveProfileText.Text = _saved is null
-            ? Loc.T("이 연결을 저장된 호스트로 보관", "Save this connection as a host")
+            ? Loc.T("연결되면 이 서버를 저장", "Save this host after connecting")
             : Loc.T("연결에 성공하면 저장된 호스트를 이 내용으로 갱신", "Update the saved host with these details after connecting");
         var saveProfile = SaveProfileCheck.IsChecked == true && _oneTimeBastionBaseline is null;
-        ProfileOptionsPanel.Visibility = saveProfile ? Visibility.Visible : Visibility.Collapsed;
+        RememberCredentialCheck.Visibility = saveProfile && !IsTelnet && _authMethod != SshAuthMethod.Agent
+            ? Visibility.Visible : Visibility.Collapsed;
         RememberCredentialCheck.IsEnabled = saveProfile && !IsTelnet && _authMethod != SshAuthMethod.Agent;
         if (!RememberCredentialCheck.IsEnabled)
             RememberCredentialCheck.IsChecked = false;
@@ -722,15 +756,15 @@ public sealed partial class HomePanel : UserControl
             return;
 
         e.Handled = true;
-        await SubmitConnectionAsync();
+        await SubmitConnectionAsync(saveOnly: CanSaveEdit);
     }
 
     private void SecretInput_PasswordChanged(object sender, RoutedEventArgs e)
         => ClearFormStatus();
 
-    private async Task SubmitConnectionAsync()
+    internal async Task SubmitConnectionAsync(bool saveOnly = false)
     {
-        if (_connectInFlight)
+        if (_connectInFlight || (saveOnly && !CanSaveEdit))
             return;
 
         ClearFormStatus();
@@ -779,15 +813,15 @@ public sealed partial class HomePanel : UserControl
             if (hadSecrets && !IsTelnet && _authMethod is SshAuthMethod.Password or SshAuthMethod.PublicKey)
             {
                 ShowFormError(_authMethod == SshAuthMethod.Password ? PasswordBox : PassphraseBox,
-                    "연결 대상이 바뀌어 저장된 비밀번호를 비웠습니다. 새 대상의 인증 정보를 입력한 뒤 다시 연결하세요. 연결에 성공하면 저장된 호스트를 갱신합니다.",
-                    "The target changed, so the saved password was cleared. Enter the credentials for the new target and connect again. The saved host is updated once connected.");
+                    "연결 대상이 바뀌어 저장된 비밀번호를 비웠습니다. 새 대상의 인증 정보를 입력한 뒤 다시 연결하세요. 저장하려면 변경한 내용을 다시 확인하세요.",
+                    "The target changed, so the saved password was cleared. Enter the credentials for the new target and connect again. Review the changes before saving.");
                 return;
             }
         }
 
         if (IsTelnet)
         {
-            await SubmitTelnetAsync(host, port);
+            await SubmitTelnetAsync(host, port, saveOnly);
             return;
         }
 
@@ -968,8 +1002,23 @@ public sealed partial class HomePanel : UserControl
             ProxyDns = true,
         };
         // The user typed this form, and it only connected to the last host. Naming another server is a new host.
-        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim(), TypedKey(route, _authMethod, _authMethod == SshAuthMethod.PublicKey ? KeyPathBox.Text.Trim() : "")) == true)
+        var signIn = TypedKey(route, _authMethod, _authMethod == SshAuthMethod.PublicKey ? KeyPathBox.Text.Trim() : "");
+        if (_saved?.IsAnotherServer(host, port, UsernameBox.Text.Trim(), signIn) == true)
             _saved = null;
+        else if (_oneTimeBastionBaseline is null && _saved?.CredentialId is not null &&
+                 _savedSignIn is not null && _savedSignIn != signIn)
+        {
+            // A changed route or key must not receive a credential for the original sign-in.
+            _saved = _saved with { CredentialId = null };
+            if (_savedSecretsLoaded)
+            {
+                ClearTransientSecrets();
+                ShowFormError(HostBox,
+                    "인증 방식이나 연결 경로가 바뀌어 저장된 인증 정보를 비웠습니다. 확인한 뒤 다시 시도하세요.",
+                    "The sign-in method or route changed. Saved credentials were cleared. Review the fields and retry.");
+                return;
+            }
+        }
 
         var info = new SshConnectionInfo
         {
@@ -1005,12 +1054,12 @@ public sealed partial class HomePanel : UserControl
             info.TerminalEncoding = tab.Encoding;
         if (_oneTimeBastionBaseline is not null)
             sutty.Command.BastionConnectionService.PrepareOneTimeConnection(info);
-        await InvokeConnectRequestedAsync(info);
+        await InvokeConnectRequestedAsync(info, saveOnly);
     }
 
     private const string TelnetKey = "telnet";
 
-    private async Task SubmitTelnetAsync(string host, int port)
+    private async Task SubmitTelnetAsync(string host, int port, bool saveOnly)
     {
         try { _ = new sutty.Core.Terminal.TelnetTerminal(host, port); } // Checks the address. Connects nothing.
         catch (ArgumentException)
@@ -1033,7 +1082,7 @@ public sealed partial class HomePanel : UserControl
             GroupName = save ? GroupBox.Text.Trim() : "",
             Environment = save ? (EnvironmentCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "Unclassified" : "Unclassified",
             IsFavorite = save && FavoriteCheck.IsChecked == true,
-        });
+        }, saveOnly);
     }
 
     /// <summary>
@@ -1055,19 +1104,20 @@ public sealed partial class HomePanel : UserControl
                 TypedRoute = filledFromHost ? null
                     : info.IsTelnet ? TelnetKey : TypedKey(info.Route, info.AuthMethod, info.PrivateKeyPath),
             } : null;
+        _savedSignIn = info.CredentialId is null ? null : TypedKey(info.Route, info.AuthMethod, info.PrivateKeyPath);
         _editingSaved = false;
         UpdateProfileOptions();
     }
 
     private static string TypedKey(ConnectionRoute route, SshAuthMethod auth, string? keyPath) =>
-        $"{route.Type}|{route.Host}|{route.Port}|{route.Username}|{route.Command}|{auth}|{keyPath}";
+        $"{route.Type}|{route.Host}|{route.Port}|{route.Username}|{route.AuthMethod}|{route.PrivateKeyPath}|{route.Command}|{auth}|{keyPath}";
 
     private SshConnectionInfo? _submitted;
 
     // The server and the encoding of the lost tab that this form is to connect again.
     private (string Host, int Port, string Username, string Encoding)? _reconnected;
 
-    private async Task InvokeConnectRequestedAsync(SshConnectionInfo info)
+    private async Task InvokeConnectRequestedAsync(SshConnectionInfo info, bool saveOnly)
     {
         _connectInFlight = true;
         _submitted = info;
@@ -1075,12 +1125,26 @@ public sealed partial class HomePanel : UserControl
         ConnectButton.IsEnabled = false;
         SavedBastionCombo.IsEnabled = false;
         SaveBastionButton.IsEnabled = false;
+        var preserveForm = CanSaveEdit;
         var idleContent = ConnectButton.Content;
         ConnectButton.Content = Loc.T("연결 중…", "Connecting…");
         Exception? callbackError = null;
 
         try
         {
+            if (CanSaveEdit)
+            {
+                if (SaveEdit is null || !await SaveEdit(info) || !ReferenceEquals(info, _submitted)) return;
+                preserveForm = false;
+                // The edit was committed before any network operation. Don't write it again.
+                info.SaveProfile = false;
+                RememberConnected(info);
+                if (saveOnly)
+                {
+                    SavedWithoutConnecting?.Invoke();
+                    return;
+                }
+            }
             if (ConnectRequested is { } callbacks)
             {
                 foreach (HomeConnectRequestedEventHandler callback in callbacks.GetInvocationList())
@@ -1099,7 +1163,7 @@ public sealed partial class HomePanel : UserControl
             // Clear them again here so an absent or faulted callback cannot extend the
             // lifetime of secrets held by the transient connection request.
             info.ClearTransientSecrets();
-            ClearTransientSecrets();
+            if (!preserveForm && ReferenceEquals(_submitted, info)) ClearTransientSecrets();
 
             ConnectButton.Content = idleContent;
             ConnectButton.IsEnabled = true;

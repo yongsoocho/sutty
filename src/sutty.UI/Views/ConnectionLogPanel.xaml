@@ -79,7 +79,7 @@
         </StackPanel>
 
         <TextBox
-            x:Name="SearchBox"
+            x:Name="SearchBox" Padding="10,7,10,6"
             Grid.Row="2"
             Height="34"
             PlaceholderText="{x:Bind h:Loc.T('호스트, 오류, 단계 검색...', 'Search host, error, or stage...')}"

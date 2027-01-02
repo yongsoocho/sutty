@@ -21,6 +21,10 @@
              Link="Commands\CommandItemVm.cs" />
     <Compile Include="..\..\src\sutty.UI\Helpers\Loc.cs"
              Link="Commands\Loc.cs" />
+    <Compile Include="..\..\src\sutty.UI\Helpers\TerminalCommandLine.cs"
+             Link="Commands\TerminalCommandLine.cs" />
+    <Compile Include="..\..\src\sutty.Core\Terminal\TerminalTextEncoding.cs"
+             Link="Commands\TerminalTextEncoding.cs" />
     <Compile Include="..\..\src\sutty.UI\ViewModels\AppShellViewModel.cs"
              Link="ShellState\AppShellViewModel.cs" />
     <Compile Include="..\..\src\sutty.UI\ViewModels\SessionWorkspaceViewModel.cs"

@@ -252,13 +252,15 @@ public sealed partial class SessionWorkspaceView : UserControl
     private void TerminalButton_Click(object sender, RoutedEventArgs e) =>
         NavigateTo(SessionWorkspaceSection.Terminal);
 
-    private async void CommandLibrary_RunRequested(object? sender, string command) =>
-        await RunCommandIfAttachedAsync(command);
-
-    private async Task RunCommandIfAttachedAsync(string command)
+    private async void CommandLibrary_RunRequested(object? sender, string command)
     {
-        if (!_detached)
-            await SessionView.RunExternalCommandAsync(command);
+        if (_detached || !IsLoaded || CurrentSection != SessionWorkspaceSection.Commands) return;
+        try { await SessionView.SendCommandLineAsync(command, _lifetime.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (!_detached) await ShowWorkspaceMessageAsync(Loc.T("명령 실행 실패", "Command failed"), error.Message);
+        }
     }
 
     private void SessionView_WorkingDirectoryChanged(object? sender, string remotePath)

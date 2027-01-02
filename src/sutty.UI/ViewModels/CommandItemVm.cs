@@ -44,6 +44,7 @@ public sealed class CommandItemVm : ObservableObject
             ParamNumbers.Clear();
             ParamNumbers.AddRange(CommandTemplateExpansion.GetParameterNumbers(template.CommandText));
             Params.Clear();
+            OnPropertyChanged(nameof(HasAllArguments));
             ShowParams = false;
         }
         OnPropertyChanged(nameof(Name));
@@ -56,11 +57,14 @@ public sealed class CommandItemVm : ObservableObject
             parameter.RefreshLanguage();
     }
 
+    public bool HasAllArguments => Params.Count == ParamNumbers.Count &&
+        Params.All(p => !string.IsNullOrWhiteSpace(p.Value));
+
     public void PrepareParams()
     {
         if (Params.Count > 0) return;
         foreach (var n in ParamNumbers)
-            Params.Add(new CommandParamVm { Number = n });
+            Params.Add(new CommandParamVm { Number = n, ValueChanged = () => OnPropertyChanged(nameof(HasAllArguments)) });
     }
 
     /// <summary>Expands placeholders from the template only, preserving literal values.</summary>
@@ -76,6 +80,16 @@ public sealed class CommandParamVm : ObservableObject
 {
     public int Number { get; set; }
     public string Label => Loc.T($"${Number} 값 입력", $"Value for ${Number}");
-    public string Value { get; set; } = "";
+    internal System.Action? ValueChanged { get; init; }
+    private string _value = "";
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            if (SetProperty(ref _value, value)) ValueChanged?.Invoke();
+        }
+    }
+
     public void RefreshLanguage() => OnPropertyChanged(nameof(Label));
 }

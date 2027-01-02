@@ -38,6 +38,7 @@
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="10,8,10,7" />
             <Setter Property="SpinButtonPlacementMode" Value="Hidden" />
         </Style>
         <Style x:Key="TerminalRow" TargetType="Grid">
@@ -1094,42 +1095,31 @@
                                 </controls:WrapPanel>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource SettingsCard}" BorderBrush="{ThemeResource StatusRed}">
+                        <Border Style="{StaticResource SettingsCard}">
                             <StackPanel Spacing="10">
-                                <TextBlock FontSize="12.5" FontWeight="SemiBold"
-                                    Foreground="{ThemeResource StatusRed}"
-                                    Text="{x:Bind h:Loc.T('초기화', 'Reset')}" />
-                                <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                    Text="{x:Bind h:Loc.T('초기화할 대상을 선택하세요. 실행 전에 다시 확인합니다.', 'Choose what to reset. You will be asked to confirm.')}" />
-                                <Button x:Name="ResetSettingsButton" Style="{StaticResource SettingsDangerButton}"
-                                    Click="ResetSettings_Click"
-                                    Content="{x:Bind h:Loc.T('설정 초기화', 'Reset settings')}" />
-                                <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                    Text="{x:Bind h:Loc.T('테마·언어·터미널·연결 기본값·창 설정을 기본값으로 되돌립니다.', 'Restore defaults for themes, language, terminal, connections, and window preferences.')}" />
-                                <StackPanel Spacing="8" Margin="0,6,0,4">
-                                    <TextBlock x:Name="UsageTotal" FontSize="13" FontWeight="SemiBold"
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{x:Bind h:Loc.T('로컬 데이터', 'Local data')}" FontSize="14" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="UsageTotal" Grid.Column="1" FontSize="13" FontWeight="SemiBold"
                                         AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
-                                    <Grid x:Name="UsageBar" Height="10" CornerRadius="5" />
-                                    <Grid x:Name="UsageLegend" ColumnSpacing="16" RowSpacing="6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition />
-                                            <ColumnDefinition />
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
+                                </Grid>
+                                <Grid x:Name="UsageBar" Height="10" CornerRadius="5" />
+                                <StackPanel x:Name="UsageLegend" />
+                                <Border BorderBrush="{ThemeResource CardBorder}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="{x:Bind h:Loc.T('초기화', 'Reset')}" />
+                                            <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                                Text="{x:Bind h:Loc.T('설정 초기화는 앱 환경설정만 되돌립니다. 로컬 데이터 전체 초기화는 위 항목과 저장한 API 키를 지웁니다.', 'Reset settings restores app preferences only. Reset all local data clears the categories above and saved API keys.')}" />
+                                        </StackPanel>
+                                        <controls:WrapPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+                                            <Button x:Name="ResetSettingsButton" Click="ResetSettings_Click" FontSize="12"
+                                                Content="{x:Bind h:Loc.T('설정 초기화…', 'Reset settings…')}" />
+                                            <Button x:Name="ResetDatabaseButton" Click="ResetDatabase_Click" FontSize="12"
+                                                Foreground="{ThemeResource StatusRed}" BorderBrush="{ThemeResource StatusRed}"
+                                                Content="{x:Bind h:Loc.T('로컬 데이터 전체 초기화…', 'Reset all local data…')}" />
+                                        </controls:WrapPanel>
                                     </Grid>
-                                    <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                        Text="{x:Bind h:Loc.T('항목을 선택하면 해당 데이터만 삭제할 수 있습니다. 삭제 후에도 빈 공간은 재사용을 위해 남을 수 있습니다.', 'Select a category to delete only its data. Free space may remain available for reuse.')}" />
-                                </StackPanel>
-                                <Button x:Name="ResetDatabaseButton" Style="{StaticResource SettingsDangerButton}"
-                                    Click="ResetDatabase_Click"
-                                    Content="{x:Bind h:Loc.T('로컬 데이터 전체 초기화', 'Reset all local data')}" />
-                                <TextBlock FontSize="10.5" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                    Text="{x:Bind h:Loc.T('AI 대화·사진·저장 호스트·접속 기록·명령 템플릿·연결 즐겨찾기와 최근 기록을 삭제합니다.', 'Delete AI chats, images, saved hosts, connection history, command templates, launcher favorites, and launcher history.')}" />
+                                </Border>
                                 <TextBlock x:Name="ResetStatusText" FontSize="11" TextWrapping="Wrap"
                                     AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
                             </StackPanel>

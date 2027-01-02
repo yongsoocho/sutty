@@ -2,6 +2,7 @@
     x:Class="sutty.UI.Views.HomePanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:sutty.UI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:h="using:sutty.UI.Helpers"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -247,15 +248,27 @@
                     </StackPanel>
                 </StackPanel>
 
+                <StackPanel Spacing="4">
+                    <Grid x:Name="SaveProfileRow" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <CheckBox x:Name="SaveProfileCheck" Checked="SaveProfileCheck_Changed"
+                            Foreground="{ThemeResource TextPrimary}" Unchecked="SaveProfileCheck_Changed">
+                            <TextBlock x:Name="SaveProfileText" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <TextBlock x:Name="SaveProfileHint" Grid.Column="1" VerticalAlignment="Center" FontSize="11"
+                            Foreground="{ThemeResource TextMuted}" Text="{x:Bind h:Loc.T('호스트 목록에 남습니다', 'Shown in Hosts')}" />
+                    </Grid>
+                    <CheckBox x:Name="RememberCredentialCheck" Foreground="{ThemeResource TextMuted}"
+                        Visibility="Collapsed" IsEnabled="False">
+                        <TextBlock Text="{x:Bind h:Loc.T('자격 증명을 이 Windows 사용자에게 암호화하여 저장', 'Encrypt and save the credential for this Windows user')}" TextWrapping="Wrap" />
+                    </CheckBox>
+                </StackPanel>
                 <Expander
                     x:Name="OrganizationExpander"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch">
                     <Expander.Header>
-                        <TextBlock
-                            FontSize="12"
-                            Foreground="{ThemeResource TextMuted}"
-                            Text="{x:Bind h:Loc.T('저장 및 분류 (선택)', 'Save and organize (optional)')}" />
+                        <TextBlock x:Name="OrganizationHeader" FontSize="12" Foreground="{ThemeResource TextMuted}"
+                            TextTrimming="CharacterEllipsis" />
                     </Expander.Header>
                     <StackPanel Padding="0,8,0,2" Spacing="12">
                         <StackPanel>
@@ -267,67 +280,40 @@
                                 Style="{StaticResource FormInput}" />
                         </StackPanel>
 
-                        <Border
-                            Padding="10"
-                            Background="{ThemeResource CardBg}"
-                            BorderBrush="{ThemeResource CardBorder}"
-                            BorderThickness="1"
-                            CornerRadius="8">
-                            <StackPanel Spacing="9">
-                                <CheckBox x:Name="SaveProfileCheck"
-                                    Checked="SaveProfileCheck_Changed"
-                                    Foreground="{ThemeResource TextPrimary}"
-                                    Unchecked="SaveProfileCheck_Changed">
-                                        <TextBlock x:Name="SaveProfileText" TextWrapping="Wrap" />
-                                    </CheckBox>
-                                <CheckBox x:Name="RememberCredentialCheck"
-                                    Foreground="{ThemeResource TextMuted}"
-                                    IsEnabled="False">
-                                        <TextBlock Text="{x:Bind h:Loc.T('자격 증명을 이 Windows 사용자에게 암호화하여 저장', 'Encrypt and save the credential for this Windows user')}" TextWrapping="Wrap" />
-                                    </CheckBox>
-
-                                <StackPanel x:Name="ProfileOptionsPanel" Spacing="9" Visibility="Collapsed">
-                                    <StackPanel Spacing="8">
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('그룹', 'GROUP')}" />
-                                            <TextBox x:Name="GroupBox" MaxLength="64" Style="{StaticResource FormInput}"
-                                                AutomationProperties.Name="{x:Bind h:Loc.T('그룹', 'Group')}" />
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('환경', 'ENVIRONMENT')}" />
-                                            <ComboBox x:Name="EnvironmentCombo" Height="36" SelectedIndex="0"
-                                                AutomationProperties.Name="{x:Bind h:Loc.T('환경', 'Environment')}">
-                                                <ComboBoxItem Content="{x:Bind h:Loc.T('미분류', 'Unclassified')}" Tag="Unclassified" />
-                                                <ComboBoxItem Content="{x:Bind h:Loc.T('개발', 'Development')}" Tag="Development" />
-                                                <ComboBoxItem Content="{x:Bind h:Loc.T('스테이징', 'Staging')}" Tag="Staging" />
-                                                <ComboBoxItem Content="{x:Bind h:Loc.T('운영', 'Production')}" Tag="Production" />
-                                            </ComboBox>
-                                        </StackPanel>
-                                    </StackPanel>
-                                    <CheckBox x:Name="FavoriteCheck"
-                                        Foreground="{ThemeResource TextMuted}">
-                                            <TextBlock Text="{x:Bind h:Loc.T('즐겨찾기에 표시', 'Show in favorites')}" TextWrapping="Wrap" />
-                                        </CheckBox>
+                        <StackPanel Spacing="9">
+                            <StackPanel Spacing="8">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('그룹', 'GROUP')}" />
+                                    <TextBox x:Name="GroupBox" MaxLength="64" Style="{StaticResource FormInput}"
+                                        AutomationProperties.Name="{x:Bind h:Loc.T('그룹', 'Group')}" />
                                 </StackPanel>
-
-                                <TextBlock
-                                    FontSize="10.5"
-                                    Foreground="{ThemeResource TextFaint}"
-                                    Text="{x:Bind h:Loc.T('자격 증명 저장은 선택 사항입니다. 비밀정보는 설정 파일이나 호스트 데이터베이스에 기록되지 않습니다.', 'Credential storage is optional. Secrets are never written to settings or the host database.')}"
-                                    TextWrapping="Wrap" />
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('환경', 'ENVIRONMENT')}" />
+                                    <ComboBox x:Name="EnvironmentCombo" Height="36" SelectedIndex="0"
+                                        AutomationProperties.Name="{x:Bind h:Loc.T('환경', 'Environment')}">
+                                        <ComboBoxItem Content="{x:Bind h:Loc.T('미분류', 'Unclassified')}" Tag="Unclassified" />
+                                        <ComboBoxItem Content="{x:Bind h:Loc.T('개발', 'Development')}" Tag="Development" />
+                                        <ComboBoxItem Content="{x:Bind h:Loc.T('스테이징', 'Staging')}" Tag="Staging" />
+                                        <ComboBoxItem Content="{x:Bind h:Loc.T('운영', 'Production')}" Tag="Production" />
+                                    </ComboBox>
+                                </StackPanel>
                             </StackPanel>
-                        </Border>
+                            <CheckBox x:Name="FavoriteCheck"
+                                Foreground="{ThemeResource TextMuted}">
+                                    <TextBlock Text="{x:Bind h:Loc.T('즐겨찾기에 표시', 'Show in favorites')}" TextWrapping="Wrap" />
+                                </CheckBox>
+                        </StackPanel>
 
                         <StackPanel Spacing="5">
                             <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('태그', 'TAGS')}" />
                             <ItemsControl ItemsSource="{x:Bind Tags}">
                                 <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate>
+                                    <ItemsPanelTemplate><controls:WrapPanel Spacing="0" /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Button
-                                            Margin="0,0,7,5"
+                                            Margin="0,0,7,5" MinWidth="0" MinHeight="24" HorizontalAlignment="Left"
                                             Padding="9,3"
                                             Background="{ThemeResource PillBg}"
                                             BorderBrush="{ThemeResource CardBorder}"
@@ -335,10 +321,11 @@
                                             Click="RemoveTag_Click"
                                             CornerRadius="10"
                                             Tag="{Binding}">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock FontSize="11" Foreground="{ThemeResource AccentTeal}" Text="{Binding}" />
-                                                <FontIcon FontSize="9" Foreground="{ThemeResource TextMuted}" Glyph="&#xE711;" />
-                                            </StackPanel>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
+                                                <TextBlock FontSize="11" Foreground="{ThemeResource AccentTeal}" Text="{Binding}"
+                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <FontIcon Grid.Column="1" FontSize="9" Foreground="{ThemeResource TextMuted}" Glyph="&#xE711;" />
+                                            </Grid>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -380,11 +367,11 @@
                                 Height="36"
                                 SelectedIndex="0"
                                 SelectionChanged="RouteCombo_SelectionChanged">
-                                <ComboBoxItem Content="Direct" Tag="Direct" />
+                                <ComboBoxItem Content="{x:Bind h:Loc.T('직접 연결', 'Direct')}" Tag="Direct" />
                                 <ComboBoxItem Content="HTTP CONNECT" Tag="HttpConnect" />
                                 <ComboBoxItem Content="SOCKS4" Tag="Socks4" />
                                 <ComboBoxItem Content="SOCKS5" Tag="Socks5" />
-                                <ComboBoxItem Content="SSH Jump · Beta" Tag="SshJump" />
+                                <ComboBoxItem Content="{x:Bind h:Loc.T('SSH 경유 · 베타', 'SSH Jump · Beta')}" Tag="SshJump" />
                                 <ComboBoxItem Content="ProxyCommand" Tag="ExternalProxyCommand" />
                             </ComboBox>
                         </StackPanel>
@@ -466,8 +453,8 @@
                                     Header="{x:Bind h:Loc.T('점프 호스트 인증', 'Jump-host authentication')}"
                                     SelectedIndex="0"
                                     SelectionChanged="JumpAuthCombo_SelectionChanged">
-                                    <ComboBoxItem Content="Password" Tag="Password" />
-                                    <ComboBoxItem Content="Private key / PPK" Tag="PublicKey" />
+                                    <ComboBoxItem Content="{x:Bind h:Loc.T('비밀번호', 'Password')}" Tag="Password" />
+                                    <ComboBoxItem Content="{x:Bind h:Loc.T('개인 키 / PPK', 'Private key / PPK')}" Tag="PublicKey" />
                                     <ComboBoxItem Content="Windows SSH Agent" Tag="Agent" />
                                 </ComboBox>
                                 <StackPanel x:Name="JumpKeyPanel" Spacing="8" Visibility="Collapsed">
@@ -512,7 +499,7 @@
                             </CheckBox>
                         <TextBlock Style="{StaticResource FormLabel}" Text="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'KEEP-ALIVE (SECONDS)')}" />
                         <NumberBox
-                            x:Name="KeepAliveBox"
+                            x:Name="KeepAliveBox" Padding="10,8,10,7"
                             AutomationProperties.Name="{x:Bind h:Loc.T('연결 유지 간격 (초)', 'Keep-alive (seconds)')}"
                             Height="36"
                             Maximum="3600"
@@ -526,10 +513,10 @@
                             Height="36"
                             SelectedIndex="0"
                             SelectionChanged="ForwardingTypeCombo_SelectionChanged">
-                            <ComboBoxItem Content="None" Tag="None" />
-                            <ComboBoxItem Content="Local" Tag="Local" />
-                            <ComboBoxItem Content="Remote" Tag="Remote" />
-                            <ComboBoxItem Content="Dynamic (SOCKS)" Tag="Dynamic" />
+                            <ComboBoxItem Content="{x:Bind h:Loc.T('사용 안 함', 'None')}" Tag="None" />
+                            <ComboBoxItem Content="{x:Bind h:Loc.T('로컬', 'Local')}" Tag="Local" />
+                            <ComboBoxItem Content="{x:Bind h:Loc.T('원격', 'Remote')}" Tag="Remote" />
+                            <ComboBoxItem Content="{x:Bind h:Loc.T('동적 (SOCKS)', 'Dynamic (SOCKS)')}" Tag="Dynamic" />
                         </ComboBox>
                         <StackPanel x:Name="ForwardingPanel" Spacing="8" Visibility="Collapsed">
                             <Grid ColumnSpacing="8">

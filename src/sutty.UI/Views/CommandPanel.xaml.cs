@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 using sutty.Command;
 using sutty.UI.Helpers;
 using sutty.UI.ViewModels;
@@ -63,6 +65,7 @@ namespace sutty.UI.Views
         public CommandPanel()
         {
             InitializeComponent();
+            _undoTimer.Tick += (_, _) => HideUndo();
             Load();
             Loaded += CommandPanel_Loaded;
             Unloaded += CommandPanel_Unloaded;
@@ -83,6 +86,7 @@ namespace sutty.UI.Views
             // WinUI can report a removal after the panel is on screen again.
             if (!_subscribed || IsLoaded)
                 return;
+            HideUndo();
             CommandStore.Changed -= CommandStore_Changed;
             _subscribed = false;
         }
@@ -204,11 +208,31 @@ namespace sutty.UI.Views
             NewNameBox.Focus(FocusState.Programmatic);
         }
 
+        private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(7) };
+        private Action? _undo;
+
+        private void HideUndo()
+        {
+            _undoTimer.Stop();
+            _undo = null;
+            DeletedLabel.Text = "";
+            UndoBar.Visibility = Visibility.Collapsed;
+        }
+
+        private async void Undo_Click(object sender, RoutedEventArgs e)
+        {
+            if (_undo is { } restore && await TryStoreAsync(restore)) HideUndo();
+        }
+
         private async void Delete_Click(object sender, RoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.DataContext is not CommandItemVm vm) return;
 
-            await TryStoreAsync(() => CommandStore.Delete(vm.Template.Id));
+            if (!await TryStoreAsync(() => _undo = CommandStore.DeleteWithUndo(vm.Template.Id))) return;
+            DeletedLabel.Text = Loc.T($"명령 삭제됨 · {vm.Name}", $"Deleted “{vm.Name}”");
+            UndoBar.Visibility = Visibility.Visible;
+            _undoTimer.Stop();
+            _undoTimer.Start();
         }
 
         private void Run_Click(object sender, RoutedEventArgs e)
@@ -227,6 +251,24 @@ namespace sutty.UI.Views
             }
         }
 
+        private TextBox? _composingArgument;
+
+        private void Argument_CompositionStarted(TextBox sender, TextCompositionStartedEventArgs args) =>
+            _composingArgument = sender;
+
+        private void Argument_CompositionEnded(TextBox sender, TextCompositionEndedEventArgs args) =>
+            _composingArgument = null;
+
+        private void Argument_KeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (e.Key != VirtualKey.Enter || ReferenceEquals(sender, _composingArgument) ||
+                sender is not TextBox { DataContext: CommandParamVm argument }) return;
+            e.Handled = true;
+            if (e.KeyStatus.WasKeyDown) return;
+            if (Items.FirstOrDefault(item => item.ShowParams && item.Params.Contains(argument)) is { } vm)
+                Execute(vm);
+        }
+
         private void Execute_Click(object sender, RoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.DataContext is CommandItemVm vm)
@@ -235,6 +277,7 @@ namespace sutty.UI.Views
 
         private async void Execute(CommandItemVm vm)
         {
+            if (!vm.HasAllArguments) return;
             string command;
             if (vm.Template.Id >= 0)
                 command = vm.BuildCommand();
