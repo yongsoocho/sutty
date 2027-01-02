@@ -19,6 +19,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Storage.Streams;
+using Windows.System;
 
 namespace sutty.UI.Controls;
 
@@ -37,7 +38,7 @@ public sealed class TerminalRendererControl : UserControl
     // page, and its first applied theme. No connection or sign-in is part of that.
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(20);
 
-    private readonly WebView2 _webView = new();
+    private readonly WebView2 _webView = new() { IsTabStop = false, IsHitTestVisible = false };
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _keyboardFocusTimer;
     private readonly Grid _root = new();
     private LoadingLogo? _loadingOverlay;
@@ -56,6 +57,11 @@ public sealed class TerminalRendererControl : UserControl
     private bool _failed;
     private TerminalBridgeMessage? _pendingOptions;
     private readonly TerminalHandoffInput _handoffInput = new();
+    // Selection can precede Loaded and the first OpenTerminalAsync. A retry gets a new identity.
+    private object? _shellAttempt = new();
+    private bool _shellStarted;
+    internal Func<bool> ShellOpen { private get; set; } = () => false;
+    private bool WaitingForInput => _handoffInput.Waiting;
     private readonly TerminalScreenCopy _screenCopy = new();
     private readonly TerminalPaste _paste = new();
     private ContentDialog? _pasteDialog;
@@ -189,7 +195,9 @@ public sealed class TerminalRendererControl : UserControl
 
     internal void RouteMoveKeys(TerminalRendererControl target, Func<TerminalRendererControl?> active)
     {
-        _moveTarget = new(_moveId, target, active);
+        var attempt = target._shellAttempt;
+        _moveTarget = new(_moveId, target, () =>
+            active() is { } current && ReferenceEquals(current._shellAttempt, attempt) ? current : null);
         // An edge or a quick return to this pane produces no blur.
         if (target == this)
             Post(new TerminalBridgeMessage { Type = "moveStay", Id = _moveId });
@@ -211,7 +219,7 @@ public sealed class TerminalRendererControl : UserControl
     internal bool AllowsFocus { get; set; } = true;
 
     private string? _suggestionShell;
-    private bool _suggestionTarget;
+    private bool _inputTarget;
     private long _suggestionRevision;
 
     internal void SetSuggestionShell(string? shell)
@@ -221,10 +229,11 @@ public sealed class TerminalRendererControl : UserControl
         UpdateSuggestions();
     }
 
-    internal void SetSuggestionTarget(bool active)
+    internal void SetInputTarget(bool active)
     {
-        if (_suggestionTarget == active) return;
-        _suggestionTarget = active;
+        if (_inputTarget == active) return;
+        _inputTarget = active;
+        if (!active) CancelHandoff();
         UpdateSuggestions();
     }
 
@@ -241,7 +250,7 @@ public sealed class TerminalRendererControl : UserControl
             Id = ++_suggestionRevision,
             Text = enabled ? _suggestionShell : null,
             Action = settings.AcceptInlineSuggestionShortcut,
-            Number = _suggestionTarget && IsLoaded ? 1 : 0,
+            Number = _inputTarget && IsLoaded ? 1 : 0,
         });
     }
 
@@ -262,7 +271,9 @@ public sealed class TerminalRendererControl : UserControl
         Unloaded += TerminalRendererControl_Unloaded;
         ActualThemeChanged += TerminalRendererControl_ActualThemeChanged;
         CharacterReceived += Control_CharacterReceived;
-        _webView.LostFocus += (_, _) => _handoffInput.Reset();
+        PreviewKeyDown += Control_PreviewKeyDown;
+        LostFocus += Control_LostFocus;
+        PointerPressed += (_, _) => { if (!_webView.IsHitTestVisible) FocusTerminal(); };
     }
 
     public event EventHandler<byte[]>? InputReceived;
@@ -336,8 +347,9 @@ public sealed class TerminalRendererControl : UserControl
         Unloaded -= TerminalRendererControl_Unloaded;
         ActualThemeChanged -= TerminalRendererControl_ActualThemeChanged;
         CharacterReceived -= Control_CharacterReceived;
-        _keyboardFocusTimer?.Stop();
-        _handoffInput.Reset();
+        PreviewKeyDown -= Control_PreviewKeyDown;
+        LostFocus -= Control_LostFocus;
+        CancelHandoff();
         _rendererReady = false;
         StopStartupTimer();
         RemoveLoadingLogo();
@@ -423,6 +435,13 @@ public sealed class TerminalRendererControl : UserControl
             return;
         }
 
+        if (_shellStarted || _shellAttempt is null)
+        {
+            CancelHandoff();
+            _shellAttempt = new();
+            _webView.IsTabStop = _webView.IsHitTestVisible = false;
+        }
+        _shellStarted = true;
         _output.Clear();
         _screenCopy.Cancel();
         InvalidatePaste(); // A paste still reading the clipboard belongs to the old shell.
@@ -479,22 +498,81 @@ public sealed class TerminalRendererControl : UserControl
         }
     }
 
-    // A shell or WebView can finish opening after Alt+2 or Alt+5. Only an explicit request
-    // (for example Ctrl+9) should move focus out of Hosts or the chat question then.
+    private bool OwnsKeyboard => _inputTarget && AllowsFocus && !IsClosed && !_failed &&
+        XamlRoot is { } root && FocusManager.GetFocusedElement(root) is { } focused &&
+        (ReferenceEquals(focused, this) || ReferenceEquals(focused, _webView));
+
+    internal void CancelHandoff()
+    {
+        _keyboardFocusTimer?.Stop();
+        _handoffInput.Reset();
+    }
+
+    private void Control_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!OwnsKeyboard) CancelHandoff();
+    }
+
+    internal void ShellEnded()
+    {
+        CancelHandoff();
+        _shellAttempt = null;
+        // Retained output stays available for selection and copy.
+        if (!IsClosed) _webView.IsTabStop = _webView.IsHitTestVisible = _rendererReady;
+    }
+
+    // Only showing the selected pane (or an explicit shortcut) can initiate a handover.
+    // A late ready message must never take the keyboard from a panel or dialog.
+    internal void FocusWhenShown()
+    {
+        if (XamlRoot is not { } root || !IsEnabled) return;
+        var focused = FocusManager.GetFocusedElement(root) as DependencyObject;
+        if (focused is null or PaneView or TabViewItem || OwnsKeyboard)
+        {
+            FocusTerminal();
+            return;
+        }
+        // Clicking a host explicitly hands off the search box until it is used again.
+        for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
+            if (element is HostListPanel { KeepsKeyboard: false })
+            {
+                FocusTerminal();
+                return;
+            }
+    }
+
     internal void FocusOnReady()
     {
-        if (IsClosed || !AllowsFocus || XamlRoot is not { } root) return;
-        for (var element = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject;
-             element is not null; element = VisualTreeHelper.GetParent(element))
+        if (IsClosed || _failed) return;
+        bool open = ShellOpen();
+        _webView.IsTabStop = _webView.IsHitTestVisible = _rendererReady && (open || _shellAttempt is null);
+        if (_shellAttempt is { } attempt &&
+            _handoffInput.TryFinish(attempt, OwnsKeyboard, _rendererReady, open, out var text))
         {
-            if (element is HostListPanel { KeepsKeyboard: true } or ChatWorkspace) return;
+            // The existing transports enter their ordered write path before returning to the UI.
+            if (text.Length > 0) ReceiveUserInput(text);
+            if (OwnsKeyboard && ReferenceEquals(attempt, _shellAttempt) && ShellOpen()) FocusPage();
         }
-        FocusTerminal();
     }
 
     public void FocusTerminal()
     {
-        if (IsClosed || !AllowsFocus) return;
+        if (IsClosed || _failed || !_inputTarget || !AllowsFocus || !IsEnabled) return;
+        if (_shellAttempt is { } attempt && (WaitingForInput || !_rendererReady || !ShellOpen()))
+        {
+            _keyboardFocusTimer?.Stop();
+            if (!OwnsKeyboard) Focus(FocusState.Programmatic);
+            if (!OwnsKeyboard) return;
+            _handoffInput.WaitFor(attempt);
+            FocusOnReady();
+            return;
+        }
+        if (_rendererReady) FocusPage();
+    }
+
+    private void FocusPage()
+    {
+        _webView.IsTabStop = _webView.IsHitTestVisible = true;
         // Moving a focus that is already right would drop the keys typed meanwhile.
         if (!HasPageKeyboard())
         {
@@ -503,8 +581,7 @@ public sealed class TerminalRendererControl : UserControl
             // keyboard focus. Focusing this wrapper alone leaves a steady outline cursor.
             _webView.Focus(FocusState.Programmatic);
         }
-        if (_rendererReady)
-            Post(new TerminalBridgeMessage { Type = "focus" });
+        Post(new TerminalBridgeMessage { Type = "focus" });
         ConfirmKeyboardFocus(5);
     }
 
@@ -520,33 +597,61 @@ public sealed class TerminalRendererControl : UserControl
         return name.AsSpan(0, length).StartsWith("Chrome_WidgetWin");
     }
 
+    private static bool IsDown(VirtualKey key) =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    private void Control_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (!WaitingForInput || !OwnsKeyboard) return;
+        if (args.Key is VirtualKey.Shift or VirtualKey.Control or VirtualKey.Menu
+            or VirtualKey.LeftShift or VirtualKey.RightShift or VirtualKey.LeftControl or VirtualKey.RightControl
+            or VirtualKey.LeftMenu or VirtualKey.RightMenu) return;
+        // Ctrl combinations need not produce CharacterReceived. Keep AltGr printable.
+        if (IsDown(VirtualKey.Control) != IsDown(VirtualKey.Menu) ||
+            args.Key is VirtualKey.Enter or VirtualKey.Tab or VirtualKey.Escape or VirtualKey.Back
+                or VirtualKey.Delete or VirtualKey.Insert or VirtualKey.Left or VirtualKey.Right
+                or VirtualKey.Up or VirtualKey.Down or VirtualKey.Home or VirtualKey.End
+                or VirtualKey.PageUp or VirtualKey.PageDown or >= VirtualKey.F1 and <= VirtualKey.F24)
+        {
+            _handoffInput.StopCollecting();
+            if (args.Key is VirtualKey.Tab or VirtualKey.Enter or VirtualKey.Escape or VirtualKey.Back)
+                args.Handled = true;
+        }
+    }
+
     /// <summary>
     /// WinUI moves its focus here at once, but Windows hands the keyboard to the page a moment
     /// later. A character typed in between arrives at this control and never at the page (#172).
     /// Windows gives each key to one window, so a key taken here cannot also reach the page.
     /// Limited to a handover this control asked for, in the pane in use, while it still has the
-    /// focus. The timer that confirms the handover also ends it. IsLoaded is not a condition: the
+    /// focus. Only the final page handover uses the timer. IsLoaded is not a condition: the
     /// first key can arrive before WinUI dispatches Loaded.
     /// </summary>
     private void Control_CharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs args)
     {
-        if (IsClosed || _failed || !_rendererReady || !AllowsFocus ||
-            _keyboardFocusTimer is not { IsRunning: true } || XamlRoot is not { } root ||
-            FocusManager.GetFocusedElement(root) is not { } focused ||
-            !(ReferenceEquals(focused, _webView) || ReferenceEquals(focused, this)))
+        if (!OwnsKeyboard || (!WaitingForInput && _keyboardFocusTimer is not { IsRunning: true }))
         {
             _handoffInput.Reset();
             return;
         }
         args.Handled = true;
-        if (_handoffInput.Take(args.Character, IsDown(Windows.System.VirtualKey.Control),
-                IsDown(Windows.System.VirtualKey.Menu), IsDown(Windows.System.VirtualKey.Shift),
+        if (_handoffInput.Take(args.Character, IsDown(VirtualKey.Control),
+                IsDown(VirtualKey.Menu), IsDown(VirtualKey.Shift),
                 _pendingOptions?.BackspaceControlH == true) is { } text)
             ReceiveUserInput(text);
+    }
 
-        static bool IsDown(Windows.System.VirtualKey key) =>
-            Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
-                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+    // A committed keystroke can still arrive via the previous pane's validated move route.
+    private void ReceiveMoveKey(string text)
+    {
+        if (!_inputTarget) return;
+        if (WaitingForInput && OwnsKeyboard)
+        {
+            foreach (var character in text)
+                _handoffInput.Take(character, false, false, false, false);
+        }
+        else if (!WaitingForInput && _rendererReady && ShellOpen()) ReceiveUserInput(text);
     }
 
     private void ReceiveUserInput(string text)
@@ -578,6 +683,7 @@ public sealed class TerminalRendererControl : UserControl
         timer.IsRepeating = false;
         timer.Tick += (_, _) =>
         {
+            if (timer != _keyboardFocusTimer || WaitingForInput || !_inputTarget) return;
             _handoffInput.Reset();
             if (IsClosed || !AllowsFocus || XamlRoot is not { } root ||
                 !ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root), _webView))
@@ -619,6 +725,7 @@ public sealed class TerminalRendererControl : UserControl
 
     private void TerminalRendererControl_Unloaded(object sender, RoutedEventArgs e)
     {
+        CancelHandoff();
         UpdateSuggestions();
         InvalidatePaste();
         _screenCopy.Cancel();
@@ -630,6 +737,7 @@ public sealed class TerminalRendererControl : UserControl
     private async void TerminalRendererControl_Loaded(object sender, RoutedEventArgs e)
     {
         if (IsClosed) return;
+        FocusWhenShown();
         // Also restarts the limit for a start-up that was interrupted by leaving the tab.
         if (!_failed)
             StartStartupTimer();
@@ -772,11 +880,11 @@ public sealed class TerminalRendererControl : UserControl
                 case "moveKey":
                     if (message.Data is { Length: > 0 and <= TerminalPaste.MaxInputLength } &&
                         _moveTarget?.Resolve(message.Id) is { IsClosed: false, IsLoaded: true, _failed: false } target)
-                        target.ReceiveUserInput(message.Data);
+                        target.ReceiveMoveKey(message.Data);
                     break;
 
                 case "acceptSuggestion":
-                    if (message.Id == _suggestionRevision && _suggestionTarget && _suggestionShell != null &&
+                    if (message.Id == _suggestionRevision && _inputTarget && _suggestionShell != null &&
                         AllowsFocus && CanCapture && HasPageKeyboard() && !_resetPending && _inFlightId == 0 &&
                         SettingsService.Current is { TerminalInlineSuggestions: true, TerminalScreenReaderMode: false } &&
                         message.Data is { Length: > 0 and <= 4096 } suffix &&
@@ -972,6 +1080,7 @@ public sealed class TerminalRendererControl : UserControl
             return;
 
         _failed = true;
+        CancelHandoff();
         _rendererReady = false;
         StopStartupTimer();
         RemoveLoadingLogo();

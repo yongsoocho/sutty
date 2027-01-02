@@ -2544,11 +2544,13 @@ namespace sutty.UI.Views
         // knows whether the PTY is currently running an alternate-screen application.
         private bool TerminalRendererHasFocus()
         {
-            for (var element = FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;
+            var focused = FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;
+            for (var element = focused;
                  element is not null;
                  element = VisualTreeHelper.GetParent(element))
             {
-                if (element is TerminalRendererControl) return true;
+                // While WinUI keeps the keyboard for startup, it also owns app shortcuts.
+                if (element is TerminalRendererControl) return !ReferenceEquals(element, focused);
             }
             return false;
         }

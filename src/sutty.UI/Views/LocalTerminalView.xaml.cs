@@ -122,6 +122,7 @@ public sealed partial class LocalTerminalView : UserControl
         ShellKind = shellKind;
         InitializeComponent();
         TerminalSurface.UsesConPty = Terminal is WindowsConPtyTerminal;
+        TerminalSurface.ShellOpen = () => Volatile.Read(ref _closed) == 0 && Terminal.TerminalState == TerminalState.Open;
         SizeChanged += (_, args) =>
         {
             StatusPill.Visibility = args.NewSize.Width < 460 ? Visibility.Collapsed : Visibility.Visible;
@@ -346,7 +347,9 @@ public sealed partial class LocalTerminalView : UserControl
             // Say why, in the tab. A tooltip on the status alone is easy to miss.
             if (IsTelnet && state == TerminalState.Failed)
                 TerminalSurface.Write(Encoding.UTF8.GetBytes($"\r\n[sutty: {TelnetFailure()}]\r\n"));
-            if (state == TerminalState.Open)
+            if (state is TerminalState.Closed or TerminalState.Failed && Terminal.TerminalState == state)
+                TerminalSurface.ShellEnded();
+            else if (state == TerminalState.Open)
                 TerminalSurface.FocusOnReady();
         });
     }
@@ -423,10 +426,12 @@ public sealed partial class LocalTerminalView : UserControl
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
         {
+            TerminalSurface.ShellEnded();
             // The owning tab is closing.
         }
         catch (Exception error)
         {
+            TerminalSurface.ShellEnded();
             Debug.WriteLine($"Local terminal open failed: {error}");
             UpdateTerminalStatus(Terminal.TerminalState);
         }
@@ -623,7 +628,6 @@ public sealed partial class LocalTerminalView : UserControl
             return;
 
         _requestedTerminalSize = TerminalSurface.ViewportSize;
-        TerminalSurface.FocusOnReady();
         _ = EnsureTerminalStartedAsync();
     }
 
