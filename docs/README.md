@@ -9,7 +9,7 @@
 | [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | 최신 확정 제품 범위, 공통 기능·UX·기본값·플랫폼 차이, 미확정 사항, QA/CI 원칙 |
 | [ui/README.md](ui/README.md) | 공통 UI 표준 화면(R23): 화면별 승인 스크린샷, 시각 기준 및 플랫폼 예외 관리. PRODUCT_SPEC의 보조 자료, 별도 기획 아님 |
 | [PLANNING_HISTORY.md](PLANNING_HISTORY.md) | Alpha 1부터 현재까지 버전별 기획·결정일·태그 커밋·이슈/PR 출처, 변경/대체 및 향후 목표 기록. 최신 기획의 근거이며 독립 명세 아님 |
-| [터미널 입력과 화면 재설정·사전 검사](proposals/2027-01-02-terminal-follow-up.md) | #424·#428·#423 구현 순서, 재현 조건, 통과 기준과 이슈별 Codex 프롬프트. 승인 기준은 R05·R06·R17 |
+| [터미널 입력과 화면 재설정·사전 검사](proposals/2027-01-02-terminal-follow-up.md) | #424·#428·#423 수정 전후 결과, 자동 검사와 실기 QA 대기 항목, 이슈별 작업 지시. 승인 기준은 R05·R06·R17 |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | 기존 요구사항 ID와 구현·검증 추적. 최신 기획과 충돌 시 PRODUCT_SPEC 우선, 상태는 실제 검증에 맞춰 변경 |
 | [KEYBOARD_SHORTCUTS.md](KEYBOARD_SHORTCUTS.md) · [DAILY_WORKFLOW.md](DAILY_WORKFLOW.md) · [AI_ASSISTANT.md](AI_ASSISTANT.md) · [THEMES.md](THEMES.md) | 기능별 사용자 가이드/참고 |
 | [macOS/FEATURE_PARITY.md](../macOS/FEATURE_PARITY.md) · [macOS/README.md](../macOS/README.md) | 플랫폼 구현 차이·빌드 및 검증 상태, 별도 제품 기획 아님 |

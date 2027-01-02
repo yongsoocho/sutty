@@ -24,6 +24,8 @@
 | R06 · TERM-002·TERM-011 · [#428](https://github.com/yongsoocho/sutty/issues/428) | 이전 셸에서 숨긴 커서와 바뀐 색이 남아 새 셸의 표시와 추천에 영향을 준다. 화면 재설정 때 복원하는 범위를 넓히고 현재 셸의 제어와 끊긴 화면 보존은 유지한다. |
 | R17 §5 · TERM-011 · [#423](https://github.com/yongsoocho/sutty/issues/423) | 앞쪽 옵션으로 인해 고정 위치의 금지 조합 검사가 누락되는 문제를 막도록 작성 규칙을 보완한다. 기존 P02와 일반 운영 명령의 직접 입력은 유지한다. |
 
+2027-01-02 KST · [Draft #438](https://github.com/yongsoocho/sutty/pull/438)에 Windows 입력·화면 재설정과 공통 사전 생성 검사를 구현했다. [자동 검사 결과와 남은 실기 확인](proposals/2027-01-02-terminal-follow-up.md#verification)을 기록했다. 병합, Windows 실기와 실제 SSH QA, macOS 확인, 버전 태그와 출시는 별도다.
+
 ### 2027-01-01 KST · 첫 사용과 표시 · [#430](https://github.com/yongsoocho/sutty/issues/430) · [#433](https://github.com/yongsoocho/sutty/pull/433)
 
 소유자 결정. Standard 공통, Windows 선행, macOS 후속, 목표 버전 미정. [§6·8·10](PRODUCT_SPEC.md) R05·R06·R13·R14·R27. 첫 연결에서 저장과 재시도를 찾기 쉽도록 1(가져오기 제외)·2~5를 승인했다. 빈 목록 한 줄, 접속 성공 후에만 편집 저장, 취소·실패 시 별도 오류 창을 대체한다. 7·10~16 승인으로 명령 삭제를 되돌릴 수 있고 범례와 삭제 동작이 분리된다. 6의 별도 결과 화면은 폐기하고 활성 셸에 직접 전달한다. 인자를 채운 뒤 Enter 실행을 지원한다. 8·9는 폐기하고 현행 유지. 17은 일괄 한국어 기본값을 OS 표시 언어에 따른 최초 선택으로 변경한다. 기존 언어 선택을 보존한다. 구현 병합, 소유자 실기 QA 및 배포는 별도다.
