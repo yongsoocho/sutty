@@ -54,8 +54,10 @@ jobs:
 
   macos:
     needs: scope
-    if: needs.scope.outputs.macos == 'true' && github.event_name == 'workflow_dispatch'
+    if: needs.scope.outputs.macos == 'true'
     uses: ./.github/workflows/macos-ci.yml
+    secrets:
+      M2_DISPATCH: ${{ secrets.M2_DISPATCH }}
 
   required:
     name: Governance guards
