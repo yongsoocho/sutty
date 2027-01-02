@@ -116,6 +116,7 @@
     "findmnt",
     "vmstat 1 5",
     "iostat -x 1 3",
+    "mpstat -P ALL",
     "mpstat -P ALL 1 3",
     "sar -u 1 3",
     "sar -r 1 3",
@@ -137,6 +138,7 @@
     "journalctl --disk-usage",
     "journalctl --list-boots",
     "journalctl -b -1",
+    "journalctl -n 100",
     "systemctl status ",
     "systemctl list-units --failed",
     "systemctl list-units --type=service",
@@ -257,6 +259,7 @@
     "openstack stack list",
     "openstack volume show ",
     "git status",
+    "git log --oneline",
     "git log --oneline -20",
     "git diff",
     "git branch -a",
@@ -1606,6 +1609,14 @@
     "mlflow ui",
     "mlflow server",
     "mlflow models serve -m "
+   ],
+   "pipeFilters": [
+    "grep ",
+    "sort -rn",
+    "uniq -c",
+    "wc -l",
+    "head -20",
+    "tail -50"
    ]
   },
   "powershell": {

@@ -280,6 +280,15 @@ function compile(source) {
       lookup: lists.lookup,
       change: lists.change
     };
+    if (set.pipeFilters !== undefined) {
+      const rows = set.pipeFilters;
+      if (family !== 'unix' || !Array.isArray(rows) || !rows.every(search.isUnixPipeFilter) ||
+          new Set(rows).size !== rows.length) {
+        problems.push(family + ': pipeFilters must be unique, approved Unix lookup filters');
+      } else {
+        data.sets[family].pipeFilters = rows;
+      }
+    }
   }
   return { data, problems };
 }

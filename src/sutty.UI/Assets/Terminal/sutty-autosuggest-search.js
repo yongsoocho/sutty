@@ -24,6 +24,12 @@
   const pipeFilters = new Set(['grep', 'head', 'tail', 'sort', 'uniq', 'wc', 'less', 'more', 'findstr', 'find',
     'select-string', 'sort-object', 'select-object', 'measure-object', 'format-table', 'format-list']);
 
+  // Validate the entire filter, including its arguments, at build time and on load.
+  // The dictionary determines which of these reviewed forms are actually available.
+  function isUnixPipeFilter(text) {
+    return typeof text === 'string' && /^(?:grep |sort -rn|uniq -c|wc -l|head -20|tail -50)$/.test(text);
+  }
+
   function isUsableEntry(text) {
     if (typeof text !== 'string' || text.length < minimumInput ||
         !printable.test(text) || unsafe.test(text) || text[0] === ' ' || text.includes('  ')) return false;
@@ -51,7 +57,21 @@
     // changes something is never the answer while a lookup also continues the input.
     const lists = [list(set && set.lookup), list(set && set.change)];
     const names = new Set(lists.flat().map(row => row.name));
-    return { ignoreCase, fold, known, lists, names, sudo: !!set && set.sudo === true };
+    const filters = name === 'unix' && Array.isArray(set?.pipeFilters)
+      ? set.pipeFilters.filter(isUnixPipeFilter) : [];
+    return { ignoreCase, fold, known, lists, names, filters, sudo: !!set && set.sudo === true };
+  }
+
+  // Only complete the last filter. Never put the user's pipeline into the candidate.
+  function suggestFilter(index, typed) {
+    if (!index.filters?.length || !typed.includes('|') || unsafe.test(typed) ||
+        /[(){}$#]/.test(typed) || /^sudo(?: |$)/.test(typed)) return null;
+    const stages = typed.split('|');
+    const tail = stages.pop().trimStart();
+    if (tail.length < minimumInput || stages.some(stage => !stage.trim())) return null;
+    const entry = index.filters.find(text => text.startsWith(tail));
+    const suffix = entry?.slice(tail.length);
+    return suffix?.trim() ? { entry, suffix, change: false } : null;
   }
 
   // input: what is on the input line after the prompt, exactly as shown.
@@ -95,8 +115,8 @@
       const found = index.lists[at].find(continues);
       if (found) return { entry: found.text, suffix: rest(found.text), change: at === 1 };
     }
-    return null;
+    return suggestFilter(index, typed);
   }
 
-  return { createIndex, suggest, isUsableEntry, minimumInput };
+  return { createIndex, suggest, isUsableEntry, isUnixPipeFilter, minimumInput };
 }));

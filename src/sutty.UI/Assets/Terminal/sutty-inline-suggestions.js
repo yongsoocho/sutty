@@ -26,7 +26,9 @@
     const indexes = new Map();
     let shell, index, fixed, shortcut, revision, active, held;
     let pending, shown;
-    let waitingForPrompt = false;
+    // A redraw of the same empty row can precede a delayed paste or shell completion.
+    // After Enter or Ctrl+C even the same row may hold a fresh prompt.
+    let pausedRow = null;
 
     function hide() {
       const old = shown;
@@ -37,14 +39,20 @@
     function cancel() {
       // After an interrupted edit, an old echo can reach the exact column expected
       // by the next keys. Only output can establish an empty prompt again.
-      if (pending) waitingForPrompt = true;
+      if (pending) pausedRow = pending.row;
       pending = null;
       hide();
     }
 
+    function pause() {
+      cancel();
+      const buffer = term.buffer.active;
+      pausedRow = buffer.baseY + buffer.cursorY;
+    }
+
     function reset() {
       cancel();
-      waitingForPrompt = false;
+      pausedRow = null;
       fixed = null;
     }
 
@@ -61,7 +69,8 @@
 
     function configure(message) {
       cancel();
-      if (shell !== message.text) reset();
+      // A settings toggle is not a new connection. Input sent while disabled can still be in flight.
+      if (shell !== message.text) fixed = null;
       shell = message.text;
       revision = message.id;
       shortcut = host.parseShortcut('accept', message.action);
@@ -99,7 +108,7 @@
     // Count outstanding one-cell edits, never their text. A partial SSH write must not
     // offer the shorter prefix while the cursor is still behind the user's last key.
     function typed(delta) {
-      if (!active || waitingForPrompt) return;
+      if (!active || pausedRow !== null) return;
       const line = current();
       const previous = shown?.match || pending?.previous;
       hide();
@@ -129,12 +138,11 @@
     }
 
     function written() {
-      if (!active || (!pending && fixed && !waitingForPrompt)) return;
+      if (!active || (!pending && fixed && pausedRow === null)) return;
       const line = current();
       if (pending && !samePrompt(line, pending)) cancel();
-      if (waitingForPrompt && line && !line.input && !line.occupied && !term._core?.coreService?.isCursorHidden) {
-        waitingForPrompt = false;
-      }
+      if (pausedRow !== null && line && line.row !== pausedRow && !line.input &&
+          !line.occupied && !term._core?.coreService?.isCursorHidden) pausedRow = null;
       if (!pending) return;
       // Local shells may hide the cursor, erase their own prediction and redraw in
       // separate writes. Only the final, visible row can have space for our suffix.
@@ -142,7 +150,7 @@
       if (pending.delta > 0 ? line.x < pending.x : line.x > pending.x) return;
       const edit = pending;
       pending = null;
-      if (line.occupied || line.x !== edit.x || line.input === edit.input) return;
+      if (edit.accepted || line.occupied || line.x !== edit.x || line.input === edit.input) return;
       const match = search.suggest(index, line.input, edit.previous);
       if (!match || line.x + match.suffix.length > term.cols) return;
       const row = term.buffer.active.getLine(line.row);
@@ -188,7 +196,12 @@
           event.altKey === shortcut.alt && event.shiftKey === shortcut.shift) {
         const item = shown;
         if (!event.isTrusted || event.repeat || !item?.painted || !visible(item)) return cancel();
-        cancel();
+        hide();
+        // Count the accepted ASCII cells. Only a subsequent direct edit may request another match.
+        pending = {
+          row: item.row, y: item.y, prefix: item.prefix,
+          x: item.x + item.match.suffix.length, delta: 1, accepted: true
+        };
         held = code;
         host.accept(item.match.suffix, revision);
         return true;
@@ -205,12 +218,20 @@
     }, true);
     window.addEventListener('blur', () => { held = null; cancel(); });
     document.addEventListener('visibilitychange', cancel);
-    for (const name of ['blur', 'paste', 'compositionstart', 'pointerdown', 'wheel']) {
+    // Observe keys actually sent by the terminal, not app shortcuts or search-box input.
+    term.onKey(safe(({ key }) => {
+      if (key === '\r' || key === '\x03') {
+        cancel();
+        pausedRow = -1;
+      } else if (!active || !/^[ -~\x7f]$/.test(key)) pause();
+    }));
+    for (const name of ['paste', 'compositionstart']) term.element.addEventListener(name, safe(pause), true);
+    for (const name of ['blur', 'pointerdown', 'wheel']) {
       term.element.addEventListener(name, cancel, true);
     }
     term.onSelectionChange(cancel);
     term.onScroll(cancel);
     term.onResize(cancel);
-    return { configure: safe(configure), reset, cancel, key: safe(key), writing: hide, written: safe(written) };
+    return { configure: safe(configure), reset, cancel, pause: safe(pause), key: safe(key), writing: hide, written: safe(written) };
   };
 }());
