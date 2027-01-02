@@ -82,13 +82,13 @@ public sealed partial class MainWindow
 
             // Before anything is shown again: a terminal asks for the keyboard when it loads.
             var split = _panes.PaneCount > 1;
-            var suggestionTarget = _tabDrag.IsActive ? null : ActiveTerminal();
+            var inputTarget = _tabDrag.IsActive ? null : ActiveTerminal();
             foreach (var tab in OpenTabs)
             {
                 if (TerminalOf(tab) is { } terminal)
                 {
                     terminal.AllowsFocus = _panes.PaneOf(tab) == _panes.ActivePane;
-                    terminal.SetSuggestionTarget(terminal == suggestionTarget);
+                    terminal.SetInputTarget(ReferenceEquals(terminal, inputTarget));
                     terminal.SetPaneNavigation(split);
                 }
             }
@@ -303,10 +303,16 @@ public sealed partial class MainWindow
     /// </summary>
     private void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
     {
-        if (args.WindowActivationState == WindowActivationState.Deactivated || _windowClosing ||
+        if (args.WindowActivationState == WindowActivationState.Deactivated)
+        {
+            ActiveTerminal()?.CancelHandoff();
+            return;
+        }
+        if (_windowClosing ||
             !_shellState.IsSessionContentVisible || Root.XamlRoot is not { } root ||
             VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0) return;
-        if (FocusManager.GetFocusedElement(root) is not DependencyObject focused || IsInside(Root, focused))
+        if (FocusManager.GetFocusedElement(root) is not DependencyObject focused || IsInside(Root, focused) ||
+            ReferenceEquals(focused, ActiveTerminal()))
             FocusActivePane();
     }
 
@@ -546,7 +552,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        ActiveTerminal()?.SetSuggestionTarget(false);
+        ActiveTerminal()?.SetInputTarget(false);
         // TabDragCompleted has no DataPackage. Bind the handler to this start and
         // allow only one outstanding native drag, even after Escape.
         var timer = DispatcherQueue.CreateTimer();
@@ -578,7 +584,7 @@ public sealed partial class MainWindow
             if (_endTabDrag != End) return;
             _endTabDrag = null;
             _tabDrag.Cancel(operation);
-            ActiveTerminal()?.SetSuggestionTarget(true);
+            ActiveTerminal()?.SetInputTarget(true);
             timer.Stop();
             timer.Tick -= Tick;
             sender.TabDragCompleted -= Completed;

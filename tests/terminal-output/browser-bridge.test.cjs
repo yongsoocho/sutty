@@ -79,6 +79,7 @@ async function fixture() {
     await send({ type: 'write', id: writeId, data: Buffer.from(data).toString('base64') });
     await page.waitForFunction(id => window.__suttyTest.messages.some(
       message => message.type === 'writeComplete' && message.id === id), writeId);
+    return writeId;
   };
   const input = data => page.evaluate(data => window.__suttyTest.terminal.input(data, true), data);
   const copy = async () => {
@@ -173,6 +174,7 @@ test('inline suggestions continue short commands and pipelines only after new in
       ['git l', 'og --oneline', ' ', '-20'],
       ['mp', 'stat -P ALL', ' ', '1 3'],
       ['journalctl -n', ' 100', ' | gr', 'ep '],
+      ['ps -ef | grep nginx | wc', ' -l', ' | gr', 'ep '],
       ['ps -ef | grep nginx | so', 'rt -rn', ' | un', 'iq -c']
     ]) {
       await f.write('\r\nuser@host:~$ ');
@@ -1347,6 +1349,91 @@ test('the copy button sends only the rows on show and reports a blank screen as 
     }
   } finally { await f.close(); }
 });
+
+for (const [scenario, hideOld, firstOutput, enabled = true] of [
+  ['ordinary shells', false, ''],
+  ['hidden cursor followed by plain output', true, ''],
+  ['explicit show in the new shell', true, '\x1b[?25h'],
+  ['explicit hide in the new shell', false, '\x1b[?25l'],
+  ['suggestions off, light theme and repeated reset', true, '', false],
+  ['output loss notice and new shell colors', true, '\x1b[?25l\x1b]10;#abcdef\x07\x1b]11;#123456\x07\x1b]4;1;#456789\x07']
+]) {
+  test('shell reset restores local display: ' + scenario, { skip: !chromium }, async () => {
+    const f = await fixture();
+    const keys = f.page.keyboard;
+    const frames = () => f.page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const colors = () => f.page.evaluate(() => {
+      const c = window.__suttyTest.terminal._core._themeService.colors;
+      return [c.foreground, c.background, c.ansi[1]].map(color => color.rgba >>> 8);
+    });
+    const configure = text => f.send({ type: 'suggestions', id: 9, text, number: 1, action: 'Ctrl+Semicolon' });
+    const ghost = f.page.locator('.sutty-ghost');
+    const cursor = f.page.locator('.xterm-rows .xterm-cursor');
+    const changed = firstOutput.includes(']10;');
+    const hidden = firstOutput.startsWith('\x1b[?25l');
+    const notice = changed || !enabled ? 'output lost\r\n' : '';
+    try {
+      await f.send({ type: 'options', cursorBlink: enabled, cursorStyle: 'underline', contrastCorrection: enabled,
+        theme: enabled ? { foreground: '#ccddee', background: '#101820', red: '#ff7777' }
+          : { foreground: '#224466', background: '#f0f8ff', red: '#bb2222' } });
+      await f.send({ type: 'focus' });
+      await configure(enabled ? 'unix' : null);
+      await f.write('user@host:~$ ');
+      await keys.type('df');
+      await f.write('df');
+      await frames();
+      assert.equal(await cursor.count(), 1);
+      assert.deepEqual(await ghost.allTextContents(), enabled ? [' -h'] : []);
+      const baseline = await colors();
+      await f.write((hideOld ? '\x1b[?25l' : '') +
+        '\x1b]10;#aa1122\x07\x1b]11;#112233\x07\x1b]4;1;#334455\x07');
+      await configure(null);
+      await frames();
+      assert.deepEqual(await colors(), [0xaa1122, 0x112233, 0x334455]);
+      assert.equal(await cursor.count(), hideOld ? 0 : 1);
+      assert.equal((await f.copy()).trim(), 'user@host:~$ df', 'disconnected screen is still readable');
+      await f.page.evaluate(() => {
+        const state = window.__suttyTest;
+        state.messages.length = 0;
+        state.passed = 0;
+        state.terminal.textarea.addEventListener('keydown', e => {
+          if (e.code === 'Semicolon' && e.ctrlKey) state.passed++;
+        }, true);
+      });
+      if (!enabled) await f.send({ type: 'reset' });
+      await f.send({ type: 'reset', text: notice });
+      await configure(enabled ? 'unix' : null);
+      await f.send({ type: 'focus' });
+      const firstId = await f.write(firstOutput + 'user@host:/tmp$ ');
+      await frames();
+      const events = await f.page.evaluate(() => window.__suttyTest.messages
+        .filter(m => ['input', 'binaryInput', 'moveKey', 'acceptSuggestion', 'writeComplete'].includes(m.type))
+        .map(m => [m.type, m.id]));
+      assert.deepEqual(events, [['writeComplete', firstId]], 'only the first output is acknowledged, no input');
+      assert.deepEqual(await f.page.evaluate(() => {
+        const options = window.__suttyTest.terminal.options;
+        return [options.cursorStyle, options.cursorBlink, options.minimumContrastRatio];
+      }), ['underline', enabled, enabled ? 3 : 1]);
+      await keys.type('df');
+      await f.write('df');
+      await frames();
+      assert.equal((await f.copy()).trim(), notice + 'user@host:/tmp$ df');
+      const visible = enabled && !hidden;
+      const screen = { cursor: await cursor.count(), suffix: await ghost.allTextContents(), colors: await colors() };
+      await keys.press('Control+Semicolon');
+      const result = await f.page.evaluate(() => {
+        const { messages, passed } = window.__suttyTest;
+        return { passed, accepted: messages.filter(m => m.type === 'acceptSuggestion').map(m => m.data) };
+      });
+      assert.deepEqual({ ...screen, ...result }, {
+        cursor: hidden ? 0 : 1, suffix: visible ? [' -h'] : [],
+        colors: changed ? [0xabcdef, 0x123456, 0x456789] : baseline,
+        passed: visible ? 0 : 1, accepted: visible ? [' -h'] : []
+      });
+    } finally { await f.close(); }
+  });
+}
 
 test('selected cursor shape survives shell DECSCUSR and terminal reset', { skip: !chromium }, async () => {
   const f = await fixture();

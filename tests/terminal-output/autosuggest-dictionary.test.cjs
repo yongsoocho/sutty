@@ -131,6 +131,51 @@ test('a slot ends the offered text and fixed text after it is refused', () => {
   }
 });
 
+for (const kind of [undefined, 'change']) {
+  test('leading options cannot hide a subcommand or a slot in ' + (kind || 'lookup'), () => {
+    // Synthetic dictionary rows only. Check both the diagnostic and the generated lists.
+    const cases = [
+      ['systemctl', '--no-pager reboot'], ['systemctl', '--no-pager poweroff'],
+      ['systemctl', '--no-pager suspend'], ['systemctl', '--no-pager {unit}'],
+      ['virsh', '--quiet shutdown {guest}'], ['openstack', '--debug server reboot {name}'],
+      ['aws', '--profile demo ec2 stop-instances'], ['az', '--debug vm stop'],
+      ['git', '--no-pager reset --hard'], ['gcloud', '--quiet compute instances stop {name}'],
+      ['oci', '--debug compute instance terminate'], ['vagrant', '--debug halt'], ['nova', '--debug reboot'],
+      ['kubeadm', '--v=1 reset'], ['nft', '-n flush ruleset'], ['ufw', '--dry-run reset'],
+      ['ceph', '-s osd purge'], ['kubectl', '--context demo delete ns {name}'],
+      ['oc', '--context=demo delete node {name}'], ['docker', '--debug rm -f {container}'],
+      ['podman', '--debug compose down -v'], ['nerdctl', '--debug rmi -f {image}'],
+      ['buildah', '--debug {subcommand}'], ['crictl', '-D {subcommand}'],
+      ['hdfs', '--config demo dfs -ls {path}'], ['hadoop', '--config demo fs -ls {path}'],
+      ['terraform', '-chdir=demo refresh'], ['tofu', '-chdir=demo state rm {name}']
+    ];
+    const commands = cases.map(([cmd, tail]) => ({ cmd, tails: [tail] }));
+    const { data, problems } = build.compile(source([{ group: 'test', kind, commands }]));
+    assert.deepEqual(data.sets.unix.lookup, []);
+    assert.deepEqual(data.sets.unix.change, []);
+    assert.equal(problems.length, cases.length);
+    for (const problem of problems) assert.match(problem, /option before the subcommand/);
+  });
+}
+
+test('standalone options, name guards, ordinary lookups and targeted service operations keep their rules', () => {
+  const { data, problems } = build.compile(source([
+    { group: 'read', commands: [
+      { cmd: 'aws', tails: ['--version'] }, { cmd: 'oci', tails: ['--version'] },
+      { cmd: 'ceph', tails: ['-s'] }, { cmd: 'df', tails: ['-h'] }, { cmd: 'last', tails: ['-x reboot'] },
+      { cmd: 'virsh', tails: ['list --all'] }, { cmd: 'openstack', tails: ['server list'] },
+      { cmd: 'kubectl', tails: ['{subcommand}', 'get pods -o wide'] }
+    ] },
+    { group: 'operations', kind: 'change', commands: [{ cmd: 'systemctl', tails: ['restart {unit}'] }] }
+  ]));
+  assert.deepEqual(problems, []);
+  assert.deepEqual(data.sets.unix.lookup, ['aws --version', 'oci --version', 'ceph -s', 'df -h', 'last -x reboot',
+    'virsh list --all', 'openstack server list', 'kubectl ', 'kubectl get pods -o wide']);
+  assert.deepEqual(data.sets.unix.change, ['systemctl restart ']);
+  assert.ok(refused('systemctl', 'restart {unit}'));
+  for (const kind of [undefined, 'change']) assert.ok(refused('aws', '--force', kind));
+});
+
 test('catastrophic commands, forced or widened forms and joining syntax are refused in every group', () => {
   const cases = [
     ['rm', '-rf {path}'], ['rm', '{file}'], ['dd', 'if={file}'], ['mkfs.ext4', '{device}'], ['kill', '-9 {pid}'],

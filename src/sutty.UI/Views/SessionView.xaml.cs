@@ -113,6 +113,7 @@ namespace sutty.UI.Views
             var user = string.IsNullOrWhiteSpace(session.Info.Username) ? "root" : session.Info.Username;
             _prompt = $"{user}@{session.Info.Host}";
             InitializeComponent();
+            TerminalSurface.ShellOpen = () => !IsDetached && Session.State == SessionState.Connected && HasOpenInteractiveTerminal;
 
             ReloadSavedCommandSuggestions();
 
@@ -290,7 +291,9 @@ namespace sutty.UI.Views
                 UpdateTerminalStatus(state);
                 UpdateStatusPill(ShownState);
                 UpdateReconnectAction(ShownState);
-                if (state == TerminalState.Open)
+                if (state is TerminalState.Closed or TerminalState.Failed && Session.TerminalState == state)
+                    TerminalSurface.ShellEnded();
+                else if (state == TerminalState.Open)
                     TerminalSurface.FocusOnReady();
             });
         }
@@ -503,6 +506,8 @@ namespace sutty.UI.Views
         {
             if (IsDetached) return;
             TerminalSurface.SetConnecting(state == SessionState.Connecting);
+            if (state is SessionState.Disconnecting or SessionState.Disconnected or SessionState.Failed)
+                TerminalSurface.ShellEnded();
             var info = Session.Info;
 
             if (state == SessionState.Connected) _wasConnected = true;
@@ -529,7 +534,10 @@ namespace sutty.UI.Views
                 case SessionState.Connected:
                     AddSystemCell("Connected.");
                     if (TerminalSurface.IsLoaded)
+                    {
                         _ = EnsureTerminalStartedAsync();
+                        TerminalSurface.FocusWhenShown();
+                    }
                     break;
 
                 case SessionState.Disconnecting:
@@ -561,6 +569,7 @@ namespace sutty.UI.Views
         {
             if (IsDetached || HadShell) return;
             _connectionCancelled = cancelled;
+            TerminalSurface.ShellEnded();
             _declinedKey = declinedKey;
             TerminalSurface.Visibility = Visibility.Collapsed;
             ConnectionIssue.Visibility = Visibility.Visible;
@@ -1041,10 +1050,12 @@ namespace sutty.UI.Views
             }
             catch (OperationCanceledException)
             {
+                TerminalSurface.ShellEnded();
                 // Session shutdown owns cancellation; state events update the badge.
             }
             catch (Exception ex)
             {
+                TerminalSurface.ShellEnded();
                 LaunchStartup?.FailTerminal();
                 Debug.WriteLine($"Terminal open failed: {ex}");
                 if (!IsDetached) UpdateTerminalStatus(Session.TerminalState);

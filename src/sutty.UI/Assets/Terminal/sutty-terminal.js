@@ -921,7 +921,7 @@
             copyAnchor = null;
           }
           break;
-        case 'reset':
+        case 'reset': {
           suggestions?.reset();
           clearClipboardState();
           if (outputCapture.recording) {
@@ -931,10 +931,13 @@
           terminal.reset();
           post(titleMessage(''));
           terminal.clear();
-          if (typeof message.text === 'string' && message.text.length > 0) {
-            terminal.write(message.text.slice(0, 4096));
-          }
+          // reset() retains OSC colors and the hidden cursor. Reapply the current palette
+          // and show the cursor in the local output stream before any notice or new bytes.
+          terminal.options.theme = { ...terminal.options.theme };
+          const notice = typeof message.text === 'string' ? message.text.slice(0, 4096) : '';
+          terminal.write('\x1b[?25h' + notice);
           break;
+        }
         case 'copyScreen': {
           const text = outputCapture.visibleText();
           if (!text) {
