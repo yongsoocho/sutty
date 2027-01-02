@@ -62,6 +62,13 @@ const neverForms = [
   /^(terraform|tofu) (state rm|refresh)\b/, /^aws .*\b(terminate-instances|delete-[a-z-]+|rb)\b/, /^(rsync) .*--delete/
 ];
 
+// Keep the subcommands covered by neverPairs and neverForms in their reviewed positions.
+const subcommandFirst = new Set([
+  'systemctl', 'virsh', 'openstack', 'aws', 'az', 'gcloud', 'oci', 'vagrant', 'nova',
+  'kubeadm', 'kubectl', 'oc', 'docker', 'podman', 'nerdctl', 'buildah', 'crictl',
+  'nft', 'ufw', 'ceph', 'hdfs', 'hadoop', 'git', 'terraform', 'tofu'
+]);
+
 // Lookup groups are searched first, so what is in one must really only read. For tools whose
 // first words choose what they do, the words before the first option must be one of these,
 // exactly; "*" stands for one or more object names. Anything else belongs in a change group.
@@ -188,6 +195,11 @@ function checkEntry(family, kind, cmd, entry) {
   if (neverForms.some(form => form.test(text) || form.test(text.trim()))) return 'forces or widens a destructive action';
   const name = cmd.toLowerCase();
   const fixed = parts[0].slice(1);
+  // expand removes slots from the offered text. Only a lone option can end the entry here.
+  if (subcommandFirst.has(name) && fixed[0]?.startsWith('-') &&
+      (fixed.length > 1 || entry.slot || segments.length > 1)) {
+    return 'has an option before the subcommand';
+  }
 
   // A change entry may run as it stands (make, git pull). When it needs a target, the author
   // ends it before the target with a {slot}; no check can know which commands need one.
