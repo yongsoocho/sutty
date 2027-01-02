@@ -973,10 +973,10 @@
           post({ type: 'optionsApplied' });
           break;
         case 'paste':
-          suggestions?.cancel();
           if (typeof message.text !== 'string') break;
           if (message.text.length > maxPasteLength) post({ type: 'pasteTooLarge' });
           else {
+            if (message.text) suggestions?.pause();
             pasting = true;
             try { terminal.paste(message.text); } finally { pasting = false; }
           }

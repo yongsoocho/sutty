@@ -4,6 +4,7 @@
     {
       "name": "unix",
       "sudo": true,
+      "pipeFilters": ["grep ", "sort -rn", "uniq -c", "wc -l", "head -20", "tail -50"],
       "groups": [
         {
           "group": "linux-common",
@@ -47,10 +48,10 @@
             { "cmd": "findmnt", "tails": [""] },
             { "cmd": "vmstat", "tails": ["1 5"] },
             { "cmd": "iostat", "tails": ["-x 1 3"] },
-            { "cmd": "mpstat", "tails": ["-P ALL 1 3"] },
+            { "cmd": "mpstat", "tails": ["-P ALL", "-P ALL 1 3"] },
             { "cmd": "sar", "tails": ["-u 1 3", "-r 1 3", "-n DEV 1 3", "-q 1 3"] },
             { "cmd": "dmesg", "tails": ["-T | tail -50", "-T | grep -i {pattern}", "| tail -50", "-T --level=err,warn"] },
-            { "cmd": "journalctl", "tails": ["-u {unit}", "-f -u {unit}", "-xe", "--no-pager -n 100 -u {unit}", "--since today", "-u sshd", "-u docker", "-u kubelet", "-p err -b", "--disk-usage", "--list-boots", "-b -1"] },
+            { "cmd": "journalctl", "tails": ["-u {unit}", "-f -u {unit}", "-xe", "--no-pager -n 100 -u {unit}", "--since today", "-u sshd", "-u docker", "-u kubelet", "-p err -b", "--disk-usage", "--list-boots", "-b -1", "-n 100"] },
             { "cmd": "systemctl", "tails": ["status {unit}", "list-units --failed", "list-units --type=service", "list-units --type=service --state=running", "list-unit-files --state=enabled", "list-timers", "is-active {unit}", "is-enabled {unit}", "cat {unit}", "status sshd", "status docker", "status kubelet", "status containerd", "status nginx", "status rsyslog", "status chronyd", "status NetworkManager", "show {unit}", "is-failed {unit}", "list-sockets", "list-dependencies {unit}", "get-default", "list-units --type=timer"] },
             { "cmd": "crontab", "tails": ["-l"] },
             { "cmd": "last", "tails": ["-n 20", "reboot"] },
@@ -62,7 +63,7 @@
             { "cmd": "kubectl", "tails": ["{subcommand}", "get pods", "get pods -A", "get pods -o wide", "get nodes", "get nodes -o wide", "get svc", "get deploy", "get ing", "get pvc", "get events --sort-by=.lastTimestamp", "get all", "describe pod {name}", "describe node {name}", "logs --tail=100 {pod}", "logs -f --tail=100 {pod}", "top nodes", "top pods", "config get-contexts", "config current-context", "version", "cluster-info", "api-resources", "get pods -A -o wide", "get nodes --show-labels", "get svc -A", "get deploy -A", "get ing -A", "get namespaces", "get sts", "get jobs", "get cronjobs", "get hpa", "get endpoints", "get configmaps", "get storageclass", "describe deploy {name}", "describe svc {name}", "logs --previous {pod}", "logs --since=10m {pod}", "top pods -A", "config view --minify"] },
             { "cmd": "helm", "tails": ["list -A", "status {release}", "history {release}", "version"] },
             { "cmd": "openstack", "tails": ["{subcommand}", "server list", "server show {server}", "volume list", "network list", "hypervisor list", "image list", "flavor list", "subnet list", "port list", "router list", "project list", "user list", "floating ip list", "compute service list", "network agent list", "security group list", "stack list", "volume show {volume}"] },
-            { "cmd": "git", "tails": ["status", "log --oneline -20", "diff", "branch -a", "remote -v", "log --graph --oneline --all", "show --stat", "diff --stat", "branch -vv", "status -sb"] },
+            { "cmd": "git", "tails": ["status", "log --oneline", "log --oneline -20", "diff", "branch -a", "remote -v", "log --graph --oneline --all", "show --stat", "diff --stat", "branch -vv", "status -sb"] },
             { "cmd": "pgrep", "tails": ["-fl {pattern}"] },
             { "cmd": "pstree", "tails": ["-p"] },
             { "cmd": "pidof", "tails": ["{name}"] },

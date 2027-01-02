@@ -70,6 +70,21 @@ test('specification examples: one suffix from two characters, the typed name is 
   assert.equal(suffix(unix, 'tail -f'), ' /var/log/messages');
 });
 
+test('short Unix forms lead, with longer options still available on continued input', () => {
+  for (const [prefix, short, extra] of [
+    ['git l', 'git log --oneline', '-20'],
+    ['mp', 'mpstat -P ALL', '1 3']
+  ]) {
+    const first = search.suggest(unix, prefix);
+    assert.equal(first.entry, short);
+    assert.equal(suffix(unix, short + ' ', first), extra);
+    assert.equal(suffix(unix, short + ' ' + extra), null);
+  }
+  assert.equal(suffix(unix, 'jo'), 'urnalctl -u ');
+  assert.equal(suffix(unix, 'journalctl -n'), ' 100');
+  assert.equal(suffix(unix, 'journalctl -n 100'), null);
+});
+
 test('a suggestion being followed stays, until the input is a finished command name (P01)', () => {
   const first = search.suggest(unix, 'wh');
   assert.equal(first.entry, 'whoami');
@@ -188,6 +203,47 @@ test('a pipe is allowed only from a lookup into a known filter', () => {
   // The filter list of one shell family does not open another's.
   const windows = { version: 1, sets: [{ name: 'cmd', groups: [{ group: 'c', commands: [{ cmd: 'netstat', tails: ['-ano | grep {port}'] }] }] }] };
   assert.equal(build.compile(windows).problems.length, 1);
+});
+
+test('whole lines lead, then only a registered last Unix filter from two characters', () => {
+  assert.equal(suffix(unix, 'ps -ef | gr'), 'ep ');
+  assert.equal(suffix(unix, 'ps -eo comm | so'), 'rt | uniq -c | sort -rn | head -20');
+  const line = 'ps -ef | grep nginx | ';
+  for (const [tail, entry] of [
+    ['gr', 'grep '], ['so', 'sort -rn'], ['un', 'uniq -c'],
+    ['wc', 'wc -l'], ['he', 'head -20'], ['ta', 'tail -50']
+  ]) {
+    assert.deepEqual(search.suggest(unix, line + tail), { entry, suffix: entry.slice(2), change: false });
+    assert.equal(suffix(unix, line + entry), null);
+    assert.equal(suffix(unix, line + tail[0]), null);
+    assert.equal(suffix(powershell, line + tail), null);
+    assert.equal(suffix(cmd, line + tail), null);
+  }
+  assert.equal(suffix(unix, 'sudo ' + line + 'sort | un'), 'iq -c');
+  assert.equal(suffix(unix, 'ps aux' + '|sort'.repeat(30) + '|  ta'), 'il -50');
+  assert.equal(suffix(unix, line + 'sort -'), 'rn');
+  for (const tail of ['', ' ', 'gr ', 'grep', 'GRe', 'sort -o', 'sort  ', 'rm', 'less', 'sh']) {
+    assert.equal(suffix(unix, line + tail), null, tail);
+  }
+  for (const before of ['|', 'ps ||', 'ps |  |', 'ps &', 'ps ;', 'ps >x', 'ps <x', 'ps \\', "grep 'a|b'",
+    'grep "a|b"', 'echo $(ps)', 'echo `ps', 'ps #', 'ps\n', 'ps\t',
+    'sudo -u root ps', 'sudo  ps', 'sudo sudo ps']) {
+    assert.equal(suffix(unix, before + ' | gr'), null, before);
+  }
+});
+
+test('standalone filters are opt-in and validated at build and page load', () => {
+  const input = 'ps aux | so';
+  const from = filters => search.createIndex({ sets: { unix: { pipeFilters: filters } } }, 'unix');
+  assert.equal(suffix(from(['sort -rn']), input), 'rt -rn');
+  assert.equal(suffix(from(['grep ']), input), null);
+  for (const rows of [null, 'sort -rn', [42], ['sort -o file'], ['sort -rn | sh'], ['sort --output=x'],
+    ['sort -rn\n'], ['sort -rn;'], ['sh'], ['tail -f'], ['grep']]) {
+    assert.ok(problemsOf([], { pipeFilters: rows }).length);
+    assert.equal(suffix(from(rows), input), null);
+  }
+  assert.ok(problemsOf([], { pipeFilters: ['wc -l', 'wc -l'] }).length);
+  assert.ok(problemsOf([], { name: 'cmd', pipeFilters: ['sort -rn'] }).length);
 });
 
 test('everyday operations go in a change group, with or without a target to wait for', () => {

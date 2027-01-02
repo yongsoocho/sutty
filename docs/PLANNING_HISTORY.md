@@ -4,6 +4,14 @@
 
 ## 버전별 기획·구현 변경 이력 / Versioned decision history
 
+### 2027-01-02 KST · 짧은 명령 수락 후 옵션과 파이프 필터 추천 · [#434](https://github.com/yongsoocho/sutty/pull/434)
+
+소유자 결정. [§5 R17](PRODUCT_SPEC.md) · TERM-011 · Standard 1.0.0 공통, Windows 선행, macOS 후속. #434의 5~7번 보류를 해제한다. 구현 병합, 버전 태그, 실기 QA와 배포는 별도로 확인한다.
+
+- [#426](https://github.com/yongsoocho/sutty/issues/426)에서 두 명령만 긴 형태 우선에서 짧은 형태 우선으로 바꾼다. `git log --oneline`과 `mpstat -P ALL`을 먼저 받고 필요하면 공백을 직접 쳐서 `-20`과 `1 3`을 이어 받는다. [#425](https://github.com/yongsoocho/sutty/issues/425)는 서비스 지정 없이 최근 로그를 보는 `journalctl -n 100`만 기존 조회 목록 끝에 추가한다.
+- 사용자가 넣은 검색어 뒤에서도 필터를 이어 쓸 수 있도록 전체 문장만 찾던 범위를 넓힌다. 전체 문장 우선순위를 유지하고 Unix에서 마지막 파이프 뒤 두 글자부터 승인된 조회 필터 여섯 개만 찾는다.
+- [#422](https://github.com/yongsoocho/sutty/issues/422) B안에 따라 지연 출력으로 앞선 추천을 잘못 수락하지 않도록 수락한 칸 수도 센다. Tab 직후 다음 직접 입력부터 판단하던 규칙을 바꿔, 칸 수가 불명확한 입력이나 OFF 중 입력이 있으면 다음 빈 프롬프트를 확인한 뒤부터 판단한다.
+
 ### 2027-01-01 KST · 첫 사용과 표시 · [#430](https://github.com/yongsoocho/sutty/issues/430) · [#433](https://github.com/yongsoocho/sutty/pull/433)
 
 소유자 결정. Standard 공통, Windows 선행, macOS 후속, 목표 버전 미정. [§6·8·10](PRODUCT_SPEC.md) R05·R06·R13·R14·R27. 첫 연결에서 저장과 재시도를 찾기 쉽도록 1(가져오기 제외)·2~5를 승인했다. 빈 목록 한 줄, 접속 성공 후에만 편집 저장, 취소·실패 시 별도 오류 창을 대체한다. 7·10~16 승인으로 명령 삭제를 되돌릴 수 있고 범례와 삭제 동작이 분리된다. 6의 별도 결과 화면은 폐기하고 활성 셸에 직접 전달한다. 인자를 채운 뒤 Enter 실행을 지원한다. 8·9는 폐기하고 현행 유지. 17은 일괄 한국어 기본값을 OS 표시 언어에 따른 최초 선택으로 변경한다. 기존 언어 선택을 보존한다. 구현 병합, 소유자 실기 QA 및 배포는 별도다.

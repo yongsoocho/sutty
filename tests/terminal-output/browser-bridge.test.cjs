@@ -156,6 +156,131 @@ test('inline suggestions only accept a visible suffix once and preserve Enter or
   } finally { await f.close(); }
 });
 
+test('inline suggestions continue short commands and pipelines only after new input and full echo', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const keys = f.page.keyboard;
+    const ghost = f.page.locator('.sutty-ghost');
+    const expectGhost = async text => {
+      await f.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.deepEqual(await ghost.allTextContents(), text ? [text] : []);
+    };
+    const accepts = () => f.page.evaluate(() => window.__suttyTest.messages.splice(0)
+      .filter(m => m.type === 'acceptSuggestion' || (m.type === 'input' && m.data === '\r')).map(m => m.data));
+    await f.send({ type: 'suggestions', id: 7, text: 'unix', number: 1, action: 'Ctrl+Semicolon' });
+    await f.send({ type: 'focus' });
+    for (const [prefix, first, next, second] of [
+      ['git l', 'og --oneline', ' ', '-20'],
+      ['mp', 'stat -P ALL', ' ', '1 3'],
+      ['journalctl -n', ' 100', ' | gr', 'ep '],
+      ['ps -ef | grep nginx | so', 'rt -rn', ' | un', 'iq -c']
+    ]) {
+      await f.write('\r\nuser@host:~$ ');
+      await keys.type(prefix);
+      await f.write(prefix);
+      await expectGhost(first);
+      await keys.press('Control+Semicolon');
+      if (prefix === 'git l') {
+        await f.write(first);
+        await expectGhost(null);
+        await keys.type(next);
+        await f.write(next);
+      } else {
+        // The next keystrokes may reach the server before the accepted text is echoed.
+        await keys.type(next);
+        await f.write(first.slice(0, next.length));
+        await expectGhost(null);
+        await f.write(first.slice(next.length) + next);
+      }
+      await expectGhost(second);
+      await keys.press('Control+Semicolon');
+      assert.deepEqual(await accepts(), [first, second]);
+      await keys.press('Enter');
+      await f.write(second);
+      assert.deepEqual(await accepts(), ['\r']);
+    }
+  } finally { await f.close(); }
+});
+
+test('inline suggestions ignore stale edits and same-row redraws until a fresh prompt', { skip: !chromium }, async () => {
+  const f = await fixture();
+  try {
+    const keys = f.page.keyboard;
+    const prompt = 'user@host:~$ ';
+    const configure = text => f.send({ type: 'suggestions', id: 7, text, number: 1, action: 'Ctrl+Semicolon' });
+    const ghost = f.page.locator('.sutty-ghost');
+    const echo = async text => {
+      await f.write(text);
+      await f.page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    };
+    const accepts = () => f.page.evaluate(() => window.__suttyTest.messages.splice(0)
+      .filter(m => m.type === 'acceptSuggestion').map(m => m.data));
+    await configure('unix');
+    await f.send({ type: 'focus' });
+    await f.write(prompt);
+    await keys.type('df');
+    await echo('df');
+    await keys.press('Control+Semicolon');
+    assert.deepEqual(await accepts(), [' -h']);
+    await keys.type('x');
+    await echo(' ');
+    assert.equal(await ghost.count(), 0);
+    await keys.press('Control+Semicolon');
+    assert.deepEqual(await accepts(), []);
+    await echo('-hx');
+    await keys.press('Enter');
+    await f.write('\r\n' + prompt);
+    await keys.type('lsb');
+    await echo('lsb');
+    await keys.press('Tab');
+    await keys.type('xyz');
+    await echo('lk ');
+    assert.equal(await ghost.count(), 0);
+    await keys.press('Control+Semicolon');
+    assert.deepEqual(await accepts(), []);
+    await echo('xyz');
+    await keys.press('Enter');
+    for (const edit of ['paste', 'off', 'Tab', 'Shift+Tab', 'ArrowUp', 'composition']) {
+      await f.write('\r\n' + prompt);
+      if (edit === 'paste') {
+        await f.send({ type: 'paste', text: 'df' });
+      } else if (edit === 'off') {
+        await configure(null);
+        await keys.type('df');
+        await configure('unix');
+      } else if (edit === 'composition') {
+        await f.page.evaluate(() => {
+          const target = window.__suttyTest.terminal.textarea;
+          for (const type of ['compositionstart', 'compositionend']) {
+            target.dispatchEvent(new CompositionEvent(type, { bubbles: true, data: '한' }));
+          }
+        });
+      } else {
+        await keys.press(edit);
+      }
+      // An empty redraw in the same row can precede the delayed text.
+      await f.write('\r\x1b[K' + prompt);
+      await keys.type('xx');
+      await echo('df');
+      assert.equal(await ghost.count(), 0, edit);
+      await keys.press('Control+Semicolon');
+      assert.deepEqual(await accepts(), [], edit);
+      await echo('xx');
+      const pipeline = 'ps aux | gr';
+      await f.write('\r\x1b[K' + prompt);
+      await keys.type(pipeline);
+      await echo(pipeline);
+      assert.equal(await ghost.count(), 0, edit);
+      await keys.press('Control+c');
+      await f.write('\r\x1b[K' + prompt);
+      await keys.type(pipeline);
+      await echo(pipeline);
+      assert.deepEqual(await ghost.allTextContents(), ['ep '], edit);
+      await keys.press('Enter');
+    }
+  } finally { await f.close(); }
+});
+
 for (const [edit, typed, echo] of [
   ['Backspace', 'sb', '\b \bsb'],
   ['Control+u', 'df', '\r\x1b[Kuser@host:~$ df']
