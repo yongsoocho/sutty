@@ -12,10 +12,16 @@
     <Grid.RowDefinitions>
         <RowDefinition Height="44" />
         <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
     <!--  The side panel's close button is at the end of this row.  -->
-    <TextBlock
-        Margin="12,4,44,0"
+    <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,4,44,0">
+    <Button x:Name="EditBack" Visibility="Collapsed" Click="EditBack_Click" Width="30" Height="30"
+        Padding="0" Background="Transparent" BorderThickness="0"
+        AutomationProperties.Name="{x:Bind h:Loc.T('호스트로 돌아가기', 'Back to hosts')}">
+        <FontIcon Glyph="&#xE72B;" FontSize="15" />
+    </Button>
+    <TextBlock x:Name="FormTitle"
         VerticalAlignment="Center"
         AutomationProperties.HeadingLevel="Level2"
         FontSize="15"
@@ -23,10 +29,11 @@
         Foreground="{ThemeResource TextPrimary}"
         Text="{x:Bind h:Loc.T('새 연결', 'New connection')}"
         TextTrimming="CharacterEllipsis" />
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    </StackPanel>
+    <ScrollViewer x:Name="HomeScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Padding="12,0,12,12" Spacing="12">
         <local:HomePanel x:Name="QuickConnect" />
-        <Border
+        <Border x:Name="LauncherCard"
             Padding="12"
             Background="{ThemeResource CardBg}"
             BorderBrush="{ThemeResource CardBorder}"
@@ -36,5 +43,13 @@
         </Border>
     </StackPanel>
     </ScrollViewer>
+    <Grid x:Name="EditActions" Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="8" Padding="12"
+        BorderBrush="{ThemeResource CardBorder}" BorderThickness="0,1,0,0" Visibility="Collapsed">
+        <Button x:Name="SaveAndConnect" Content="{x:Bind h:Loc.T('저장하고 연결', 'Save and connect')}" Click="SaveAndConnect_Click"
+            FontSize="13" Height="38" HorizontalAlignment="Stretch" />
+        <Button x:Name="SaveHost" Grid.Column="1" Content="{x:Bind h:Loc.T('저장', 'Save')}" Click="Save_Click"
+            HorizontalAlignment="Stretch" Height="38" FontWeight="SemiBold" Background="{ThemeResource AccentGradient}"
+            Foreground="{ThemeResource AccentForeground}" BorderThickness="0" />
+    </Grid>
     </Grid>
 </UserControl>

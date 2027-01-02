@@ -240,6 +240,44 @@
             Loaded="TerminalSurface_Loaded"
             AutomationProperties.Name="SSH terminal" />
 
+        <ScrollViewer x:Name="ConnectionIssue" Grid.Row="1" Visibility="Collapsed" Padding="18"
+            VerticalAlignment="Center" MaxWidth="496" HorizontalContentAlignment="Stretch" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="IssueContent" Spacing="12">
+                <FontIcon x:Name="CancelIcon" Glyph="&#xE72E;" FontSize="28" Foreground="{ThemeResource TextMuted}" />
+                <Grid ColumnDefinitions="Auto,*">
+                    <FontIcon x:Name="FailureIcon" Glyph="&#xEA39;" Margin="0,2,12,0" VerticalAlignment="Top"
+                        FontSize="20" Foreground="{ThemeResource StatusRed}" />
+                    <TextBlock x:Name="IssueTitle" Grid.Column="1" FontSize="17" FontWeight="SemiBold"
+                        AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource TextPrimary}" TextWrapping="Wrap" />
+                </Grid>
+                <StackPanel x:Name="IssueBody" Spacing="6">
+                    <TextBlock x:Name="IssueReason" FontSize="13" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="IssueTarget" FontFamily="Cascadia Mono, Consolas" FontSize="12"
+                        Foreground="{ThemeResource TextPrimary}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <StackPanel x:Name="IssueChecks" Margin="0,9,0,4" Padding="14" Spacing="6"
+                        Background="{ThemeResource CardBg}" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1" CornerRadius="8">
+                        <TextBlock Text="{x:Bind h:Loc.T('확인할 것', 'What to check')}" Foreground="{ThemeResource TextPrimary}"
+                            FontSize="13" FontWeight="SemiBold" />
+                        <TextBlock x:Name="IssueAdvice" FontSize="13" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+                <controls:WrapPanel x:Name="IssueActions" Spacing="8">
+                    <Button x:Name="IssueRetry" Height="32" Click="ReconnectButton_Click" MinWidth="118"
+                        Content="{x:Bind h:Loc.T('재연결', 'Reconnect')}" Background="{ThemeResource AccentGradient}"
+                        Foreground="{ThemeResource AccentForeground}" BorderThickness="0" />
+                    <Button x:Name="IssueEdit" Height="32" Click="IssueEdit_Click" Content="{x:Bind h:Loc.T('연결 정보 편집…', 'Edit connection…')}" />
+                    <Button x:Name="IssueClose" Height="32" Click="IssueClose_Click" MinWidth="108" Content="{x:Bind h:Loc.T('탭 닫기', 'Close tab')}" />
+                </controls:WrapPanel>
+                <controls:WrapPanel x:Name="IssueLinks" Spacing="12">
+                    <HyperlinkButton x:Name="IssueDetails" Padding="1,0" FontSize="12" Click="IssueLogs_Click" Foreground="{ThemeResource AccentTeal}"
+                        Content="{x:Bind h:Loc.T('진단 상세 보기', 'View diagnostics')}" />
+                    <HyperlinkButton x:Name="IssueCopy" Padding="1,0" FontSize="12" Click="IssueCopy_Click" Foreground="{ThemeResource AccentTeal}"
+                        Content="{x:Bind h:Loc.T('개인정보를 뺀 요약 복사', 'Copy safe summary')}" />
+                </controls:WrapPanel>
+            </StackPanel>
+        </ScrollViewer>
+
         <!--  The workspace hosts this runner beside the shell after construction.  -->
         <Grid x:Name="CommandRunnerPane" Grid.Row="1" Visibility="Collapsed"
             Background="{ThemeResource TerminalBg}"

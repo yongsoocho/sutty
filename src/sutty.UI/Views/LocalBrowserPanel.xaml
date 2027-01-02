@@ -101,7 +101,7 @@
                             <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="12"
                                        TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FullPath}" />
                             <controls:WrapPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                                <TextBlock FontSize="10" Foreground="{ThemeResource TextFaint}" Text="{x:Bind TypeText}" />
+                                <TextBlock FontSize="10" Foreground="{ThemeResource TextFaint}" Text="{x:Bind TypeText, Mode=OneWay}" />
                                 <TextBlock FontSize="10" Foreground="{ThemeResource TextFaint}" Text="{x:Bind SizeText}" />
                                 <TextBlock FontSize="10" Foreground="{ThemeResource TextFaint}" Text="{x:Bind ModifiedText}" />
                             </controls:WrapPanel>

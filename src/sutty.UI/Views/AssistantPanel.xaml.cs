@@ -38,7 +38,6 @@ public sealed partial class AssistantPanel : UserControl
         SizeChanged += (_, args) =>
         {
             Composer.MaxHeight = Math.Max(90, args.NewSize.Height * 0.65);
-            Welcome.MaxHeight = Math.Max(0, args.NewSize.Height - 165);
         };
         Question.MaxLength = AiAssistantClient.MaxPromptChars;
         Question.TextCompositionStarted += (_, _) => _composing = true;
@@ -473,6 +472,25 @@ public sealed partial class AssistantPanel : UserControl
         ClosePreview();
         Key.Password = "";
         ClearConversation();
+    }
+
+    private void Conversation_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var compact = args.NewSize.Height < 240;
+        Welcome.MaxWidth = compact ? 480 : 300;
+        Welcome.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        WelcomeMascot.Width = WelcomeMascot.Height = compact ? Math.Clamp(args.NewSize.Height - 4, 32, 52) : 84;
+        WelcomeMascot.Margin = compact ? new Thickness(0, 0, 16, 0) : new Thickness(0, 0, 0, 16);
+        Grid.SetColumnSpan(WelcomeMascot, compact ? 1 : 2);
+        Grid.SetRow(WelcomeText, compact ? 0 : 1);
+        Grid.SetColumn(WelcomeText, compact ? 1 : 0);
+        Grid.SetColumnSpan(WelcomeText, compact ? 1 : 2);
+        WelcomeText.Spacing = compact ? 3 : 8;
+        Greeting.FontSize = compact ? 14 : 16;
+        Greeting.TextAlignment = SendHint.TextAlignment = PrivacyHint.TextAlignment =
+            compact ? TextAlignment.Left : TextAlignment.Center;
+        SendHint.Visibility = args.NewSize.Height < 50 ? Visibility.Collapsed : Visibility.Visible;
+        PrivacyHint.Visibility = args.NewSize.Height < 120 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ClearConversation()

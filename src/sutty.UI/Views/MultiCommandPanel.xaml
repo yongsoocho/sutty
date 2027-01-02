@@ -120,6 +120,7 @@
             <StackPanel Padding="0,8,0,2" Spacing="7">
                 <TextBox
                     x:Name="SftpRemoteDirectoryBox"
+                    Padding="10,9,10,6"
                     MinHeight="34"
                     CornerRadius="7"
                     FontFamily="Cascadia Mono, Consolas"

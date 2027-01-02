@@ -154,7 +154,7 @@ public sealed partial class AssistantPanel
         }
     }
 
-    private Border Table(IReadOnlyList<IReadOnlyList<IReadOnlyList<AiInline>>> rows)
+    private ScrollViewer Table(IReadOnlyList<IReadOnlyList<IReadOnlyList<AiInline>>> rows)
     {
         var grid = new Grid();
         for (int column = 0; column < rows[0].Count; column++)
@@ -184,7 +184,7 @@ public sealed partial class AssistantPanel
                 grid.Children.Add(cell);
             }
         }
-        return new Border { Style = (Style)Resources["TableFrame"], Child = Horizontal(grid) };
+        return Horizontal(new Border { Style = (Style)Resources["TableFrame"], HorizontalAlignment = HorizontalAlignment.Left, Child = grid });
     }
 
     private Border CodeBlock(AiReplySegment segment)

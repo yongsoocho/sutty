@@ -662,7 +662,7 @@ namespace sutty.UI.Views
                     TextWrapping = TextWrapping.Wrap,
                     FontFamily = new FontFamily("Cascadia Mono, Consolas"),
                 },
-                CloseButtonText = "OK",
+                CloseButtonText = Helpers.Loc.T("확인", "OK"),
                 DefaultButton = ContentDialogButton.Close,
             };
             await ShowConnectionDialogAsync(dialog);
@@ -1098,6 +1098,8 @@ namespace sutty.UI.Views
                 OwnerWindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this),
             };
             dashboard.ConnectRequested += async (_, info) => await OpenSessionTabAsync(info);
+            dashboard.SaveEdit = SaveEditedHostAsync;
+            dashboard.ReturnToHosts += (_, _) => SelectNavigationItem("Hosts");
             dashboard.LocalCommandLaunchRequested += async (_, request) =>
                 await OpenLocalCommandLaunchTabAsync(request);
             _homeDashboard = dashboard;
@@ -1169,6 +1171,7 @@ namespace sutty.UI.Views
         private HostListPanel CreateHostListPanel()
         {
             var panel = new HostListPanel { OwnerWindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this) };
+            panel.NewSshRequested += (_, _) => OpenNewSshConnection(clearDraft: true);
             panel.RouteRequested += async (_, host) => await ChoosePersonalRouteAsync(host);
             panel.ConnectRequested += async (_, host) =>
                 await (host.IsRouteKnown ? OpenHistoryDraftAsync(host) : panel.ShowUnknownRouteAsync(host));
@@ -1177,7 +1180,33 @@ namespace sutty.UI.Views
             return panel;
         }
 
-        // The connection form edits a saved host too. It is changed after connecting, never by opening it here.
+        private async Task<bool> SaveEditedHostAsync(SshConnectionInfo info)
+        {
+            if (string.IsNullOrWhiteSpace(info.SavedHostId) || !info.SaveProfile || info.IsOneTimeBastion)
+                return false;
+            try
+            {
+                if (!info.IsTelnet) SshConnectionPreflightValidator.Validate(info);
+                if (sutty.Command.HostProfileStore.GetById(info.SavedHostId) is not { IsExternalCommand: false })
+                    throw new InvalidOperationException();
+                if (await PersistSavedProfileAsync(info, editing: true) is null) return false;
+                foreach (var hosts in _hostPanels) hosts.RefreshFromStore();
+                return true;
+            }
+            catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
+            {
+                await ShowConnectionDialogAsync(new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot,
+                    Title = Helpers.Loc.T("호스트 저장 실패", "Could not save host"),
+                    Content = Helpers.Loc.T("호스트가 목록에 있는지, 주소와 인증 정보 및 경로가 올바른지 확인하세요.",
+                        "Check that the host still exists and verify the address, credentials and route."),
+                    CloseButtonText = Helpers.Loc.T("닫기", "Close"),
+                });
+                return false;
+            }
+        }
+
         private async Task EditSavedHostAsync(ViewModels.HostInfoModel host)
         {
             var loaded = _connectionWorkflow.LoadSavedHostDraft(host);
@@ -1215,7 +1244,7 @@ namespace sutty.UI.Views
                     Title = Helpers.Loc.T("저장 호스트 확인 필요", "Saved host needs attention"),
                     Content = Helpers.Loc.T("저장된 연결 종류를 읽지 못했습니다. 저장소를 확인한 뒤 다시 시도하세요.",
                         "The saved connection type could not be read. Check storage and try again."),
-                    CloseButtonText = "OK",
+                    CloseButtonText = Helpers.Loc.T("확인", "OK"),
                 });
                 return;
             }
@@ -1247,7 +1276,7 @@ namespace sutty.UI.Views
                         XamlRoot = Content.XamlRoot,
                         Title = Helpers.Loc.T("외부 연결 명령 확인", "Review external connection command"),
                         Content = Helpers.Loc.T("저장한 명령을 실행할 수 없습니다. 프로그램 설치와 PATH, 명령 내용을 확인하세요.\n", "The saved command could not launch. Check the installed program, PATH, and command.\n") + error.Message,
-                        CloseButtonText = "OK",
+                        CloseButtonText = Helpers.Loc.T("확인", "OK"),
                     });
                 }
                 return;
@@ -1407,7 +1436,7 @@ namespace sutty.UI.Views
             draft.RoutePolicy = new ConnectionRoutePolicy { DisableDirect = true };
             draft.SaveProfile = !string.IsNullOrWhiteSpace(draft.SavedHostId);
             SelectNavigationItem("Home");
-            _homeDashboard?.ApplyConnectionDraft(draft);
+            _homeDashboard?.ApplyConnectionDraft(draft, editSaved: draft.SaveProfile);
         }
 
         private async Task<bool> PromptForHistoryPasswordAsync(SshConnectionInfo draft)
@@ -2247,7 +2276,7 @@ namespace sutty.UI.Views
                     Content = Helpers.Loc.T(
                         "체크된 대상이 없습니다. 연결된 SSH 또는 실행 중인 터미널을 선택하세요.",
                         "No targets are checked. Select connected SSH sessions or running terminals."),
-                    CloseButtonText = "OK",
+                    CloseButtonText = Helpers.Loc.T("확인", "OK"),
                     XamlRoot = Content.XamlRoot,
                 };
                 await dialog.ShowThemedAsync();
@@ -2269,21 +2298,21 @@ namespace sutty.UI.Views
             review.Children.Add(new TextBlock
             {
                 Text = Helpers.Loc.T(
-                    $"현재 페이지에서 선택한 대상 {targets.Length}개\nSSH exec {sshExecCount}개 · 터미널 입력 {terminalInputCount}개",
+                    $"현재 페이지에서 선택한 대상 {targets.Length}개\nSSH 실행 {sshExecCount}개 · 터미널 입력 {terminalInputCount}개",
                     $"{targets.Length} targets selected on this page\nSSH exec {sshExecCount} · terminal input {terminalInputCount}"),
                 TextWrapping = TextWrapping.Wrap,
             });
             review.Children.Add(new TextBlock
             {
                 Text = string.Join("\n", targets.Select(target =>
-                    $"[{(target.Mode == BroadcastCommandMode.SshExec ? "SSH exec" : "Terminal input")}] {target.Title} · {target.Identity}")),
+                    $"[{(target.Mode == BroadcastCommandMode.SshExec ? Helpers.Loc.T("SSH 실행", "SSH exec") : Helpers.Loc.T("터미널 입력", "Terminal input"))}] {target.Title} · {target.Identity}")),
                 TextWrapping = TextWrapping.Wrap,
                 IsTextSelectionEnabled = true,
             });
             review.Children.Add(new TextBlock
             {
                 Text = Helpers.Loc.T(
-                    "SSH exec 대상은 서버의 기본 작업 폴더에서 독립 실행하며 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 명령이 끝날 때까지 기다리며, 취소해도 작업 종료는 보장하지 않습니다.",
+                    "SSH 실행 대상은 서버의 기본 작업 폴더에서 독립 실행하며 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 명령이 끝날 때까지 기다리며, 취소해도 작업 종료는 보장하지 않습니다.",
                     "SSH exec targets run independently in the server's default directory without sharing terminal cd, environment, or sudo state. Sutty waits until the command ends; cancellation does not guarantee termination."),
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -2424,51 +2453,32 @@ namespace sutty.UI.Views
 
         private async Task RunCommandOnActiveSessionAsync(string command)
         {
-            if (SelectedTab?.DataContext is LocalTerminalView local)
+            // Capture the visible pane once. Never retarget a pending write or open a runner.
+            if (_windowClosing || !_navigation.IsGlobalPageOpen(AppGlobalPage.Commands)) return;
+            var target = SelectedTab?.DataContext;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            try
             {
-                // Limits only the sending. The command itself runs as long as it needs.
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-                try
-                {
-                    // `local` is the tab selected at the click. It receives the line and one
-                    // Enter. The output stays in the terminal, so no markers are typed around it.
+                if (target is LocalTerminalView local)
                     await local.SendCommandLineAsync(command, timeout.Token);
-                }
-                catch (OperationCanceledException) { /* The selected shell closed. */ }
-                catch (Exception error)
-                {
-                    if (_windowClosing) return;
-                    await new ContentDialog
-                    {
-                        Title = Helpers.Loc.T("명령 실행 실패", "Command failed"),
-                        Content = error.Message,
-                        CloseButtonText = "OK",
-                        XamlRoot = Content.XamlRoot,
-                    }.ShowThemedAsync();
-                }
-                return;
+                else if (target is SessionView ssh)
+                    await ssh.SendCommandLineAsync(command, timeout.Token);
+                else
+                    throw new InvalidOperationException(Helpers.Loc.T(
+                        "명령을 실행할 터미널을 먼저 선택하세요.", "Select a terminal first."));
             }
-            if (SelectedTab?.DataContext is not SessionView view)
+            catch (OperationCanceledException) { /* The selected shell closed. */ }
+            catch (Exception error)
             {
-                var dialog = new ContentDialog
+                if (_windowClosing) return;
+                await new ContentDialog
                 {
-                    Title = Helpers.Loc.T("활성 세션 없음", "No active session"),
-                    Content = Helpers.Loc.T(
-                        "명령을 실행할 세션이 없습니다. 먼저 서버에 연결하세요.",
-                        "There is no session to run the command in. Connect to a server first."),
-                    CloseButtonText = "OK",
+                    Title = Helpers.Loc.T("명령 실행 실패", "Command failed"),
+                    Content = error.Message,
+                    CloseButtonText = Helpers.Loc.T("확인", "OK"),
                     XamlRoot = Content.XamlRoot,
-                };
-                await dialog.ShowThemedAsync();
-                return;
+                }.ShowThemedAsync();
             }
-            var revision = _navigation.Revision;
-            await view.RunExternalCommandAsync(command);
-            // The result is already in this session's Commands. Open them only if the user is
-            // still where the command was started; anything chosen since then stays.
-            if (!_windowClosing && _navigation.Revision == revision && ReferenceEquals(ActiveSessionView, view) &&
-                _sessionWorkspaces.TryGetValue(view, out var workspace))
-                ActivateWorkspace(workspace, SessionWorkspaceSection.Commands);
         }
 
         // ── 세션 탭 ──
@@ -2805,9 +2815,10 @@ namespace sutty.UI.Views
 
         private void NewSshConnection_Click(object sender, RoutedEventArgs e) => OpenNewSshConnection();
 
-        private void OpenNewSshConnection()
+        private void OpenNewSshConnection(bool clearDraft = false)
         {
             SelectNavigationItem("Home");
+            if (clearDraft || _homeDashboard?.IsEditing == true) _homeDashboard?.NewSsh();
             // At once, so that the next key does not reach the shell. And again when the menu that
             // was used has closed and given the keyboard back to the shell.
             FocusQuickConnect();
@@ -2890,7 +2901,7 @@ namespace sutty.UI.Views
                     Content = Helpers.Loc.T(
                         $"탭은 최대 {MaxSessions}개까지 열 수 있습니다. 탭을 닫고 다시 시도하세요.",
                         $"You can open up to {MaxSessions} tabs. Close a tab and try again."),
-                    CloseButtonText = "OK",
+                    CloseButtonText = Helpers.Loc.T("확인", "OK"),
                     XamlRoot = Content.XamlRoot,
                 };
                 await ShowConnectionDialogAsync(limitDialog);
@@ -3051,7 +3062,7 @@ namespace sutty.UI.Views
                     Content = Helpers.Loc.T(
                         $"세션은 최대 {MaxSessions}개까지 열 수 있습니다. 탭을 닫고 다시 시도하세요.",
                         $"You can open up to {MaxSessions} sessions. Close a tab and try again."),
-                    CloseButtonText = "OK",
+                    CloseButtonText = Helpers.Loc.T("확인", "OK"),
                     XamlRoot = Content.XamlRoot,
                 };
                 await ShowConnectionDialogAsync(limitDialog);
@@ -3077,7 +3088,8 @@ namespace sutty.UI.Views
                 return;
             }
 
-            ConfigureSshPrompts(info, launchOwned);
+            bool? declinedHostKey = null;
+            ConfigureSshPrompts(info, launchOwned, hostKey => declinedHostKey = hostKey);
 
             ISshSession session;
             try
@@ -3195,6 +3207,13 @@ namespace sutty.UI.Views
             }
             finally
             {
+                // A declined prompt can surface as an SSH handshake error. Only an explicit
+                // user choice overrides transport failure, never a verification error alone.
+                if (declinedHostKey.HasValue && outcome != ConnectionAttemptOutcome.Success)
+                {
+                    outcome = ConnectionAttemptOutcome.Cancelled;
+                    errorCode = ConnectionDiagnosticErrorCodes.ConnectionCancelled;
+                }
                 timer.Stop();
                 info.ClearTransientSecrets();
                 try
@@ -3233,8 +3252,15 @@ namespace sutty.UI.Views
                 if (outcome == ConnectionAttemptOutcome.Cancelled) LaunchExitCode = LaunchExit.Cancelled;
                 await CloseShellTabAsync(tab, automatic: false);
             }
-            else if (outcome == ConnectionAttemptOutcome.Failed)
-                await ShowConnectionFailureAsync(session, attempt.Token, () => _panes.Contains(tab));
+            else if (outcome != ConnectionAttemptOutcome.Success && !_windowClosing && _panes.Contains(tab)
+                     && tab.DataContext is SessionView { HadShell: false } view)
+            {
+                view.ShowConnectionIssue(outcome == ConnectionAttemptOutcome.Cancelled, declinedHostKey == true);
+                view.EditConnectionRequested += async () => await EditFailedConnectionAsync(view);
+                view.CloseRequested += async () => await CloseShellTabAsync(tab, automatic: false);
+                view.OpenDiagnostics += async () => await ShowDiagnosticDetailsAsync(session);
+                view.SafeSummary = () => BuildSafeConnectionSummary(session);
+            }
         }
 
         private TabViewItem MountSessionTab(ISshSession session, InteractiveLaunch? startup, bool launchOwned = false,
@@ -3485,7 +3511,6 @@ namespace sutty.UI.Views
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
             });
-            content.Children.Add(CreateConnectionStageSummary(correlationId));
 
             var identity = new StackPanel { Spacing = 3 };
             identity.Children.Add(new TextBlock
@@ -3495,7 +3520,11 @@ namespace sutty.UI.Views
                 TextWrapping = TextWrapping.Wrap,
             });
             content.Children.Add(identity);
-            content.Children.Add(CreateDiagnosticDetails(correlationId, diagnosis));
+            content.Children.Add(new Expander
+            {
+                Header = Helpers.Loc.T("진단 상세", "Diagnostic details"),
+                Content = CreateDiagnosticDetails(correlationId, diagnosis),
+            });
             content.Children.Add(new TextBlock
             {
                 Text = Helpers.Loc.T(
@@ -3508,7 +3537,7 @@ namespace sutty.UI.Views
 
             var dialog = new ContentDialog
             {
-                Title = "Connection Doctor",
+                Title = Helpers.Loc.T("연결 설정 확인", "Connection Doctor"),
                 Content = new ScrollViewer
                 {
                     MaxHeight = 580,
@@ -3535,73 +3564,55 @@ namespace sutty.UI.Views
             }
         }
 
-        private async Task ShowConnectionFailureAsync(
-            ISshSession session, CancellationToken ct, Func<bool> stillWanted)
+        private async Task EditFailedConnectionAsync(SessionView view)
         {
-            var logEntry = ConnectionLogStore.Snapshot()
-                .LastOrDefault(entry => entry.SessionId == session.Id &&
-                                        entry.Severity >= ConnectionLogSeverity.Error);
-            var diagnosis = session.LastDiagnostic;
-            var content = new StackPanel { Spacing = 8 };
-            content.Children.Add(new TextBlock
+            if (!CanReconnect(view)) return;
+            var source = view.Session.Info;
+            if (!string.IsNullOrWhiteSpace(source.SavedHostId))
             {
-                Text = logEntry is null
-                    ? Helpers.Loc.T(
-                        "SSH 연결을 완료하지 못했습니다.",
-                        "The SSH connection could not be completed.")
-                    : Helpers.Loc.T(logEntry.MessageKo, logEntry.MessageEn),
-                Foreground = Helpers.ThemeResources.Brush(Root, "TextPrimary"),
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-            });
-            if (diagnosis is not null)
-            {
-                content.Children.Add(new TextBlock
+                try
                 {
-                    Text = Helpers.Loc.T(diagnosis.UserActionKo, diagnosis.UserActionEn),
-                    Foreground = Helpers.ThemeResources.Brush(Root, "TextPrimary"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
+                    if (sutty.Command.HostProfileStore.GetById(source.SavedHostId) is { IsExternalCommand: false } host)
+                    {
+                        await EditSavedHostAsync(CreateHostInfo(host));
+                        return;
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                                              Microsoft.Data.Sqlite.SqliteException or ArgumentException)
+                {
+                    Debug.WriteLine($"Could not reload host for editing: {error.GetType().Name}");
+                }
             }
 
-            content.Children.Add(CreateDiagnosticDetails(
-                session.CorrelationContext.CorrelationId,
-                diagnosis));
-            content.Children.Add(new TextBlock
-            {
-                Text = Helpers.Loc.T(
-                    "복사 요약에는 Hostname·사용자 이름·비밀번호·경로·터미널 내용이 포함되지 않습니다.",
-                    "The copied summary excludes hostnames, usernames, passwords, paths, and terminal content."),
-                Foreground = Helpers.ThemeResources.Brush(Root, "TextMuted"),
-                FontSize = 11,
-                TextWrapping = TextWrapping.Wrap,
-            });
+            var draft = ReconnectPolicy.CreateCredentialFreeDraft(source);
+            draft.SavedHostId = null;
+            draft.CredentialId = null;
+            draft.TerminalEncoding = view.EncodingName;
+            SelectNavigationItem("Home");
+            _homeDashboard?.ApplyConnectionDraft(draft);
+            DispatcherQueue.TryEnqueue(FocusQuickConnect);
+        }
 
-            var dialog = new ContentDialog
+        private async Task ShowDiagnosticDetailsAsync(ISshSession session)
+        {
+            var result = await ShowConnectionDialogAsync(new ContentDialog
             {
-                // Reports of several failed hosts follow one another.
-                Title = $"Connection Doctor · {session.Info.Title}",
+                Title = Helpers.Loc.T("연결 진단 상세", "Connection diagnostics"),
                 Content = new ScrollViewer
                 {
-                    MaxHeight = 580,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    Content = content,
+                    MaxHeight = 460,
+                    Content = CreateDiagnosticDetails(session.CorrelationContext.CorrelationId, session.LastDiagnostic),
                 },
                 PrimaryButtonText = Helpers.Loc.T("상세 로그 열기", "Open detailed logs"),
-                SecondaryButtonText = Helpers.Loc.T("안전한 요약 복사", "Copy safe summary"),
                 CloseButtonText = Helpers.Loc.T("닫기", "Close"),
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = Content.XamlRoot,
-            };
-
-            var result = await ShowConnectionDialogAsync(dialog, ct, stillWanted);
-            if (result == ContentDialogResult.Primary)
-                OpenTroubleshooting();
-            else if (result == ContentDialogResult.Secondary)
-                Helpers.ClipboardHelper.CopyText(BuildSafeConnectionSummary(session));
+            });
+            if (result == ContentDialogResult.Primary) OpenTroubleshooting();
         }
 
-        private Expander CreateDiagnosticDetails(
+        private StackPanel CreateDiagnosticDetails(
             string correlationId,
             ConnectionDiagnosticResult? diagnosis)
         {
@@ -3635,12 +3646,7 @@ namespace sutty.UI.Views
                 IsTextSelectionEnabled = true,
                 TextWrapping = TextWrapping.Wrap,
             });
-            return new Expander
-            {
-                Header = Helpers.Loc.T("진단 상세", "Diagnostic details"),
-                IsExpanded = false,
-                Content = details,
-            };
+            return details;
         }
 
         private Border CreateConnectionStageSummary(string correlationId)
@@ -3730,16 +3736,16 @@ namespace sutty.UI.Views
             };
         }
 
-        private static string LocalizeDiagnosticStage(ConnectionDiagnosticStage stage) => stage switch
+        internal static string LocalizeDiagnosticStage(ConnectionDiagnosticStage stage) => stage switch
         {
             ConnectionDiagnosticStage.InputValidation => Helpers.Loc.T("입력값 검증", "Input validation"),
             ConnectionDiagnosticStage.DnsAndTcp => Helpers.Loc.T("DNS·TCP", "DNS and TCP"),
-            ConnectionDiagnosticStage.ProxyOrJumpRoute => Helpers.Loc.T("Proxy·Jump 경로", "Proxy or jump route"),
+            ConnectionDiagnosticStage.ProxyOrJumpRoute => Helpers.Loc.T("프록시·점프 호스트 경로", "Proxy or jump route"),
             ConnectionDiagnosticStage.SshHandshake => Helpers.Loc.T("SSH 핸드셰이크", "SSH handshake"),
             ConnectionDiagnosticStage.HostKey => Helpers.Loc.T("호스트 키", "Host key"),
             ConnectionDiagnosticStage.Authentication => Helpers.Loc.T("인증", "Authentication"),
             ConnectionDiagnosticStage.Pty => "PTY",
-            ConnectionDiagnosticStage.SftpSubsystem => "SFTP subsystem",
+            ConnectionDiagnosticStage.SftpSubsystem => Helpers.Loc.T("SFTP 하위 시스템", "SFTP subsystem"),
             ConnectionDiagnosticStage.PortForwarding => Helpers.Loc.T("포트 포워딩", "Port forwarding"),
             _ => stage.ToString(),
         };
@@ -3811,7 +3817,7 @@ namespace sutty.UI.Views
             }
         }
 
-        private async Task<sutty.Command.HostProfile?> PersistSavedProfileAsync(SshConnectionInfo info)
+        private async Task<sutty.Command.HostProfile?> PersistSavedProfileAsync(SshConnectionInfo info, bool editing = false)
         {
             if (info.IsOneTimeBastion || !info.SaveProfile) return null;
 
@@ -3842,9 +3848,9 @@ namespace sutty.UI.Views
 
                     if (secret.IsEmpty)
                     {
-                        // The password was not typed into the form but asked for by the server.
-                        // That is no reason to forget the saved one.
-                        credentialId = info.AuthMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
+                        // A hidden form or a server prompt may leave the secret fields empty.
+                        // The form drops the old credential ID when the sign-in changes.
+                        credentialId = editing || info.AuthMethod is SshAuthMethod.Password or SshAuthMethod.KeyboardInteractive
                             ? originalCredentialId : null;
                     }
                     else
@@ -3861,6 +3867,7 @@ namespace sutty.UI.Views
                     supersededCredentialId = sutty.Command.HostProfileStore.GetById(info.SavedHostId)?.CredentialId;
                 var profile = sutty.Command.HostProfileStore.Save(new sutty.Command.HostProfileDraft
                 {
+                    LaunchKind = info.IsTelnet ? sutty.Command.HostProfileStore.TelnetKind : "SuttySsh",
                     DisplayName = info.Title,
                     Host = info.Host,
                     Port = info.Port,
@@ -3920,10 +3927,13 @@ namespace sutty.UI.Views
                 var warning = new ContentDialog
                 {
                     Title = Helpers.Loc.T("호스트 저장 실패", "Could not save host"),
-                    Content = Helpers.Loc.T(
+                    Content = editing
+                        ? Helpers.Loc.T("호스트 또는 자격 증명을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도하세요.",
+                            "Could not save the host or credential. Review the form and try again.")
+                        : Helpers.Loc.T(
                         "저장 호스트 또는 자격증명을 기록하지 못했습니다. 이번 연결은 계속 진행합니다.",
                         "The saved host or credential could not be written. This connection attempt will continue."),
-                    CloseButtonText = "OK",
+                    CloseButtonText = Helpers.Loc.T("확인", "OK"),
                     XamlRoot = Content.XamlRoot,
                 };
                 await ShowConnectionDialogAsync(warning);
@@ -3952,7 +3962,7 @@ namespace sutty.UI.Views
                             "ProxyCommand 안전성 검사 실패",
                             "ProxyCommand safety check failed"),
                         Content = error.Message,
-                        CloseButtonText = "OK",
+                        CloseButtonText = Helpers.Loc.T("확인", "OK"),
                         XamlRoot = Content.XamlRoot,
                     };
                     await ShowConnectionDialogAsync(invalidDialog);

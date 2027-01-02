@@ -104,13 +104,13 @@
 - 무엇에 하는 일인지(서버, 경로, 개수)를 본문에서 다시 보여준다
 - 꼭 확인할 것이 있으면 체크박스를 두고, 체크 전에는 실행 버튼을 끈다
 - 입력칸이 있는 창과 Home 양식은 닫지 않고 그 자리에 이유를 쓴다. 다중 명령에서 대상을 고르지 않았을 때만 안내 창을 띄운다
-- 호스트, 명령, 터널, 폴더 목록이 비면 한 줄 안내만 둔다. SFTP를 쓸 수 없거나 열린 탭이 없을 때만 아이콘을 함께 쓴다
+- 호스트와 접속 기록이 모두 비면 설명과 새 SSH 연결 버튼을 둔다. 명령, 터널, 폴더 목록이 비면 한 줄 안내만 둔다. SFTP를 쓸 수 없거나 열린 탭이 없을 때만 아이콘을 함께 쓴다
 
 ## 10. 옮기지 말 Windows 결함
 
 | 번호 | Windows 결함 | macOS에서는 |
 | --- | --- | --- |
-| W5 | 입력칸 글자가 가운데보다 위에 있다. Home·Hosts·Commands는 고쳤다(#410). 설정의 숫자 칸(S14)과 다중 SFTP 경로 칸(S09-8)은 남아 있다 | 세로 가운데 |
+| W5 | 입력칸 글자가 가운데보다 위에 있다. Home·Hosts·Commands는 고쳤다(#410). 설정의 숫자 칸(S14)과 다중 SFTP 경로 칸(S09-8)은 [#433 변경 후 캡처](first-use-2027-01-01.md)를 참고한다 | 세로 가운데 |
 | W6 | 좁은 창의 아래 패널에서 전송/AI/명령 결과 및 필수 조작이 잘려 접근하기 어렵다 (D1) | 옮기지 않음. D1에 따라 최소 행 수 강제 없이 필수 내용/조작에 접근 가능하게 |
 
 W1, W2(터널 카드의 빈 글자와 이름 없는 버튼)는 Windows에서 고쳤다(#358). W3(앱 테마를 따르지 않던 SSH 연결 정보 창)은 Windows에서 고쳤다(#410). W4(탭 줄 왼쪽 끝에 열리던 새 탭 메뉴)는 Windows에서 + 버튼 아래로 고쳤다(#408). 번호는 다시 쓰지 않는다.
@@ -124,7 +124,7 @@ W1, W2(터널 카드의 빈 글자와 이름 없는 버튼)는 Windows에서 고
 | S03 Home | 인증 4종, 오류, 저장, 고급, Jump, 포워딩, Telnet, 한 줄 연결 | [12:70](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-70) | [보기](screens/home/README.md) |
 | S04 Hosts | 빈 목록, 검색, 메뉴, 편집, 복제, 별칭, 경로, 삭제 | [12:108](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-108) | [보기](screens/session-manager/README.md) |
 | S06 Transfers | 로컬 탭, SFTP 불가, 메뉴, 파일 작업, 검색, 비교, 충돌, 실패, 정지 | [12:143](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-143) | [보기](screens/transfer-queue/README.md) |
-| S07 Commands | 새 명령, 값 입력, 결과 없음, 실행 결과 | [12:206](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-206) | [보기](screens/commands/README.md) |
+| S07 Commands | 새 명령, 값 입력, 검색 결과 없음, 활성 셸 실행 | [12:206](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-206) | [보기](screens/commands/README.md) |
 | S08 AI 채팅 | 모델, 작성 중, 답변, 오류, 캡처 첨부, 대화 목록 | [12:227](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-227) | [보기](screens/ai-assistant/README.md) |
 | S09 Multi Command | 대상 없음, 선택, 확인 2종, 실행 중, 결과, SFTP | [12:258](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-258) | [보기](screens/multi-command/README.md) |
 | S10 세션 터널 | 추가, 잘못된 포트, 추가 직후, 수신 중, 충돌 | [12:295](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR?node-id=12-295) | [보기](screens/tunnels/README.md) |
@@ -162,7 +162,7 @@ W1, W2(터널 카드의 빈 글자와 이름 없는 버튼)는 Windows에서 고
 | T24 | 분할 메뉴 | 오른쪽으로 분할 · 아래로 분할 · 마지막 분할 합치기. 오른쪽에 단축키 표시. 할 수 없으면 비활성 + 이유 | [T24](states/T24.png) |
 | T25 | 탭 오른쪽 클릭 | SSH 탭: 포트 포워딩… | [T25](states/T25.png) |
 | T26 | 연결 끊김 | 탭과 출력은 그대로. 점·알약이 빨강, 재연결 버튼이 나타난다. 자동 재연결은 하지 않는다 | [T26](states/T26.png) |
-| T27 | 연결 실패 (Connection Doctor) | 원인 한 줄 → 확인할 것 → 진단 상세(접힘). 버튼: 상세 로그 열기 · 안전한 요약 복사 · 닫기(기본) | [T27](states/T27.png) |
+| T27 | 연결 실패 | 탭에 원인과 확인할 것 → 재연결·연결 정보 편집 → 진단 상세·안전한 요약 복사. T22 취소는 재연결·탭 닫기 | [변경 후](screens/connection-dialog/situations/T27-failed.png) · [이전](states/T27.png) |
 | T28 | 파일 선택 | 전송 버튼이 켜지고 받을 위치를 표시. 선택한 줄은 SelectionBg | [T28](states/T28.png) |
 | T29 | 전송 중 | 큐가 펼쳐진다. 큐 요약 '진행 중 1', 항목마다 이름 · 방향 · 경로 · 진행률 막대 4 | [T29](states/T29.png) |
 | T30 | 전송 완료 | 큐는 펼친 채 유지. 항목 상태 '최종 반영 완료' 100% | [T30](states/T30.png) |

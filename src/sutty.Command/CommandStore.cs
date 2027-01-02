@@ -126,17 +126,46 @@ public static class CommandStore
         NotifyChanged();
     }
 
-    public static void Delete(long id)
+    private static int _resetVersion;
+
+    public static void Delete(long id) => DeleteWithUndo(id);
+
+    // Snapshot the actual removed row, including its ordering metadata, even if another
+    // window edited the command. Only the caller keeps the short-lived undo operation.
+    public static Action DeleteWithUndo(long id)
     {
         EnsureInitialized();
+        var version = Volatile.Read(ref _resetVersion);
         using var conn = Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = id < 0
-            ? "INSERT INTO linux_command_preferences(id, dismissed) VALUES ($id, 1) ON CONFLICT(id) DO UPDATE SET dismissed = 1"
-            : "DELETE FROM commands WHERE id = $id";
+            ? "INSERT INTO linux_command_preferences(id, dismissed) VALUES ($id, 1) ON CONFLICT(id) DO UPDATE SET dismissed = 1 RETURNING id"
+            : "DELETE FROM commands WHERE id = $id RETURNING name, command_text, usage_count, created_at, last_used_at";
         cmd.Parameters.AddWithValue("$id", id);
-        cmd.ExecuteNonQuery();
+        object[] values;
+        using (var row = cmd.ExecuteReader())
+        {
+            if (!row.Read()) throw new InvalidOperationException("The command no longer exists.");
+            values = new object[row.FieldCount];
+            row.GetValues(values);
+        }
         NotifyChanged();
+
+        return () =>
+        {
+            if (version != Volatile.Read(ref _resetVersion)) return;
+            using var db = Open();
+            using var restore = db.CreateCommand();
+            restore.CommandText = id < 0
+                ? "UPDATE linux_command_preferences SET dismissed = 0 WHERE id = $id"
+                : "INSERT INTO commands (id, name, command_text, usage_count, created_at, last_used_at) VALUES ($id, $v0, $v1, $v2, $v3, $v4)";
+            restore.Parameters.AddWithValue("$id", id);
+            if (id >= 0)
+                for (var i = 0; i < values.Length; ++i)
+                    restore.Parameters.AddWithValue("$v" + i, values[i]);
+            restore.ExecuteNonQuery();
+            NotifyChanged();
+        };
     }
 
     /// <summary>실행할 때마다 호출 — 다음에 목록 상단으로 올라온다.</summary>
@@ -167,7 +196,11 @@ public static class CommandStore
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
-    internal static void NotifyDatabaseReset() => NotifyChanged();
+    internal static void NotifyDatabaseReset()
+    {
+        Interlocked.Increment(ref _resetVersion);
+        NotifyChanged();
+    }
 
     private static void NotifyChanged()
     {

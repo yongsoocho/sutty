@@ -194,8 +194,10 @@ public sealed class LocalFileBrowserViewModel : ObservableObject, IDisposable
     }
 }
 
-public sealed class LocalFileItemViewModel
+public sealed class LocalFileItemViewModel : ObservableObject
 {
+    internal void RefreshLanguage() => OnPropertyChanged(nameof(TypeText));
+
     public LocalFileItemViewModel(LocalFileEntry entry) =>
         Entry = entry ?? throw new ArgumentNullException(nameof(entry));
 
@@ -210,9 +212,9 @@ public sealed class LocalFileItemViewModel
     public string SizeText => IsDirectory ? "" : FormatSize(Entry.Size);
     public string ModifiedText => Entry.Modified.ToString("yyyy-MM-dd HH:mm");
     public string TypeText => IsDirectory
-        ? "DIR"
+        ? Helpers.Loc.T("폴더", "DIR")
         : string.IsNullOrWhiteSpace(Path.GetExtension(Name))
-            ? "FILE"
+            ? Helpers.Loc.T("파일", "FILE")
             : Path.GetExtension(Name).TrimStart('.').ToUpperInvariant();
     public bool IsReparsePoint => Entry.IsReparsePoint;
 

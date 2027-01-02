@@ -131,17 +131,19 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid x:Name="Conversation">
-            <StackPanel x:Name="Welcome" VerticalAlignment="Center" Spacing="8" MaxWidth="300">
-                <controls:TtMascot x:Name="WelcomeMascot" Margin="0,0,0,8" Width="84" Height="84" HorizontalAlignment="Center"
+        <Grid x:Name="Conversation" SizeChanged="Conversation_SizeChanged">
+            <Grid x:Name="Welcome" VerticalAlignment="Center" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*" MaxWidth="300">
+                <controls:TtMascot x:Name="WelcomeMascot" Grid.ColumnSpan="2" Margin="0,0,0,16" Width="84" Height="84" HorizontalAlignment="Center"
                                  AutomationProperties.Name="{x:Bind h:Loc.T('티티', 'tt')}" />
-                <TextBlock TextAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
-                           Text="{x:Bind h:Loc.T('티티와 함께 무엇을 해결해볼까요?', 'What would you like to solve with tt?')}" />
-                <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
-                           Text="{x:Bind h:Loc.T('Enter 전송 · Alt+Enter 줄바꿈', 'Enter to send · Alt+Enter for a new line')}" />
-                <TextBlock TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
-                           Text="{x:Bind h:Loc.T('파일이나 화면을 첨부할 때는 비밀번호와 API 키가 보이지 않는지 확인하세요.', 'Check files and screenshots for passwords and API keys before sending.')}" />
-            </StackPanel>
+                <StackPanel x:Name="WelcomeText" Grid.Row="1" Grid.ColumnSpan="2" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock x:Name="Greeting" TextAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                               Text="{x:Bind h:Loc.T('티티와 함께 무엇을 해결해볼까요?', 'What would you like to solve with tt?')}" />
+                    <TextBlock x:Name="SendHint" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
+                               Text="{x:Bind h:Loc.T('Enter 전송 · Alt+Enter 줄바꿈', 'Enter to send · Alt+Enter for a new line')}" />
+                    <TextBlock x:Name="PrivacyHint" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextMuted}"
+                               Text="{x:Bind h:Loc.T('파일이나 화면을 첨부할 때는 비밀번호와 API 키가 보이지 않는지 확인하세요.', 'Check files and screenshots for passwords and API keys before sending.')}" />
+                </StackPanel>
+            </Grid>
             <ScrollViewer x:Name="Timeline" VerticalScrollBarVisibility="Auto">
                 <StackPanel Padding="4,8,12,8" Spacing="12" MaxWidth="760">
                     <StackPanel x:Name="Messages" Spacing="28" />

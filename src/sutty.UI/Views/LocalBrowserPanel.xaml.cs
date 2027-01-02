@@ -144,6 +144,7 @@ public sealed partial class LocalBrowserPanel : UserControl, IDisposable
     public void RefreshLanguage()
     {
         Bindings.Update();
+        foreach (var item in Browser.Items) item.RefreshLanguage();
         UpdateState();
     }
 

@@ -33,6 +33,9 @@ public sealed partial class HostListPanel : UserControl
     public ObservableCollection<HostInfoModel> TopHosts { get; } = [];
     public ObservableCollection<HostInfoModel> FilteredHosts { get; } = [];
 
+    public event EventHandler? NewSshRequested;
+    private void NewSsh_Click(object sender, RoutedEventArgs e) => NewSshRequested?.Invoke(this, EventArgs.Empty);
+
     public event EventHandler<HostInfoModel>? RouteRequested;
     public event EventHandler<HostInfoModel>? EditRequested;
     public event EventHandler<HostInfoModel>? ConnectRequested;
@@ -370,7 +373,7 @@ public sealed partial class HostListPanel : UserControl
             Content = Helpers.Loc.T(
                 "호스트 또는 접속 기록 변경을 완료하지 못했습니다. 저장소 접근 권한과 디스크 상태를 확인하세요.",
                 "The host or connection history change could not be completed. Check storage permissions and disk health."),
-            CloseButtonText = "OK",
+            CloseButtonText = Helpers.Loc.T("확인", "OK"),
             XamlRoot = XamlRoot,
         };
         await dialog.ShowThemedAsync();
@@ -528,13 +531,10 @@ public sealed partial class HostListPanel : UserControl
         RecentHeader.Visibility = FilteredHosts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PlaceViewSwitch();
         StoreErrorState.Visibility = _storeUnavailable ? Visibility.Visible : Visibility.Collapsed;
-        EmptyState.Text = normalizedQuery.Length > 0
-            ? Helpers.Loc.T("검색 결과가 없습니다", "No matching hosts")
-            : Helpers.Loc.T("저장된 호스트와 접속 기록이 없습니다", "No saved hosts or connection history");
-        EmptyState.Visibility = !_storeUnavailable &&
-                                SavedHosts.Count == 0 && TopHosts.Count == 0 && FilteredHosts.Count == 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        var empty = !_storeUnavailable && SavedHosts.Count == 0 && TopHosts.Count == 0 && FilteredHosts.Count == 0;
+        EmptyState.Text = Helpers.Loc.T("검색 결과가 없습니다", "No matching hosts");
+        EmptyState.Visibility = empty && normalizedQuery.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FirstHost.Visibility = empty && normalizedQuery.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static void ReplaceWithMatches(

@@ -7,7 +7,10 @@ public sealed class AppSettings
     public string Theme { get; set; } = "Dark";
 
     /// <summary>UI 언어: "ko"(한국어) 또는 "en"(English).</summary>
-    public string Language { get; set; } = "ko";
+    public string Language { get; set; } = DefaultLanguage;
+
+    internal static string DefaultLanguage =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko" ? "ko" : "en";
 
     public string TerminalFontFamily { get; set; } = "Cascadia Mono";
     public int TerminalFontSize { get; set; } = 13;

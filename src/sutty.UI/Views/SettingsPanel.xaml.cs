@@ -308,6 +308,7 @@ namespace sutty.UI.Views
             WindowPane.Visibility = tag == "Window" ? Visibility.Visible : Visibility.Collapsed;
             AboutPane.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
             CloseSettingsOverlay();
+            SettingsScrollViewer.ChangeView(null, 0, null, disableAnimation: true);
 
             if (tag == "About") _ = RefreshDatabaseUsageAsync();
 

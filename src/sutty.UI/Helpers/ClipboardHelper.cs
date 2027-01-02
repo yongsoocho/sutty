@@ -141,8 +141,4 @@ internal static class ClipboardHelper
         textBox.SelectionStart = start + value.Length;
         textBox.SelectionLength = 0;
     }
-
-    public static string NormalizeTerminalPaste(string text) =>
-        text.Replace("\r\n", "\r", StringComparison.Ordinal)
-            .Replace('\n', '\r');
 }

@@ -269,13 +269,14 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private void ConfigureSshPrompts(SshConnectionInfo info, bool launchOwned)
+    private void ConfigureSshPrompts(SshConnectionInfo info, bool launchOwned, Action<bool>? onDeclined = null)
     {
         // A declined trust or MFA prompt is reported as a failed handshake by SSH.NET.
         // Preserve the caller's cancellation before the transport unwinds.
         var run = launchOwned ? _openingRun : null;
-        void RecordDecline()
+        void RecordDecline(bool hostKey)
         {
+            onDeclined?.Invoke(hostKey);
             if (!launchOwned) return;
             if (run?.Interactive is { } launch) launch.Cancel();
             else if (run != null) run.ExitCode = LaunchExit.Cancelled;
@@ -285,19 +286,19 @@ public sealed partial class MainWindow
         info.HostKeyPromptAsync ??= async (verification, ct) =>
         {
             var decision = await DispatchPromptToUiAsync(() => PromptUnknownHostKeyAsync(verification, ct), ct);
-            if (decision == HostKeyDecision.Cancel) RecordDecline();
+            if (decision == HostKeyDecision.Cancel) RecordDecline(hostKey: true);
             return decision;
         };
         info.HostKeyRotationPromptAsync ??= async (verification, ct) =>
         {
             var decision = await DispatchPromptToUiAsync(() => PromptChangedHostKeyRotationAsync(verification, ct), ct);
-            if (!decision.Confirmed) RecordDecline();
+            if (!decision.Confirmed) RecordDecline(hostKey: true);
             return decision;
         };
         info.KeyboardInteractivePromptAsync ??= async (challenge, ct) =>
         {
             var replies = await PromptKeyboardInteractiveAsync(challenge, ct);
-            if (replies is null) RecordDecline();
+            if (replies is null) RecordDecline(hostKey: false);
             return replies;
         };
     }
