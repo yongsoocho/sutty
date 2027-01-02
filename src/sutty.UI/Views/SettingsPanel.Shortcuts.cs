@@ -19,7 +19,7 @@ public sealed partial class SettingsPanel
         SplitDownShortcutBox.Text = PaneShortcut.Display(settings.SplitPaneDownShortcut, korean);
         MergeShortcutBox.Text = PaneShortcut.Display(settings.MergePaneShortcut, korean);
         AcceptSuggestionBox.Text = PaneShortcut.Display(settings.AcceptInlineSuggestionShortcut, korean);
-        PaneShortcutMessage.Visibility = Visibility.Collapsed;
+        PaneShortcutMessage.Visibility = AcceptShortcutMessage.Visibility = Visibility.Collapsed;
     }
 
     private void PaneShortcutBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -41,11 +41,13 @@ public sealed partial class SettingsPanel
                         (target != "Accept" && key == settings.AcceptInlineSuggestionShortcut);
         if (!pressed.IsAllowed || (target == "Accept" && !pressed.CanAcceptSuggestion) || duplicate)
         {
-            PaneShortcutMessage.Text = duplicate
+            var message = target == "Accept" ? AcceptShortcutMessage : PaneShortcutMessage;
+            PaneShortcutMessage.Visibility = AcceptShortcutMessage.Visibility = Visibility.Collapsed;
+            message.Text = duplicate
                 ? Loc.T("다른 단축키가 이미 쓰는 키입니다.", "Another shortcut already uses these keys.")
                 : Loc.T("Ctrl이나 Alt를 포함하고 다른 기능이 쓰지 않는 키를 누르세요.",
                     "Use Ctrl or Alt with a key that has no other function.");
-            PaneShortcutMessage.Visibility = Visibility.Visible;
+            message.Visibility = Visibility.Visible;
             return;
         }
         SetPaneShortcut(target, key);
@@ -78,8 +80,8 @@ public sealed partial class SettingsPanel
             settings.SplitPaneDownShortcut == PaneShortcut.DefaultAcceptSuggestion ||
             settings.MergePaneShortcut == PaneShortcut.DefaultAcceptSuggestion)
         {
-            PaneShortcutMessage.Text = Loc.T("분할 단축키가 Ctrl+;를 사용 중입니다.", "A pane shortcut already uses Ctrl+;.");
-            PaneShortcutMessage.Visibility = Visibility.Visible;
+            AcceptShortcutMessage.Text = Loc.T("분할 단축키가 Ctrl+;를 사용 중입니다.", "A pane shortcut already uses Ctrl+;.");
+            AcceptShortcutMessage.Visibility = Visibility.Visible;
             return;
         }
         SetPaneShortcut("Accept", PaneShortcut.DefaultAcceptSuggestion);

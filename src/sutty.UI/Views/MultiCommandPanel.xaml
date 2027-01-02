@@ -317,23 +317,30 @@
                     <TextBlock Text="{x:Bind h:Loc.T('취소 요청 · 대기 종료', 'Request cancellation · stop waiting')}" TextWrapping="Wrap" />
                 </Button>
                 </StackPanel>
-                <controls:WrapPanel
-                    x:Name="BroadcastStatusPanel"
-                    Grid.Row="2"
-                    Spacing="7"
-                    Visibility="Collapsed">
-                    <ProgressRing
-                        x:Name="BroadcastProgress"
-                        Width="14"
-                        Height="14"
-                        IsActive="False" />
-                    <TextBlock
-                        x:Name="BroadcastStatusText"
-                        VerticalAlignment="Center"
-                        TextWrapping="Wrap"
-                        FontSize="10.5"
-                        Foreground="{ThemeResource TextMuted}" />
-                </controls:WrapPanel>
+                <StackPanel Grid.Row="2" Spacing="3">
+                    <controls:WrapPanel x:Name="BroadcastCounts" Spacing="10" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+                        <TextBlock x:Name="BroadcastHeading" FontSize="12.5" FontWeight="SemiBold" />
+                        <TextBlock x:Name="BroadcastSuccess" FontSize="12" Foreground="{ThemeResource StatusGreen}" />
+                        <TextBlock x:Name="BroadcastFailure" FontSize="12" />
+                        <TextBlock x:Name="BroadcastOther" FontSize="12" TextWrapping="Wrap" />
+                    </controls:WrapPanel>
+                    <controls:WrapPanel
+                        x:Name="BroadcastStatusPanel"
+                        Spacing="7"
+                        Visibility="Collapsed">
+                        <ProgressRing
+                            x:Name="BroadcastProgress"
+                            Width="14"
+                            Height="14"
+                            IsActive="False" />
+                        <TextBlock
+                            x:Name="BroadcastStatusText"
+                            VerticalAlignment="Center"
+                            TextWrapping="Wrap"
+                            FontSize="10.5"
+                            Foreground="{ThemeResource TextMuted}" />
+                    </controls:WrapPanel>
+                </StackPanel>
             </Grid>
         </Grid>
 

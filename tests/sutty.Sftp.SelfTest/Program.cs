@@ -33,6 +33,14 @@ Assert(RemotePath.GetDirectory(@"/srv/a\b") == "/srv",
 Assert(RemotePath.Normalize("/srv/one/../two/./") == "/srv/two",
     "dot segments normalize without escaping root");
 
+var remoteConflict = new SftpConflict("file", @"/srv/reports/a\b.txt") { Direction = SftpTransferDirection.Upload };
+Assert(remoteConflict.Name == @"a\b.txt" && remoteConflict.Folder == "/srv/reports" &&
+       remoteConflict.RenameExample == @"a\b (1).txt", "upload conflict uses remote path syntax and keeps the extension");
+var localFolder = new SftpConflict("/v1.2", Path.Combine("downloads", "v1.2"), IsDirectory: true)
+    { Direction = SftpTransferDirection.Download };
+Assert(localFolder.Name == "v1.2" && localFolder.Folder == "downloads" && localFolder.RenameExample == "v1.2 (1)",
+    "download conflict numbers the folder as a whole");
+
 var scratch = Path.Combine(Path.GetTempPath(), $"sutty-sftp-self-test-{Guid.NewGuid():N}");
 Directory.CreateDirectory(scratch);
 try

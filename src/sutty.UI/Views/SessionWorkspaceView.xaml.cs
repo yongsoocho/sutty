@@ -29,6 +29,7 @@ public sealed partial class SessionWorkspaceView : UserControl
 
     public SessionView SessionView { get; }
 
+    private const double SessionCloseSpace = 38;
     public FileTreePanel FileTree => FilesPanel;
 
     public ObservableCollection<TunnelRow> Tunnels { get; } = [];
@@ -66,6 +67,7 @@ public sealed partial class SessionWorkspaceView : UserControl
         sessionView.WorkingDirectoryChanged += SessionView_WorkingDirectoryChanged;
 
         FilesPanel.OwnerWindowHandle = ownerWindowHandle;
+        FilesPanel.HeaderEndSpace = SessionCloseSpace;
         FilesPanel.ServerName = ViewModel.DisplayName;
         FilesPanel.OpenTerminalHereRequested += FilesPanel_OpenTerminalHereRequested;
         CommandLibrary.RunRequested += CommandLibrary_RunRequested;
@@ -192,7 +194,7 @@ public sealed partial class SessionWorkspaceView : UserControl
             host.Content = null;
         _externalFilesHost = null;
         FilesPanel.SetExpandedQueueHeader(null);
-        FilesPanel.HeaderEndSpace = 0;
+        FilesPanel.HeaderEndSpace = SessionCloseSpace;
         if (!_detached)
             FilesPanelHost.Content = FilesPanel;
     }

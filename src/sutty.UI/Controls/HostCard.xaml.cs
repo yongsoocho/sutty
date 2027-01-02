@@ -72,6 +72,7 @@ public sealed partial class HostCard : UserControl
         if (sender is not HostCard card) return;
         // The list reuses cards. Without this, a card keeps the name and address of the host it
         // showed first while its click and delete already act on the new one.
+        if (card.HostMenu?.IsOpen == true) card.HostMenu.Hide();
         card.Bindings.Update();
         card.UpdateVisuals();
     }
@@ -82,11 +83,15 @@ public sealed partial class HostCard : UserControl
             Clicked?.Invoke(this, Host);
     }
 
-    private void PrimaryActionButton_Tapped(object sender, TappedRoutedEventArgs e)
+    private void ActionButton_Tapped(object sender, TappedRoutedEventArgs e)
         => e.Handled = true;
 
-    private void DeleteButton_Tapped(object sender, TappedRoutedEventArgs e)
-        => e.Handled = true;
+    private void MenuButton_Click(object sender, RoutedEventArgs e) => HostMenu.ShowAt(MenuButton);
+
+    private void ConnectMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (Host is { IsSavedProfile: true }) Clicked?.Invoke(this, Host);
+    }
 
     private void PrimaryActionButton_Click(object sender, RoutedEventArgs e)
     {
@@ -135,7 +140,7 @@ public sealed partial class HostCard : UserControl
         TagArea.OneLine = !_isRow;
         TagArea.Visibility = Host.HasTags || !_isRow && _reserveTagLine ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(TagList, Host.HasTags ? string.Join(", ", Host.Tags) : null);
-        ConnectionText.Text = _isRow ? Host.FullConnectionLabel : Host.ConnectionLabel;
+        ConnectionText.Text = Host.FullConnectionLabel;
         ToolTipService.SetToolTip(ConnectionText, Host.FullConnectionLabel);
         ToolTipService.SetToolTip(DetailText, Host.DetailLabel);
         DetailText.Text = _isRow ? Host.DetailLabel : Host.LastConnectedText;
@@ -157,25 +162,27 @@ public sealed partial class HostCard : UserControl
         ToolTipService.SetToolTip(PrimaryActionButton, targetLabel);
         AutomationProperties.SetName(PrimaryActionButton, targetLabel);
 
-        var canDelete = Host.IsHistoryEntry || Host.IsSavedProfile && hasSavedProfile;
-        var deleteLabel = Host.IsHistoryEntry
-            ? Helpers.Loc.T("이 접속 기록 삭제", "Delete this connection history entry")
-            : Helpers.Loc.T("저장 호스트 삭제", "Delete saved host");
-        DeleteMenuItem.Visibility = DeleteButton.Visibility = canDelete ? Visibility.Visible : Visibility.Collapsed;
-        DeleteMenuItem.Text = deleteLabel;
-        var deleteTargetLabel = $"{deleteLabel}: {Host.Alias} ({Host.Hostname})";
-        ToolTipService.SetToolTip(DeleteButton, deleteTargetLabel);
-        AutomationProperties.SetName(DeleteButton, deleteTargetLabel);
-        DuplicateMenuItem.Visibility = Host.IsSavedProfile && !Host.IsExternalCommand ? Visibility.Visible : Visibility.Collapsed;
-        EditMenuItem.Visibility = OrganizeMenuItem.Visibility = DuplicateMenuItem.Visibility;
+        var saved = Host.IsSavedProfile && hasSavedProfile;
+        var editable = saved && !Host.IsExternalCommand;
+        MenuButton.Visibility = DeleteMenuItem.Visibility = saved || Host.IsHistoryEntry ? Visibility.Visible : Visibility.Collapsed;
+        var menuLabel = Helpers.Loc.T("호스트 메뉴", "Host menu") + $": {Host.Alias} ({Host.FullConnectionLabel})";
+        ToolTipService.SetToolTip(MenuButton, menuLabel);
+        AutomationProperties.SetName(MenuButton, menuLabel);
+
+        ConnectMenuItem.Visibility = DeleteSeparator.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
+        EditSeparator.Visibility = EditMenuItem.Visibility = OrganizeMenuItem.Visibility =
+            DuplicateMenuItem.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
+        RouteMenuItem.Visibility = AuthenticationAliasMenuItem.Visibility =
+            editable && !Host.IsTelnet ? Visibility.Visible : Visibility.Collapsed;
+        ConnectMenuItem.Text = Helpers.Loc.T("연결", "Connect");
+        RouteMenuItem.Text = Helpers.Loc.T("다른 경로로 연결…", "Connect via another route…");
         EditMenuItem.Text = Helpers.Loc.T("연결 정보 편집…", "Edit connection…");
-        // A personal route and an authentication alias are about signing in with SSH.
-        RouteMenuItem.Visibility = Host.IsTelnet ? Visibility.Collapsed : DuplicateMenuItem.Visibility;
         OrganizeMenuItem.Text = Helpers.Loc.T("이름·그룹·태그 편집…", "Edit name, group and tags…");
-        RouteMenuItem.Text = Helpers.Loc.T("내 접속 경로…", "My connection route…");
-        DuplicateMenuItem.Text = Helpers.Loc.T("저장 호스트 복제", "Duplicate saved host");
-        AuthenticationAliasMenuItem.Visibility = Host.IsSavedProfile && !Host.IsExternalCommand && !Host.IsTelnet ? Visibility.Visible : Visibility.Collapsed;
-        AuthenticationAliasMenuItem.Text = Helpers.Loc.T("인증 별칭 설정", "Set authentication alias");
+        DuplicateMenuItem.Text = Helpers.Loc.T("복제…", "Duplicate…");
+        AuthenticationAliasMenuItem.Text = Helpers.Loc.T("팀 공유용 인증 이름…", "Authentication name for team sharing…");
+        DeleteMenuItem.Text = Host.IsHistoryEntry
+            ? Helpers.Loc.T("기록에서 지우기", "Remove from history")
+            : Helpers.Loc.T("삭제…", "Delete…");
 
         OutcomeDot.Visibility = Host.HasOutcome ? Visibility.Visible : Visibility.Collapsed;
         OutcomeDot.Fill = Helpers.ThemeResources.Brush(this, Host.Outcome switch

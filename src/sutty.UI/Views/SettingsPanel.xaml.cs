@@ -280,7 +280,23 @@ namespace sutty.UI.Views
                 SettingsContentGrid.Padding = padding;
         }
 
-        public void NavigateToSection(string section, bool showAdvancedLogs = false)
+        private void TerminalFields_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            // Both cards have the same inner width. A narrow card puts the second group below the first.
+            PlaceFields(FontFields, ThemeFields, e.NewSize.Width < 650);
+            PlaceFields(ShortcutHelp, ShortcutFields, e.NewSize.Width < 930);
+
+            static void PlaceFields(FrameworkElement first, FrameworkElement second, bool stacked)
+            {
+                Grid.SetColumnSpan(first, stacked ? 2 : 1);
+                Grid.SetRow(second, stacked ? 1 : 0);
+                Grid.SetColumn(second, stacked ? 0 : 1);
+                Grid.SetColumnSpan(second, stacked ? 2 : 1);
+                second.Margin = new Thickness(0, stacked ? 10 : 0, 0, 0);
+            }
+        }
+
+        public void NavigateToSection(string section)
         {
             var tag = string.Equals(section, "Support", StringComparison.Ordinal)
                 ? "Troubleshooting"
@@ -290,8 +306,6 @@ namespace sutty.UI.Views
                 .FirstOrDefault(candidate => string.Equals(candidate.Tag as string, tag, StringComparison.Ordinal));
             if (item is null)
                 return;
-            if (showAdvancedLogs && string.Equals(tag, "Troubleshooting", StringComparison.Ordinal))
-                RawLogsExpander.IsExpanded = true;
             if (ReferenceEquals(SettingsNav.SelectedItem, item))
                 ShowSection(tag);
             else
@@ -308,8 +322,9 @@ namespace sutty.UI.Views
             WindowPane.Visibility = tag == "Window" ? Visibility.Visible : Visibility.Collapsed;
             AboutPane.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
             CloseSettingsOverlay();
-            SettingsScrollViewer.ChangeView(null, 0, null, disableAnimation: true);
 
+            SettingsScrollViewer.ChangeView(null, 0, null, disableAnimation: true);
+            if (tag == "Security") KnownHostsPanel.RefreshFromStore();
             if (tag == "About") _ = RefreshDatabaseUsageAsync();
 
             if (tag == "Troubleshooting")
@@ -838,6 +853,7 @@ namespace sutty.UI.Views
         {
             SettingsNav.IsPaneOpen = SettingsNav.DisplayMode == NavigationViewDisplayMode.Expanded;
             LoadSettingsControls(SettingsService.Current);
+            if (SecurityPane.Visibility == Visibility.Visible) KnownHostsPanel.RefreshFromStore();
             if (AboutPane.Visibility == Visibility.Visible) _ = RefreshDatabaseUsageAsync();
         }
 

@@ -2294,35 +2294,77 @@ namespace sutty.UI.Views
             var skipped = selectedTargets.Except(targets).ToArray();
             var terminalInputCount = targets.Count(target => target.Mode == BroadcastCommandMode.TerminalInput);
             var sshExecCount = targets.Length - terminalInputCount;
-            var review = new StackPanel { Spacing = 10 };
-            review.Children.Add(new TextBlock
+            var review = new StackPanel { Spacing = 12 };
+            var border = Helpers.ThemeResources.Brush(Root, "CardBorder");
+            var muted = Helpers.ThemeResources.Brush(Root, "TextMuted");
+            review.Children.Add(new Border
             {
-                Text = Helpers.Loc.T(
-                    $"현재 페이지에서 선택한 대상 {targets.Length}개\nSSH 실행 {sshExecCount}개 · 터미널 입력 {terminalInputCount}개",
-                    $"{targets.Length} targets selected on this page\nSSH exec {sshExecCount} · terminal input {terminalInputCount}"),
-                TextWrapping = TextWrapping.Wrap,
+                Background = Helpers.ThemeResources.Brush(Root, "AppBg"),
+                BorderBrush = border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 8, 12, 8),
+                Child = new TextBlock
+                {
+                    Text = command, FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
+                },
             });
-            review.Children.Add(new TextBlock
+            var rows = new StackPanel();
+            foreach (var target in targets)
             {
-                Text = string.Join("\n", targets.Select(target =>
-                    $"[{(target.Mode == BroadcastCommandMode.SshExec ? Helpers.Loc.T("SSH 실행", "SSH exec") : Helpers.Loc.T("터미널 입력", "Terminal input"))}] {target.Title} · {target.Identity}")),
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true,
-            });
-            review.Children.Add(new TextBlock
+                var ssh = target.Mode == BroadcastCommandMode.SshExec;
+                var row = new Grid
+                {
+                    ColumnSpacing = 10, Padding = new Thickness(12, 8, 12, 8),
+                    BorderBrush = border, BorderThickness = new Thickness(0, rows.Children.Count == 0 ? 0 : 1, 0, 0),
+                };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+                {
+                    Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center,
+                    Fill = Helpers.ThemeResources.Brush(Root, ssh ? "StatusGreen" : "StatusAmber"),
+                });
+                var name = new TextBlock
+                {
+                    Text = target.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, VerticalAlignment = VerticalAlignment.Center,
+                };
+                var address = new TextBlock
+                {
+                    Text = target.Identity, FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                    FontSize = 11, Foreground = muted, TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true, VerticalAlignment = VerticalAlignment.Center,
+                };
+                var mode = new TextBlock
+                {
+                    Text = ssh ? "SSH" : Helpers.Loc.T("터미널 입력", "Terminal input"),
+                    FontSize = 11, Foreground = muted, VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetColumn(name, 1);
+                Grid.SetColumn(address, 2);
+                Grid.SetColumn(mode, 3);
+                row.Children.Add(name);
+                row.Children.Add(address);
+                row.Children.Add(mode);
+                rows.Children.Add(row);
+            }
+            review.Children.Add(new Border
             {
-                Text = Helpers.Loc.T(
-                    "SSH 실행 대상은 서버의 기본 작업 폴더에서 독립 실행하며 터미널의 cd·환경변수·sudo 상태를 공유하지 않습니다. 명령이 끝날 때까지 기다리며, 취소해도 작업 종료는 보장하지 않습니다.",
-                    "SSH exec targets run independently in the server's default directory without sharing terminal cd, environment, or sudo state. Sutty waits until the command ends; cancellation does not guarantee termination."),
-                TextWrapping = TextWrapping.Wrap,
+                BorderBrush = border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = rows,
             });
-            review.Children.Add(new TextBlock
+            if (sshExecCount > 0)
             {
-                Text = command,
-                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true,
-            });
+                review.Children.Add(new TextBlock
+                {
+                    Text = Helpers.Loc.T(
+                        "각 서버의 기본 폴더에서 새로 실행합니다. 터미널에서 이동한 폴더와 환경 변수, sudo 상태는 이어지지 않습니다.\n취소해도 서버에서 이미 시작한 작업은 끝나지 않을 수 있습니다.",
+                        "Each server starts in its default folder without the terminal’s current folder, environment variables or sudo state.\nCancelling may leave work running on the server."),
+                    FontSize = 12, Foreground = muted, TextWrapping = TextWrapping.Wrap,
+                });
+            }
             if (skipped.Length > 0)
             {
                 review.Children.Add(new TextBlock
@@ -2340,8 +2382,8 @@ namespace sutty.UI.Views
                 review.Children.Add(new TextBlock
                 {
                     Text = Helpers.Loc.T(
-                        "고급: 터미널 입력은 현재 전경 프로그램에 명령·Enter와 앞뒤 echo 출력 표시자를 보냅니다. vim·top·인증 입력 대기 중이면 그 프로그램에 입력될 수 있습니다. 실제 원격 서버와 셸 프롬프트를 직접 확인하세요. 종료 코드는 확인할 수 없고 취소하면 Ctrl+C를 보낼 수 있으며, 작업 종료는 보장하지 않습니다.",
-                        "Advanced: terminal input sends the command, Enter, and surrounding echo output markers to the foreground program. In vim, top, or an authentication prompt, that program may receive the input. Verify the actual remote server and shell prompt yourself. Exit codes are unavailable. Cancellation may send Ctrl+C and does not guarantee termination."),
+                        "터미널에는 명령과 Enter, 출력 범위를 표시하는 echo 명령을 직접 보냅니다. 편집기나 암호 입력창에 입력될 수 있으니 대상과 셸 프롬프트를 확인하세요. 종료 코드는 알 수 없습니다. 취소 시 Ctrl+C를 보낼 수 있지만 작업이 계속될 수 있습니다.",
+                        "Terminal input sends the command, Enter, and surrounding echo output markers to the foreground program. In vim, top, or an authentication prompt, that program may receive the input. Verify the actual remote server and shell prompt yourself. Exit codes are unavailable. Cancellation may send Ctrl+C and does not guarantee termination."),
                     TextWrapping = TextWrapping.Wrap,
                     Foreground = Helpers.ThemeResources.Brush(Root, "StatusAmber"),
                 });
@@ -2351,7 +2393,7 @@ namespace sutty.UI.Views
                     Content = new TextBlock
                     {
                         Text = Helpers.Loc.T(
-                            $"선택한 터미널 {terminalInputCount}개의 셸 프롬프트와 대상을 확인했으며 이번 입력 전송을 승인합니다.",
+                            $"터미널 {terminalInputCount}개의 대상과 셸 프롬프트를 확인했습니다. 이번 직접 입력에 동의합니다.",
                             $"I checked the shell prompt and target of all {terminalInputCount} selected terminals and approve this input transmission."),
                         TextWrapping = TextWrapping.Wrap,
                     },
@@ -2360,10 +2402,14 @@ namespace sutty.UI.Views
             }
             var preview = new ContentDialog
             {
-                Title = Helpers.Loc.T("일괄 실행 대상·명령 확인", "Review broadcast targets and command"),
+                Title = terminalInputCount == 0
+                    ? Helpers.Loc.T($"{targets.Length}개 서버에서 실행할까요?", targets.Length == 1 ? "Run on 1 server?" : $"Run on {targets.Length} servers?")
+                    : Helpers.Loc.T($"{targets.Length}개 대상에 보낼까요?", targets.Length == 1 ? "Send to 1 target?" : $"Send to {targets.Length} targets?"),
                 Content = new ScrollViewer { Content = review, MaxHeight = 440,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-                PrimaryButtonText = Helpers.Loc.T($"{targets.Length}개 대상 승인", $"Approve {targets.Length} targets"),
+                PrimaryButtonText = terminalInputCount == 0
+                    ? Helpers.Loc.T($"{targets.Length}개 서버에서 실행", targets.Length == 1 ? "Run on 1 server" : $"Run on {targets.Length} servers")
+                    : Helpers.Loc.T($"{targets.Length}개 대상에 보내기", targets.Length == 1 ? "Send to 1 target" : $"Send to {targets.Length} targets"),
                 CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
                 DefaultButton = ContentDialogButton.Close,
                 IsPrimaryButtonEnabled = terminalInputCount == 0,
@@ -2392,7 +2438,7 @@ namespace sutty.UI.Views
             panel.ApproveBroadcast(submission);
             foreach (var target in skipped)
             {
-                target.Slot.ResultText = Helpers.Loc.T("중복 SSH · 실행 제외", "Duplicate SSH · skipped");
+                target.Slot.SetResult(Helpers.Loc.T("중복 SSH · 실행 제외", "Duplicate SSH · skipped"));
                 target.Slot.LastOutput = "";
             }
             panel.ShowBroadcastStatus(Helpers.Loc.T($"승인한 대상 {targets.Length}개 실행 중 · 끝나거나 취소할 때까지 대기",
@@ -2400,46 +2446,50 @@ namespace sutty.UI.Views
             foreach (var target in targets)
             {
                 target.Slot.LastOutput = target.CommandHeader(command);
-                target.Slot.ResultText = Helpers.Loc.T("대기", "waiting");
+                target.Slot.SetResult(Helpers.Loc.T("대기", "waiting"));
             }
-            await Task.WhenAll(targets.Select(target => RunBroadcastOnTargetAsync(
+            var outcomes = await Task.WhenAll(targets.Select(target => RunBroadcastOnTargetAsync(
                 target, command, terminalInputApproved, cancellationToken)));
-            return Helpers.Loc.T("대상별 응답 대기가 끝났습니다. 결과·종료 코드·미확정 상태를 확인하세요. 자동 재실행하지 않습니다.",
-                "Finished waiting for each target. Check results, exit codes and uncertain outcomes. No automatic replay.");
+            var succeeded = outcomes.Count(outcome => outcome == BroadcastCommandOutcome.Completed);
+            var failed = outcomes.Count(outcome => outcome == BroadcastCommandOutcome.Failed);
+            var notStarted = outcomes.Count(outcome => outcome == BroadcastCommandOutcome.NotStarted);
+            var unknown = outcomes.Length - succeeded - failed - notStarted;
+            panel.ShowBroadcastCounts(succeeded, failed, notStarted, unknown, skipped.Length);
+            return Helpers.Loc.T("자동으로 다시 실행하지 않습니다.", "Commands will not run again automatically.");
         }
 
-        private static async Task RunBroadcastOnTargetAsync(
+        private static async Task<BroadcastCommandOutcome> RunBroadcastOnTargetAsync(
             BroadcastTarget target, string command, bool terminalInputApproved, CancellationToken cancellationToken)
         {
             var slot = target.Slot;
             // Only this target reads it otherwise. The others get the command.
             if (target.Session is not null && !new sutty.Core.Terminal.TerminalTextEncoding(target.Encoding).TryEncode(command, out _))
             {
-                slot.ResultText = Helpers.Loc.T("미실행", "not started");
+                slot.SetResult(Helpers.Loc.T("미실행", "Not started"));
                 slot.LastOutput = $"{target.CommandHeader(command)}\n\n" + Helpers.Loc.T(
                     $"{target.Encoding} 인코딩으로 쓸 수 없는 문자가 있어 보내지 않았습니다.",
                     $"Not sent: it has characters that {target.Encoding} cannot write.");
-                return;
+                return BroadcastCommandOutcome.NotStarted;
             }
-            slot.ResultText = Helpers.Loc.T("실행 중", "running");
+            slot.SetResult(Helpers.Loc.T("실행 중", "Running"));
             var result = await BroadcastCommandExecution.RunApprovedAsync(
                 token => target.Session is { } session
                     ? session.ExecuteCommandAsync(command, token, target.Encoding)
                     : target.LocalView!.RunExternalCommandDetailedAsync(command, token),
                 target.Mode, terminalInputApproved, cancellationToken);
-            slot.ResultText = result.Outcome switch
+            slot.SetResult(result.Outcome switch
             {
                 BroadcastCommandOutcome.NotStarted => Helpers.Loc.T("미실행", "not started"),
-                BroadcastCommandOutcome.Completed => Helpers.Loc.T("완료 · exit 0", "complete · exit 0"),
-                BroadcastCommandOutcome.CompletedWithoutExitCode => Helpers.Loc.T("완료 · 종료 코드 미확인", "complete · exit code unknown"),
-                BroadcastCommandOutcome.Failed => Helpers.Loc.T("실패", "failed") +
+                BroadcastCommandOutcome.Completed => Helpers.Loc.T("✓ 성공", "✓ Success"),
+                BroadcastCommandOutcome.CompletedWithoutExitCode => Helpers.Loc.T("종료 코드 미확인", "Exit code unknown"),
+                BroadcastCommandOutcome.Failed => Helpers.Loc.T("실패", "Failed") +
                     (result.Execution?.ExitCode is int exitCode ? $" · exit {exitCode}" : $" · {result.Execution?.ExitSignal}"),
                 BroadcastCommandOutcome.CancellationRequested => Helpers.Loc.T("취소 요청 · 종료 미확인", "cancellation requested · termination unknown"),
                 _ when target.Session is { } ended && ended.State != SessionState.Connected ||
                        target.LocalView is { } closed && closed.Terminal.TerminalState != TerminalState.Open =>
                     Helpers.Loc.T("연결 끊김 · 종료 미확인", "disconnected · termination unknown"),
                 _ => Helpers.Loc.T("응답 불명 · 확인 필요", "response unknown · check target"),
-            };
+            }, result.Outcome);
             var output = result.Execution?.CombinedOutput ?? result.Error ?? "";
             if (result.Outcome is BroadcastCommandOutcome.ResponseUnknown or BroadcastCommandOutcome.CancellationRequested)
                 output += "\n" + Helpers.Loc.T(
@@ -2449,6 +2499,7 @@ namespace sutty.UI.Views
             if (output.Length > BroadcastOutputPreviewLimit)
                 output = output[..BroadcastOutputPreviewLimit] + "\n" + Helpers.Loc.T("[출력 잘림]", "[output truncated]");
             slot.LastOutput = $"{target.CommandHeader(command)}\n\n{output}";
+            return result.Outcome;
         }
 
         private async Task RunCommandOnActiveSessionAsync(string command)
@@ -4623,9 +4674,7 @@ namespace sutty.UI.Views
         private void OpenTroubleshooting()
         {
             SelectNavigationItem("Settings");
-            CreateEmbeddedSettingsPanel().NavigateToSection(
-                "Troubleshooting",
-                showAdvancedLogs: true);
+            CreateEmbeddedSettingsPanel().NavigateToSection("Troubleshooting");
         }
 
         private IReadOnlyList<SupportBundleTarget> CreateSupportBundleTargets()

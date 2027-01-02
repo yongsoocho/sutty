@@ -113,7 +113,22 @@ public sealed record SftpTransferOptions
 
 /// <summary>A name that a transfer needs and that is taken already.</summary>
 /// <param name="Server">The server, when one request goes to several.</param>
-public sealed record SftpConflict(string SourcePath, string DestinationPath, bool IsDirectory = false, string? Server = null);
+public sealed record SftpConflict(string SourcePath, string DestinationPath, bool IsDirectory = false, string? Server = null)
+{
+    public SftpTransferDirection Direction { get; init; }
+    public SftpConflictFile? Source { get; init; }
+    public SftpConflictFile? Destination { get; init; }
+
+    public string Name => Direction == SftpTransferDirection.Upload
+        ? RemotePath.GetName(DestinationPath) : Path.GetFileName(DestinationPath);
+    public string Folder => Direction == SftpTransferDirection.Upload
+        ? RemotePath.GetDirectory(DestinationPath) : Path.GetDirectoryName(DestinationPath) ?? "";
+
+    // The actual free name is chosen by the transfer engine only after approval.
+    public string RenameExample => IsDirectory ? $"{Name} (1)" : SshNetSftpService.NumberedPaths(Name).Skip(1).First();
+}
+
+public sealed record SftpConflictFile(long Size, DateTime LastWriteTimeUtc);
 
 public sealed record SftpConflictAnswer(SftpConflictPolicy Policy, bool ApplyToRest);
 

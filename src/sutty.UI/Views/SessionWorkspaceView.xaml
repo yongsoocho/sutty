@@ -66,7 +66,8 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Button Margin="12,6" HorizontalAlignment="Right"
+                    <Button Margin="0,8,8,6" HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Canvas.ZIndex="1" Width="32" Height="32" Padding="0" Style="{StaticResource SubtleButtonStyle}"
                         Click="TerminalButton_Click"
                         AutomationProperties.Name="{x:Bind h:Loc.T('보조 패널 닫기', 'Close tool panel')}"
                         ToolTipService.ToolTip="{x:Bind h:Loc.T('보조 패널 닫기', 'Close tool panel')}">
@@ -86,21 +87,30 @@
                             VerticalContentAlignment="Stretch" />
                     </Grid>
 
-                    <ContentControl x:Name="FilesPanelHost" Grid.Row="1" Visibility="Collapsed"
+                    <ContentControl x:Name="FilesPanelHost" Grid.RowSpan="2" Margin="0,6,0,0" Visibility="Collapsed"
                                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-                        <local:FileTreePanel x:Name="FilesPanel" Padding="12" />
+                        <local:FileTreePanel x:Name="FilesPanel" />
                     </ContentControl>
 
+                    <Grid Margin="12,8,46,6" ColumnSpacing="8" Visibility="{Binding Visibility, ElementName=TunnelsPane}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Text="{x:Bind h:Loc.T('세션 터널', 'Session tunnels')}" />
+                        <Button x:Name="AddTunnelButton" Grid.Column="1" AllowFocusWhenDisabled="True" Click="AddTunnel_Click"
+                                AutomationProperties.Name="{x:Bind h:Loc.T('이번 세션에 터널 추가', 'Add a tunnel to this session')}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE710;" FontSize="12" Foreground="{ThemeResource AccentTeal}" />
+                                <TextBlock Text="{x:Bind h:Loc.T('터널 추가…', 'Add tunnel…')}" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                     <ScrollViewer x:Name="TunnelsPane" Grid.Row="1" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel MaxWidth="840" Padding="12" Spacing="14">
-                            <TextBlock FontSize="18" FontWeight="SemiBold"
-                                Text="{x:Bind h:Loc.T('세션 터널', 'Session tunnels')}" />
-                            <TextBlock Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                        <StackPanel MaxWidth="840" Padding="12,4,12,12" Spacing="14">
+                            <TextBlock Foreground="{ThemeResource TextMuted}" FontSize="12" TextWrapping="Wrap"
                                 Text="{x:Bind h:Loc.T('Local / SOCKS는 이 PC에서, Remote는 SSH 서버에서 수신합니다. 세션 종료 시 모두 해제됩니다. 여기서 추가한 터널은 이번 세션에만 유지됩니다.', 'Local / SOCKS listen on this PC; Remote listens on the SSH server. All close with the session. Tunnels added here last only for this session.')}" />
-                            <!--  Keeps the keyboard while it is off during an operation.  -->
-                            <Button x:Name="AddTunnelButton" AllowFocusWhenDisabled="True" Click="AddTunnel_Click"
-                                AutomationProperties.Name="{x:Bind h:Loc.T('이번 세션에 터널 추가', 'Add a tunnel to this session')}"
-                                Content="{x:Bind h:Loc.T('터널 추가…', 'Add tunnel…')}" />
                             <TextBlock x:Name="TunnelOperationMessage" TextWrapping="Wrap"
                                 AutomationProperties.LiveSetting="Polite" />
                             <ItemsControl x:Name="TunnelsList" IsTabStop="False" ItemsSource="{x:Bind Tunnels}"
@@ -133,7 +143,10 @@
                             </ItemsControl>
                             <TextBlock x:Name="NoTunnelsState" Margin="0,24,0,0" HorizontalAlignment="Center"
                                 Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
-                                Text="{x:Bind h:Loc.T('터널이 없습니다. 로컬 서비스, 데이터베이스 또는 SOCKS 연결을 추가하세요.', 'No tunnels. Add a local service, database, or SOCKS connection.')}" />
+                                TextAlignment="Center">
+                                <Run Text="{x:Bind h:Loc.T('터널이 없습니다.', 'No tunnels.')}" /><LineBreak/>
+                                <Run Text="{x:Bind h:Loc.T('로컬 서비스, 데이터베이스 또는 SOCKS 연결을 추가하세요.', 'Add a local service, database, or SOCKS connection.')}" />
+                            </TextBlock>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>

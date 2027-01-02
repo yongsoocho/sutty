@@ -53,7 +53,7 @@ public sealed partial class FileTreePanel
 
     private void LocalSort_Click(object sender, RoutedEventArgs e)
     {
-        _localSort = NextSort(_localSort, sender);
+        _localSort = FileBrowserColumns.NextSort(_localSort, sender);
         UpdateColumnHeaders();
         LocalBrowser.SetViewOptions(_localSort.By, _localSort.Descending);
         ApplyLocalBrowserState();
@@ -61,44 +61,20 @@ public sealed partial class FileTreePanel
 
     private void RemoteSort_Click(object sender, RoutedEventArgs e)
     {
-        _remoteSort = NextSort(_remoteSort, sender);
+        _remoteSort = FileBrowserColumns.NextSort(_remoteSort, sender);
         UpdateColumnHeaders();
         ApplyRemoteBrowserView();
     }
 
-    // A second click on the same heading turns the order around.
-    private static (FileBrowserSort, bool) NextSort((FileBrowserSort By, bool Descending) now, object heading)
-    {
-        var by = (FileBrowserSort)int.Parse((string)((FrameworkElement)heading).Tag, System.Globalization.CultureInfo.InvariantCulture);
-        return (by, by == now.By && !now.Descending);
-    }
-
     private void UpdateColumnHeaders()
     {
-        Show(_localSort, LocalNameHeader, LocalSizeHeader, LocalDateHeader);
-        Show(_remoteSort, RemoteNameHeader, RemoteSizeHeader, RemoteDateHeader);
-
-        static void Show((FileBrowserSort By, bool Descending) sort, Button name, Button size, Button date)
-        {
-            foreach (var (button, by, title) in new[]
-                     {
-                         (name, FileBrowserSort.Name, Loc.T("이름", "Name")), (size, FileBrowserSort.Size, Loc.T("크기", "Size")),
-                         (date, FileBrowserSort.Modified, Loc.T("수정일", "Modified")),
-                     })
-            {
-                var isSorted = by == sort.By;
-                button.Content = isSorted ? $"{title} {(sort.Descending ? "↓" : "↑")}" : title;
-                var order = sort.Descending ? Loc.T("내림차순", "descending") : Loc.T("오름차순", "ascending");
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, isSorted ? $"{title}, {order}" : title);
-            }
-        }
+        FileBrowserColumns.Show(_localSort, LocalNameHeader, LocalSizeHeader, LocalDateHeader);
+        FileBrowserColumns.Show(_remoteSort, RemoteNameHeader, RemoteSizeHeader, RemoteDateHeader);
     }
 
     // The name keeps its room in a narrow panel.
-    private void LocalColumns_SizeChanged(object sender, SizeChangedEventArgs e) => FitDate(LocalDateHeader, e.NewSize.Width);
-    private void RemoteColumns_SizeChanged(object sender, SizeChangedEventArgs e) => FitDate(RemoteDateHeader, e.NewSize.Width);
-    private static void FitDate(UIElement heading, double width) =>
-        heading.Visibility = width >= 330 ? Visibility.Visible : Visibility.Collapsed;
+    private void LocalColumns_SizeChanged(object sender, SizeChangedEventArgs e) => FileBrowserColumns.FitDate(LocalDateHeader, e.NewSize.Width);
+    private void RemoteColumns_SizeChanged(object sender, SizeChangedEventArgs e) => FileBrowserColumns.FitDate(RemoteDateHeader, e.NewSize.Width);
 
     private void FolderTree_Click(object sender, RoutedEventArgs e)
     {

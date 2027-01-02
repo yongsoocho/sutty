@@ -1,5 +1,7 @@
 # Windows 기준과 macOS 작업 지침
 
+2027-01-01 [#432](https://github.com/yongsoocho/sutty/pull/432) 승인으로 S04·S05·S06·S09·S10·S11·S14는 각 화면 README의 시안과 변경 내용을 우선한다. 아래 도면과 캡처는 실기 확인 후 갱신한다.
+
 정책: [PRODUCT_SPEC §10 R27](../PRODUCT_SPEC.md). Figma 파일: [Sutty UI 표준](https://www.figma.com/design/80KLJ1uwVcVCp5m2UfyNOR). 이 문서는 Figma 페이지 ①에 대응한다. D1~D5의 2026-12-30 확정 내용은 저장소 명세가 우선하며, 도면과 캡처는 2027-01-01에 Windows 330f1b1 화면으로 갱신했다. 소유자 승인 전까지 기준 후보다. Figma 접근이 없거나 오래된 경우 이 문서와 화면별 README만으로 작업한다.
 
 ## 1. 결정: Windows 먼저, macOS 후속
