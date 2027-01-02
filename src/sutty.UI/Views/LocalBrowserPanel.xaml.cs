@@ -32,6 +32,7 @@ public sealed partial class LocalBrowserPanel : UserControl, IDisposable
     public LocalBrowserPanel()
     {
         InitializeComponent();
+        UpdateColumnHeaders();
         UpdateState();
     }
 
@@ -48,15 +49,26 @@ public sealed partial class LocalBrowserPanel : UserControl, IDisposable
     {
         ToolTipService.SetToolTip(PathBox, description);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(PathBox, identity);
-        ConnectSshButton.Visibility = canConnectSsh ? Visibility.Visible : Visibility.Collapsed;
+        ConnectSshHint.Visibility = canConnectSsh ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ConnectSsh_Click(object sender, RoutedEventArgs e) =>
         ConnectSshRequested?.Invoke(this, EventArgs.Empty);
 
-    // The narrowest panel has room for the words or the icon, not for both.
-    private void Tools_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ConnectSshIcon.Visibility = e.NewSize.Width >= (Loc.IsKorean ? 278 : 298) ? Visibility.Visible : Visibility.Collapsed;
+    private (FileBrowserSort By, bool Descending) _sort;
+
+    private void LocalColumns_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        FileBrowserColumns.FitDate(LocalDateHeader, e.NewSize.Width);
+
+    private void LocalSort_Click(object sender, RoutedEventArgs e)
+    {
+        _sort = FileBrowserColumns.NextSort(_sort, sender);
+        Browser.SetViewOptions(_sort.By, _sort.Descending);
+        UpdateColumnHeaders();
+    }
+
+    private void UpdateColumnHeaders() =>
+        FileBrowserColumns.Show(_sort, LocalNameHeader, LocalSizeHeader, LocalDateHeader);
 
     public Task FollowWorkingDirectoryAsync(string directory, bool force = false)
     {
@@ -144,6 +156,7 @@ public sealed partial class LocalBrowserPanel : UserControl, IDisposable
     public void RefreshLanguage()
     {
         Bindings.Update();
+        UpdateColumnHeaders();
         UpdateState();
     }
 

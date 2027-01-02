@@ -4,6 +4,7 @@
 
 - 상태: **Pending** — Windows 기준 후보를 등록했고 소유자의 화면별 승인을 기다린다
 - 관련 명세: [PRODUCT_SPEC](../../../PRODUCT_SPEC.md) §3~4, §7 · R05/R13/R15/R19~R22; §10 R23
+- 2027-01-01 [#432](https://github.com/yongsoocho/sutty/pull/432) 변경안 승인 · [시안 1-files](https://github.com/yongsoocho/sutty/blob/6a400a46bd07fbebeff4274df1a27ac2e4449d79/docs/ui/proposals/2027-01-01-ui-improvements/i1-files-b.webp). 아래 기존 캡처는 변경 전 자료로 실기 확인 후 갱신한다.
 - 기준 후보: Windows 1.0.0-pre.1 이후 · 소스 330f1b1 · Windows 11 · 배율 150% · 어두운 테마 · 한국어 · 데모 데이터 (2027-01-01)
 - 작업 순서: Windows 먼저, macOS 후속 ([R27](../../../PRODUCT_SPEC.md))
 - QA: 격리한 시험 빌드에서 화면만 확인. 실제 서버 사용과 macOS 비교는 미검증
@@ -20,7 +21,7 @@
 
 - 세션 도구 패널 안에 Transfers와 같은 파일 브라우저
 - 전송 큐 줄은 없다. 전송은 브라우저 아래 작은 목록에 표시
-- 치수와 버튼은 S06과 같다. 닫기 버튼은 도구 패널의 별도 줄에 있다
+- 치수와 버튼은 S06과 같다. 서버 이름·주소·⋯와 같은 줄 끝에 닫기(32×32, 평소 배경 없음)를 둔다
 - 위아래 배치의 높이 비율은 서버 6 : 내 PC 4
 
 ### 동작 규칙

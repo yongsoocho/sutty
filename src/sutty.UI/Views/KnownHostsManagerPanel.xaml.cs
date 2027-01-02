@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using sutty.Core.Security;
+using sutty.Command;
 using sutty.UI.Helpers;
 using System;
 using System.Collections.Generic;
@@ -47,8 +48,27 @@ public sealed partial class KnownHostsManagerPanel : UserControl
         RefreshFromStore();
     }
 
-    private void KnownHostsManagerPanel_Loaded(object sender, RoutedEventArgs e) =>
-        RefreshFromStore();
+    // A key identifies an endpoint. Only show a saved label when it is unambiguous.
+    private static Dictionary<HostEndpointIdentity, string?> ReadDisplayNames()
+    {
+        var names = new Dictionary<HostEndpointIdentity, string?>();
+        try
+        {
+            foreach (var profile in HostProfileStore.GetAll())
+            {
+                if (profile.IsTelnet || profile.IsExternalCommand) continue;
+                var endpoint = HostEndpointIdentity.Create(profile.Host, profile.Port);
+                if (!names.TryAdd(endpoint, profile.DisplayName) && names[endpoint] != profile.DisplayName)
+                    names[endpoint] = null;
+            }
+        }
+        catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException || IsExpectedStoreFailure(error))
+        {
+            // Saved labels are optional. Trust and removal always use the original endpoint and key.
+            return [];
+        }
+        return names;
+    }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) =>
         _ = RefreshFromStoreAsync(announce: true);
@@ -60,17 +80,17 @@ public sealed partial class KnownHostsManagerPanel : UserControl
 
         try
         {
-            var snapshot = await Task.Run(() => _store.GetSnapshot(100));
+            var (snapshot, names) = await Task.Run(() => (_store.GetSnapshot(100), ReadDisplayNames()));
             if (version != Volatile.Read(ref _refreshVersion))
                 return;
 
             Hosts.Clear();
             foreach (var record in snapshot.Hosts)
-                Hosts.Add(new KnownHostItemVm(record));
+                Hosts.Add(new KnownHostItemVm(record, names.GetValueOrDefault(record.Endpoint)));
 
             Activity.Clear();
             foreach (var record in snapshot.Activity)
-                Activity.Add(new KnownHostActivityItemVm(record));
+                Activity.Add(new KnownHostActivityItemVm(record, names.GetValueOrDefault(record.Endpoint)));
 
             ErrorState.Visibility = Visibility.Collapsed;
             ContentState.Visibility = Visibility.Visible;
@@ -239,14 +259,15 @@ public sealed partial class KnownHostsManagerPanel : UserControl
 
 public sealed class KnownHostItemVm
 {
-    public KnownHostItemVm(KnownHostRecord record)
+    public KnownHostItemVm(KnownHostRecord record, string? displayName)
     {
         Record = record ?? throw new ArgumentNullException(nameof(record));
+        DisplayName = displayName ?? record.Endpoint.Host;
     }
 
     public KnownHostRecord Record { get; }
-    public string Host => Record.Endpoint.Host;
-    public string PortText => $"PORT {Record.Endpoint.Port}";
+    public string DisplayName { get; }
+    public string KeyText => $"{Algorithm} · {Fingerprint}";
     public string Algorithm => Record.Key.Algorithm;
     public string Fingerprint => Record.Key.Sha256Fingerprint;
     public string TrustedAtText => FormatDate(Record.TrustedAtUtc);
@@ -264,22 +285,25 @@ public sealed class KnownHostItemVm
 
 public sealed class KnownHostActivityItemVm
 {
-    public KnownHostActivityItemVm(KnownHostActivityRecord record)
+    public KnownHostActivityItemVm(KnownHostActivityRecord record, string? displayName)
     {
         Record = record ?? throw new ArgumentNullException(nameof(record));
         TypeText = record.Type switch
         {
-            KnownHostActivityType.Trusted => Loc.T("신뢰 추가", "TRUSTED"),
-            KnownHostActivityType.Rotated => Loc.T("Key 회전", "ROTATED"),
-            KnownHostActivityType.Removed => Loc.T("신뢰 삭제", "REMOVED"),
+            KnownHostActivityType.Trusted => Loc.T("키를 신뢰하고 저장함", "Trusted and saved the key"),
+            KnownHostActivityType.Rotated => Loc.T("키를 교체함", "Replaced the key"),
+            KnownHostActivityType.Removed => Loc.T("신뢰를 삭제함", "Removed trust"),
             _ => record.Type.ToString().ToUpperInvariant(),
         };
+        Summary = $"{displayName ?? EndpointText} · {TypeText}";
         KeyChangeText = DescribeKeyChange(record);
         ReasonText = DescribeReason(record.Reason);
         TimestampText = record.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
     }
 
     public KnownHostActivityRecord Record { get; }
+    public string Summary { get; }
+    public string Details => $"{EndpointText}\n{KeyChangeText}\n{ReasonText}";
     public string TypeText { get; }
     public string TimestampText { get; }
     public string EndpointText => Record.Endpoint.Value;

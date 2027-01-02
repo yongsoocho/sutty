@@ -219,7 +219,7 @@ public sealed partial class HostListPanel : UserControl
                     : Helpers.Loc.T(
                         $"'{host.Alias}' 저장 호스트를 삭제할까요? 접속 기록은 유지됩니다.",
                         $"Delete the saved host '{host.Alias}'? Connection history will be kept."),
-                PrimaryButtonText = Helpers.Loc.T("삭제", "Delete"),
+                PrimaryButtonText = host.IsHistoryEntry ? Helpers.Loc.T("기록에서 지우기", "Remove from history") : Helpers.Loc.T("삭제", "Delete"),
                 CloseButtonText = Helpers.Loc.T("취소", "Cancel"),
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = XamlRoot,

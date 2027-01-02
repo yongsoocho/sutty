@@ -209,14 +209,9 @@ public sealed class LocalFileItemViewModel
     public long Size => Entry.Size;
     public string SizeText => IsDirectory ? "" : FormatSize(Entry.Size);
     public string ModifiedText => Entry.Modified.ToString("yyyy-MM-dd HH:mm");
-    public string TypeText => IsDirectory
-        ? "DIR"
-        : string.IsNullOrWhiteSpace(Path.GetExtension(Name))
-            ? "FILE"
-            : Path.GetExtension(Name).TrimStart('.').ToUpperInvariant();
     public bool IsReparsePoint => Entry.IsReparsePoint;
 
-    private static string FormatSize(long bytes) => bytes switch
+    internal static string FormatSize(long bytes) => bytes switch
     {
         < 1024 => $"{bytes} B",
         < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",

@@ -66,6 +66,18 @@ internal static class SettingsAppearanceSelfTests
         Assert(unnamed.Length == 0,
             "every settings input has an accessible name, missing on " + string.Join(", ", unnamed));
 
+        var terminal = FindNamed(document, "TerminalPane");
+        var groups = terminal.Elements(Ui + "Border").ToArray();
+        var inputs = new[] { "ToggleSwitch", "ComboBox", "NumberBox", "TextBox" };
+        Assert(groups.Select(group => group.Descendants().Count(item => inputs.Contains(item.Name.LocalName)))
+                   .SequenceEqual([8, 4, 3, 3, 8]),
+            "all 26 terminal controls remain in the five topic cards");
+        Assert(terminal.Descendants(Ui + "ToggleSwitch").All(item =>
+                   Attribute(item, "Grid.Column") == "1" && Attribute(item, "AutomationProperties.Name").Length > 0),
+            "terminal switches have accessible labels on the trailing side of the row");
+        foreach (var name in new[] { "KnownHostsPanel", "ConnectionLogsPanel", "SupportBundlePanel" })
+            Assert(!FindNamed(document, name).Ancestors(Ui + "Expander").Any(), $"{name} opens without an extra click");
+
         var selector = FindNamed(document, "ThemeRadios");
         Assert(selector.Name == Ui + "ComboBox" && Attribute(selector, "MinWidth") == "0" &&
                Attribute(selector, "HorizontalAlignment") == "Stretch" &&

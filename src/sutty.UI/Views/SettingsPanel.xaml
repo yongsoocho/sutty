@@ -40,6 +40,21 @@
             <Setter Property="MinHeight" Value="36" />
             <Setter Property="SpinButtonPlacementMode" Value="Hidden" />
         </Style>
+        <Style x:Key="TerminalRow" TargetType="Grid">
+            <Setter Property="ColumnSpacing" Value="12" />
+            <Setter Property="MinHeight" Value="42" />
+            <Setter Property="Padding" Value="0,2" />
+            <Setter Property="BorderBrush" Value="{ThemeResource Divider}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+        </Style>
+        <Style x:Key="TerminalSwitch" TargetType="ToggleSwitch">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="OffContent" Value="" />
+            <Setter Property="OnContent" Value="" />
+        </Style>
         <Style x:Key="SettingsDangerButton" TargetType="Button">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -229,74 +244,368 @@
                     </StackPanel>
 
                     <!--  ── Terminal ──  -->
-                    <StackPanel
-                        x:Name="TerminalPane"
-                        Spacing="10"
-                        Visibility="Collapsed">
+                    <StackPanel x:Name="TerminalPane" Spacing="12" Visibility="Collapsed">
                         <Border Style="{StaticResource SettingsCard}">
-                            <StackPanel Spacing="10">
-                                <StackPanel>
-                                    <TextBlock
-                                        Style="{StaticResource SettingsLabel}"
-                                        Text="{x:Bind h:Loc.T('터미널 글꼴', 'TERMINAL FONT')}" />
-                                    <ComboBox
-                                        x:Name="FontFamilyCombo"
-                                        HorizontalAlignment="Stretch"
-                                        AutomationProperties.Name="{x:Bind h:Loc.T('터미널 글꼴', 'Terminal font')}"
-                                        CornerRadius="7"
-                                        FontSize="12.5"
-                                        IsTextSearchEnabled="True"
-                                        MinHeight="36"
-                                        SelectionChanged="FontFamilyCombo_SelectionChanged" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('글꼴 크기', 'SIZE')}" />
-                                    <NumberBox
-                                        x:Name="FontSizeBox"
-                                        AutomationProperties.Name="{x:Bind h:Loc.T('터미널 글꼴 크기', 'Terminal font size')}"
-                                        Maximum="32"
-                                        Minimum="8"
-                                        SpinButtonPlacementMode="Hidden"
-                                        ValueChanged="NumberBox_ValueChanged"
-                                        Style="{StaticResource SettingsNumber}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock
-                                        Style="{StaticResource SettingsLabel}"
-                                        Text="{x:Bind h:Loc.T('터미널 색상 테마', 'TERMINAL COLOR THEME')}" />
-                                    <ComboBox
-                                        x:Name="TerminalThemeCombo"
-                                        AutomationProperties.Name="{x:Bind h:Loc.T('터미널 색상 테마', 'Terminal color theme')}"
-                                        HorizontalAlignment="Stretch"
-                                        IsTextSearchEnabled="True"
-                                        MaxDropDownHeight="420"
-                                        CornerRadius="7"
-                                        FontSize="12.5"
-                                        MinHeight="36"
-                                        SelectionChanged="TerminalAppearanceCombo_SelectionChanged" />
-                                </StackPanel>
-                                <Grid ColumnSpacing="8">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SettingsHeading}" Margin="0,0,0,6" Text="{x:Bind h:Loc.T('글꼴과 색', 'Font and color')}" />
+                                <Grid SizeChanged="TerminalFields_SizeChanged" ColumnSpacing="12" Margin="0,4,0,12">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock
-                                            Style="{StaticResource SettingsLabel}"
-                                            Text="{x:Bind h:Loc.T('커서 모양', 'CURSOR STYLE')}" />
-                                        <ComboBox
-                                            x:Name="CursorStyleCombo"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('커서 모양', 'Cursor style')}"
-                                            HorizontalAlignment="Stretch"
-                                            CornerRadius="7"
-                                            FontSize="12.5"
-                                            MinHeight="36"
-                                            SelectionChanged="TerminalAppearanceCombo_SelectionChanged" />
+                                    <Grid x:Name="FontFields" ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="110" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('글꼴', 'Font')}" />
+                                            <ComboBox
+                                                x:Name="FontFamilyCombo"
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.Name="{x:Bind h:Loc.T('터미널 글꼴', 'Terminal font')}"
+                                                CornerRadius="7"
+                                                FontSize="12.5"
+                                                IsTextSearchEnabled="True"
+                                                MinHeight="36"
+                                                SelectionChanged="FontFamilyCombo_SelectionChanged" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('크기', 'Size')}" />
+                                            <NumberBox
+                                                x:Name="FontSizeBox"
+                                                AutomationProperties.Name="{x:Bind h:Loc.T('터미널 글꼴 크기', 'Terminal font size')}"
+                                                Maximum="32"
+                                                Minimum="8"
+                                                SpinButtonPlacementMode="Hidden"
+                                                ValueChanged="NumberBox_ValueChanged"
+                                                Style="{StaticResource SettingsNumber}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid x:Name="ThemeFields" Grid.Column="1" ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="5*" />
+                                            <ColumnDefinition Width="3*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('색상 테마', 'Color theme')}" />
+                                            <ComboBox
+                                                x:Name="TerminalThemeCombo"
+                                                AutomationProperties.Name="{x:Bind h:Loc.T('터미널 색상 테마', 'Terminal color theme')}"
+                                                HorizontalAlignment="Stretch"
+                                                IsTextSearchEnabled="True"
+                                                MaxDropDownHeight="420"
+                                                CornerRadius="7"
+                                                FontSize="12.5"
+                                                MinHeight="36"
+                                                SelectionChanged="TerminalAppearanceCombo_SelectionChanged" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('커서 모양', 'Cursor shape')}" />
+                                            <ComboBox
+                                                x:Name="CursorStyleCombo"
+                                                AutomationProperties.Name="{x:Bind h:Loc.T('커서 모양', 'Cursor style')}"
+                                                HorizontalAlignment="Stretch"
+                                                CornerRadius="7"
+                                                FontSize="12.5"
+                                                MinHeight="36"
+                                                SelectionChanged="TerminalAppearanceCombo_SelectionChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="CursorBlinkToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('커서 깜박임', 'Blink cursor')}" />
+                                    <ToggleSwitch x:Name="CursorBlinkToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind CursorBlinkToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="TerminalAppearanceToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="ContrastCorrectionToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('흐린 글자색 보정', 'Improve faint text contrast')}" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('배경과 비슷한 색의 글자를 읽기 쉽게 바꿉니다.', 'Make text easier to read when its color is close to the background.')}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock
-                                            Style="{StaticResource SettingsLabel}"
-                                            Text="{x:Bind h:Loc.T('스크롤백 줄 수', 'SCROLLBACK LINES')}" />
+                                    <ToggleSwitch x:Name="ContrastCorrectionToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind ContrastCorrectionToggleLabel.Text, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('배경과 비슷해 읽기 어려운 글자만 화면에서 조정합니다. 복사한 내용은 바뀌지 않습니다.', 'Adjusts only text that is too close to its background, and only on screen. Copied text does not change.')}"
+                                        Toggled="TerminalAppearanceToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="StructuredHighlightToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('JSON·YAML 문법 강조', 'Highlight JSON and YAML syntax')}" />
+                                    <ToggleSwitch x:Name="StructuredHighlightToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind StructuredHighlightToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="TerminalFeatureToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="SeverityHighlightToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('위험·경고 단어 강조', 'Highlight critical and warning keywords')}" />
+                                    <ToggleSwitch x:Name="SeverityHighlightToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind SeverityHighlightToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="TerminalFeatureToggle_Toggled" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SettingsHeading}" Margin="0,0,0,6" Text="{x:Bind h:Loc.T('명령어 자동완성', 'Command completion')}" />
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="InlineSuggestionsToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('자동완성', 'Inline completion')}" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('흐리게 보이는 부분을 채웁니다. 실행은 Enter로 따로 합니다.', 'Fill in the dimmed text. Press Enter separately to run the command.')}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="InlineSuggestionsToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind InlineSuggestionsToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="TerminalAppearanceToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('채우는 키', 'Accept suggestion')}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                        <TextBox Width="120" FontSize="12" x:Name="AcceptSuggestionBox" IsReadOnly="True" Tag="Accept"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('자동완성 단축키', 'Accept suggestion shortcut')}"
+                                            PlaceholderText="{x:Bind h:Loc.T('단축키를 지정하세요', 'Choose a shortcut')}"
+                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown" />
+                                        <Button Click="ResetAcceptSuggestion_Click" Content="{x:Bind h:Loc.T('기본값', 'Reset')}" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="AcceptShortcutMessage" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource StatusRed}" />
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="CommandSuggestionToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('세션 명령 입력줄에서 명령 자동 제안', 'Suggest commands in the session command bar')}" />
+                                    <ToggleSwitch x:Name="CommandSuggestionToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind CommandSuggestionToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="TerminalFeatureToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="SuggestionTabToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('세션 명령 입력줄에서 Tab으로 제안 적용', 'Accept suggestions with Tab in the session command bar')}" />
+                                    <ToggleSwitch x:Name="SuggestionTabToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind SuggestionTabToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="TerminalFeatureToggle_Toggled" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SettingsHeading}" Margin="0,0,0,6" Text="{x:Bind h:Loc.T('붙여넣기', 'Paste')}" />
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="ConfirmLongPasteToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('긴 내용을 붙여넣기 전에 확인', 'Ask before pasting long text')}" />
+                                    <ToggleSwitch x:Name="ConfirmLongPasteToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind ConfirmLongPasteToggleLabel.Text, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('터미널 우클릭, Shift+Insert, Ctrl+Shift+V에 적용됩니다. 아래 두 기준 중 하나라도 넘으면 묻습니다.', 'Applies to terminal right click, Shift+Insert, and Ctrl+Shift+V. Asks when either limit below is reached.')}"
+                                        Toggled="TerminalFeatureToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('확인 기준', 'Ask before pasting')}" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('둘 중 하나라도 기준에 이르면 묻습니다.', 'Ask when either limit is reached.')}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                        <NumberBox Width="82"
+                                            x:Name="LongPasteLinesBox"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('붙여넣기 전에 확인할 줄 수', 'Lines before asking to paste')}"
+                                            Maximum="10000"
+                                            Minimum="2"
+                                            SpinButtonPlacementMode="Hidden"
+                                            ValueChanged="NumberBox_ValueChanged"
+                                            Style="{StaticResource SettingsNumber}" />
+                                        <TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Bind h:Loc.T('줄 또는', 'lines or')}" />
+                                        <NumberBox Width="82"
+                                            x:Name="LongPasteCharactersBox"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('붙여넣기 전에 확인할 글자 수', 'Characters before asking to paste')}"
+                                            Maximum="1000000"
+                                            Minimum="100"
+                                            SpinButtonPlacementMode="Hidden"
+                                            ValueChanged="NumberBox_ValueChanged"
+                                            Style="{StaticResource SettingsNumber}" />
+                                        <TextBlock VerticalAlignment="Center" FontSize="12" Text="{x:Bind h:Loc.T('자', 'characters')}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SettingsHeading}" Margin="0,0,0,6" Text="{x:Bind h:Loc.T('화면 분할 단축키', 'Split pane shortcuts')}" />
+                                <Grid Style="{StaticResource TerminalRow}" Padding="0,8,0,0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="ShortcutHelp" VerticalAlignment="Center" FontSize="11"
+                                               Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('칸을 누르고 새 키 조합을 누르세요. Vim·tmux와 겹치면 바꾸거나 비웁니다.', 'Select a box and press a new key combination. Change or clear shortcuts that conflict with Vim or tmux.')}" />
+                                    <controls:WrapPanel x:Name="ShortcutFields" Grid.Column="1" Spacing="10">
+                                        <StackPanel Width="176">
+                                            <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('오른쪽으로', 'Split right')}" />
+                                            <Grid ColumnSpacing="4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox MinWidth="0" FontSize="12"
+                                                    x:Name="SplitShortcutBox"
+                                                    AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽으로 분할 단축키', 'SPLIT RIGHT SHORTCUT')}"
+                                                    IsReadOnly="True"
+                                                    PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
+                                                    PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
+                                                    Tag="Split" />
+                                                <Button Grid.Column="1" Padding="0" Width="30" Style="{StaticResource SubtleButtonStyle}"
+                                                        Click="ClearPaneShortcut_Click" Tag="Split"
+                                                        AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽으로 단축키 해제', 'Clear Split right shortcut')}"
+                                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('해제', 'Turn off')}">
+                                                    <FontIcon Glyph="&#xE711;" FontSize="10" />
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel Width="176">
+                                            <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('아래로', 'Split down')}" />
+                                            <Grid ColumnSpacing="4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox MinWidth="0" FontSize="12"
+                                                    x:Name="SplitDownShortcutBox"
+                                                    AutomationProperties.Name="{x:Bind h:Loc.T('아래로 분할 단축키', 'SPLIT DOWN SHORTCUT')}"
+                                                    IsReadOnly="True"
+                                                    PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
+                                                    PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
+                                                    Tag="Down" />
+                                                <Button Grid.Column="1" Padding="0" Width="30" Style="{StaticResource SubtleButtonStyle}"
+                                                        Click="ClearPaneShortcut_Click" Tag="Down"
+                                                        AutomationProperties.Name="{x:Bind h:Loc.T('아래로 단축키 해제', 'Clear Split down shortcut')}"
+                                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('해제', 'Turn off')}">
+                                                    <FontIcon Glyph="&#xE711;" FontSize="10" />
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel Width="176">
+                                            <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('합치기', 'Join panes')}" />
+                                            <Grid ColumnSpacing="4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox MinWidth="0" FontSize="12"
+                                                    x:Name="MergeShortcutBox"
+                                                    AutomationProperties.Name="{x:Bind h:Loc.T('마지막 분할 합치기 단축키', 'JOIN NEWEST SPLIT SHORTCUT')}"
+                                                    IsReadOnly="True"
+                                                    PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
+                                                    PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
+                                                    Tag="Merge" />
+                                                <Button Grid.Column="1" Padding="0" Width="30" Style="{StaticResource SubtleButtonStyle}"
+                                                        Click="ClearPaneShortcut_Click" Tag="Merge"
+                                                        AutomationProperties.Name="{x:Bind h:Loc.T('합치기 단축키 해제', 'Clear Join panes shortcut')}"
+                                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('해제', 'Turn off')}">
+                                                    <FontIcon Glyph="&#xE711;" FontSize="10" />
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                        <Button x:Name="ResetPaneShortcutsButton" Margin="0,20,0,0" Click="ResetPaneShortcuts_Click"
+                                                Content="{x:Bind h:Loc.T('분할 단축키 기본값', 'Restore split defaults')}" />
+                                    </controls:WrapPanel>
+                                </Grid>
+                                <TextBlock x:Name="PaneShortcutMessage" TextWrapping="Wrap" Visibility="Collapsed"
+                                    AutomationProperties.LiveSetting="Polite"
+                                    Foreground="{ThemeResource StatusRed}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SettingsCard}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SettingsHeading}" Margin="0,0,0,6" Text="{x:Bind h:Loc.T('탭과 종료 · 호환성', 'Tabs, exit and compatibility')}" />
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="AutoCloseDisconnectedTabsToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('로컬 셸·프로그램이 끝나면 해당 탭 자동 닫기', 'Automatically close the tab when its local shell or program exits')}" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('SSH·Telnet 탭과 출력은 유지합니다. 전송이나 편집본이 있으면 닫기 전에 확인합니다.', 'SSH and Telnet tabs stay open. Transfers or edited copies require confirmation before closing.')}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="AutoCloseDisconnectedTabsToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind AutoCloseDisconnectedTabsToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="AutoCloseDisconnectedTabsToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="CloseApplicationWithLastSessionToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('마지막 세션을 닫으면 Sutty 종료', 'Close Sutty when the last session is closed')}" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextMuted}" TextWrapping="Wrap"
+                                                   Text="{x:Bind h:Loc.T('직접 닫거나 자동으로 닫힐 때 적용됩니다. 다른 탭이나 분할 영역에 세션이 남아 있으면 종료하지 않습니다.', 'Applies both to manual and automatic closure. Sutty stays open while any tab or split pane has a session.')}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="CloseApplicationWithLastSessionToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind CloseApplicationWithLastSessionToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="CloseApplicationWithLastSessionToggle_Toggled" />
+                                </Grid>
+                                <Grid ColumnSpacing="12" Margin="0,8,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="5*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('스크롤백 줄 수', 'Scrollback lines')}" />
                                         <NumberBox
                                             x:Name="ScrollbackBox"
                                             AutomationProperties.Name="{x:Bind h:Loc.T('스크롤백 줄 수', 'Scrollback lines')}"
@@ -306,241 +615,65 @@
                                             ValueChanged="NumberBox_ValueChanged"
                                             Style="{StaticResource SettingsNumber}" />
                                     </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Style="{StaticResource SettingsLabel}" Text="{x:Bind h:Loc.T('인코딩 (새 SSH·Telnet 세션)', 'Encoding (new SSH and Telnet sessions)')}" />
+                                        <ComboBox
+                                            x:Name="TerminalEncodingCombo"
+                                            AutomationProperties.Name="{x:Bind h:Loc.T('터미널 인코딩', 'Terminal encoding')}"
+                                            ToolTipService.ToolTip="{x:Bind h:Loc.T('열려 있는 탭은 바뀌지 않습니다. 탭마다 터미널 옆의 메뉴에서 바꿀 수 있습니다.', 'Open tabs keep theirs. Each tab can change its own in the menu beside its terminal.')}"
+                                            HorizontalAlignment="Stretch"
+                                            CornerRadius="7"
+                                            FontSize="12.5"
+                                            MinHeight="36"
+                                            SelectionChanged="TerminalEncodingCombo_SelectionChanged" />
+                                    </StackPanel>
                                 </Grid>
-                                <StackPanel>
-                                    <TextBlock
-                                        Style="{StaticResource SettingsLabel}"
-                                        Text="{x:Bind h:Loc.T('터미널 인코딩 (새 SSH·Telnet 세션)', 'TERMINAL ENCODING (NEW SSH AND TELNET SESSIONS)')}" />
-                                    <ComboBox
-                                        x:Name="TerminalEncodingCombo"
-                                        AutomationProperties.Name="{x:Bind h:Loc.T('터미널 인코딩', 'Terminal encoding')}"
-                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('열려 있는 탭은 바뀌지 않습니다. 탭마다 터미널 옆의 메뉴에서 바꿀 수 있습니다.', 'Open tabs keep theirs. Each tab can change its own in the menu beside its terminal.')}"
-                                        HorizontalAlignment="Stretch"
-                                        CornerRadius="7"
-                                        FontSize="12.5"
-                                        MinHeight="36"
-                                        SelectionChanged="TerminalEncodingCombo_SelectionChanged" />
-                                </StackPanel>
-                                <ToggleSwitch
-                                    x:Name="ContrastCorrectionToggle"
-                                    Header="{x:Bind h:Loc.T('흐린 터미널 글자색 보정', 'Correct faint terminal text colors')}"
-                                    OffContent="{x:Bind h:Loc.T('원본 색상 그대로 표시', 'Show original colors')}"
-                                    OnContent="{x:Bind h:Loc.T('읽기 쉽게 보정 (기본)', 'Readable colors (default)')}"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('배경과 비슷해 읽기 어려운 글자만 화면에서 조정합니다. 복사한 내용은 바뀌지 않습니다.', 'Adjusts only text that is too close to its background, and only on screen. Copied text does not change.')}"
-                                    Toggled="TerminalAppearanceToggle_Toggled" />
-                                <ToggleSwitch
-                                    x:Name="CursorBlinkToggle"
-                                    Header="{x:Bind h:Loc.T('터미널 커서 깜박임', 'Blinking terminal cursor')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
-                                    Toggled="TerminalAppearanceToggle_Toggled" />
-                                <ToggleSwitch
-                                    x:Name="ConfirmLongPasteToggle"
-                                    Header="{x:Bind h:Loc.T('긴 내용을 붙여넣기 전에 확인', 'Ask before pasting long text')}"
-                                    OffContent="{x:Bind h:Loc.T('묻지 않고 붙여넣기', 'Paste without asking')}"
-                                    OnContent="{x:Bind h:Loc.T('확인 후 붙여넣기 (기본)', 'Ask first (default)')}"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('터미널 우클릭, Shift+Insert, Ctrl+Shift+V에 적용됩니다. 아래 두 기준 중 하나라도 넘으면 묻습니다.', 'Applies to terminal right click, Shift+Insert, and Ctrl+Shift+V. Asks when either limit below is reached.')}"
-                                    Toggled="TerminalFeatureToggle_Toggled" />
-                                <Grid ColumnSpacing="8">
+                                <Grid Style="{StaticResource TerminalRow}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock
-                                            Style="{StaticResource SettingsLabel}"
-                                            Text="{x:Bind h:Loc.T('확인할 줄 수 (이상)', 'ASK FROM LINES')}" />
-                                        <NumberBox
-                                            x:Name="LongPasteLinesBox"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('붙여넣기 전에 확인할 줄 수', 'Lines before asking to paste')}"
-                                            Maximum="10000"
-                                            Minimum="2"
-                                            SpinButtonPlacementMode="Hidden"
-                                            ValueChanged="NumberBox_ValueChanged"
-                                            Style="{StaticResource SettingsNumber}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock
-                                            Style="{StaticResource SettingsLabel}"
-                                            Text="{x:Bind h:Loc.T('확인할 글자 수 (이상)', 'ASK FROM CHARACTERS')}" />
-                                        <NumberBox
-                                            x:Name="LongPasteCharactersBox"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('붙여넣기 전에 확인할 글자 수', 'Characters before asking to paste')}"
-                                            Maximum="1000000"
-                                            Minimum="100"
-                                            SpinButtonPlacementMode="Hidden"
-                                            ValueChanged="NumberBox_ValueChanged"
-                                            Style="{StaticResource SettingsNumber}" />
-                                    </StackPanel>
+                                    <TextBlock x:Name="BackspaceControlHToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('Backspace를 Ctrl+H로 보내기', 'Backspace sends Ctrl+H')}" />
+                                    <ToggleSwitch x:Name="BackspaceControlHToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind BackspaceControlHToggleLabel.Text, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Backspace가 한 글자를 지우지 않고 공백이나 ^?를 남기는 서버에서 켜세요. 기본값은 DEL(0x7F)입니다.', 'Turn on for servers where Backspace leaves a space or ^? instead of erasing. The default is DEL (0x7F).')}"
+                                        Toggled="TerminalAppearanceToggle_Toggled" />
                                 </Grid>
-                                <StackPanel>
-                                    <TextBlock
-                                        Style="{StaticResource SettingsLabel}"
-                                        Text="{x:Bind h:Loc.T('오른쪽으로 분할 단축키', 'SPLIT RIGHT SHORTCUT')}" />
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox
-                                            x:Name="SplitShortcutBox"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('오른쪽으로 분할 단축키', 'SPLIT RIGHT SHORTCUT')}"
-                                            IsReadOnly="True"
-                                            PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
-                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
-                                            Tag="Split" />
-                                        <Button
-                                            Grid.Column="1"
-                                            Click="ClearPaneShortcut_Click"
-                                            Content="{x:Bind h:Loc.T('해제', 'Turn off')}"
-                                            Tag="Split" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock
-                                        Style="{StaticResource SettingsLabel}"
-                                        Text="{x:Bind h:Loc.T('아래로 분할 단축키', 'SPLIT DOWN SHORTCUT')}" />
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox
-                                            x:Name="SplitDownShortcutBox"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('아래로 분할 단축키', 'SPLIT DOWN SHORTCUT')}"
-                                            IsReadOnly="True"
-                                            PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
-                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
-                                            Tag="Down" />
-                                        <Button
-                                            Grid.Column="1"
-                                            Click="ClearPaneShortcut_Click"
-                                            Content="{x:Bind h:Loc.T('해제', 'Turn off')}"
-                                            Tag="Down" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock
-                                        Style="{StaticResource SettingsLabel}"
-                                        Text="{x:Bind h:Loc.T('마지막 분할 합치기 단축키', 'JOIN NEWEST SPLIT SHORTCUT')}" />
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox
-                                            x:Name="MergeShortcutBox"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('마지막 분할 합치기 단축키', 'JOIN NEWEST SPLIT SHORTCUT')}"
-                                            IsReadOnly="True"
-                                            PlaceholderText="{x:Bind h:Loc.T('사용 안 함', 'Off')}"
-                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown"
-                                            Tag="Merge" />
-                                        <Button
-                                            Grid.Column="1"
-                                            Click="ClearPaneShortcut_Click"
-                                            Content="{x:Bind h:Loc.T('해제', 'Turn off')}"
-                                            Tag="Merge" />
-                                    </Grid>
-                                </StackPanel>
-                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('칸을 선택하고 새 키 조합을 누르세요. 지정한 키는 터미널로 전달되지 않습니다. Vim이나 tmux에서 Alt+₩ 등을 쓰려면 해당 단축키를 바꾸거나 해제하세요.', 'Select a box and press the new keys. Assigned keys do not reach the terminal. Change or turn off a shortcut if you use it in Vim or tmux, including Alt+Backslash.')}" />
-                                <Button x:Name="ResetPaneShortcutsButton" Click="ResetPaneShortcuts_Click"
-                                    Content="{x:Bind h:Loc.T('분할 단축키 기본값', 'Restore default split shortcuts')}" />
-                                <ToggleSwitch
-                                    x:Name="InlineSuggestionsToggle"
-                                    Header="{x:Bind h:Loc.T('터미널 명령어 자동완성', 'Inline command suggestions')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬 (기본)', 'On (default)')}"
-                                    Toggled="TerminalAppearanceToggle_Toggled" />
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource SettingsLabel}"
-                                        Text="{x:Bind h:Loc.T('자동완성 단축키 (Ctrl+; 권장)', 'ACCEPT SUGGESTION (Ctrl+; recommended)')}" />
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="AcceptSuggestionBox" IsReadOnly="True" Tag="Accept"
-                                            AutomationProperties.Name="{x:Bind h:Loc.T('자동완성 단축키', 'Accept suggestion shortcut')}"
-                                            PlaceholderText="{x:Bind h:Loc.T('단축키를 지정하세요', 'Choose a shortcut')}"
-                                            PreviewKeyDown="PaneShortcutBox_PreviewKeyDown" />
-                                        <Button Grid.Column="1" Click="ResetAcceptSuggestion_Click"
-                                            Content="{x:Bind h:Loc.T('기본값', 'Restore default')}" />
-                                    </Grid>
-                                </StackPanel>
-                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('로컬 셸과 SSH에서 흐리게 표시된 부분만 채웁니다. 실행하려면 Enter를 누르세요.', 'In local shells and SSH, the shortcut fills in the dimmed text. Press Enter to run the command.')}" />
-                                <TextBlock x:Name="PaneShortcutMessage" TextWrapping="Wrap" Visibility="Collapsed"
-                                    AutomationProperties.LiveSetting="Polite"
-                                    Foreground="{ThemeResource StatusRed}" />
-                                <ToggleSwitch
-                                    x:Name="BackspaceControlHToggle"
-                                    Header="{x:Bind h:Loc.T('Backspace를 Ctrl+H로 보내기', 'Backspace sends Ctrl+H')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('Backspace가 한 글자를 지우지 않고 공백이나 ^?를 남기는 서버에서 켜세요. 기본값은 DEL(0x7F)입니다.', 'Turn on for servers where Backspace leaves a space or ^? instead of erasing. The default is DEL (0x7F).')}"
-                                    Toggled="TerminalAppearanceToggle_Toggled" />
-                                <ToggleSwitch
-                                    x:Name="HomeEndTildeToggle"
-                                    Header="{x:Bind h:Loc.T('Home·End를 VT220 방식으로 보내기', 'Home and End send VT220 sequences')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
-                                    ToolTipService.ToolTip="{x:Bind h:Loc.T('Home·End가 줄의 처음과 끝으로 이동하지 않는 서버에서 켜세요.', 'Turn on for servers where Home and End do not move to the start and end of the line.')}"
-                                    Toggled="TerminalAppearanceToggle_Toggled" />
-                                <ToggleSwitch
-                                    x:Name="ScreenReaderToggle"
-                                    Header="{x:Bind h:Loc.T('화면 읽기 프로그램 모드', 'Screen reader mode')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
-                                    Toggled="TerminalAppearanceToggle_Toggled" />
-                                <ToggleSwitch
-                                    x:Name="LoadShellProfileToggle"
-                                    Header="{x:Bind h:Loc.T('로컬 PowerShell 프로필 불러오기', 'Load local PowerShell profile')}"
-                                    OffContent="{x:Bind h:Loc.T('새 로컬 탭에 미적용', 'Disabled for new local tabs')}"
-                                    OnContent="{x:Bind h:Loc.T('새 로컬 탭에 적용', 'Enabled for new local tabs')}"
-                                    Toggled="TerminalAppearanceToggle_Toggled" />
-                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('가운데 화면은 항상 셸입니다. + 메뉴에서 PowerShell 또는 CMD를 열고, 명령 도구는 옆 패널에서 사용하세요.', 'The center always shows the shell. Open PowerShell or CMD from the + menu and use command tools in the side panel.')}" />
-                                <ToggleSwitch
-                                    x:Name="AutoCloseDisconnectedTabsToggle"
-                                    Header="{x:Bind h:Loc.T('로컬 셸·프로그램이 끝나면 해당 탭 자동 닫기', 'Automatically close the tab when its local shell or program exits')}"
-                                    OnContent="{x:Bind h:Loc.T('자동 닫기 (기본)', 'Close automatically (default)')}"
-                                    OffContent="{x:Bind h:Loc.T('종료된 탭 유지', 'Keep ended tabs open')}"
-                                    Toggled="AutoCloseDisconnectedTabsToggle_Toggled" />
-                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('로컬 셸과 외부 프로그램 종료에 적용됩니다. SSH·Telnet은 로그아웃과 시간 초과를 확실히 구별할 수 없어 탭과 출력을 유지합니다. 전송이나 편집본이 있으면 복구 위치를 안내하고 닫기 전에 확인합니다.', 'Applies to local shells and external programs. SSH and Telnet tabs stay with their output, as a logout cannot be told from a timeout for certain. Transfers or editor copies require confirmation with their recovery location before closing.')}" />
-                                <ToggleSwitch
-                                    x:Name="CloseApplicationWithLastSessionToggle"
-                                    Header="{x:Bind h:Loc.T('마지막 세션을 닫으면 Sutty 종료', 'Close Sutty when the last session is closed')}"
-                                    OnContent="{x:Bind h:Loc.T('Sutty 종료', 'Close Sutty')}"
-                                    OffContent="{x:Bind h:Loc.T('창 유지 (기본)', 'Keep the window open (default)')}"
-                                    Toggled="CloseApplicationWithLastSessionToggle_Toggled" />
-                                <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextMuted}"
-                                    Text="{x:Bind h:Loc.T('켜면 마지막 탭을 직접 닫거나 자동으로 닫힐 때 Sutty도 종료합니다. 다른 탭이나 분할 화면에 세션이 남아 있으면 종료하지 않습니다. 전송이나 편집본이 있으면 종료 전에 확인합니다.', 'When on, Sutty also closes when the last tab is closed by you or closes by itself. It stays open while a session remains in another tab or split pane. Transfers or editor copies require confirmation first.')}" />
-                                <ToggleSwitch
-                                    x:Name="StructuredHighlightToggle"
-                                    Header="{x:Bind h:Loc.T('JSON / YAML 문법 강조', 'JSON / YAML syntax highlighting')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
-                                    Toggled="TerminalFeatureToggle_Toggled" />
-                                <ToggleSwitch
-                                    x:Name="SeverityHighlightToggle"
-                                    Header="{x:Bind h:Loc.T('위험·경고 키워드 강조', 'Critical and warning highlighting')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
-                                    Toggled="TerminalFeatureToggle_Toggled" />
-                                <ToggleSwitch
-                                    x:Name="CommandSuggestionToggle"
-                                    Header="{x:Bind h:Loc.T('명령 자동 제안', 'Command suggestions')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
-                                    Toggled="TerminalFeatureToggle_Toggled" />
-                                <ToggleSwitch
-                                    x:Name="SuggestionTabToggle"
-                                    Header="{x:Bind h:Loc.T('Tab으로 제안 적용', 'Accept suggestions with Tab')}"
-                                    OffContent="{x:Bind h:Loc.T('끔', 'Off')}"
-                                    OnContent="{x:Bind h:Loc.T('켬', 'On')}"
-                                    Toggled="TerminalFeatureToggle_Toggled" />
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="HomeEndTildeToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('Home·End를 VT220 방식으로 보내기', 'Home and End send VT220 sequences')}" />
+                                    <ToggleSwitch x:Name="HomeEndTildeToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind HomeEndTildeToggleLabel.Text, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind h:Loc.T('Home·End가 줄의 처음과 끝으로 이동하지 않는 서버에서 켜세요.', 'Turn on for servers where Home and End do not move to the start and end of the line.')}"
+                                        Toggled="TerminalAppearanceToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="ScreenReaderToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('화면 읽기 프로그램 모드', 'Screen reader mode')}" />
+                                    <ToggleSwitch x:Name="ScreenReaderToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind ScreenReaderToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="TerminalAppearanceToggle_Toggled" />
+                                </Grid>
+                                <Grid Style="{StaticResource TerminalRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="LoadShellProfileToggleLabel" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
+                                               Text="{x:Bind h:Loc.T('새 로컬 탭에서 PowerShell 프로필 불러오기', 'Load the PowerShell profile for new local tabs')}" />
+                                    <ToggleSwitch x:Name="LoadShellProfileToggle" Grid.Column="1" Style="{StaticResource TerminalSwitch}"
+                                        AutomationProperties.Name="{x:Bind LoadShellProfileToggleLabel.Text, Mode=OneWay}"
+                                        Toggled="TerminalAppearanceToggle_Toggled" />
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -728,10 +861,7 @@
                         x:Name="SecurityPane"
                         Spacing="12"
                         Visibility="Collapsed">
-                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Header="{x:Bind h:Loc.T('신뢰한 호스트 키 관리', 'Manage trusted host keys')}">
-                            <local:KnownHostsManagerPanel x:Name="KnownHostsPanel" />
-                        </Expander>
+                        <local:KnownHostsManagerPanel x:Name="KnownHostsPanel" />
                     </StackPanel>
 
                     <!--  ── Troubleshooting ──  -->
@@ -739,18 +869,12 @@
                         x:Name="SupportPane"
                         Spacing="12"
                         Visibility="Collapsed">
-                        <Expander
-                            x:Name="RawLogsExpander"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Header="{x:Bind h:Loc.T('원시 진단 로그', 'Raw diagnostic logs')}">
-                            <local:ConnectionLogPanel
-                                x:Name="ConnectionLogsPanel"
-                                Height="560" />
-                        </Expander>
-                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Header="{x:Bind h:Loc.T('지원 번들 내보내기', 'Export support bundle')}">
+                        <Border Style="{StaticResource SettingsCard}">
+                            <local:ConnectionLogPanel x:Name="ConnectionLogsPanel" Height="560" />
+                        </Border>
+                        <Border Style="{StaticResource SettingsCard}">
                             <local:SupportBundlePanel x:Name="SupportBundlePanel" />
-                        </Expander>
+                        </Border>
                     </StackPanel>
 
                     <!--  ── Window ──  -->
